@@ -1,0 +1,8 @@
+# Local agent skills and editor/MCP configuration
+/.angent/
+/.agent/
+/.agents/
+/.claude/
+/.vscode/
+/.mcp.json
+/skills-lock.json

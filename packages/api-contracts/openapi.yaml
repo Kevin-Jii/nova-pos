@@ -1,0 +1,48 @@
+openapi: 3.0.3
+info:
+  title: Nova POS Cloud API
+  version: 0.1.0
+  description: Multi-tenant commerce and cashier API contract.
+servers:
+  - url: http://localhost:8000/api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service health
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /products:
+    get:
+      operationId: listProducts
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Product list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service]
+      properties:
+        status: { type: string, example: ok }
+        service: { type: string, example: nova-pos-api }
+    Product:
+      type: object
+      required: [id, name, barcode, price]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        barcode: { type: string }
+        price: { type: integer, format: int64, description: Amount in cents }

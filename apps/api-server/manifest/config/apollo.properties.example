@@ -1,0 +1,9 @@
+# Import these keys into Apollo: app nova-pos-api, cluster default,
+# namespace application (properties format), then PUBLISH the release.
+server.address=:8000
+server.openapiPath=/api.json
+server.swaggerPath=/swagger
+logger.level=all
+logger.stdout=true
+# Set the real database connection in Apollo; do not commit credentials.
+# database.default.link=mysql:USER:PASSWORD@tcp(DB_HOST:3306)/nova_pos
