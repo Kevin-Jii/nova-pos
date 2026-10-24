@@ -3,7 +3,9 @@
 gfcli:
   gen:
     dao:
-      - link: "mysql:wangxuetao1314.!AAbcd:12345678@tcp(47.120.27.64:3306)/nova-pos"
+      # Pass the real DSN only at generation time; never commit credentials.
+      # Example: gf gen dao -l "$NOVA_POS_DATABASE_DSN"
+      - link: "mysql:root:CHANGE_ME@tcp(127.0.0.1:3306)/nova_pos"
         descriptionTag: true
 
   docker:

@@ -18,5 +18,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, err.Error())
 		os.Exit(1)
 	}
+	if err := bootstrap.InitDatabaseConfig(); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		os.Exit(1)
+	}
 	cmd.Main.Run(ctx)
 }

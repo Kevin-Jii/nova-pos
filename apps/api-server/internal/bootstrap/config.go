@@ -12,10 +12,10 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
-// InitConfig uses Apollo by default. File mode must be selected explicitly for
-// offline development; a failed Apollo connection never falls back to local files.
+// InitConfig uses local files for development by default. Production can opt in
+// to Apollo explicitly; a failed Apollo connection never falls back silently.
 func InitConfig(ctx context.Context) error {
-	switch envDefault("CONFIG_PROVIDER", "apollo") {
+	switch envDefault("CONFIG_PROVIDER", "file") {
 	case "file":
 		return nil
 	case "apollo":

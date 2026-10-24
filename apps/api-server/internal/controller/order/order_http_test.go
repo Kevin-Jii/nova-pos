@@ -1,0 +1,340 @@
+package order
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"testing"
+
+	"api-server/internal/model"
+	"api-server/internal/service/identity"
+	appMiddleware "api-server/internal/service/middleware"
+	orderService "api-server/internal/service/order"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+)
+
+type orderHTTPAuthenticator struct{}
+
+func (orderHTTPAuthenticator) Authenticate(_ context.Context, token string) (*identity.AccessClaims, error) {
+	claims := &identity.AccessClaims{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	if token == "unselected" {
+		claims.StoreID = ""
+	}
+	return claims, nil
+}
+
+type orderHTTPAuthorization struct {
+	allowed     bool
+	modify      bool
+	transitions bool
+	returns     bool
+}
+
+func (a *orderHTTPAuthorization) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
+	permissions := []string{}
+	if a.allowed {
+		permissions = append(permissions, orderService.PermissionCreate)
+	}
+	if a.modify {
+		permissions = append(permissions, orderService.PermissionModify)
+	}
+	if a.transitions {
+		permissions = append(permissions, orderService.PermissionConfirm, orderService.PermissionComplete, orderService.PermissionCancel)
+	}
+	if a.returns {
+		permissions = append(permissions, orderService.PermissionReturn)
+	}
+	return identity.Authorization{Permissions: permissions, Stores: []model.StoreScope{{StoreID: "store-1"}}}, nil
+}
+
+type orderHTTPRepository struct {
+	publication *model.MenuPublication
+	commands    []model.OrderCreateCommand
+}
+
+func (r *orderHTTPRepository) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
+	return r.publication, nil
+}
+func (r *orderHTTPRepository) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
+	r.commands = append(r.commands, command)
+	command.Order.OrderNo = "O-" + command.Order.ID
+	return model.OrderCreateResult{Order: command.Order}, nil
+}
+func (r *orderHTTPRepository) SetOrderHeld(_ context.Context, command model.OrderHeldCommand) (model.OrderHeldResult, error) {
+	return model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}, nil
+}
+func (r *orderHTTPRepository) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
+	return model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: model.OrderStatusDraft, ToStatus: command.ToStatus}, nil
+}
+func (r *orderHTTPRepository) LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error) {
+	return &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft}, nil
+}
+func (r *orderHTTPRepository) AddOrderItems(_ context.Context, command model.OrderAddItemsCommand) (model.OrderAddItemsResult, error) {
+	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items}, nil
+}
+func (r *orderHTTPRepository) ReturnOrderItem(_ context.Context, command model.OrderReturnItemCommand) (model.OrderReturnItemResult, error) {
+	return model.OrderReturnItemResult{ReturnID: "return-1", OrderID: command.OrderID, OrderItemID: command.OrderItemID, Quantity: command.Quantity, CumulativeQuantity: command.Quantity, ReturnAmount: 250, ItemStatus: "returned"}, nil
+}
+
+type orderHTTPEnvelope struct {
+	Code int             `json:"code"`
+	Data json.RawMessage `json:"data"`
+}
+
+func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
+	snapshot := model.MenuSnapshot{SchemaVersion: 2, StoreID: "store-1", Version: 1, Categories: []model.DraftMenuCategory{{Products: []model.DraftMenuProduct{{
+		ID: "product-1", Code: "coffee", Name: "Coffee", ProductType: "standard",
+		SKUs:       []model.DraftMenuSKU{{ID: "sku-1", Code: "hot", Name: "Hot", FinalPriceAmount: 250, Available: true, SpecValueIDs: []string{}}},
+		SpecGroups: []model.DraftMenuSpecGroup{}, ModifierGroups: []model.DraftMenuModifierGroup{},
+	}}}}}
+	snapshotJSON, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := &orderHTTPRepository{publication: &model.MenuPublication{ID: "publication-1", TenantID: "tenant-1", StoreID: "store-1", Snapshot: snapshotJSON}}
+	authorization := &orderHTTPAuthorization{allowed: true}
+	service, err := orderService.NewService(repository, authorization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorization.modify = true
+	authorization.transitions = true
+	authorization.returns = true
+	server := ghttp.GetServer("order-http-test")
+	server.SetPort(0)
+	server.SetDumpRouterMap(false)
+	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
+	server.Group("/", func(group *ghttp.RouterGroup) {
+		group.Group("/", func(protected *ghttp.RouterGroup) {
+			protected.Middleware(appMiddleware.Authenticator(orderHTTPAuthenticator{}))
+			protected.Bind(NewV1(service))
+		})
+	})
+	if err = server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Shutdown()
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
+	body := `{"orderType":"takeaway","publicationId":"publication-1","guestCount":1,"note":"counter","items":[{"skuId":"sku-1","quantity":2,"note":"hot","modifiers":[],"combo":[]}]}`
+
+	if status, out := orderHTTPCall(t, base, "", "key-unauth", body); status != http.StatusUnauthorized || out.Code != 10002 {
+		t.Fatalf("unauthenticated=%d %#v", status, out)
+	}
+	if status, out := orderHTTPCall(t, base, "unselected", "key-unselected", body); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("unselected=%d %#v", status, out)
+	}
+	if status, out := orderHTTPCallAt(t, base, "store-2", "selected", "key-cross", body); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("cross-store=%d %#v", status, out)
+	}
+	if status, out := orderHTTPCall(t, base, "selected", "", body); status != http.StatusBadRequest || out.Code != 10001 {
+		t.Fatalf("missing idempotency key=%d %#v", status, out)
+	}
+
+	held := []byte(`{"held":true}`)
+	status, out := orderHTTPPatch(t, base, "store-1", "order-1", "selected", held)
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("hold order=%d %#v", status, out)
+	}
+	var heldResult model.OrderHeldResult
+	if err := json.Unmarshal(out.Data, &heldResult); err != nil || heldResult.OrderID != "order-1" || !heldResult.Held {
+		t.Fatalf("hold response=%s err=%v", out.Data, err)
+	}
+	addBody := `{"items":[{"skuId":"sku-1","quantity":1,"note":"extra","modifiers":[],"combo":[]}]}`
+	status, out = orderHTTPAddItems(t, base, "store-1", "order-1", "selected", "add-1", addBody)
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("add items=%d %#v", status, out)
+	}
+	var added model.OrderAddItemsResult
+	if err := json.Unmarshal(out.Data, &added); err != nil || added.OrderID != "order-1" || added.BatchNo != 2 || len(added.AddedItems) != 1 || added.AddedItems[0].TotalAmount != 250 {
+		t.Fatalf("add items response=%s err=%v", out.Data, err)
+	}
+	if status, out := orderHTTPAddItems(t, base, "store-1", "order-1", "selected", "", addBody); status != http.StatusBadRequest || out.Code != 10001 {
+		t.Fatalf("missing add idempotency=%d %#v", status, out)
+	}
+	returnBody := `{"quantity":1,"reason":"customer request"}`
+	status, out = orderHTTPReturnItem(t, base, "store-1", "order-1", "item-1", "selected", "return-1", returnBody)
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("return item=%d %#v", status, out)
+	}
+	var returned model.OrderReturnItemResult
+	if err := json.Unmarshal(out.Data, &returned); err != nil || returned.ReturnID != "return-1" || returned.ReturnAmount != 250 || returned.ItemStatus != "returned" {
+		t.Fatalf("return response=%s err=%v", out.Data, err)
+	}
+	if status, out := orderHTTPReturnItem(t, base, "store-1", "order-1", "item-1", "selected", "", returnBody); status != http.StatusBadRequest || out.Code != 10001 {
+		t.Fatalf("missing return idempotency=%d %#v", status, out)
+	}
+	authorization.returns = false
+	if status, out := orderHTTPReturnItem(t, base, "store-1", "order-1", "item-1", "selected", "return-denied", returnBody); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("revoked return permission=%d %#v", status, out)
+	}
+	authorization.modify = false
+	if status, out := orderHTTPPatch(t, base, "store-1", "order-1", "selected", []byte(`{"held":false}`)); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("revoked modify permission=%d %#v", status, out)
+	}
+	status, out = orderHTTPStatusPatch(t, base, "store-1", "order-1", "selected", []byte(`{"status":"confirmed"}`))
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("confirm order=%d %#v", status, out)
+	}
+	var transitioned model.OrderTransitionResult
+	if err := json.Unmarshal(out.Data, &transitioned); err != nil || transitioned.OrderID != "order-1" || transitioned.FromStatus != model.OrderStatusDraft || transitioned.ToStatus != model.OrderStatusConfirmed {
+		t.Fatalf("transition response=%s err=%v", out.Data, err)
+	}
+	authorization.transitions = false
+	if status, out := orderHTTPStatusPatch(t, base, "store-1", "order-1", "selected", []byte(`{"status":"completed"}`)); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("revoked complete permission=%d %#v", status, out)
+	}
+	if status, out := orderHTTPCall(t, base, "selected", "key-empty", `{"orderType":"takeaway","publicationId":"publication-1","guestCount":1,"items":[]}`); status != http.StatusBadRequest || out.Code != 10001 {
+		t.Fatalf("empty items=%d %#v", status, out)
+	}
+
+	status, out = orderHTTPCall(t, base, "selected", "create-1", body)
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("create=%d %#v", status, out)
+	}
+	var result model.OrderCreateResult
+	if err = json.Unmarshal(out.Data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Order.StoreID != "store-1" || result.Order.OrderType != model.OrderTypeTakeaway || result.Order.FulfillmentType != model.OrderTypeTakeaway || result.Order.TotalAmount != 500 || len(result.Order.Items) != 1 {
+		t.Fatalf("response=%#v", result)
+	}
+	if len(repository.commands) != 1 || repository.commands[0].RequestID != "create-1" || repository.commands[0].Order.Note != "counter" || repository.commands[0].Order.Items[0].Note != "hot" || len(repository.commands[0].RequestSHA256) != 64 {
+		t.Fatalf("command=%#v", repository.commands)
+	}
+
+	authorization.allowed = false
+	if status, out = orderHTTPCall(t, base, "selected", "key-revoked", body); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("revoked permission=%d %#v", status, out)
+	}
+	if len(repository.commands) != 1 {
+		t.Fatalf("revoked request reached repository: %d", len(repository.commands))
+	}
+}
+
+func orderHTTPReturnItem(t *testing.T, base, storeID, orderID, itemID, token, key, body string) (int, orderHTTPEnvelope) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/items/"+itemID+"/returns", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+token)
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	encoded, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope orderHTTPEnvelope
+	if err = json.Unmarshal(encoded, &envelope); err != nil {
+		t.Fatalf("body=%s err=%v", encoded, err)
+	}
+	return response.StatusCode, envelope
+}
+
+func orderHTTPAddItems(t *testing.T, base, storeID, orderID, token, key, body string) (int, orderHTTPEnvelope) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/items", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+token)
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	encoded, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope orderHTTPEnvelope
+	if err = json.Unmarshal(encoded, &envelope); err != nil {
+		t.Fatalf("body=%s err=%v", encoded, err)
+	}
+	return response.StatusCode, envelope
+}
+
+func orderHTTPStatusPatch(t *testing.T, base, storeID, orderID, token string, body []byte) (int, orderHTTPEnvelope) {
+	t.Helper()
+	return orderHTTPPatchAt(t, base, storeID, orderID, "status", token, body)
+}
+
+func orderHTTPPatch(t *testing.T, base, storeID, orderID, token string, body []byte) (int, orderHTTPEnvelope) {
+	t.Helper()
+	return orderHTTPPatchAt(t, base, storeID, orderID, "held", token, body)
+}
+
+func orderHTTPPatchAt(t *testing.T, base, storeID, orderID, action, token string, body []byte) (int, orderHTTPEnvelope) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPatch, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/"+action, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	encoded, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope orderHTTPEnvelope
+	if err = json.Unmarshal(encoded, &envelope); err != nil {
+		t.Fatalf("body=%s err=%v", encoded, err)
+	}
+	return response.StatusCode, envelope
+}
+
+func orderHTTPCall(t *testing.T, base, token, key, body string) (int, orderHTTPEnvelope) {
+	t.Helper()
+	return orderHTTPCallAt(t, base, "store-1", token, key, body)
+}
+
+func orderHTTPCallAt(t *testing.T, base, storeID, token, key, body string) (int, orderHTTPEnvelope) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	encoded, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope orderHTTPEnvelope
+	if err = json.Unmarshal(encoded, &envelope); err != nil {
+		t.Fatalf("body=%s err=%v", encoded, err)
+	}
+	return response.StatusCode, envelope
+}

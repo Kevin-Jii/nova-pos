@@ -1,0 +1,345 @@
+package identity
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"api-server/internal/dao"
+	"api-server/internal/model"
+	"api-server/internal/model/do"
+	"api-server/internal/model/entity"
+
+	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/os/gtime"
+)
+
+type MySQLRepository struct{}
+
+func NewMySQLRepository() *MySQLRepository {
+	return &MySQLRepository{}
+}
+
+func (r *MySQLRepository) FindUserByTenantUsername(
+	ctx context.Context,
+	tenantCode, username string,
+) (*model.UserIdentity, error) {
+	var row entity.Users
+	usersColumns := dao.Users.Columns()
+	tenantsColumns := dao.Tenants.Columns()
+	err := dao.Users.Ctx(ctx).
+		InnerJoin(dao.Tenants.Table()+" t", "t."+tenantsColumns.Id+"="+dao.Users.Table()+"."+usersColumns.TenantId).
+		Fields(dao.Users.Table()+".*").
+		Where(do.Users{Username: username}).
+		Where("t."+tenantsColumns.Code, tenantCode).
+		Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query login user")
+	}
+	if row.Id == "" {
+		return nil, nil
+	}
+	return userIdentityFromEntity(row), nil
+}
+
+func (r *MySQLRepository) FindUserByID(ctx context.Context, tenantID, userID string) (*model.UserIdentity, error) {
+	var row entity.Users
+	err := dao.Users.Ctx(ctx).
+		Where(do.Users{Id: userID, TenantId: tenantID}).
+		Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query user by id")
+	}
+	if row.Id == "" {
+		return nil, nil
+	}
+	return userIdentityFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateSession(ctx context.Context, session model.AuthSession) error {
+	_, err := dao.AuthSessions.Ctx(ctx).Data(do.AuthSessions{
+		Id: session.ID, TenantId: session.TenantID, UserId: session.UserID,
+		RefreshTokenHash: session.RefreshTokenHash, TokenVersion: session.TokenVersion,
+		DeviceId: session.DeviceID, UserAgent: session.UserAgent, IpAddress: session.IPAddress,
+		ExpiresAt: gtime.New(session.ExpiresAt), LastUsedAt: gtime.Now(),
+	}).Insert()
+	if err != nil {
+		return gerror.Wrap(err, "insert authentication session")
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.AuthSession, error) {
+	var row entity.AuthSessions
+	err := dao.AuthSessions.Ctx(ctx).
+		Where(do.AuthSessions{RefreshTokenHash: refreshHash}).
+		Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query authentication session")
+	}
+	return authSessionFromEntity(row), nil
+}
+
+func (r *MySQLRepository) FindSessionByID(ctx context.Context, sessionID string) (*model.AuthSession, error) {
+	var row entity.AuthSessions
+	err := dao.AuthSessions.Ctx(ctx).
+		Where(do.AuthSessions{Id: sessionID}).
+		Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query authentication session by id")
+	}
+	return authSessionFromEntity(row), nil
+}
+
+func (r *MySQLRepository) RotateRefreshToken(
+	ctx context.Context,
+	sessionID, oldHash, newHash string,
+	usedAt, expiresAt time.Time,
+) (bool, error) {
+	columns := dao.AuthSessions.Columns()
+	result, err := dao.AuthSessions.Ctx(ctx).
+		Where(do.AuthSessions{Id: sessionID, RefreshTokenHash: oldHash}).
+		WhereNull(columns.RevokedAt).
+		WhereGT(columns.ExpiresAt, gtime.New(usedAt)).
+		Data(do.AuthSessions{
+			RefreshTokenHash: newHash,
+			LastUsedAt:       gtime.New(usedAt),
+			ExpiresAt:        gtime.New(expiresAt),
+		}).Update()
+	if err != nil {
+		return false, gerror.Wrap(err, "update refresh token")
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, gerror.Wrap(err, "read refresh token update result")
+	}
+	return rows == 1, nil
+}
+
+func (r *MySQLRepository) RevokeSession(ctx context.Context, sessionID string, revokedAt time.Time) error {
+	_, err := dao.AuthSessions.Ctx(ctx).
+		Where(do.AuthSessions{Id: sessionID}).
+		WhereNull(dao.AuthSessions.Columns().RevokedAt).
+		Data(do.AuthSessions{RevokedAt: gtime.New(revokedAt)}).
+		Update()
+	if err != nil {
+		return gerror.Wrap(err, "revoke authentication session")
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindActiveRoleGrants(
+	ctx context.Context,
+	tenantID, userID string,
+) ([]model.RoleGrant, error) {
+	var roleRows []entity.Roles
+	var (
+		roleColumns     = dao.Roles.Columns()
+		userRoleColumns = dao.UserRoles.Columns()
+		userColumns     = dao.Users.Columns()
+	)
+	err := dao.Roles.Ctx(ctx).
+		InnerJoin(dao.UserRoles.Table()+" ur",
+			"ur."+userRoleColumns.RoleId+"="+dao.Roles.Table()+"."+roleColumns.Id+
+				" AND ur."+userRoleColumns.TenantId+"="+dao.Roles.Table()+"."+roleColumns.TenantId).
+		InnerJoin(dao.Users.Table()+" u",
+			"u."+userColumns.Id+"=ur."+userRoleColumns.UserId+
+				" AND u."+userColumns.TenantId+"=ur."+userRoleColumns.TenantId).
+		Fields(dao.Roles.Table()+".*").
+		Where(dao.Roles.Table()+"."+roleColumns.TenantId, tenantID).
+		Where(dao.Roles.Table()+"."+roleColumns.Status, activeStatus).
+		Where("ur."+userRoleColumns.TenantId, tenantID).
+		Where("ur."+userRoleColumns.UserId, userID).
+		Where("u."+userColumns.TenantId, tenantID).
+		Where("u."+userColumns.Id, userID).
+		Where("u."+userColumns.Status, activeStatus).
+		Order(dao.Roles.Table() + "." + roleColumns.Id).
+		Scan(&roleRows)
+	if err != nil {
+		return nil, gerror.Wrap(err, "query active roles")
+	}
+
+	grants := make([]model.RoleGrant, 0, len(roleRows))
+	for _, role := range roleRows {
+		var (
+			permissionRows []entity.Permissions
+			menuRows       []entity.Menus
+		)
+		if err = r.findRolePermissions(ctx, tenantID, role.Id, &permissionRows); err != nil {
+			return nil, err
+		}
+		if err = r.findRoleMenus(ctx, tenantID, role.Id, &menuRows); err != nil {
+			return nil, err
+		}
+		grant := model.RoleGrant{RoleID: role.Id, DataScope: role.DataScope}
+		for _, permission := range permissionRows {
+			grant.PermissionCodes = append(grant.PermissionCodes, permission.Code)
+		}
+		for _, menu := range menuRows {
+			grant.MenuCodes = append(grant.MenuCodes, menu.Code)
+		}
+		grants = append(grants, grant)
+	}
+	return grants, nil
+}
+
+func (r *MySQLRepository) findRolePermissions(
+	ctx context.Context,
+	tenantID, roleID string,
+	rows *[]entity.Permissions,
+) error {
+	var (
+		permissionColumns     = dao.Permissions.Columns()
+		rolePermissionColumns = dao.RolePermissions.Columns()
+		roleColumns           = dao.Roles.Columns()
+	)
+	err := dao.Permissions.Ctx(ctx).
+		InnerJoin(dao.RolePermissions.Table()+" rp",
+			"rp."+rolePermissionColumns.PermissionId+"="+dao.Permissions.Table()+"."+permissionColumns.Id).
+		InnerJoin(dao.Roles.Table()+" r",
+			"r."+roleColumns.Id+"=rp."+rolePermissionColumns.RoleId+
+				" AND r."+roleColumns.TenantId+"=rp."+rolePermissionColumns.TenantId).
+		Fields(dao.Permissions.Table()+".*").
+		Where("rp."+rolePermissionColumns.TenantId, tenantID).
+		Where("rp."+rolePermissionColumns.RoleId, roleID).
+		Where("r."+roleColumns.TenantId, tenantID).
+		Where("r."+roleColumns.Status, activeStatus).
+		Order(dao.Permissions.Table() + "." + permissionColumns.Code).
+		Scan(rows)
+	if err != nil {
+		return gerror.Wrap(err, "query role permissions")
+	}
+	return nil
+}
+
+func (r *MySQLRepository) findRoleMenus(
+	ctx context.Context,
+	tenantID, roleID string,
+	rows *[]entity.Menus,
+) error {
+	var (
+		menuColumns     = dao.Menus.Columns()
+		roleMenuColumns = dao.RoleMenus.Columns()
+		roleColumns     = dao.Roles.Columns()
+	)
+	err := dao.Menus.Ctx(ctx).
+		InnerJoin(dao.RoleMenus.Table()+" rm",
+			"rm."+roleMenuColumns.MenuId+"="+dao.Menus.Table()+"."+menuColumns.Id).
+		InnerJoin(dao.Roles.Table()+" r",
+			"r."+roleColumns.Id+"=rm."+roleMenuColumns.RoleId+
+				" AND r."+roleColumns.TenantId+"=rm."+roleMenuColumns.TenantId).
+		Fields(dao.Menus.Table()+".*").
+		Where("rm."+roleMenuColumns.TenantId, tenantID).
+		Where("rm."+roleMenuColumns.RoleId, roleID).
+		Where("r."+roleColumns.TenantId, tenantID).
+		Where("r."+roleColumns.Status, activeStatus).
+		Order(dao.Menus.Table() + "." + menuColumns.SortOrder).
+		Order(dao.Menus.Table() + "." + menuColumns.Code).
+		Scan(rows)
+	if err != nil {
+		return gerror.Wrap(err, "query role menus")
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.MenuDefinition, error) {
+	var rows []entity.Menus
+	columns := dao.Menus.Columns()
+	if err := dao.Menus.Ctx(ctx).
+		Order(columns.SortOrder).
+		Order(columns.Code).
+		Scan(&rows); err != nil {
+		return nil, gerror.Wrap(err, "query menu definitions")
+	}
+	definitions := make([]model.MenuDefinition, 0, len(rows))
+	for _, row := range rows {
+		definitions = append(definitions, model.MenuDefinition{
+			ID: row.Id, ParentID: row.ParentId, Code: row.Code, Name: row.Name,
+			Route: row.Route, Icon: row.Icon, PermissionCode: row.PermissionCode,
+			Type: row.MenuType, SortOrder: row.SortOrder, Visible: row.Visible == activeStatus,
+		})
+	}
+	return definitions, nil
+}
+
+func (r *MySQLRepository) FindAccessibleStores(
+	ctx context.Context,
+	tenantID, userID, dataScope string,
+) ([]model.StoreScope, error) {
+	var rows []entity.Stores
+	var (
+		storeColumns = dao.Stores.Columns()
+		userColumns  = dao.Users.Columns()
+	)
+	query := dao.Stores.Ctx(ctx).
+		InnerJoin(dao.Users.Table()+" u",
+			"u."+userColumns.TenantId+"="+dao.Stores.Table()+"."+storeColumns.TenantId).
+		Fields(dao.Stores.Table()+".*").
+		Where(dao.Stores.Table()+"."+storeColumns.TenantId, tenantID).
+		Where(dao.Stores.Table()+"."+storeColumns.Status, activeStatus).
+		Where("u."+userColumns.TenantId, tenantID).
+		Where("u."+userColumns.Id, userID).
+		Where("u."+userColumns.Status, activeStatus)
+	if dataScope != DataScopeTenant {
+		scopeColumns := dao.UserStoreScopes.Columns()
+		query = query.
+			InnerJoin(dao.UserStoreScopes.Table()+" uss",
+				"uss."+scopeColumns.StoreId+"="+dao.Stores.Table()+"."+storeColumns.Id+
+					" AND uss."+scopeColumns.TenantId+"="+dao.Stores.Table()+"."+storeColumns.TenantId+
+					" AND uss."+scopeColumns.UserId+"=u."+userColumns.Id).
+			Where("uss."+scopeColumns.TenantId, tenantID).
+			Where("uss."+scopeColumns.UserId, userID)
+	}
+	if err := query.Order(dao.Stores.Table() + "." + storeColumns.Code).Scan(&rows); err != nil {
+		return nil, gerror.Wrap(err, "query accessible stores")
+	}
+	stores := make([]model.StoreScope, 0, len(rows))
+	for _, row := range rows {
+		stores = append(stores, model.StoreScope{StoreID: row.Id, Code: row.Code, Name: row.Name})
+	}
+	return stores, nil
+}
+
+func userIdentityFromEntity(row entity.Users) *model.UserIdentity {
+	return &model.UserIdentity{
+		ID: row.Id, TenantID: row.TenantId, Username: row.Username,
+		DisplayName: row.DisplayName, PasswordHash: row.PasswordHash,
+		Status: uint8(row.Status), TokenVersion: row.TokenVersion,
+	}
+}
+
+func authSessionFromEntity(row entity.AuthSessions) *model.AuthSession {
+	if row.Id == "" || row.ExpiresAt == nil {
+		return nil
+	}
+	result := &model.AuthSession{
+		ID: row.Id, TenantID: row.TenantId, UserID: row.UserId,
+		RefreshTokenHash: row.RefreshTokenHash, TokenVersion: row.TokenVersion,
+		DeviceID: row.DeviceId, UserAgent: row.UserAgent, IPAddress: row.IpAddress,
+		ExpiresAt: row.ExpiresAt.Time,
+	}
+	if row.RevokedAt != nil {
+		revokedAt := row.RevokedAt.Time
+		result.RevokedAt = &revokedAt
+	}
+	return result
+}
+
+var (
+	_ IdentityRepository      = (*MySQLRepository)(nil)
+	_ AuthorizationRepository = (*MySQLRepository)(nil)
+)

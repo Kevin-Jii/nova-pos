@@ -1,48 +1,2592 @@
 openapi: 3.0.3
 info:
   title: Nova POS Cloud API
-  version: 0.1.0
-  description: Multi-tenant commerce and cashier API contract.
+  version: 1.7.0
+  description: Nova POS multi-tenant restaurant cloud API. Only implemented endpoints are published here.
 servers:
-  - url: http://localhost:8000/api/v1
+  - url: http://localhost:8000
 paths:
-  /health:
+  /api/v1/health:
     get:
       operationId: getHealth
+      tags: [System]
       responses:
         '200':
           description: Service health
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/HealthResponse'
-  /products:
-    get:
-      operationId: listProducts
-      security: [{ bearerAuth: [] }]
+              schema: { $ref: '#/components/schemas/HealthEnvelope' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
       responses:
         '200':
-          description: Product list
+          description: Authenticated user and a new token pair
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Product' }
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshAccessToken
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: Rotated refresh token and a new access token without store scope
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current access-token session revoked
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogoutEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/auth/select-store:
+    post:
+      operationId: selectStore
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SelectStoreRequest' }
+      responses:
+        '200':
+          description: New access token scoped to a freshly authorized store; the refresh token is not rotated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SelectStoreEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/me:
+    get:
+      operationId: getCurrentUser
+      tags: [Current User]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Trusted current tenant, user, selected store, and effective data scope
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CurrentUserEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/me/stores:
+    get:
+      operationId: listMyStores
+      tags: [Current User]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active stores accessible under the user's current database authorization
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoresEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/me/permissions:
+    get:
+      operationId: listMyPermissions
+      tags: [Current User]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Deduplicated permission codes from active roles
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PermissionsEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/me/menus:
+    get:
+      operationId: getMyMenus
+      tags: [Current User]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Authorized visible menu tree including required ancestors
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenusEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/categories:
+    post:
+      operationId: createCatalogCategory
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogCategoryRequest' }
+      responses:
+        '200':
+          description: Category created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogCategoryEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/categories/{categoryId}:
+    get:
+      operationId: getCatalogCategory
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      responses:
+        '200':
+          description: Tenant-scoped category
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogCategoryEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/products:
+    post:
+      operationId: createCatalogProduct
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogProductRequest' }
+      responses:
+        '200':
+          description: Product created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/products/{productId}:
+    get:
+      operationId: getCatalogProduct
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/ProductId' }
+      responses:
+        '200':
+          description: Tenant-scoped product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/skus:
+    post:
+      operationId: createCatalogSKU
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write. Money is an int64 minimum-currency-unit value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogSKURequest' }
+      responses:
+        '200':
+          description: SKU created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSKUEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/skus/{skuId}:
+    get:
+      operationId: getCatalogSKU
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/SkuId' }
+      responses:
+        '200':
+          description: Tenant-scoped SKU
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSKUEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/spec-groups:
+    post:
+      operationId: createCatalogSpecGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogSpecGroupRequest' }
+      responses:
+        '200':
+          description: Specification group created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/spec-groups/{specGroupId}:
+    get:
+      operationId: getCatalogSpecGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/SpecGroupId' }
+      responses:
+        '200':
+          description: Tenant-scoped specification group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecGroupEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/spec-values:
+    post:
+      operationId: createCatalogSpecValue
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogSpecValueRequest' }
+      responses:
+        '200':
+          description: Specification value created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecValueEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/spec-values/{specValueId}:
+    get:
+      operationId: getCatalogSpecValue
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/SpecValueId' }
+      responses:
+        '200':
+          description: Tenant-scoped specification value
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecValueEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/products/{productId}/spec-groups:
+    post:
+      operationId: bindCatalogProductSpecGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      parameters:
+        - { $ref: '#/components/parameters/ProductId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BindCatalogProductSpecGroupRequest' }
+      responses:
+        '200':
+          description: Specification group bound to product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductSpecGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/skus/{skuId}/spec-values:
+    post:
+      operationId: bindCatalogSKUSpecValue
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      parameters:
+        - { $ref: '#/components/parameters/SkuId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BindCatalogSKUSpecValueRequest' }
+      responses:
+        '200':
+          description: Specification value bound to SKU
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSKUSpecValueEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/modifier-groups:
+    post:
+      operationId: createCatalogModifierGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogModifierGroupRequest' }
+      responses:
+        '200':
+          description: Modifier group created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/modifier-groups/{modifierGroupId}:
+    get:
+      operationId: getCatalogModifierGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/ModifierGroupId' }
+      responses:
+        '200':
+          description: Tenant-scoped modifier group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierGroupEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/modifiers:
+    post:
+      operationId: createCatalogModifier
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write. Money is an int64 minimum-currency-unit value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogModifierRequest' }
+      responses:
+        '200':
+          description: Modifier item created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/modifiers/{modifierId}:
+    get:
+      operationId: getCatalogModifier
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/ModifierId' }
+      responses:
+        '200':
+          description: Tenant-scoped modifier item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/products/{productId}/modifier-groups:
+    post:
+      operationId: bindCatalogProductModifierGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write. Nullable min/max override the modifier-group defaults only when provided.
+      parameters:
+        - { $ref: '#/components/parameters/ProductId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BindCatalogProductModifierGroupRequest' }
+      responses:
+        '200':
+          description: Modifier group bound to product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductModifierGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combos:
+    post:
+      operationId: createCatalogCombo
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogComboRequest' }
+      responses:
+        '200':
+          description: Combo created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combos/{comboId}:
+    get:
+      operationId: getCatalogCombo
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/ComboId' }
+      responses:
+        '200':
+          description: Tenant-scoped combo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combos/{comboId}/groups:
+    post:
+      operationId: createCatalogComboGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write.
+      parameters:
+        - { $ref: '#/components/parameters/ComboId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogComboGroupRequest' }
+      responses:
+        '200':
+          description: Combo group created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combo-groups/{comboGroupId}:
+    get:
+      operationId: getCatalogComboGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/ComboGroupId' }
+      responses:
+        '200':
+          description: Tenant-scoped combo group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboGroupEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combo-groups/{comboGroupId}/options:
+    post:
+      operationId: createCatalogComboOption
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.write. priceDeltaAmount is an int64 minimum-currency-unit value and may be negative.
+      parameters:
+        - { $ref: '#/components/parameters/ComboGroupId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCatalogComboOptionRequest' }
+      responses:
+        '200':
+          description: Combo option created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboOptionEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combo-options/{comboOptionId}:
+    get:
+      operationId: getCatalogComboOption
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { $ref: '#/components/parameters/ComboOptionId' }
+      responses:
+        '200':
+          description: Tenant-scoped combo option
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboOptionEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/skus/{skuId}/override:
+    get:
+      operationId: getStoreSKUOverride
+      tags: [Store Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read and a selected-store claim equal to storeId.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - { $ref: '#/components/parameters/SkuId' }
+      responses:
+        '200':
+          description: Nullable per-store SKU price and availability overrides
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreSKUOverrideEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: putStoreSKUOverride
+      tags: [Store Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write and a selected-store claim equal to storeId. A null or omitted field inherits the catalog value.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - { $ref: '#/components/parameters/SkuId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutStoreSKUOverrideRequest' }
+      responses:
+        '200':
+          description: Store SKU override replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreSKUOverrideEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/menu/draft:
+    get:
+      operationId: getStoreDraftMenu
+      tags: [Store Menu]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read and a selected-store claim equal to storeId.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+      responses:
+        '200':
+          description: Active catalog projection with store price and availability overrides
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DraftMenuEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/menu/publish:
+    post:
+      operationId: publishStoreMenu
+      tags: [Store Menu]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.publish and a selected-store claim equal to storeId.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Newly published or existing idempotent immutable publication
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuPublicationEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/menu/published/latest:
+    get:
+      operationId: getLatestPublishedStoreMenu
+      tags: [Store Menu]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read and a selected-store claim equal to storeId.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+      responses:
+        '200':
+          description: Latest immutable store menu publication
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuPublicationEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders:
+    post:
+      operationId: createOrder
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Creates a dine-in, takeaway, or quick-sale order using server-side pricing from an immutable menu publication. Requires a selected-store claim equal to storeId and fresh order.create permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Tenant-scoped request identifier. Reusing it with the same normalized request replays the result; a different request conflicts.
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+      responses:
+        '200':
+          description: Newly created order or a completed idempotent replay
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderCreateEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/held:
+    patch:
+      operationId: setOrderHeld
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Holds or resumes a draft order. Requires a selected-store claim equal to storeId and fresh order.modify permission. Repeating the current held value or modifying a non-draft order conflicts.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetOrderHeldRequest' }
+      responses:
+        '200':
+          description: Updated held state
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderHeldEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/status:
+    patch:
+      operationId: transitionOrder
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Transitions a non-held order along draft → confirmed → preparing → ready → completed, or cancels a draft/confirmed order. Confirm/preparing/ready require order.confirm, completed requires order.complete, and canceled requires order.cancel.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransitionOrderRequest' }
+      responses:
+        '200':
+          description: Applied order status transition
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderTransitionEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/items:
+    post:
+      operationId: addOrderItems
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Adds a new item batch to a non-held draft or confirmed order using the order's original immutable menu publication. Requires fresh order.modify permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Tenant-scoped add-items request identifier. Same normalized items replay the result; different items conflict.
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddOrderItemsRequest' }
+      responses:
+        '200':
+          description: Added item batch or completed idempotent replay
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderAddItemsEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/items/{itemId}/returns:
+    post:
+      operationId: returnOrderItem
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Returns a quantity from an original order item on a non-held confirmed, preparing, or ready order. Requires fresh order.return permission. This records a food-item return and adjusts order amounts; it does not refund a payment.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Tenant-scoped item-return request identifier. The same normalized item, quantity, and reason replay the result; different input conflicts.
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnOrderItemRequest' }
+      responses:
+        '200':
+          description: Recorded item return or completed idempotent replay
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderReturnItemEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/cash-drawers:
+    parameters:
+      - { $ref: '#/components/parameters/StoreId' }
+    get:
+      operationId: listCashDrawers
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Lists store cash drawers. Requires fresh shift.read permission.
+      responses:
+        '200':
+          description: Cash drawers
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashDrawerListEnvelope' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      operationId: createCashDrawer
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Creates a store cash drawer and an append-only audit event. Requires fresh cash.manage permission.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateCashDrawerRequest' } } }
+      responses:
+        '200':
+          description: Created cash drawer
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashDrawerEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts:
+    post:
+      operationId: openCashShift
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Opens one shift on an active drawer, records non-zero opening float as the first signed cash movement, and appends an audit event. Requires fresh shift.open permission. Concurrent open attempts on one drawer conflict.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OpenShiftRequest' } } }
+      responses:
+        '200':
+          description: Opened cash shift
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShiftEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts/{shiftId}/close:
+    post:
+      operationId: closeCashShift
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Closes an open shift. Expected cash is the sum of its signed append-only cash movements; variance is actual minus expected. Requires fresh shift.close permission and appends an audit event.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CloseShiftRequest' } } }
+      responses:
+        '200':
+          description: Closed and reconciled shift
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShiftEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/payments/cash:
+    post:
+      operationId: createCashPayment
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Creates a succeeded cash payment, records the tendered and change amounts, appends the cash sale movement and audit event, or returns a completed idempotent replay. Requires fresh payment.cash.create permission and an open shift owned by the cashier.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCashPaymentRequest' }
+      responses:
+        '200':
+          description: Created cash payment or completed idempotent replay
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashPaymentEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/refunds/cash:
+    post:
+      operationId: requestCashRefund
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Creates a pending partial or full cash-refund request against a succeeded cash payment belonging to the order, or returns a completed idempotent replay. Pending, approved, and completed refunds reserve refundable capacity; rejected refunds release it. Requires fresh refund.cash.create permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RequestCashRefundRequest' } } }
+      responses:
+        '200':
+          description: Created pending cash-refund request or completed idempotent replay
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashRefundEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/refunds/{refundId}/decision:
+    post:
+      operationId: decideCashRefund
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Approves or rejects a pending cash-refund request, or returns a completed idempotent replay. Approval keeps the amount reserved; rejection releases it. Requires fresh refund.approve permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: refundId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DecideCashRefundRequest' } } }
+      responses:
+        '200':
+          description: Approved or rejected cash-refund request, or completed idempotent replay
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashRefundEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/refunds/{refundId}/complete:
+    post:
+      operationId: completeCashRefund
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Completes an approved cash refund, creates a succeeded refund transaction, records a negative cash_refund movement, and appends an audit event, or returns a completed idempotent replay. The shift must be open and owned by the cashier. Requires fresh refund.cash.create permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: refundId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CompleteCashRefundRequest' } } }
+      responses:
+        '200':
+          description: Completed cash refund and succeeded refund transaction, or completed idempotent replay
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashRefundCompletionEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/audit-events:
+    get:
+      operationId: listAuditEvents
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Lists append-only operation audit events for the selected store in reverse chronological order. Requires fresh audit.read permission; tenant and store scope are enforced by the service and repository.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - { name: action, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: resourceType, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: resourceId, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: requestId, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Filtered page of store audit events
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuditEventPageEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/dining/areas:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
+    get:
+      operationId: listDiningAreas
+      tags: [Dining]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Dining areas, content: { application/json: { schema: { $ref: '#/components/schemas/DiningAreaListEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      operationId: createDiningArea
+      tags: [Dining]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateDiningAreaRequest' } } }
+      responses:
+        '200': { description: Created area, content: { application/json: { schema: { $ref: '#/components/schemas/DiningAreaEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/dining/tables:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
+    get:
+      operationId: listDiningTables
+      tags: [Dining]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: areaId
+          in: query
+          schema: { type: string, maxLength: 26 }
+      responses:
+        '200': { description: Tables with derived occupancy and open session, content: { application/json: { schema: { $ref: '#/components/schemas/DiningTableListEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      operationId: createDiningTable
+      tags: [Dining]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateDiningTableRequest' } } }
+      responses:
+        '200': { description: Created table, content: { application/json: { schema: { $ref: '#/components/schemas/DiningTableEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/dining/tables/{tableId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
+      - name: tableId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 26 }
+    post:
+      operationId: openDiningSession
+      tags: [Dining]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OpenDiningSessionRequest' } } }
+      responses:
+        '200': { description: Opened session, content: { application/json: { schema: { $ref: '#/components/schemas/DiningSessionEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/dining/sessions/{sessionId}/close:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
+      - name: sessionId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 26 }
+    post:
+      operationId: closeDiningSession
+      tags: [Dining]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Closed session, content: { application/json: { schema: { $ref: '#/components/schemas/DiningSessionEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
 components:
+  parameters:
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    SkuId:
+      name: skuId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    SpecGroupId:
+      name: specGroupId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    SpecValueId:
+      name: specValueId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    ModifierGroupId:
+      name: modifierGroupId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    ModifierId:
+      name: modifierId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    StoreId:
+      name: storeId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    ComboId:
+      name: comboId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    ComboGroupId:
+      name: comboGroupId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
+    ComboOptionId:
+      name: comboOptionId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 26 }
   securitySchemes:
-    bearerAuth: { type: http, scheme: bearer }
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    RequestId:
+      description: Request correlation identifier
+      schema: { type: string }
+  responses:
+    InvalidRequest:
+      description: Request validation failed
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthenticated:
+      description: Missing, invalid, stale, expired, or revoked authentication
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated user is not authorized for the requested resource
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Tenant-scoped resource was not found
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: A unique business key or current resource state conflicts with the request
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    InternalError:
+      description: Internal service error
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
-    HealthResponse:
+    CreateDiningAreaRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        sortOrder: { type: integer, format: int32, default: 0 }
+    DiningArea:
+      type: object
+      required: [id, storeId, code, name, sortOrder, status, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        storeId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateDiningTableRequest:
+      type: object
+      required: [areaId, code, name, capacity]
+      properties:
+        areaId: { type: string, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        capacity: { type: integer, minimum: 1, maximum: 65535 }
+        sortOrder: { type: integer, format: int32, default: 0 }
+    DiningTable:
+      type: object
+      required: [id, storeId, areaId, code, name, capacity, sortOrder, status, occupied, openSession, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        storeId: { type: string }
+        areaId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        capacity: { type: integer, minimum: 1 }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+        occupied: { type: boolean }
+        openSession:
+          allOf: [{ $ref: '#/components/schemas/DiningSession' }]
+          nullable: true
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    OpenDiningSessionRequest:
+      type: object
+      required: [guestCount]
+      properties:
+        guestCount: { type: integer, minimum: 1, maximum: 65535 }
+        note: { type: string, maxLength: 500, default: '' }
+    DiningSession:
+      type: object
+      required: [id, storeId, tableId, guestCount, status, openedBy, openedAt, note]
+      properties:
+        id: { type: string }
+        storeId: { type: string }
+        tableId: { type: string }
+        guestCount: { type: integer, minimum: 1 }
+        status: { type: string, enum: [open, closed] }
+        openedBy: { type: string }
+        openedAt: { type: string, format: date-time }
+        closedBy: { type: string }
+        closedAt: { type: string, format: date-time }
+        note: { type: string }
+    DiningAreaList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/DiningArea' } } }
+    DiningTableList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/DiningTable' } } }
+    DiningAreaEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/DiningArea' } } }]
+    DiningTableEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/DiningTable' } } }]
+    DiningSessionEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/DiningSession' } } }]
+    DiningAreaListEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/DiningAreaList' } } }]
+    DiningTableListEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/DiningTableList' } } }]
+    CreateCashDrawerRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        deviceId: { type: string, maxLength: 128, default: '' }
+    CashDrawer:
+      type: object
+      required: [id, tenantId, storeId, code, name, deviceId, status, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        deviceId: { type: string }
+        status: { type: integer, enum: [1, 2] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CashDrawerList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/CashDrawer' } } }
+    CashDrawerEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/CashDrawer' } } }]
+    CashDrawerListEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/CashDrawerList' } } }]
+    OpenShiftRequest:
+      type: object
+      required: [drawerId, openingFloatAmount]
+      properties:
+        drawerId: { type: string, minLength: 1, maxLength: 26 }
+        openingFloatAmount: { type: integer, format: int64, minimum: 0 }
+        note: { type: string, maxLength: 500, default: '' }
+    CloseShiftRequest:
+      type: object
+      required: [actualCashAmount]
+      properties:
+        actualCashAmount: { type: integer, format: int64, minimum: 0 }
+        note: { type: string, maxLength: 500, default: '' }
+    Shift:
+      type: object
+      required: [id, tenantId, storeId, drawerId, shiftNo, status, openedBy, openedAt, openingFloatAmount, note, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        drawerId: { type: string }
+        shiftNo: { type: string }
+        status: { type: string, enum: [open, closed] }
+        openedBy: { type: string }
+        openedAt: { type: string, format: date-time }
+        openingFloatAmount: { type: integer, format: int64, minimum: 0 }
+        closedBy: { type: string }
+        closedAt: { type: string, format: date-time }
+        expectedCashAmount: { type: integer, format: int64 }
+        actualCashAmount: { type: integer, format: int64, minimum: 0 }
+        varianceAmount: { type: integer, format: int64 }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ShiftEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/Shift' } } }]
+    CreateCashPaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [shiftId, amount, receivedAmount]
+      properties:
+        shiftId: { type: string, minLength: 1, maxLength: 26 }
+        amount: { type: integer, format: int64, minimum: 1 }
+        receivedAmount: { type: integer, format: int64, minimum: 1, description: Must be greater than or equal to amount. }
+    CashPaymentTransaction:
+      type: object
+      required: [id, tenantId, storeId, orderId, paymentIntentId, paymentAttemptId, shiftId, transactionNo, channel, amount, receivedAmount, changeAmount, status, cashierUserId, paidAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        orderId: { type: string }
+        paymentIntentId: { type: string }
+        paymentAttemptId: { type: string }
+        shiftId: { type: string }
+        transactionNo: { type: string }
+        channel: { type: string, enum: [cash] }
+        amount: { type: integer, format: int64, minimum: 1 }
+        receivedAmount: { type: integer, format: int64, minimum: 1 }
+        changeAmount: { type: integer, format: int64, minimum: 0 }
+        status: { type: string, enum: [succeeded] }
+        cashierUserId: { type: string }
+        paidAt: { type: string, format: date-time }
+    CashPaymentResult:
+      type: object
+      required: [payment, idempotent]
+      properties:
+        payment: { $ref: '#/components/schemas/CashPaymentTransaction' }
+        idempotent: { type: boolean }
+    CashPaymentEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/CashPaymentResult' }
+    RequestCashRefundRequest:
+      type: object
+      additionalProperties: false
+      required: [paymentTransactionId, amount, reason]
+      properties:
+        paymentTransactionId: { type: string, minLength: 1, maxLength: 26 }
+        amount: { type: integer, format: int64, minimum: 1, description: Requested refund amount in minimum currency units. }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    DecideCashRefundRequest:
+      type: object
+      additionalProperties: false
+      required: [approve]
+      properties:
+        approve: { type: boolean }
+        rejectionReason: { type: string, maxLength: 500, description: Required and non-empty when rejecting; must be omitted or empty when approving. }
+    CompleteCashRefundRequest:
+      type: object
+      additionalProperties: false
+      required: [shiftId]
+      properties:
+        shiftId: { type: string, minLength: 1, maxLength: 26, description: Open cash shift owned by the acting cashier. }
+    CashRefund:
+      type: object
+      required: [id, tenantId, storeId, orderId, paymentTransactionId, refundNo, requestedAmount, reason, status, requestedBy, requestedAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        orderId: { type: string }
+        paymentTransactionId: { type: string }
+        refundNo: { type: string }
+        requestedAmount: { type: integer, format: int64, minimum: 1 }
+        reason: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, completed] }
+        requestedBy: { type: string }
+        requestedAt: { type: string, format: date-time }
+        approvedBy: { type: string }
+        approvedAt: { type: string, format: date-time }
+        rejectedBy: { type: string }
+        rejectedAt: { type: string, format: date-time }
+        rejectionReason: { type: string }
+        completedAt: { type: string, format: date-time }
+    CashRefundTransaction:
+      type: object
+      required: [id, tenantId, storeId, refundId, paymentTransactionId, shiftId, transactionNo, channel, amount, status, handledBy, processedAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        refundId: { type: string }
+        paymentTransactionId: { type: string }
+        shiftId: { type: string }
+        transactionNo: { type: string }
+        channel: { type: string, enum: [cash] }
+        amount: { type: integer, format: int64, minimum: 1, description: Positive refunded amount; the corresponding cash movement is negative. }
+        status: { type: string, enum: [succeeded] }
+        handledBy: { type: string }
+        processedAt: { type: string, format: date-time }
+    CashRefundResult:
+      type: object
+      required: [refund, idempotent]
+      properties:
+        refund: { $ref: '#/components/schemas/CashRefund' }
+        idempotent: { type: boolean }
+    CashRefundCompletionResult:
+      type: object
+      required: [refund, transaction, idempotent]
+      properties:
+        refund: { $ref: '#/components/schemas/CashRefund' }
+        transaction: { $ref: '#/components/schemas/CashRefundTransaction' }
+        idempotent: { type: boolean }
+    CashRefundEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties: { data: { $ref: '#/components/schemas/CashRefundResult' } }
+    CashRefundCompletionEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties: { data: { $ref: '#/components/schemas/CashRefundCompletionResult' } }
+    AuditEvent:
+      type: object
+      required: [id, tenantId, storeId, actorUserId, action, resourceType, resourceId, requestId, ipAddress, createdAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        actorUserId: { type: string, description: Empty only for legacy or system-generated events without an actor. }
+        action: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: string }
+        requestId: { type: string }
+        beforeData: { type: object, additionalProperties: true, nullable: true }
+        afterData: { type: object, additionalProperties: true, nullable: true }
+        ipAddress: { type: string }
+        createdAt: { type: string, format: date-time }
+    AuditEventPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, minimum: 0 }
+    AuditEventPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties: { data: { $ref: '#/components/schemas/AuditEventPage' } }
+    AddOrderItemsRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/CreateOrderItemRequest' }
+    OrderAddItemsResult:
+      type: object
+      required: [orderId, batchNo, addedItems, subtotalAmount, totalAmount, idempotent]
+      properties:
+        orderId: { type: string }
+        batchNo: { type: integer, format: int64, minimum: 2 }
+        addedItems: { type: array, minItems: 1, items: { $ref: '#/components/schemas/OrderItem' } }
+        subtotalAmount: { type: integer, format: int64, minimum: 0 }
+        totalAmount: { type: integer, format: int64, minimum: 0 }
+        idempotent: { type: boolean }
+    OrderAddItemsEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/OrderAddItemsResult' }
+    ReturnOrderItemRequest:
+      type: object
+      required: [quantity, reason]
+      properties:
+        quantity: { type: integer, format: int64, minimum: 1, maximum: 4294967295 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    OrderReturnItemResult:
+      type: object
+      required: [returnId, orderId, orderItemId, quantity, cumulativeQuantity, returnAmount, itemStatus, idempotent]
+      properties:
+        returnId: { type: string }
+        orderId: { type: string }
+        orderItemId: { type: string }
+        quantity: { type: integer, format: int64, minimum: 1 }
+        cumulativeQuantity: { type: integer, format: int64, minimum: 1 }
+        returnAmount: { type: integer, format: int64, minimum: 0, description: Amount removed by this return in minimum currency units. }
+        itemStatus: { type: string, enum: [partially_returned, returned] }
+        idempotent: { type: boolean }
+    OrderReturnItemEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/OrderReturnItemResult' }
+    TransitionOrderRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [confirmed, preparing, ready, completed, canceled] }
+    OrderTransitionResult:
+      type: object
+      required: [orderId, fromStatus, toStatus]
+      properties:
+        orderId: { type: string }
+        fromStatus: { type: string, enum: [draft, confirmed, preparing, ready] }
+        toStatus: { type: string, enum: [confirmed, preparing, ready, completed, canceled] }
+    OrderTransitionEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/OrderTransitionResult' }
+    SetOrderHeldRequest:
+      type: object
+      required: [held]
+      properties:
+        held: { type: boolean }
+    OrderHeldResult:
+      type: object
+      required: [orderId, held]
+      properties:
+        orderId: { type: string }
+        held: { type: boolean }
+    OrderHeldEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/OrderHeldResult' }
+    CreateOrderRequest:
+      type: object
+      required: [orderType, publicationId, guestCount, items]
+      properties:
+        orderType: { type: string, enum: [dine_in, takeaway, quick_sale] }
+        sessionId: { type: string, maxLength: 26, description: Required and non-empty for dine_in; omitted or empty for other order types }
+        publicationId: { type: string, minLength: 1, maxLength: 26 }
+        guestCount: { type: integer, minimum: 1, maximum: 65535 }
+        note: { type: string, maxLength: 1000, default: '' }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/CreateOrderItemRequest' }
+      oneOf:
+        - required: [sessionId]
+          properties:
+            orderType: { type: string, enum: [dine_in] }
+            sessionId: { type: string, minLength: 1, maxLength: 26 }
+        - properties:
+            orderType: { type: string, enum: [takeaway, quick_sale] }
+            sessionId: { type: string, maxLength: 0 }
+    CreateOrderItemRequest:
+      type: object
+      required: [skuId, quantity]
+      properties:
+        skuId: { type: string, minLength: 1, maxLength: 26 }
+        quantity: { type: integer, format: int64, minimum: 1, maximum: 4294967295 }
+        note: { type: string, maxLength: 500, default: '' }
+        modifiers:
+          type: array
+          default: []
+          items: { $ref: '#/components/schemas/OrderModifierSelectionRequest' }
+        combo:
+          type: array
+          default: []
+          items: { $ref: '#/components/schemas/OrderComboSelectionRequest' }
+    OrderModifierSelectionRequest:
+      type: object
+      required: [groupId, modifierId, quantity]
+      properties:
+        groupId: { type: string, minLength: 1, maxLength: 26 }
+        modifierId: { type: string, minLength: 1, maxLength: 26 }
+        quantity: { type: integer, format: int64, minimum: 1, maximum: 4294967295 }
+    OrderComboSelectionRequest:
+      type: object
+      required: [groupId, optionId, quantity]
+      properties:
+        groupId: { type: string, minLength: 1, maxLength: 26 }
+        optionId: { type: string, minLength: 1, maxLength: 26 }
+        quantity: { type: integer, format: int64, minimum: 1, maximum: 4294967295 }
+    OrderItemSpecSnapshot:
+      type: object
+      required: [groupId, groupCode, groupName, valueId, valueCode, valueName]
+      properties:
+        groupId: { type: string }
+        groupCode: { type: string }
+        groupName: { type: string }
+        valueId: { type: string }
+        valueCode: { type: string }
+        valueName: { type: string }
+    OrderItemModifierSnapshot:
+      type: object
+      required: [modifierId, code, name, quantity, priceAmount]
+      properties:
+        modifierId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        quantity: { type: integer, format: int64, minimum: 1 }
+        priceAmount: { type: integer, format: int64, minimum: 0, description: Price per one selected modifier unit, in minimum currency units }
+    OrderItemModifierGroupSnapshot:
+      type: object
+      required: [groupId, groupCode, groupName, selections]
+      properties:
+        groupId: { type: string }
+        groupCode: { type: string }
+        groupName: { type: string }
+        selections:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemModifierSnapshot' }
+    OrderItemComboOptionSnapshot:
+      type: object
+      required: [optionId, skuId, productCode, productName, skuCode, skuName, quantity, priceDeltaAmount]
+      properties:
+        optionId: { type: string }
+        skuId: { type: string }
+        productCode: { type: string }
+        productName: { type: string }
+        skuCode: { type: string }
+        skuName: { type: string }
+        quantity: { type: integer, format: int64, minimum: 1 }
+        priceDeltaAmount: { type: integer, format: int64, description: Price delta per one selected combo option unit, in minimum currency units; may be negative }
+    OrderItemComboGroupSnapshot:
+      type: object
+      required: [groupId, groupName, selections]
+      properties:
+        groupId: { type: string }
+        groupName: { type: string }
+        selections:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemComboOptionSnapshot' }
+    OrderItem:
+      type: object
+      required: [id, lineNo, skuId, productCode, productName, skuCode, skuName, specSnapshot, modifierSnapshot, comboSnapshot, quantity, unitPriceAmount, modifierAmount, comboDeltaAmount, discountAmount, totalAmount, status, note, createdBy]
+      properties:
+        id: { type: string }
+        lineNo: { type: integer, format: int64, minimum: 1 }
+        skuId: { type: string }
+        productCode: { type: string }
+        productName: { type: string }
+        skuCode: { type: string }
+        skuName: { type: string }
+        specSnapshot: { type: array, items: { $ref: '#/components/schemas/OrderItemSpecSnapshot' } }
+        modifierSnapshot: { type: array, items: { $ref: '#/components/schemas/OrderItemModifierGroupSnapshot' } }
+        comboSnapshot: { type: array, items: { $ref: '#/components/schemas/OrderItemComboGroupSnapshot' } }
+        quantity: { type: integer, format: int64, minimum: 1 }
+        unitPriceAmount: { type: integer, format: int64, minimum: 0, description: Base SKU price per one ordered item unit, in minimum currency units }
+        modifierAmount: { type: integer, format: int64, minimum: 0, description: Modifier amount for the entire order line after selection and item quantities, in minimum currency units }
+        comboDeltaAmount: { type: integer, format: int64, description: Combo delta for the entire order line after option and item quantities, in minimum currency units; may be negative }
+        discountAmount: { type: integer, format: int64, minimum: 0, description: Discount for the entire order line, in minimum currency units }
+        totalAmount: { type: integer, format: int64, minimum: 0, description: Final amount for the entire order line, in minimum currency units }
+        status: { type: string, enum: [active] }
+        note: { type: string }
+        createdBy: { type: string }
+    Order:
+      type: object
+      required: [id, storeId, orderNo, orderType, fulfillmentType, menuPublicationId, status, held, guestCount, subtotalAmount, discountAmount, serviceChargeAmount, taxAmount, roundingAmount, totalAmount, note, createdBy, createdAt, items]
+      properties:
+        id: { type: string }
+        storeId: { type: string }
+        orderNo: { type: string }
+        orderType: { type: string, enum: [dine_in, takeaway, quick_sale] }
+        fulfillmentType: { type: string, enum: [dine_in, takeaway] }
+        diningSessionId: { type: string, description: Present only for dine-in orders }
+        menuPublicationId: { type: string }
+        status: { type: string, enum: [draft] }
+        held: { type: boolean }
+        guestCount: { type: integer, minimum: 1, maximum: 65535 }
+        subtotalAmount: { type: integer, format: int64, minimum: 0 }
+        discountAmount: { type: integer, format: int64, minimum: 0 }
+        serviceChargeAmount: { type: integer, format: int64, minimum: 0 }
+        taxAmount: { type: integer, format: int64, minimum: 0 }
+        roundingAmount: { type: integer, format: int64, description: Minimum currency unit; may be negative }
+        totalAmount: { type: integer, format: int64, minimum: 0 }
+        note: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        items: { type: array, minItems: 1, items: { $ref: '#/components/schemas/OrderItem' } }
+    OrderCreateResult:
+      type: object
+      required: [order, idempotent]
+      properties:
+        order: { $ref: '#/components/schemas/Order' }
+        idempotent: { type: boolean }
+    OrderCreateEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/OrderCreateResult' }
+    LoginRequest:
+      type: object
+      required: [tenantCode, username, password]
+      properties:
+        tenantCode: { type: string, minLength: 1, maxLength: 64 }
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 128, format: password }
+        deviceId: { type: string, maxLength: 128 }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 1, maxLength: 256 }
+    SelectStoreRequest:
+      type: object
+      required: [storeId]
+      properties:
+        storeId: { type: string, minLength: 1, maxLength: 64 }
+    User:
+      type: object
+      required: [id, tenantId, username, displayName]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        username: { type: string }
+        displayName: { type: string }
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, accessExpiry]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        accessExpiry: { type: string, format: date-time }
+    LoginData:
+      type: object
+      required: [user, tokens]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        tokens: { $ref: '#/components/schemas/TokenPair' }
+    TokenData:
+      type: object
+      required: [tokens]
+      properties:
+        tokens: { $ref: '#/components/schemas/TokenPair' }
+    LogoutData:
+      type: object
+      required: [loggedOut]
+      properties:
+        loggedOut: { type: boolean, example: true }
+    CurrentUser:
+      type: object
+      required: [tenantId, userId, username, displayName, dataScope]
+      properties:
+        tenantId: { type: string }
+        userId: { type: string }
+        storeId: { type: string, description: Present when a store has been selected }
+        username: { type: string }
+        displayName: { type: string }
+        dataScope:
+          type: string
+          enum: [self, assigned_stores, tenant]
+    Store:
+      type: object
+      required: [storeId, code, name]
+      properties:
+        storeId: { type: string }
+        code: { type: string }
+        name: { type: string }
+    MenuNode:
+      type: object
+      required: [code, name, type]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        route: { type: string }
+        icon: { type: string }
+        type: { type: string, enum: [directory, page, action] }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/MenuNode' }
+    StoresData:
+      type: object
+      required: [stores]
+      properties:
+        stores:
+          type: array
+          items: { $ref: '#/components/schemas/Store' }
+    PermissionsData:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          items: { type: string }
+    MenusData:
+      type: object
+      required: [menus]
+      properties:
+        menus:
+          type: array
+          items: { $ref: '#/components/schemas/MenuNode' }
+    SelectStoreData:
+      type: object
+      required: [accessToken, accessExpiry, storeId]
+      properties:
+        accessToken: { type: string }
+        accessExpiry: { type: string, format: date-time }
+        storeId: { type: string }
+    CreateCatalogCategoryRequest:
+      type: object
+      required: [code, name]
+      properties:
+        parentId: { type: string, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 500 }
+        sortOrder: { type: integer, format: int32 }
+    CatalogCategory:
+      type: object
+      required: [id, code, name, description, sortOrder, status]
+      properties:
+        id: { type: string }
+        parentId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    CreateCatalogProductRequest:
+      type: object
+      required: [categoryId, code, name]
+      properties:
+        categoryId: { type: string, minLength: 1, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 1000 }
+        imageUrl: { type: string, maxLength: 500 }
+        productType: { type: string, enum: [standard, combo], default: standard }
+        sortOrder: { type: integer, format: int32 }
+    CatalogProduct:
+      type: object
+      required: [id, categoryId, code, name, description, imageUrl, productType, sortOrder, status]
+      properties:
+        id: { type: string }
+        categoryId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        imageUrl: { type: string }
+        productType: { type: string, enum: [standard, combo] }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    CreateCatalogSKURequest:
+      type: object
+      required: [productId, code, name, priceAmount]
+      properties:
+        productId: { type: string, minLength: 1, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        barcode: { type: string, maxLength: 64 }
+        priceAmount: { type: integer, format: int64, minimum: 0, description: Minimum currency unit }
+        costAmount: { type: integer, format: int64, minimum: 0, nullable: true, description: Minimum currency unit }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    CatalogSKU:
+      type: object
+      required: [id, productId, code, name, priceAmount, isDefault, sortOrder, status]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        barcode: { type: string }
+        priceAmount: { type: integer, format: int64, minimum: 0 }
+        costAmount: { type: integer, format: int64, minimum: 0, nullable: true }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    CreateCatalogSpecGroupRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        selectionMode: { type: string, enum: [single, multiple], default: single }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+    CatalogSpecGroup:
+      type: object
+      required: [id, code, name, selectionMode, minSelect, maxSelect, sortOrder, status]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        selectionMode: { type: string, enum: [single, multiple] }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    CreateCatalogSpecValueRequest:
+      type: object
+      required: [specGroupId, code, name]
+      properties:
+        specGroupId: { type: string, minLength: 1, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        sortOrder: { type: integer, format: int32 }
+    CatalogSpecValue:
+      type: object
+      required: [id, specGroupId, code, name, sortOrder, status]
+      properties:
+        id: { type: string }
+        specGroupId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    BindCatalogProductSpecGroupRequest:
+      type: object
+      required: [specGroupId]
+      properties:
+        specGroupId: { type: string, minLength: 1, maxLength: 26 }
+        sortOrder: { type: integer, format: int32 }
+    CatalogProductSpecGroup:
+      type: object
+      required: [productId, specGroupId, sortOrder]
+      properties:
+        productId: { type: string }
+        specGroupId: { type: string }
+        sortOrder: { type: integer, format: int32 }
+    BindCatalogSKUSpecValueRequest:
+      type: object
+      required: [specValueId]
+      properties:
+        specValueId: { type: string, minLength: 1, maxLength: 26 }
+    CatalogSKUSpecValue:
+      type: object
+      required: [skuId, specValueId]
+      properties:
+        skuId: { type: string }
+        specValueId: { type: string }
+    CreateCatalogModifierGroupRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        allowRepeat: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    CatalogModifierGroup:
+      type: object
+      required: [id, code, name, minSelect, maxSelect, allowRepeat, sortOrder, status]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        allowRepeat: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    CreateCatalogModifierRequest:
+      type: object
+      required: [modifierGroupId, code, name, priceAmount]
+      properties:
+        modifierGroupId: { type: string, minLength: 1, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        priceAmount: { type: integer, format: int64, minimum: 0, description: Minimum currency unit }
+        sortOrder: { type: integer, format: int32 }
+    CatalogModifier:
+      type: object
+      required: [id, modifierGroupId, code, name, priceAmount, sortOrder, status]
+      properties:
+        id: { type: string }
+        modifierGroupId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        priceAmount: { type: integer, format: int64, minimum: 0, description: Minimum currency unit }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    BindCatalogProductModifierGroupRequest:
+      type: object
+      required: [modifierGroupId]
+      properties:
+        modifierGroupId: { type: string, minLength: 1, maxLength: 26 }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535, nullable: true }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535, nullable: true }
+        sortOrder: { type: integer, format: int32 }
+    CatalogProductModifierGroup:
+      type: object
+      required: [productId, modifierGroupId, sortOrder]
+      properties:
+        productId: { type: string }
+        modifierGroupId: { type: string }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535, nullable: true }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535, nullable: true }
+        sortOrder: { type: integer, format: int32 }
+    CreateCatalogComboRequest:
+      type: object
+      required: [productId, code, name]
+      properties:
+        productId: { type: string, minLength: 1, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+    CatalogCombo:
+      type: object
+      required: [id, productId, code, name, status]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        status: { type: integer, enum: [1, 2] }
+    CreateCatalogComboGroupRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+    CatalogComboGroup:
+      type: object
+      required: [id, comboId, name, minSelect, maxSelect, sortOrder]
+      properties:
+        id: { type: string }
+        comboId: { type: string }
+        name: { type: string }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+    CreateCatalogComboOptionRequest:
+      type: object
+      required: [skuId]
+      properties:
+        skuId: { type: string, minLength: 1, maxLength: 26 }
+        priceDeltaAmount: { type: integer, format: int64, description: Minimum currency unit; may be negative }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    CatalogComboOption:
+      type: object
+      required: [id, comboGroupId, skuId, priceDeltaAmount, isDefault, sortOrder, status]
+      properties:
+        id: { type: string }
+        comboGroupId: { type: string }
+        skuId: { type: string }
+        priceDeltaAmount: { type: integer, format: int64, description: Minimum currency unit; may be negative }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+        status: { type: integer, enum: [1, 2] }
+    PutStoreSKUOverrideRequest:
+      type: object
+      properties:
+        priceAmount: { type: integer, format: int64, minimum: 0, nullable: true, description: Minimum currency unit; null inherits the catalog price }
+        isAvailable: { type: boolean, nullable: true, description: Null inherits catalog availability }
+    StoreSKUOverride:
+      type: object
+      required: [storeId, skuId, priceAmount, isAvailable]
+      properties:
+        storeId: { type: string }
+        skuId: { type: string }
+        priceAmount: { type: integer, format: int64, minimum: 0, nullable: true, description: Minimum currency unit; null inherits the catalog price }
+        isAvailable: { type: boolean, nullable: true, description: Null inherits catalog availability }
+    DraftMenuSKU:
+      type: object
+      required: [id, code, name, finalPriceAmount, available, isDefault, sortOrder, specValueIds]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        finalPriceAmount: { type: integer, format: int64, minimum: 0 }
+        available: { type: boolean }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+        specValueIds:
+          type: array
+          items: { type: string }
+    DraftMenuSpecValue:
+      type: object
+      required: [id, code, name, sortOrder]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer, format: int32 }
+    DraftMenuSpecGroup:
+      type: object
+      required: [id, code, name, selectionMode, minSelect, maxSelect, sortOrder, values]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        selectionMode: { type: string, enum: [single, multiple] }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+        values:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuSpecValue' }
+    DraftMenuModifier:
+      type: object
+      required: [id, code, name, priceAmount, sortOrder]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        priceAmount: { type: integer, format: int64, minimum: 0 }
+        sortOrder: { type: integer, format: int32 }
+    DraftMenuModifierGroup:
+      type: object
+      required: [id, code, name, minSelect, maxSelect, allowRepeat, sortOrder, modifiers]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        allowRepeat: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+        modifiers:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuModifier' }
+    DraftMenuComboOption:
+      type: object
+      required: [id, skuId, code, name, productId, productCode, productName, available, priceDeltaAmount, isDefault, sortOrder]
+      properties:
+        id: { type: string, description: Combo option ID }
+        skuId: { type: string, description: Target SKU ID }
+        code: { type: string, description: Target SKU code }
+        name: { type: string, description: Target SKU name }
+        productId: { type: string, description: Target product ID }
+        productCode: { type: string, description: Target product code }
+        productName: { type: string, description: Target product name }
+        available: { type: boolean }
+        priceDeltaAmount: { type: integer, format: int64, description: Minimum currency unit; may be negative }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    DraftMenuComboGroup:
+      type: object
+      required: [id, name, minSelect, maxSelect, sortOrder, options]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        minSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, format: int32, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+        options:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuComboOption' }
+    DraftMenuCombo:
+      type: object
+      required: [id, code, name, groups]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        groups:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuComboGroup' }
+    DraftMenuProduct:
+      type: object
+      required: [id, code, name, productType, sortOrder, skus, specGroups, modifierGroups]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        productType: { type: string, enum: [standard, combo] }
+        sortOrder: { type: integer, format: int32 }
+        skus:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuSKU' }
+        specGroups:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuSpecGroup' }
+        modifierGroups:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuModifierGroup' }
+        combo: { $ref: '#/components/schemas/DraftMenuCombo' }
+    DraftMenuCategory:
+      type: object
+      required: [id, code, name, sortOrder, products]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer, format: int32 }
+        products:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuProduct' }
+    DraftMenu:
+      type: object
+      required: [schemaVersion, storeId, categories]
+      properties:
+        schemaVersion: { type: integer, enum: [2] }
+        storeId: { type: string }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuCategory' }
+    MenuSnapshotV2:
+      type: object
+      required: [schemaVersion, storeId, version, publishedAt, categories]
+      properties:
+        schemaVersion: { type: integer, enum: [2] }
+        storeId: { type: string }
+        version: { type: integer, format: int64, minimum: 1 }
+        publishedAt: { type: string, format: date-time }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/DraftMenuCategory' }
+    MenuPublication:
+      type: object
+      required: [id, storeId, version, idempotencyKey, snapshot, snapshotSha256, publishedBy, publishedAt]
+      properties:
+        id: { type: string }
+        storeId: { type: string }
+        version: { type: integer, format: int64, minimum: 1 }
+        idempotencyKey: { type: string }
+        snapshot: { $ref: '#/components/schemas/MenuSnapshotV2' }
+        snapshotSha256: { type: string, minLength: 64, maxLength: 64 }
+        publishedBy: { type: string }
+        publishedAt: { type: string, format: date-time }
+    CatalogCategoryEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogCategory' }
+    CatalogProductEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogProduct' }
+    CatalogSKUEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogSKU' }
+    CatalogSpecGroupEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogSpecGroup' }
+    CatalogSpecValueEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogSpecValue' }
+    CatalogProductSpecGroupEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogProductSpecGroup' }
+    CatalogSKUSpecValueEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogSKUSpecValue' }
+    CatalogModifierGroupEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogModifierGroup' }
+    CatalogModifierEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogModifier' }
+    CatalogProductModifierGroupEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogProductModifierGroup' }
+    CatalogComboEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogCombo' }
+    CatalogComboGroupEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogComboGroup' }
+    CatalogComboOptionEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogComboOption' }
+    StoreSKUOverrideEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/StoreSKUOverride' }
+    DraftMenuEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/DraftMenu' }
+    MenuPublicationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/MenuPublication' }
+    Health:
       type: object
       required: [status, service]
       properties:
         status: { type: string, example: ok }
         service: { type: string, example: nova-pos-api }
-    Product:
+    HealthEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Health' }
+    LoginEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LoginData' }
+    TokenEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/TokenData' }
+    LogoutEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LogoutData' }
+    CurrentUserEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CurrentUser' }
+    StoresEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/StoresData' }
+    PermissionsEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/PermissionsData' }
+    MenusEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/MenusData' }
+    SelectStoreEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/SelectStoreData' }
+    SuccessEnvelope:
       type: object
-      required: [id, name, barcode, price]
+      required: [code, message, data, requestId]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        barcode: { type: string }
-        price: { type: integer, format: int64, description: Amount in cents }
+        code: { type: integer, example: 0 }
+        message: { type: string, example: 成功 }
+        data: {}
+        requestId: { type: string }
+    ErrorEnvelope:
+      type: object
+      required: [code, message, data, requestId]
+      properties:
+        code: { type: integer, example: 10002 }
+        message: { type: string, example: 请先登录 }
+        data: { nullable: true }
+        requestId: { type: string }

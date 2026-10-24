@@ -10,7 +10,19 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
-	"api-server/internal/controller/hello"
+	"api-server/internal/bootstrap"
+	authController "api-server/internal/controller/auth"
+	catalogController "api-server/internal/controller/catalog"
+	diningController "api-server/internal/controller/dining"
+	financeController "api-server/internal/controller/finance"
+	orderController "api-server/internal/controller/order"
+	"api-server/internal/controller/system"
+	catalogService "api-server/internal/service/catalog"
+	diningService "api-server/internal/service/dining"
+	financeService "api-server/internal/service/finance"
+	"api-server/internal/service/identity"
+	appMiddleware "api-server/internal/service/middleware"
+	orderService "api-server/internal/service/order"
 )
 
 var (
@@ -19,12 +31,50 @@ var (
 		Usage: "main",
 		Brief: "start http server",
 		Func: func(ctx context.Context, parser *gcmd.Parser) (err error) {
+			var (
+				authConfig           bootstrap.AuthConfig
+				tokens               *identity.TokenManager
+				repository           = identity.NewMySQLRepository()
+				authService          *identity.AuthenticationService
+				authorizationService *identity.AuthorizationService
+				catalog              *catalogService.Service
+				dining               *diningService.Service
+				finance              *financeService.Service
+				orders               *orderService.Service
+			)
+			if authConfig, err = bootstrap.LoadAuthConfig(ctx); err != nil {
+				return err
+			}
+			if tokens, err = identity.NewTokenManager(authConfig.Issuer, authConfig.Audience, authConfig.Secret, authConfig.AccessTTL); err != nil {
+				return err
+			}
+			if authorizationService, err = identity.NewAuthorizationService(repository); err != nil {
+				return err
+			}
+			if authService, err = identity.NewAuthenticationService(repository, tokens, authConfig.RefreshTTL, repository); err != nil {
+				return err
+			}
+			if catalog, err = catalogService.NewService(catalogService.NewMySQLRepository(), authorizationService); err != nil {
+				return err
+			}
+			if dining, err = diningService.NewService(diningService.NewMySQLRepository(), authorizationService); err != nil {
+				return err
+			}
+			if finance, err = financeService.NewService(financeService.NewMySQLRepository(), authorizationService); err != nil {
+				return err
+			}
+			if orders, err = orderService.NewService(orderService.NewMySQLRepository(), authorizationService); err != nil {
+				return err
+			}
+
 			s := g.Server()
+			s.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
 			s.Group("/", func(group *ghttp.RouterGroup) {
-				group.Middleware(ghttp.MiddlewareHandlerResponse)
-				group.Bind(
-					hello.NewV1(),
-				)
+				group.Bind(system.NewV1(), authController.NewPublicV1(authService))
+				group.Group("/", func(protected *ghttp.RouterGroup) {
+					protected.Middleware(appMiddleware.Authenticator(authService))
+					protected.Bind(authController.NewProtectedV1(authService, authorizationService), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders))
+				})
 			})
 
 			// MCP is mounted on the same GoFrame HTTP server so local AI clients

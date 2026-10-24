@@ -1,0 +1,94 @@
+package v1
+
+import (
+	"api-server/internal/model"
+	"github.com/gogf/gf/v2/frame/g"
+)
+
+type ListCashDrawersReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/cash-drawers" tags:"Finance" method:"get" summary:"List cash drawers" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+}
+type ListCashDrawersRes struct {
+	Items []model.CashDrawer `json:"items"`
+}
+
+type CreateCashDrawerReq struct {
+	g.Meta   `path:"/api/v1/stores/{storeId}/cash-drawers" tags:"Finance" method:"post" summary:"Create cash drawer" security:"Bearer"`
+	StoreID  string `json:"storeId" in:"path" v:"required|length:1,26"`
+	Code     string `json:"code" v:"required|length:1,64"`
+	Name     string `json:"name" v:"required|length:1,128"`
+	DeviceID string `json:"deviceId" v:"length:0,128"`
+}
+type CreateCashDrawerRes model.CashDrawer
+
+type OpenShiftReq struct {
+	g.Meta             `path:"/api/v1/stores/{storeId}/shifts" tags:"Finance" method:"post" summary:"Open a cash shift" security:"Bearer"`
+	StoreID            string `json:"storeId" in:"path" v:"required|length:1,26"`
+	DrawerID           string `json:"drawerId" v:"required|length:1,26"`
+	OpeningFloatAmount int64  `json:"openingFloatAmount" v:"min:0"`
+	Note               string `json:"note" v:"length:0,500"`
+}
+type OpenShiftRes model.Shift
+
+type CloseShiftReq struct {
+	g.Meta           `path:"/api/v1/stores/{storeId}/shifts/{shiftId}/close" tags:"Finance" method:"post" summary:"Close and reconcile a cash shift" security:"Bearer"`
+	StoreID          string `json:"storeId" in:"path" v:"required|length:1,26"`
+	ShiftID          string `json:"shiftId" in:"path" v:"required|length:1,26"`
+	ActualCashAmount int64  `json:"actualCashAmount" v:"min:0"`
+	Note             string `json:"note" v:"length:0,500"`
+}
+type CloseShiftRes model.Shift
+
+type CreateCashPaymentReq struct {
+	g.Meta         `path:"/api/v1/stores/{storeId}/orders/{orderId}/payments/cash" tags:"Finance" method:"post" summary:"Create a cash payment" security:"Bearer"`
+	StoreID        string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID        string `json:"orderId" in:"path" v:"required|length:1,26"`
+	IdempotencyKey string `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
+	ShiftID        string `json:"shiftId" v:"required|length:1,26"`
+	Amount         int64  `json:"amount" v:"required|min:1"`
+	ReceivedAmount int64  `json:"receivedAmount" v:"required|min:1"`
+}
+type CreateCashPaymentRes model.CashPaymentResult
+
+type RequestCashRefundReq struct {
+	g.Meta               `path:"/api/v1/stores/{storeId}/orders/{orderId}/refunds/cash" tags:"Finance" method:"post" summary:"Request a cash refund" security:"Bearer"`
+	StoreID              string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID              string `json:"orderId" in:"path" v:"required|length:1,26"`
+	IdempotencyKey       string `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
+	PaymentTransactionID string `json:"paymentTransactionId" v:"required|length:1,26"`
+	Amount               int64  `json:"amount" v:"required|min:1"`
+	Reason               string `json:"reason" v:"required|length:1,500"`
+}
+type RequestCashRefundRes model.CashRefundResult
+
+type DecideCashRefundReq struct {
+	g.Meta          `path:"/api/v1/stores/{storeId}/refunds/{refundId}/decision" tags:"Finance" method:"post" summary:"Approve or reject a cash refund" security:"Bearer"`
+	StoreID         string `json:"storeId" in:"path" v:"required|length:1,26"`
+	RefundID        string `json:"refundId" in:"path" v:"required|length:1,26"`
+	IdempotencyKey  string `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
+	Approve         *bool  `json:"approve" v:"required"`
+	RejectionReason string `json:"rejectionReason" v:"length:0,500"`
+}
+type DecideCashRefundRes model.CashRefundResult
+
+type CompleteCashRefundReq struct {
+	g.Meta         `path:"/api/v1/stores/{storeId}/refunds/{refundId}/complete" tags:"Finance" method:"post" summary:"Complete an approved cash refund" security:"Bearer"`
+	StoreID        string `json:"storeId" in:"path" v:"required|length:1,26"`
+	RefundID       string `json:"refundId" in:"path" v:"required|length:1,26"`
+	IdempotencyKey string `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
+	ShiftID        string `json:"shiftId" v:"required|length:1,26"`
+}
+type CompleteCashRefundRes model.CashRefundCompletionResult
+
+type ListAuditEventsReq struct {
+	g.Meta       `path:"/api/v1/stores/{storeId}/audit-events" tags:"Finance" method:"get" summary:"List operation audit events" security:"Bearer"`
+	StoreID      string `json:"storeId" in:"path" v:"required|length:1,26"`
+	Action       string `json:"action" in:"query" v:"length:0,128"`
+	ResourceType string `json:"resourceType" in:"query" v:"length:0,64"`
+	ResourceID   string `json:"resourceId" in:"query" v:"length:0,64"`
+	RequestID    string `json:"requestId" in:"query" v:"length:0,128"`
+	Page         int    `json:"page" in:"query" d:"1" v:"min:1"`
+	PageSize     int    `json:"pageSize" in:"query" d:"20" v:"between:1,100"`
+}
+type ListAuditEventsRes model.AuditEventPage

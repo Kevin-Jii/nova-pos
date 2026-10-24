@@ -1,0 +1,915 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"api-server/internal/consts"
+	"api-server/internal/dao"
+	"api-server/internal/model"
+	"api-server/internal/model/do"
+	"api-server/internal/model/entity"
+
+	mysqlDriver "github.com/go-sql-driver/mysql"
+	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/os/gtime"
+)
+
+const activeCatalogStatus = 1
+
+type MySQLRepository struct{}
+
+func NewMySQLRepository() *MySQLRepository { return &MySQLRepository{} }
+
+func (r *MySQLRepository) CreateCategory(ctx context.Context, value model.CatalogCategory) error {
+	parentID := any(nil)
+	if value.ParentID != "" {
+		parentID = value.ParentID
+	}
+	_, err := dao.CatalogCategories.Ctx(ctx).Data(do.CatalogCategories{
+		Id: value.ID, TenantId: value.TenantID, ParentId: parentID, Code: value.Code,
+		Name: value.Name, Description: value.Description, SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog category")
+}
+
+func (r *MySQLRepository) GetCategory(ctx context.Context, tenantID, categoryID string) (*model.CatalogCategory, error) {
+	var row entity.CatalogCategories
+	err := dao.CatalogCategories.Ctx(ctx).Where(do.CatalogCategories{TenantId: tenantID, Id: categoryID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog category")
+	}
+	return categoryFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateProduct(ctx context.Context, value model.CatalogProduct) error {
+	_, err := dao.CatalogProducts.Ctx(ctx).Data(do.CatalogProducts{
+		Id: value.ID, TenantId: value.TenantID, CategoryId: value.CategoryID, Code: value.Code,
+		Name: value.Name, Description: value.Description, ImageUrl: value.ImageURL,
+		ProductType: value.ProductType, SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog product")
+}
+
+func (r *MySQLRepository) GetProduct(ctx context.Context, tenantID, productID string) (*model.CatalogProduct, error) {
+	var row entity.CatalogProducts
+	err := dao.CatalogProducts.Ctx(ctx).Where(do.CatalogProducts{TenantId: tenantID, Id: productID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog product")
+	}
+	return productFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateSKU(ctx context.Context, value model.CatalogSKU) error {
+	var cost any
+	if value.CostAmount != nil {
+		cost = *value.CostAmount
+	}
+	barcode := any(nil)
+	if value.Barcode != "" {
+		barcode = value.Barcode
+	}
+	_, err := dao.CatalogSkus.Ctx(ctx).Data(do.CatalogSkus{
+		Id: value.ID, TenantId: value.TenantID, ProductId: value.ProductID, Code: value.Code,
+		Name: value.Name, Barcode: barcode, PriceAmount: value.PriceAmount, CostAmount: cost,
+		IsDefault: value.IsDefault, SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog SKU")
+}
+
+func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*model.CatalogSKU, error) {
+	var row struct {
+		Id          string  `orm:"id"`
+		TenantId    string  `orm:"tenant_id"`
+		ProductId   string  `orm:"product_id"`
+		Code        string  `orm:"code"`
+		Name        string  `orm:"name"`
+		Barcode     *string `orm:"barcode"`
+		PriceAmount int64   `orm:"price_amount"`
+		CostAmount  *int64  `orm:"cost_amount"`
+		IsDefault   int     `orm:"is_default"`
+		SortOrder   int     `orm:"sort_order"`
+		Status      uint    `orm:"status"`
+	}
+	err := dao.CatalogSkus.Ctx(ctx).Where(do.CatalogSkus{TenantId: tenantID, Id: skuID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog SKU")
+	}
+	barcode := ""
+	if row.Barcode != nil {
+		barcode = *row.Barcode
+	}
+	return &model.CatalogSKU{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code,
+		Name: row.Name, Barcode: barcode, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
+		IsDefault: row.IsDefault == 1, SortOrder: row.SortOrder, Status: uint8(row.Status)}, nil
+}
+
+func (r *MySQLRepository) CreateSpecGroup(ctx context.Context, value model.CatalogSpecGroup) error {
+	_, err := dao.CatalogSpecGroups.Ctx(ctx).Data(do.CatalogSpecGroups{
+		Id: value.ID, TenantId: value.TenantID, Code: value.Code, Name: value.Name,
+		SelectionMode: value.SelectionMode, MinSelect: value.MinSelect, MaxSelect: value.MaxSelect,
+		SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog specification group")
+}
+
+func (r *MySQLRepository) GetSpecGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogSpecGroup, error) {
+	var row entity.CatalogSpecGroups
+	err := dao.CatalogSpecGroups.Ctx(ctx).Where(do.CatalogSpecGroups{TenantId: tenantID, Id: groupID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog specification group")
+	}
+	return specGroupFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateSpecValue(ctx context.Context, value model.CatalogSpecValue) error {
+	_, err := dao.CatalogSpecValues.Ctx(ctx).Data(do.CatalogSpecValues{
+		Id: value.ID, TenantId: value.TenantID, SpecGroupId: value.SpecGroupID,
+		Code: value.Code, Name: value.Name, SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog specification value")
+}
+
+func (r *MySQLRepository) GetSpecValue(ctx context.Context, tenantID, valueID string) (*model.CatalogSpecValue, error) {
+	var row entity.CatalogSpecValues
+	err := dao.CatalogSpecValues.Ctx(ctx).Where(do.CatalogSpecValues{TenantId: tenantID, Id: valueID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog specification value")
+	}
+	return specValueFromEntity(row), nil
+}
+
+func (r *MySQLRepository) BindProductSpecGroup(ctx context.Context, value model.CatalogProductSpecGroup) error {
+	_, err := dao.CatalogProductSpecGroups.Ctx(ctx).Data(do.CatalogProductSpecGroups{
+		TenantId: value.TenantID, ProductId: value.ProductID,
+		SpecGroupId: value.SpecGroupID, SortOrder: value.SortOrder,
+	}).Insert()
+	return catalogWriteError(err, "insert product specification group binding")
+}
+
+func (r *MySQLRepository) BindSKUSpecValue(ctx context.Context, value model.CatalogSKUSpecValue) error {
+	return dao.CatalogSkuSpecValues.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var target struct {
+			ProductId     string `orm:"product_id"`
+			SpecGroupId   string `orm:"spec_group_id"`
+			SelectionMode string `orm:"selection_mode"`
+		}
+		err := tx.Ctx(ctx).GetScan(&target,
+			"SELECT s.product_id,v.spec_group_id,g.selection_mode FROM catalog_skus s "+
+				"JOIN catalog_spec_values v ON v.tenant_id=s.tenant_id AND v.id=? "+
+				"JOIN catalog_spec_groups g ON g.tenant_id=v.tenant_id AND g.id=v.spec_group_id "+
+				"JOIN catalog_product_spec_groups pg ON pg.tenant_id=s.tenant_id AND pg.product_id=s.product_id AND pg.spec_group_id=v.spec_group_id "+
+				"WHERE s.tenant_id=? AND s.id=? FOR UPDATE",
+			value.SpecValueID, value.TenantID, value.SKUID)
+		if errors.Is(err, sql.ErrNoRows) || target.ProductId == "" {
+			return gerror.NewCode(consts.CodeNotFound, "SKU, specification value, or product specification binding not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "validate SKU specification value binding")
+		}
+		if target.SelectionMode == "single" {
+			var existing struct {
+				SpecValueId string `orm:"spec_value_id"`
+			}
+			err = tx.Ctx(ctx).GetScan(&existing,
+				"SELECT sv.spec_value_id FROM catalog_sku_spec_values sv "+
+					"JOIN catalog_spec_values v ON v.tenant_id=sv.tenant_id AND v.id=sv.spec_value_id "+
+					"WHERE sv.tenant_id=? AND sv.sku_id=? AND v.spec_group_id=? LIMIT 1 FOR UPDATE",
+				value.TenantID, value.SKUID, target.SpecGroupId)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return gerror.Wrap(err, "check existing SKU specification value")
+			}
+			if existing.SpecValueId != "" && existing.SpecValueId != value.SpecValueID {
+				return gerror.NewCode(consts.CodeConflict, "a single-selection specification group cannot have multiple values on one SKU")
+			}
+		}
+		_, err = tx.Model(dao.CatalogSkuSpecValues.Table()).Safe().Ctx(ctx).Data(do.CatalogSkuSpecValues{
+			TenantId: value.TenantID, SkuId: value.SKUID, SpecValueId: value.SpecValueID,
+		}).Insert()
+		return catalogWriteError(err, "insert SKU specification value binding")
+	})
+}
+
+func (r *MySQLRepository) CreateModifierGroup(ctx context.Context, value model.CatalogModifierGroup) error {
+	_, err := dao.CatalogModifierGroups.Ctx(ctx).Data(do.CatalogModifierGroups{
+		Id: value.ID, TenantId: value.TenantID, Code: value.Code, Name: value.Name,
+		MinSelect: value.MinSelect, MaxSelect: value.MaxSelect, AllowRepeat: value.AllowRepeat,
+		SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog modifier group")
+}
+
+func (r *MySQLRepository) GetModifierGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogModifierGroup, error) {
+	var row entity.CatalogModifierGroups
+	err := dao.CatalogModifierGroups.Ctx(ctx).Where(do.CatalogModifierGroups{TenantId: tenantID, Id: groupID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog modifier group")
+	}
+	return modifierGroupFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateModifier(ctx context.Context, value model.CatalogModifier) error {
+	_, err := dao.CatalogModifiers.Ctx(ctx).Data(do.CatalogModifiers{
+		Id: value.ID, TenantId: value.TenantID, ModifierGroupId: value.ModifierGroupID,
+		Code: value.Code, Name: value.Name, PriceAmount: value.PriceAmount,
+		SortOrder: value.SortOrder, Status: value.Status,
+	}).Insert()
+	return catalogWriteError(err, "insert catalog modifier")
+}
+
+func (r *MySQLRepository) GetModifier(ctx context.Context, tenantID, modifierID string) (*model.CatalogModifier, error) {
+	var row entity.CatalogModifiers
+	err := dao.CatalogModifiers.Ctx(ctx).Where(do.CatalogModifiers{TenantId: tenantID, Id: modifierID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog modifier")
+	}
+	return modifierFromEntity(row), nil
+}
+
+func (r *MySQLRepository) BindProductModifierGroup(ctx context.Context, value model.CatalogProductModifierGroup) error {
+	return dao.CatalogProductModifierGroups.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var group entity.CatalogModifierGroups
+		err := tx.Ctx(ctx).GetScan(&group,
+			"SELECT id,tenant_id,min_select,max_select FROM catalog_modifier_groups WHERE tenant_id=? AND id=? FOR UPDATE",
+			value.TenantID, value.ModifierGroupID)
+		if errors.Is(err, sql.ErrNoRows) || group.Id == "" {
+			return gerror.NewCode(consts.CodeNotFound, "modifier group not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "query modifier group defaults")
+		}
+		effectiveMin, effectiveMax := group.MinSelect, group.MaxSelect
+		var minSelect, maxSelect any
+		if value.MinSelect != nil {
+			effectiveMin = *value.MinSelect
+			minSelect = *value.MinSelect
+		}
+		if value.MaxSelect != nil {
+			effectiveMax = *value.MaxSelect
+			maxSelect = *value.MaxSelect
+		}
+		if effectiveMax < effectiveMin {
+			return gerror.NewCode(consts.CodeInvalidRequest, "effective modifier selection range is invalid")
+		}
+		_, err = tx.Model(dao.CatalogProductModifierGroups.Table()).Safe().Ctx(ctx).Data(do.CatalogProductModifierGroups{
+			TenantId: value.TenantID, ProductId: value.ProductID, ModifierGroupId: value.ModifierGroupID,
+			MinSelect: minSelect, MaxSelect: maxSelect, SortOrder: value.SortOrder,
+		}).Insert()
+		return catalogWriteError(err, "insert product modifier group binding")
+	})
+}
+
+func (r *MySQLRepository) CreateCombo(ctx context.Context, value model.CatalogCombo) error {
+	return dao.CatalogCombos.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var product struct {
+			ID          string `orm:"id"`
+			ProductType string `orm:"product_type"`
+		}
+		err := tx.Ctx(ctx).GetScan(&product,
+			"SELECT id,product_type FROM catalog_products WHERE tenant_id=? AND id=? FOR UPDATE",
+			value.TenantID, value.ProductID)
+		if errors.Is(err, sql.ErrNoRows) || product.ID == "" {
+			return gerror.NewCode(consts.CodeNotFound, "combo product not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock combo product")
+		}
+		if product.ProductType != "combo" {
+			return gerror.NewCode(consts.CodeInvalidRequest, "combo product must have product_type combo")
+		}
+		_, err = tx.Model(dao.CatalogCombos.Table()).Safe().Ctx(ctx).Data(do.CatalogCombos{
+			Id: value.ID, TenantId: value.TenantID, ProductId: value.ProductID,
+			Code: value.Code, Name: value.Name, Status: value.Status,
+		}).Insert()
+		return catalogWriteError(err, "insert catalog combo")
+	})
+}
+
+func (r *MySQLRepository) GetCombo(ctx context.Context, tenantID, comboID string) (*model.CatalogCombo, error) {
+	var row entity.CatalogCombos
+	err := dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: tenantID, Id: comboID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog combo")
+	}
+	return comboFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateComboGroup(ctx context.Context, value model.CatalogComboGroup) error {
+	return dao.CatalogComboGroups.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var combo struct {
+			ID string `orm:"id"`
+		}
+		err := tx.Ctx(ctx).GetScan(&combo,
+			"SELECT id FROM catalog_combos WHERE tenant_id=? AND id=? FOR UPDATE",
+			value.TenantID, value.ComboID)
+		if errors.Is(err, sql.ErrNoRows) || combo.ID == "" {
+			return gerror.NewCode(consts.CodeNotFound, "combo not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock combo")
+		}
+		_, err = tx.Model(dao.CatalogComboGroups.Table()).Safe().Ctx(ctx).Data(do.CatalogComboGroups{
+			Id: value.ID, TenantId: value.TenantID, ComboId: value.ComboID, Name: value.Name,
+			MinSelect: value.MinSelect, MaxSelect: value.MaxSelect, SortOrder: value.SortOrder,
+		}).Insert()
+		return catalogWriteError(err, "insert catalog combo group")
+	})
+}
+
+func (r *MySQLRepository) GetComboGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogComboGroup, error) {
+	var row entity.CatalogComboGroups
+	err := dao.CatalogComboGroups.Ctx(ctx).Where(do.CatalogComboGroups{TenantId: tenantID, Id: groupID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog combo group")
+	}
+	return comboGroupFromEntity(row), nil
+}
+
+func (r *MySQLRepository) CreateComboOption(ctx context.Context, value model.CatalogComboOption) error {
+	return dao.CatalogComboOptions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// Lock and tenant-scope the complete group -> combo chain first.
+		var group struct {
+			ID      string `orm:"id"`
+			ComboID string `orm:"combo_id"`
+		}
+		err := tx.Ctx(ctx).GetScan(&group,
+			"SELECT g.id,g.combo_id FROM catalog_combo_groups g "+
+				"JOIN catalog_combos c ON c.tenant_id=g.tenant_id AND c.id=g.combo_id "+
+				"WHERE g.tenant_id=? AND g.id=? FOR UPDATE",
+			value.TenantID, value.ComboGroupID)
+		if errors.Is(err, sql.ErrNoRows) || group.ID == "" || group.ComboID == "" {
+			return gerror.NewCode(consts.CodeNotFound, "combo group or combo not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock combo group and combo")
+		}
+		var sku struct {
+			ID string `orm:"id"`
+		}
+		err = tx.Ctx(ctx).GetScan(&sku,
+			"SELECT id FROM catalog_skus WHERE tenant_id=? AND id=? FOR UPDATE",
+			value.TenantID, value.SKUID)
+		if errors.Is(err, sql.ErrNoRows) || sku.ID == "" {
+			return gerror.NewCode(consts.CodeNotFound, "combo option SKU not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock combo option SKU")
+		}
+		_, err = tx.Model(dao.CatalogComboOptions.Table()).Safe().Ctx(ctx).Data(do.CatalogComboOptions{
+			Id: value.ID, TenantId: value.TenantID, ComboGroupId: value.ComboGroupID,
+			SkuId: value.SKUID, PriceDeltaAmount: value.PriceDeltaAmount, IsDefault: value.IsDefault,
+			SortOrder: value.SortOrder, Status: value.Status,
+		}).Insert()
+		return catalogWriteError(err, "insert catalog combo option")
+	})
+}
+
+func (r *MySQLRepository) GetComboOption(ctx context.Context, tenantID, optionID string) (*model.CatalogComboOption, error) {
+	var row entity.CatalogComboOptions
+	err := dao.CatalogComboOptions.Ctx(ctx).Where(do.CatalogComboOptions{TenantId: tenantID, Id: optionID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query catalog combo option")
+	}
+	return comboOptionFromEntity(row), nil
+}
+
+func (r *MySQLRepository) GetStoreSKUOverride(ctx context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error) {
+	var row struct {
+		TenantID    string `orm:"tenant_id"`
+		StoreID     string `orm:"store_id"`
+		SKUID       string `orm:"sku_id"`
+		PriceAmount *int64 `orm:"price_amount"`
+		IsAvailable *int   `orm:"is_available"`
+	}
+	err := dao.StoreSkuOverrides.Ctx(ctx).
+		Where(do.StoreSkuOverrides{TenantId: tenantID, StoreId: storeID, SkuId: skuID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.SKUID == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query store SKU override")
+	}
+	var available *bool
+	if row.IsAvailable != nil {
+		value := *row.IsAvailable != 0
+		available = &value
+	}
+	return &model.StoreSKUOverride{
+		TenantID: row.TenantID, StoreID: row.StoreID, SKUID: row.SKUID,
+		PriceAmount: row.PriceAmount, IsAvailable: available,
+	}, nil
+}
+
+func (r *MySQLRepository) PutStoreSKUOverride(ctx context.Context, value model.StoreSKUOverride) error {
+	return dao.StoreSkuOverrides.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var store struct {
+			ID string `orm:"id"`
+		}
+		err := tx.Ctx(ctx).GetScan(&store,
+			"SELECT id FROM stores WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.StoreID)
+		if errors.Is(err, sql.ErrNoRows) || store.ID == "" {
+			return gerror.NewCode(consts.CodeNotFound, "store not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock override store")
+		}
+		var sku struct {
+			ID string `orm:"id"`
+		}
+		err = tx.Ctx(ctx).GetScan(&sku,
+			"SELECT id FROM catalog_skus WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.SKUID)
+		if errors.Is(err, sql.ErrNoRows) || sku.ID == "" {
+			return gerror.NewCode(consts.CodeNotFound, "SKU not found")
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock override SKU")
+		}
+		if value.PriceAmount == nil && value.IsAvailable == nil {
+			_, err = tx.Model(dao.StoreSkuOverrides.Table()).Safe().Ctx(ctx).
+				Where(do.StoreSkuOverrides{TenantId: value.TenantID, StoreId: value.StoreID, SkuId: value.SKUID}).Delete()
+			return catalogWriteError(err, "delete store SKU override")
+		}
+		var priceAmount, isAvailable any
+		if value.PriceAmount != nil {
+			priceAmount = *value.PriceAmount
+		}
+		if value.IsAvailable != nil {
+			isAvailable = *value.IsAvailable
+		}
+		_, err = tx.Ctx(ctx).Exec(
+			"INSERT INTO store_sku_overrides (tenant_id,store_id,sku_id,price_amount,is_available) "+
+				"VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE price_amount=VALUES(price_amount),is_available=VALUES(is_available)",
+			value.TenantID, value.StoreID, value.SKUID, priceAmount, isAvailable)
+		return catalogWriteError(err, "upsert store SKU override")
+	})
+}
+
+type draftMenuRow struct {
+	CategoryId        string  `orm:"category_id"`
+	CategoryCode      string  `orm:"category_code"`
+	CategoryName      string  `orm:"category_name"`
+	CategorySort      int     `orm:"category_sort"`
+	ProductId         *string `orm:"product_id"`
+	ProductCode       *string `orm:"product_code"`
+	ProductName       *string `orm:"product_name"`
+	ProductType       *string `orm:"product_type"`
+	ProductSort       *int    `orm:"product_sort"`
+	SkuId             *string `orm:"sku_id"`
+	SkuCode           *string `orm:"sku_code"`
+	SkuName           *string `orm:"sku_name"`
+	SkuSort           *int    `orm:"sku_sort"`
+	SkuPrice          *int64  `orm:"sku_price"`
+	SkuIsDefault      *int    `orm:"sku_is_default"`
+	OverridePrice     *int64  `orm:"override_price"`
+	OverrideAvailable *int    `orm:"override_available"`
+}
+
+type menuProductLocation struct{ category, product int }
+type menuSKULocation struct{ category, product, sku int }
+
+func (r *MySQLRepository) FindDraftMenu(ctx context.Context, tenantID, storeID string) (menu model.DraftMenu, err error) {
+	err = dao.CatalogCategories.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		menu, err = findDraftMenu(ctx, tx, tenantID, storeID)
+		return err
+	})
+	return
+}
+
+type rawModeler interface {
+	Raw(rawSQL string, args ...interface{}) *gdb.Model
+}
+
+func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string) (model.DraftMenu, error) {
+	menu := model.DraftMenu{SchemaVersion: 2, StoreID: storeID, Categories: make([]model.DraftMenuCategory, 0)}
+	var rows []draftMenuRow
+	query := "SELECT c.id category_id,c.code category_code,c.name category_name,c.sort_order category_sort," +
+		"p.id product_id,p.code product_code,p.name product_name,p.product_type,p.sort_order product_sort," +
+		"s.id sku_id,s.code sku_code,s.name sku_name,s.sort_order sku_sort,s.price_amount sku_price,s.is_default sku_is_default," +
+		"o.price_amount override_price,o.is_available override_available " +
+		"FROM catalog_categories c " +
+		"LEFT JOIN catalog_products p ON p.tenant_id=c.tenant_id AND p.category_id=c.id AND p.status=? " +
+		"LEFT JOIN catalog_skus s ON s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.status=? " +
+		"LEFT JOIN store_sku_overrides o ON o.tenant_id=s.tenant_id AND o.store_id=? AND o.sku_id=s.id " +
+		"WHERE c.tenant_id=? AND c.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=c.tenant_id AND st.id=?) " +
+		"ORDER BY c.sort_order,c.id,p.sort_order,p.id,s.sort_order,s.id"
+	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, storeID, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&rows); err != nil {
+		return model.DraftMenu{}, gerror.Wrap(err, "query store draft menu base tree")
+	}
+	categoryIndexes := make(map[string]int)
+	productIndexes := make(map[string]menuProductLocation)
+	skuIndexes := make(map[string]menuSKULocation)
+	for _, row := range rows {
+		ci, ok := categoryIndexes[row.CategoryId]
+		if !ok {
+			ci = len(menu.Categories)
+			categoryIndexes[row.CategoryId] = ci
+			menu.Categories = append(menu.Categories, model.DraftMenuCategory{ID: row.CategoryId, Code: row.CategoryCode, Name: row.CategoryName, SortOrder: row.CategorySort, Products: make([]model.DraftMenuProduct, 0)})
+		}
+		if row.ProductId == nil {
+			continue
+		}
+		location, ok := productIndexes[*row.ProductId]
+		if !ok {
+			location = menuProductLocation{category: ci, product: len(menu.Categories[ci].Products)}
+			productIndexes[*row.ProductId] = location
+			menu.Categories[ci].Products = append(menu.Categories[ci].Products, model.DraftMenuProduct{
+				ID: *row.ProductId, Code: stringValue(row.ProductCode), Name: stringValue(row.ProductName), ProductType: stringValue(row.ProductType), SortOrder: intValue(row.ProductSort),
+				SKUs: make([]model.DraftMenuSKU, 0), SpecGroups: make([]model.DraftMenuSpecGroup, 0), ModifierGroups: make([]model.DraftMenuModifierGroup, 0),
+			})
+		}
+		if row.SkuId == nil {
+			continue
+		}
+		price := int64Value(row.SkuPrice)
+		if row.OverridePrice != nil {
+			price = *row.OverridePrice
+		}
+		available := row.OverrideAvailable == nil || *row.OverrideAvailable != 0
+		product := &menu.Categories[location.category].Products[location.product]
+		skuIndexes[*row.SkuId] = menuSKULocation{category: location.category, product: location.product, sku: len(product.SKUs)}
+		product.SKUs = append(product.SKUs, model.DraftMenuSKU{
+			ID: *row.SkuId, Code: stringValue(row.SkuCode), Name: stringValue(row.SkuName), FinalPriceAmount: price, Available: available,
+			IsDefault: intValue(row.SkuIsDefault) != 0, SortOrder: intValue(row.SkuSort), SpecValueIDs: make([]string, 0),
+		})
+	}
+	if err := loadDraftSpecGroups(ctx, db, tenantID, storeID, &menu, productIndexes); err != nil {
+		return model.DraftMenu{}, err
+	}
+	if err := loadDraftSKUSpecValues(ctx, db, tenantID, storeID, &menu, skuIndexes); err != nil {
+		return model.DraftMenu{}, err
+	}
+	if err := loadDraftModifierGroups(ctx, db, tenantID, storeID, &menu, productIndexes); err != nil {
+		return model.DraftMenu{}, err
+	}
+	if err := loadDraftCombos(ctx, db, tenantID, storeID, &menu, productIndexes); err != nil {
+		return model.DraftMenu{}, err
+	}
+	return menu, nil
+}
+
+func loadDraftSpecGroups(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
+	var rows []struct {
+		ProductID, GroupID, Code, Name, SelectionMode string
+		MinSelect, MaxSelect                          uint
+		GroupSort                                     int
+		ValueID, ValueCode, ValueName                 *string
+		ValueSort                                     *int
+	}
+	query := "SELECT p.id product_id,g.id group_id,g.code,g.name,g.selection_mode,g.min_select,g.max_select,pg.sort_order group_sort," +
+		"v.id value_id,v.code value_code,v.name value_name,v.sort_order value_sort " +
+		"FROM catalog_products p JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
+		"JOIN catalog_product_spec_groups pg ON pg.tenant_id=p.tenant_id AND pg.product_id=p.id " +
+		"JOIN catalog_spec_groups g ON g.tenant_id=pg.tenant_id AND g.id=pg.spec_group_id AND g.status=? " +
+		"LEFT JOIN catalog_spec_values v ON v.tenant_id=g.tenant_id AND v.spec_group_id=g.id AND v.status=? " +
+		"WHERE p.tenant_id=? AND p.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=p.tenant_id AND st.id=?) " +
+		"ORDER BY p.id,pg.sort_order,g.id,v.sort_order,v.id"
+	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&rows); err != nil {
+		return gerror.Wrap(err, "query draft specification groups")
+	}
+	groupIndexes := make(map[string]int)
+	for _, row := range rows {
+		location, ok := products[row.ProductID]
+		if !ok {
+			continue
+		}
+		product := &menu.Categories[location.category].Products[location.product]
+		gi, ok := groupIndexes[row.ProductID+"\x00"+row.GroupID]
+		if !ok {
+			gi = len(product.SpecGroups)
+			groupIndexes[row.ProductID+"\x00"+row.GroupID] = gi
+			product.SpecGroups = append(product.SpecGroups, model.DraftMenuSpecGroup{ID: row.GroupID, Code: row.Code, Name: row.Name, SelectionMode: row.SelectionMode, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.GroupSort, Values: make([]model.DraftMenuSpecValue, 0)})
+		}
+		if row.ValueID != nil {
+			product.SpecGroups[gi].Values = append(product.SpecGroups[gi].Values, model.DraftMenuSpecValue{ID: *row.ValueID, Code: stringValue(row.ValueCode), Name: stringValue(row.ValueName), SortOrder: intValue(row.ValueSort)})
+		}
+	}
+	return nil
+}
+
+func loadDraftSKUSpecValues(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, skus map[string]menuSKULocation) error {
+	var rows []struct{ SKUID, ValueID string }
+	query := "SELECT s.id sku_id,v.id value_id FROM catalog_skus s " +
+		"JOIN catalog_products p ON p.tenant_id=s.tenant_id AND p.id=s.product_id AND p.status=? " +
+		"JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
+		"JOIN catalog_sku_spec_values sv ON sv.tenant_id=s.tenant_id AND sv.sku_id=s.id " +
+		"JOIN catalog_spec_values v ON v.tenant_id=sv.tenant_id AND v.id=sv.spec_value_id AND v.status=? " +
+		"JOIN catalog_spec_groups g ON g.tenant_id=v.tenant_id AND g.id=v.spec_group_id AND g.status=? " +
+		"JOIN catalog_product_spec_groups pg ON pg.tenant_id=p.tenant_id AND pg.product_id=p.id AND pg.spec_group_id=g.id " +
+		"WHERE s.tenant_id=? AND s.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=s.tenant_id AND st.id=?) " +
+		"ORDER BY s.id,pg.sort_order,g.id,v.sort_order,v.id"
+	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&rows); err != nil {
+		return gerror.Wrap(err, "query draft SKU specification values")
+	}
+	for _, row := range rows {
+		if location, ok := skus[row.SKUID]; ok {
+			sku := &menu.Categories[location.category].Products[location.product].SKUs[location.sku]
+			sku.SpecValueIDs = append(sku.SpecValueIDs, row.ValueID)
+		}
+	}
+	return nil
+}
+
+func loadDraftModifierGroups(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
+	var rows []struct {
+		ProductID, GroupID, Code, Name string
+		MinSelect, MaxSelect           uint
+		AllowRepeat                    int
+		GroupSort                      int
+		ModifierID, ModifierCode       *string
+		ModifierName                   *string
+		PriceAmount                    *int64
+		ModifierSort                   *int
+	}
+	query := "SELECT p.id product_id,g.id group_id,g.code,g.name,COALESCE(pg.min_select,g.min_select) min_select," +
+		"COALESCE(pg.max_select,g.max_select) max_select,g.allow_repeat,pg.sort_order group_sort," +
+		"m.id modifier_id,m.code modifier_code,m.name modifier_name,m.price_amount,m.sort_order modifier_sort " +
+		"FROM catalog_products p JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
+		"JOIN catalog_product_modifier_groups pg ON pg.tenant_id=p.tenant_id AND pg.product_id=p.id " +
+		"JOIN catalog_modifier_groups g ON g.tenant_id=pg.tenant_id AND g.id=pg.modifier_group_id AND g.status=? " +
+		"LEFT JOIN catalog_modifiers m ON m.tenant_id=g.tenant_id AND m.modifier_group_id=g.id AND m.status=? " +
+		"WHERE p.tenant_id=? AND p.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=p.tenant_id AND st.id=?) " +
+		"ORDER BY p.id,pg.sort_order,g.id,m.sort_order,m.id"
+	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&rows); err != nil {
+		return gerror.Wrap(err, "query draft modifier groups")
+	}
+	groupIndexes := make(map[string]int)
+	for _, row := range rows {
+		location, ok := products[row.ProductID]
+		if !ok {
+			continue
+		}
+		product := &menu.Categories[location.category].Products[location.product]
+		key := row.ProductID + "\x00" + row.GroupID
+		gi, ok := groupIndexes[key]
+		if !ok {
+			gi = len(product.ModifierGroups)
+			groupIndexes[key] = gi
+			product.ModifierGroups = append(product.ModifierGroups, model.DraftMenuModifierGroup{ID: row.GroupID, Code: row.Code, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, AllowRepeat: row.AllowRepeat != 0, SortOrder: row.GroupSort, Modifiers: make([]model.DraftMenuModifier, 0)})
+		}
+		if row.ModifierID != nil {
+			product.ModifierGroups[gi].Modifiers = append(product.ModifierGroups[gi].Modifiers, model.DraftMenuModifier{ID: *row.ModifierID, Code: stringValue(row.ModifierCode), Name: stringValue(row.ModifierName), PriceAmount: int64Value(row.PriceAmount), SortOrder: intValue(row.ModifierSort)})
+		}
+	}
+	return nil
+}
+
+func loadDraftCombos(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
+	var comboRows []struct {
+		ProductID, ComboID, ComboCode, ComboName string
+		GroupID, GroupName                       *string
+		MinSelect, MaxSelect                     *uint
+		GroupSort                                *int
+	}
+	query := "SELECT p.id product_id,co.id combo_id,co.code combo_code,co.name combo_name," +
+		"g.id group_id,g.name group_name,g.min_select,g.max_select,g.sort_order group_sort " +
+		"FROM catalog_products p JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
+		"JOIN catalog_combos co ON co.tenant_id=p.tenant_id AND co.product_id=p.id AND co.status=? " +
+		"LEFT JOIN catalog_combo_groups g ON g.tenant_id=co.tenant_id AND g.combo_id=co.id " +
+		"WHERE p.tenant_id=? AND p.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=p.tenant_id AND st.id=?) " +
+		"ORDER BY p.id,g.sort_order,g.id"
+	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&comboRows); err != nil {
+		return gerror.Wrap(err, "query draft combos")
+	}
+	groupLocations := make(map[string]struct {
+		product menuProductLocation
+		group   int
+	})
+	for _, row := range comboRows {
+		location, ok := products[row.ProductID]
+		if !ok {
+			continue
+		}
+		product := &menu.Categories[location.category].Products[location.product]
+		if product.Combo == nil {
+			product.Combo = &model.DraftMenuCombo{ID: row.ComboID, Code: row.ComboCode, Name: row.ComboName, Groups: make([]model.DraftMenuComboGroup, 0)}
+		}
+		if row.GroupID != nil {
+			groupLocations[*row.GroupID] = struct {
+				product menuProductLocation
+				group   int
+			}{location, len(product.Combo.Groups)}
+			product.Combo.Groups = append(product.Combo.Groups, model.DraftMenuComboGroup{ID: *row.GroupID, Name: stringValue(row.GroupName), MinSelect: uintValue(row.MinSelect), MaxSelect: uintValue(row.MaxSelect), SortOrder: intValue(row.GroupSort), Options: make([]model.DraftMenuComboOption, 0)})
+		}
+	}
+	var optionRows []struct {
+		GroupID, OptionID, SKUID, SKUCode, SKUName, ProductID, ProductCode, ProductName string
+		PriceDeltaAmount                                                                int64
+		IsDefault, OverrideAvailable                                                    int
+		SortOrder                                                                       int
+	}
+	optionQuery := "SELECT g.id group_id,o.id option_id,s.id sku_id,s.code sku_code,s.name sku_name," +
+		"p.id product_id,p.code product_code,p.name product_name,o.price_delta_amount,o.is_default,o.sort_order," +
+		"COALESCE(so.is_available,1) override_available FROM catalog_combo_groups g " +
+		"JOIN catalog_combos co ON co.tenant_id=g.tenant_id AND co.id=g.combo_id AND co.status=? " +
+		"JOIN catalog_products owner ON owner.tenant_id=co.tenant_id AND owner.id=co.product_id AND owner.status=? " +
+		"JOIN catalog_categories owner_c ON owner_c.tenant_id=owner.tenant_id AND owner_c.id=owner.category_id AND owner_c.status=? " +
+		"JOIN catalog_combo_options o ON o.tenant_id=g.tenant_id AND o.combo_group_id=g.id AND o.status=? " +
+		"JOIN catalog_skus s ON s.tenant_id=o.tenant_id AND s.id=o.sku_id AND s.status=? " +
+		"JOIN catalog_products p ON p.tenant_id=s.tenant_id AND p.id=s.product_id AND p.status=? " +
+		"JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
+		"LEFT JOIN store_sku_overrides so ON so.tenant_id=s.tenant_id AND so.store_id=? AND so.sku_id=s.id " +
+		"WHERE g.tenant_id=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=g.tenant_id AND st.id=?) " +
+		"ORDER BY g.id,o.sort_order,o.id"
+	if err := db.Raw(optionQuery, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, activeCatalogStatus, storeID, tenantID, storeID).Ctx(ctx).Scan(&optionRows); err != nil {
+		return gerror.Wrap(err, "query draft combo options")
+	}
+	for _, row := range optionRows {
+		location, ok := groupLocations[row.GroupID]
+		if !ok {
+			continue
+		}
+		group := &menu.Categories[location.product.category].Products[location.product.product].Combo.Groups[location.group]
+		group.Options = append(group.Options, model.DraftMenuComboOption{ID: row.OptionID, SKUID: row.SKUID, Code: row.SKUCode, Name: row.SKUName, ProductID: row.ProductID, ProductCode: row.ProductCode, ProductName: row.ProductName, Available: row.OverrideAvailable != 0, PriceDeltaAmount: row.PriceDeltaAmount, IsDefault: row.IsDefault != 0, SortOrder: row.SortOrder})
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindLatestPublication(ctx context.Context, tenantID, storeID string) (*model.MenuPublication, error) {
+	var row entity.StoreMenuPublications
+	c := dao.StoreMenuPublications.Columns()
+	err := dao.StoreMenuPublications.Ctx(ctx).Where(do.StoreMenuPublications{TenantId: tenantID, StoreId: storeID}).OrderDesc(c.Version).Limit(1).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query latest store menu publication")
+	}
+	return publicationFromEntity(row), nil
+}
+
+func (r *MySQLRepository) WithinPublishTransaction(ctx context.Context, tenantID, storeID string, fn func(MenuPublishTransaction) error) error {
+	return dao.StoreMenuStates.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		return fn(&mysqlPublishTransaction{tx: tx, tenantID: tenantID, storeID: storeID})
+	})
+}
+
+type mysqlPublishTransaction struct {
+	tx                gdb.TX
+	tenantID, storeID string
+}
+
+func (t *mysqlPublishTransaction) FindPublicationByIdempotency(ctx context.Context, key string) (*model.MenuPublication, error) {
+	var row entity.StoreMenuPublications
+	err := t.tx.Model(dao.StoreMenuPublications.Table()).Safe().Ctx(ctx).Where(do.StoreMenuPublications{TenantId: t.tenantID, StoreId: t.storeID, IdempotencyKey: key}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "query idempotent menu publication")
+	}
+	return publicationFromEntity(row), nil
+}
+
+func (t *mysqlPublishTransaction) LockCurrentVersion(ctx context.Context) (uint64, error) {
+	_, err := t.tx.Model(dao.StoreMenuStates.Table()).Safe().Ctx(ctx).Data(do.StoreMenuStates{TenantId: t.tenantID, StoreId: t.storeID, CurrentVersion: 0}).InsertIgnore()
+	if err != nil {
+		return 0, catalogWriteError(err, "initialize store menu state")
+	}
+	var row entity.StoreMenuStates
+	err = t.tx.Ctx(ctx).GetScan(&row, "SELECT tenant_id,store_id,current_version,updated_at FROM store_menu_states WHERE tenant_id=? AND store_id=? FOR UPDATE", t.tenantID, t.storeID)
+	if errors.Is(err, sql.ErrNoRows) || row.StoreId == "" {
+		return 0, gerror.NewCode(consts.CodeNotFound)
+	}
+	if err != nil {
+		return 0, gerror.Wrap(err, "lock store menu state")
+	}
+	return row.CurrentVersion, nil
+}
+
+func (t *mysqlPublishTransaction) FindDraftMenu(ctx context.Context) (model.DraftMenu, error) {
+	return findDraftMenu(ctx, t.tx, t.tenantID, t.storeID)
+}
+func (t *mysqlPublishTransaction) InsertPublication(ctx context.Context, p model.MenuPublication) error {
+	_, err := t.tx.Model(dao.StoreMenuPublications.Table()).Safe().Ctx(ctx).Data(do.StoreMenuPublications{Id: p.ID, TenantId: p.TenantID, StoreId: p.StoreID, Version: p.Version, IdempotencyKey: p.IdempotencyKey, Snapshot: string(p.Snapshot), SnapshotSha256: p.SnapshotSHA256, PublishedBy: p.PublishedBy, PublishedAt: gtime.New(p.PublishedAt)}).Insert()
+	return catalogWriteError(err, "insert store menu publication")
+}
+func (t *mysqlPublishTransaction) SetCurrentVersion(ctx context.Context, version uint64) error {
+	result, err := t.tx.Model(dao.StoreMenuStates.Table()).Safe().Ctx(ctx).Where(do.StoreMenuStates{TenantId: t.tenantID, StoreId: t.storeID}).Data(do.StoreMenuStates{CurrentVersion: version}).Update()
+	if err != nil {
+		return gerror.Wrap(err, "update store menu version")
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return gerror.Wrap(err, "read menu version update result")
+	}
+	if rows != 1 {
+		return gerror.NewCode(consts.CodeConflict)
+	}
+	return nil
+}
+
+func catalogWriteError(err error, operation string) error {
+	if err == nil {
+		return nil
+	}
+	var mysqlErr *mysqlDriver.MySQLError
+	if errors.As(err, &mysqlErr) {
+		switch mysqlErr.Number {
+		case 1062:
+			return gerror.WrapCode(consts.CodeConflict, err, operation)
+		case 1451, 1452:
+			return gerror.WrapCode(consts.CodeNotFound, err, operation)
+		case 3819:
+			return gerror.WrapCode(consts.CodeInvalidRequest, err, operation)
+		}
+	}
+	return gerror.Wrap(err, operation)
+}
+func categoryFromEntity(row entity.CatalogCategories) *model.CatalogCategory {
+	return &model.CatalogCategory{ID: row.Id, TenantID: row.TenantId, ParentID: row.ParentId, Code: row.Code, Name: row.Name, Description: row.Description, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func productFromEntity(row entity.CatalogProducts) *model.CatalogProduct {
+	return &model.CatalogProduct{ID: row.Id, TenantID: row.TenantId, CategoryID: row.CategoryId, Code: row.Code, Name: row.Name, Description: row.Description, ImageURL: row.ImageUrl, ProductType: row.ProductType, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func specGroupFromEntity(row entity.CatalogSpecGroups) *model.CatalogSpecGroup {
+	return &model.CatalogSpecGroup{ID: row.Id, TenantID: row.TenantId, Code: row.Code, Name: row.Name, SelectionMode: row.SelectionMode, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func specValueFromEntity(row entity.CatalogSpecValues) *model.CatalogSpecValue {
+	return &model.CatalogSpecValue{ID: row.Id, TenantID: row.TenantId, SpecGroupID: row.SpecGroupId, Code: row.Code, Name: row.Name, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func modifierGroupFromEntity(row entity.CatalogModifierGroups) *model.CatalogModifierGroup {
+	return &model.CatalogModifierGroup{ID: row.Id, TenantID: row.TenantId, Code: row.Code, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, AllowRepeat: row.AllowRepeat != 0, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func modifierFromEntity(row entity.CatalogModifiers) *model.CatalogModifier {
+	return &model.CatalogModifier{ID: row.Id, TenantID: row.TenantId, ModifierGroupID: row.ModifierGroupId, Code: row.Code, Name: row.Name, PriceAmount: row.PriceAmount, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func comboFromEntity(row entity.CatalogCombos) *model.CatalogCombo {
+	return &model.CatalogCombo{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code, Name: row.Name, Status: uint8(row.Status)}
+}
+func comboGroupFromEntity(row entity.CatalogComboGroups) *model.CatalogComboGroup {
+	return &model.CatalogComboGroup{ID: row.Id, TenantID: row.TenantId, ComboID: row.ComboId, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.SortOrder}
+}
+func comboOptionFromEntity(row entity.CatalogComboOptions) *model.CatalogComboOption {
+	return &model.CatalogComboOption{ID: row.Id, TenantID: row.TenantId, ComboGroupID: row.ComboGroupId, SKUID: row.SkuId, PriceDeltaAmount: row.PriceDeltaAmount, IsDefault: row.IsDefault != 0, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+}
+func publicationFromEntity(row entity.StoreMenuPublications) *model.MenuPublication {
+	p := &model.MenuPublication{ID: row.Id, TenantID: row.TenantId, StoreID: row.StoreId, Version: row.Version, IdempotencyKey: row.IdempotencyKey, Snapshot: []byte(row.Snapshot), SnapshotSHA256: row.SnapshotSha256, PublishedBy: row.PublishedBy}
+	if row.PublishedAt != nil {
+		p.PublishedAt = row.PublishedAt.Time
+	}
+	return p
+}
+func stringValue(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+func intValue(v *int) int {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+func int64Value(v *int64) int64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+func uintValue(v *uint) uint {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+var (
+	_ Repository                 = (*MySQLRepository)(nil)
+	_ CatalogDetailsRepository   = (*MySQLRepository)(nil)
+	_ CatalogComboRepository     = (*MySQLRepository)(nil)
+	_ StoreSKUOverrideRepository = (*MySQLRepository)(nil)
+)
