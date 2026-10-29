@@ -152,7 +152,7 @@ input::placeholder { color:#4f6078; }
 .admin-shell { display:grid; grid-template-columns:218px minmax(0,1fr); height:100%; background:#0b1019; }
 .app-sidebar { display:flex; flex-direction:column; min-height:0; border-right:1px solid #202c3d; padding:22px 13px 15px; background:linear-gradient(180deg,#101925,#0c121c); }
 .app-sidebar>.logo { padding:0 11px 23px; border-bottom:1px solid #202b3c; }
-.app-sidebar nav { display:grid; gap:5px; padding-top:18px; }
+.app-sidebar nav { display:grid; flex:1; align-content:start; gap:5px; min-height:0; overflow:auto; padding-top:18px; }
 .app-sidebar nav button { display:grid; grid-template-columns:23px 1fr auto; align-items:center; width:100%; min-height:43px; border:1px solid transparent; border-radius:8px; padding:0 11px; background:transparent; color:#75869d; text-align:left; }
 .app-sidebar nav button:hover:not(:disabled),.app-sidebar nav button.active { border-color:#2b3b4d; background:#172331; color:#f1f5f9; }
 .app-sidebar nav button.active svg { color:#52d5a7; }

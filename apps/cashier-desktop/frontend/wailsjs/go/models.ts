@@ -1,5 +1,5 @@
 export namespace main {
-	
+
 	export class AdminRoleDTO {
 	    id: string;
 	    code: string;
@@ -7,11 +7,11 @@ export namespace main {
 	    dataScope: string;
 	    builtIn: boolean;
 	    status: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new AdminRoleDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -27,11 +27,11 @@ export namespace main {
 	    code: string;
 	    name: string;
 	    status: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new AdminStoreDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -54,11 +54,11 @@ export namespace main {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new AdminUserDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -72,7 +72,7 @@ export namespace main {
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -96,11 +96,11 @@ export namespace main {
 	    page: number;
 	    pageSize: number;
 	    total: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new AdminUserPageDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.items = this.convertValues(source["items"], AdminUserDTO);
@@ -108,7 +108,7 @@ export namespace main {
 	        this.pageSize = source["pageSize"];
 	        this.total = source["total"];
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -134,11 +134,11 @@ export namespace main {
 	    name: string;
 	    deviceId: string;
 	    status: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new CashDrawerDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -156,11 +156,11 @@ export namespace main {
 	    snapshot: any;
 	    snapshotSha256: string;
 	    publishedAt: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new MenuPublicationDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -178,11 +178,11 @@ export namespace main {
 	    username: string;
 	    displayName: string;
 	    dataScope: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new MeDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tenantId = source["tenantId"];
@@ -198,11 +198,11 @@ export namespace main {
 	    permissions: string[];
 	    menu: MenuPublicationDTO;
 	    cashDrawers: CashDrawerDTO[];
-	
+
 	    static createFrom(source: any = {}) {
 	        return new CashierDataDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.me = this.convertValues(source["me"], MeDTO);
@@ -210,7 +210,7 @@ export namespace main {
 	        this.menu = this.convertValues(source["menu"], MenuPublicationDTO);
 	        this.cashDrawers = this.convertValues(source["cashDrawers"], CashDrawerDTO);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -236,11 +236,11 @@ export namespace main {
 	    password: string;
 	    roleIds: string[];
 	    storeIds: string[];
-	
+
 	    static createFrom(source: any = {}) {
 	        return new CreateAdminUserInput(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.username = source["username"];
@@ -256,11 +256,11 @@ export namespace main {
 	    status: number;
 	    page: number;
 	    pageSize: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new ListAdminUsersInput(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.keyword = source["keyword"];
@@ -274,11 +274,11 @@ export namespace main {
 	    username: string;
 	    password: string;
 	    deviceId?: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new LoginInput(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tenantCode = source["tenantCode"];
@@ -287,17 +287,17 @@ export namespace main {
 	        this.deviceId = source["deviceId"];
 	    }
 	}
-	
-	
+
+
 	export class OpenShiftInput {
 	    drawerId: string;
 	    openingFloatAmount: number;
 	    note?: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new OpenShiftInput(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.drawerId = source["drawerId"];
@@ -309,11 +309,11 @@ export namespace main {
 	    id: string;
 	    totalAmount: number;
 	    status: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new OrderDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -328,11 +328,11 @@ export namespace main {
 	    receivedAmount: number;
 	    changeAmount: number;
 	    status: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new PaymentDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -347,11 +347,11 @@ export namespace main {
 	    skuId: string;
 	    quantity: number;
 	    note?: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new QuickSaleItem(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.skuId = source["skuId"];
@@ -367,11 +367,11 @@ export namespace main {
 	    shiftId: string;
 	    expectedAmount: number;
 	    receivedAmount: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new QuickSaleInput(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.publicationId = source["publicationId"];
@@ -382,7 +382,7 @@ export namespace main {
 	        this.expectedAmount = source["expectedAmount"];
 	        this.receivedAmount = source["receivedAmount"];
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -401,23 +401,23 @@ export namespace main {
 		    return a;
 		}
 	}
-	
+
 	export class QuickSaleResultDTO {
 	    order: OrderDTO;
 	    payment: PaymentDTO;
 	    idempotencyKey: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new QuickSaleResultDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.order = this.convertValues(source["order"], OrderDTO);
 	        this.payment = this.convertValues(source["payment"], PaymentDTO);
 	        this.idempotencyKey = source["idempotencyKey"];
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -441,11 +441,11 @@ export namespace main {
 	    tenantId: string;
 	    username: string;
 	    displayName: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new UserDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -458,18 +458,18 @@ export namespace main {
 	    user: UserDTO;
 	    storeId?: string;
 	    authenticated: boolean;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new SessionDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.user = this.convertValues(source["user"], UserDTO);
 	        this.storeId = source["storeId"];
 	        this.authenticated = source["authenticated"];
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -495,11 +495,11 @@ export namespace main {
 	    shiftNo: string;
 	    status: string;
 	    openingFloatAmount: number;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new ShiftDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -514,11 +514,11 @@ export namespace main {
 	    storeId: string;
 	    code: string;
 	    name: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new StoreDTO(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.storeId = source["storeId"];
@@ -529,11 +529,11 @@ export namespace main {
 	export class UpdateAdminUserInput {
 	    displayName: string;
 	    phone: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new UpdateAdminUserInput(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.displayName = source["displayName"];
@@ -542,4 +542,3 @@ export namespace main {
 	}
 
 }
-
