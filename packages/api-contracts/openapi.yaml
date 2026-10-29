@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nova POS Cloud API
-  version: 1.7.0
+  version: 1.8.0
   description: Nova POS multi-tenant restaurant cloud API. Only implemented endpoints are published here.
 servers:
   - url: http://localhost:8000
@@ -1221,6 +1221,149 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Tenant-scoped user page, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserPageEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      operationId: createAdminUser
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestIdHeader' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateAdminUserRequest' } } }
+      responses:
+        '200': { description: Created user without credentials, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/users/{userId}:
+    parameters: [{ name: userId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }]
+    get:
+      operationId: getAdminUser
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: User details without credentials, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateAdminUser
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestIdHeader' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateAdminUserRequest' } } }
+      responses:
+        '200': { description: Updated user profile, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/users/{userId}/status:
+    put:
+      operationId: setAdminUserStatus
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: integer, enum: [1, 2] } } } } } }
+      responses:
+        '200': { description: Updated status and revoked sessions, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/users/{userId}/password:
+    put:
+      operationId: resetAdminUserPassword
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string, minLength: 10, maxLength: 72, writeOnly: true } } } } } }
+      responses:
+        '200': { description: Password replaced and sessions revoked, content: { application/json: { schema: { $ref: '#/components/schemas/ResetAdminUserPasswordEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/users/{userId}/roles:
+    put:
+      operationId: replaceAdminUserRoles
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [roleIds], properties: { roleIds: { type: array, maxItems: 100, items: { type: string, minLength: 26, maxLength: 26 } } } } } } }
+      responses:
+        '200': { description: Replaced roles and revoked sessions when changed, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/users/{userId}/stores:
+    put:
+      operationId: replaceAdminUserStores
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [storeIds], properties: { storeIds: { type: array, maxItems: 100, items: { type: string, minLength: 26, maxLength: 26 } } } } } } }
+      responses:
+        '200': { description: Replaced store scopes and revoked sessions when changed, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/user-options/roles:
+    get:
+      operationId: listAdminUserRoleOptions
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Active tenant roles, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleOptionsEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/user-options/stores:
+    get:
+      operationId: listAdminUserStoreOptions
+      tags: [Admin users]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Active tenant stores, content: { application/json: { schema: { $ref: '#/components/schemas/AdminStoreOptionsEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/stores/{storeId}/dining/sessions/{sessionId}/close:
     parameters:
       - $ref: '#/components/parameters/StoreId'
@@ -1242,6 +1385,11 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 components:
   parameters:
+    RequestIdHeader:
+      name: X-Request-ID
+      in: header
+      required: false
+      schema: { type: string, minLength: 1, maxLength: 64 }
     CategoryId:
       name: categoryId
       in: path
@@ -1350,6 +1498,82 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
+    AdminUser:
+      type: object
+      required: [id, username, displayName, status, roles, stores, createdAt, updatedAt]
+      properties:
+        id: { type: string, minLength: 26, maxLength: 26 }
+        username: { type: string, readOnly: true }
+        displayName: { type: string }
+        phone: { type: string, nullable: true }
+        status: { type: integer, enum: [1, 2] }
+        roles: { type: array, items: { $ref: '#/components/schemas/AdminRole' } }
+        stores: { type: array, items: { $ref: '#/components/schemas/AdminStore' } }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AdminRole:
+      type: object
+      required: [id, code, name, dataScope, builtIn, status]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        dataScope: { type: string, enum: [self, assigned_stores, tenant] }
+        builtIn: { type: boolean }
+        status: { type: integer, enum: [1, 2] }
+    AdminStore:
+      type: object
+      required: [id, code, name, status]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        status: { type: integer, enum: [1, 2] }
+    AdminUserPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminUser' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CreateAdminUserRequest:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]+$' }
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+        phone: { type: string, maxLength: 32, nullable: true }
+        password: { type: string, minLength: 10, maxLength: 72, writeOnly: true }
+        roleIds: { type: array, maxItems: 100, items: { type: string, minLength: 26, maxLength: 26 } }
+        storeIds: { type: array, maxItems: 100, items: { type: string, minLength: 26, maxLength: 26 } }
+    UpdateAdminUserRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 128 }
+        phone: { type: string, maxLength: 32, nullable: true }
+    AdminRoleOptions:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminRole' } }
+    AdminStoreOptions:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminStore' } }
+    AdminUserEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminUser' } } }]
+    AdminUserPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminUserPage' } } }]
+    AdminRoleOptionsEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminRoleOptions' } } }]
+    AdminStoreOptionsEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminStoreOptions' } } }]
+    ResetAdminUserPasswordEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { type: object, required: [revokedSessions], properties: { revokedSessions: { type: boolean } } } } }]
     CreateDiningAreaRequest:
       type: object
       required: [code, name]

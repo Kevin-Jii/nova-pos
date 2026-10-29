@@ -22,6 +22,9 @@ func TestPasswordPolicy(t *testing.T) {
 	if _, err := HashPassword("short"); err == nil {
 		t.Fatal("short password must be rejected")
 	}
+	if _, err := HashPassword(string(make([]byte, 73))); err == nil {
+		t.Fatal("passwords longer than bcrypt's 72-byte limit must be rejected")
+	}
 }
 
 func TestAccessTokenRoundTripAndExpiry(t *testing.T) {

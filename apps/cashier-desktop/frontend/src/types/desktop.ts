@@ -1,0 +1,153 @@
+export interface UserDTO {
+  id: string
+  tenantId: string
+  username: string
+  displayName: string
+}
+
+export interface SessionDTO {
+  user: UserDTO
+  storeId?: string
+  authenticated: boolean
+}
+
+export interface StoreDTO {
+  storeId: string
+  code: string
+  name: string
+}
+
+export interface CashDrawerDTO {
+  id: string
+  storeId: string
+  code: string
+  name: string
+  deviceId: string
+  status: number
+}
+
+export interface MenuSku {
+  id: string
+  code: string
+  name: string
+  finalPriceAmount: number
+  available: boolean
+  isDefault: boolean
+  sortOrder: number
+  specValueIds: string[]
+}
+
+export interface MenuModifierGroup {
+  id: string
+  name: string
+  minSelect: number
+  maxSelect: number
+}
+
+export interface MenuComboGroup {
+  id: string
+  name: string
+  minSelect: number
+  maxSelect: number
+}
+
+export interface MenuProduct {
+  id: string
+  code: string
+  name: string
+  productType: 'standard' | 'combo' | string
+  sortOrder: number
+  skus: MenuSku[]
+  specGroups: unknown[]
+  modifierGroups: MenuModifierGroup[]
+  combo?: { id: string; name: string; groups: MenuComboGroup[] }
+}
+
+export interface MenuCategory {
+  id: string
+  code: string
+  name: string
+  sortOrder: number
+  products: MenuProduct[]
+}
+
+export interface MenuSnapshotV2 {
+  schemaVersion: 2
+  storeId: string
+  version?: number
+  publishedAt?: string
+  categories: MenuCategory[]
+}
+
+export interface MeDTO {
+  tenantId: string
+  userId: string
+  storeId?: string
+  username: string
+  displayName: string
+  dataScope: string
+}
+
+export interface CashierDataDTO {
+  me: MeDTO
+  permissions: string[]
+  menu: {
+    id: string
+    storeId: string
+    version: number
+    snapshot: MenuSnapshotV2 | string
+    snapshotSha256: string
+    publishedAt: string
+  }
+  cashDrawers: CashDrawerDTO[]
+}
+
+export interface ShiftDTO {
+  id: string
+  storeId: string
+  drawerId: string
+  shiftNo: string
+  status: string
+  openingFloatAmount: number
+}
+
+export interface QuickSaleResultDTO {
+  order: { id: string; totalAmount: number; status: string }
+  payment: {
+    id: string
+    orderId: string
+    amount: number
+    receivedAmount: number
+    changeAmount: number
+    status: string
+  }
+  idempotencyKey: string
+}
+
+export interface SaleProduct {
+  id: string
+  categoryId: string
+  categoryName: string
+  name: string
+  code: string
+  sku: MenuSku | null
+  enabled: boolean
+  unavailableReason?: string
+}
+
+export interface CartItem {
+  product: SaleProduct
+  quantity: number
+}
+
+export interface AdminRoleDTO { id: string; code: string; name: string; dataScope: string; builtIn: boolean; status: number }
+export interface AdminStoreDTO { id: string; code: string; name: string; status: number }
+export interface AdminUserDTO {
+  id: string; username: string; displayName: string; phone?: string; status: number
+  roles: AdminRoleDTO[]; stores: AdminStoreDTO[]; lastLoginAt?: string; createdAt: string; updatedAt: string
+}
+export interface AdminUserPageDTO { items: AdminUserDTO[]; page: number; pageSize: number; total: number }
+export interface ListAdminUsersInput { keyword: string; status: number; page: number; pageSize: number }
+export interface CreateAdminUserInput {
+  username: string; displayName: string; phone: string; password: string; roleIds: string[]; storeIds: string[]
+}

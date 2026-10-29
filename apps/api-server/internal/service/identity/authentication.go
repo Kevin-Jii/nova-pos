@@ -18,7 +18,7 @@ var ErrInvalidCredentials = gerror.NewCode(consts.CodeUnauthenticated)
 type IdentityRepository interface {
 	FindUserByTenantUsername(ctx context.Context, tenantCode, username string) (*model.UserIdentity, error)
 	FindUserByID(ctx context.Context, tenantID, userID string) (*model.UserIdentity, error)
-	CreateSession(ctx context.Context, session model.AuthSession) error
+	CreateLoginSession(ctx context.Context, session model.AuthSession, loginAt time.Time) error
 	FindSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.AuthSession, error)
 	FindSessionByID(ctx context.Context, sessionID string) (*model.AuthSession, error)
 	RotateRefreshToken(ctx context.Context, sessionID, oldHash, newHash string, usedAt, expiresAt time.Time) (bool, error)
@@ -105,12 +105,12 @@ func (s *AuthenticationService) Login(ctx context.Context, input LoginInput) (*m
 		DeviceID: input.DeviceID, UserAgent: input.UserAgent, IPAddress: input.IPAddress,
 		ExpiresAt: now.Add(s.refreshTTL),
 	}
-	if err = s.repository.CreateSession(ctx, session); err != nil {
-		return nil, TokenPair{}, gerror.Wrap(err, "create authentication session")
-	}
 	pair, err := s.issuePair(now, user, sessionID, "", refreshToken)
 	if err != nil {
 		return nil, TokenPair{}, err
+	}
+	if err = s.repository.CreateLoginSession(ctx, session, now); err != nil {
+		return nil, TokenPair{}, gerror.Wrap(err, "create authentication session")
 	}
 	return user, pair, nil
 }

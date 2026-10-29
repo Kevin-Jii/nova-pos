@@ -12,8 +12,10 @@ import (
 )
 
 type fakeIdentityRepository struct {
-	user     *model.UserIdentity
-	sessions map[string]model.AuthSession
+	user       *model.UserIdentity
+	sessions   map[string]model.AuthSession
+	loginAt    time.Time
+	loginCalls int
 }
 
 func (f *fakeIdentityRepository) FindUserByTenantUsername(context.Context, string, string) (*model.UserIdentity, error) {
@@ -22,7 +24,12 @@ func (f *fakeIdentityRepository) FindUserByTenantUsername(context.Context, strin
 func (f *fakeIdentityRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
 }
-func (f *fakeIdentityRepository) CreateSession(_ context.Context, session model.AuthSession) error {
+func (f *fakeIdentityRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
+	f.loginAt = loginAt
+	f.loginCalls++
+	if f.user == nil || f.user.Status != activeStatus || f.user.TokenVersion != session.TokenVersion {
+		return ErrInvalidCredentials
+	}
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
@@ -90,6 +97,9 @@ func TestLoginRefreshRotationAndReplayRejection(t *testing.T) {
 	})
 	if err != nil || user.ID != "user-1" || first.AccessToken == "" || first.RefreshToken == "" {
 		t.Fatalf("login failed: user=%#v pair=%#v err=%v", user, first, err)
+	}
+	if repository.loginCalls != 1 || !repository.loginAt.Equal(fixedNow) {
+		t.Fatalf("login persistence timestamp=%s calls=%d, want %s and one call", repository.loginAt, repository.loginCalls, fixedNow)
 	}
 	second, err := service.Refresh(context.Background(), first.RefreshToken)
 	if err != nil || second.RefreshToken == first.RefreshToken {
@@ -224,5 +234,21 @@ func TestLoginRejectsWrongPasswordAndDisabledUser(t *testing.T) {
 	repository.user.Status = 2
 	if _, _, err := service.Login(context.Background(), LoginInput{Password: "correct-horse-battery"}); err == nil {
 		t.Fatal("disabled user was accepted")
+	}
+}
+
+func TestLoginSignsTokensBeforePersistingSession(t *testing.T) {
+	hash, _ := HashPassword("correct-horse-battery")
+	repository := &fakeIdentityRepository{
+		user:     &model.UserIdentity{TenantID: "tenant", PasswordHash: hash, Status: activeStatus, TokenVersion: 1},
+		sessions: make(map[string]model.AuthSession),
+	}
+	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
+	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
+	if _, _, err := service.Login(context.Background(), LoginInput{Password: "correct-horse-battery"}); err == nil {
+		t.Fatal("incomplete token identity unexpectedly signed")
+	}
+	if repository.loginCalls != 0 || len(repository.sessions) != 0 {
+		t.Fatalf("failed token issuance persisted state: calls=%d sessions=%d", repository.loginCalls, len(repository.sessions))
 	}
 }

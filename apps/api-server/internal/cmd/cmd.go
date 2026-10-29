@@ -11,6 +11,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"api-server/internal/bootstrap"
+	adminController "api-server/internal/controller/admin"
 	authController "api-server/internal/controller/auth"
 	catalogController "api-server/internal/controller/catalog"
 	diningController "api-server/internal/controller/dining"
@@ -37,6 +38,7 @@ var (
 				repository           = identity.NewMySQLRepository()
 				authService          *identity.AuthenticationService
 				authorizationService *identity.AuthorizationService
+				userManagement       *identity.UserManagementService
 				catalog              *catalogService.Service
 				dining               *diningService.Service
 				finance              *financeService.Service
@@ -52,6 +54,9 @@ var (
 				return err
 			}
 			if authService, err = identity.NewAuthenticationService(repository, tokens, authConfig.RefreshTTL, repository); err != nil {
+				return err
+			}
+			if userManagement, err = identity.NewUserManagementService(repository, authorizationService); err != nil {
 				return err
 			}
 			if catalog, err = catalogService.NewService(catalogService.NewMySQLRepository(), authorizationService); err != nil {
@@ -73,7 +78,7 @@ var (
 				group.Bind(system.NewV1(), authController.NewPublicV1(authService))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
-					protected.Bind(authController.NewProtectedV1(authService, authorizationService), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders))
+					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders))
 				})
 			})
 

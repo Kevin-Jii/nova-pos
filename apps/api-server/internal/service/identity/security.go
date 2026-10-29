@@ -52,8 +52,8 @@ func NewTokenManager(issuer, audience, secret string, accessTTL time.Duration) (
 }
 
 func HashPassword(password string) (string, error) {
-	if len(password) < 10 || len(password) > 128 {
-		return "", gerror.New("password length must be between 10 and 128 characters")
+	if len(password) < 10 || len(password) > 72 {
+		return "", gerror.New("password length must be between 10 and 72 bytes")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
 	if err != nil {

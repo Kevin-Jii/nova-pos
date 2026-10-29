@@ -33,7 +33,7 @@ func (f *httpTestRepository) FindUserByTenantUsername(context.Context, string, s
 func (f *httpTestRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
 }
-func (f *httpTestRepository) CreateSession(_ context.Context, session model.AuthSession) error {
+func (f *httpTestRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }

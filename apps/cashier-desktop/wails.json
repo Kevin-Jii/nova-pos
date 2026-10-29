@@ -3,8 +3,8 @@
   "name": "cashier-desktop",
   "outputfilename": "cashier-desktop",
   "frontend:install": "pnpm install",
-  "frontend:build": "npm run build",
-  "frontend:dev:watcher": "npm run dev",
+  "frontend:build": "pnpm run build",
+  "frontend:dev:watcher": "pnpm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
     "name": "Sigma",

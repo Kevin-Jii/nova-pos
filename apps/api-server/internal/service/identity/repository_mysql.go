@@ -12,6 +12,7 @@ import (
 	"api-server/internal/model/entity"
 
 	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/os/gtime"
 )
@@ -64,17 +65,50 @@ func (r *MySQLRepository) FindUserByID(ctx context.Context, tenantID, userID str
 	return userIdentityFromEntity(row), nil
 }
 
-func (r *MySQLRepository) CreateSession(ctx context.Context, session model.AuthSession) error {
-	_, err := dao.AuthSessions.Ctx(ctx).Data(do.AuthSessions{
-		Id: session.ID, TenantId: session.TenantID, UserId: session.UserID,
-		RefreshTokenHash: session.RefreshTokenHash, TokenVersion: session.TokenVersion,
-		DeviceId: session.DeviceID, UserAgent: session.UserAgent, IpAddress: session.IPAddress,
-		ExpiresAt: gtime.New(session.ExpiresAt), LastUsedAt: gtime.Now(),
-	}).Insert()
-	if err != nil {
-		return gerror.Wrap(err, "insert authentication session")
-	}
-	return nil
+func (r *MySQLRepository) CreateLoginSession(ctx context.Context, session model.AuthSession, loginAt time.Time) error {
+	return dao.AuthSessions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var user struct {
+			ID           string
+			Status       uint
+			TokenVersion uint
+		}
+		err := tx.Ctx(ctx).GetScan(
+			&user,
+			"SELECT id,status,token_version FROM users WHERE tenant_id=? AND id=? FOR UPDATE",
+			session.TenantID,
+			session.UserID,
+		)
+		if errors.Is(err, sql.ErrNoRows) || user.ID == "" || user.Status != activeStatus || user.TokenVersion != session.TokenVersion {
+			return ErrInvalidCredentials
+		}
+		if err != nil {
+			return gerror.Wrap(err, "lock login user")
+		}
+		if _, err = tx.Ctx(ctx).Exec(
+			"INSERT INTO auth_sessions (id,tenant_id,user_id,refresh_token_hash,token_version,device_id,user_agent,ip_address,expires_at,last_used_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+			session.ID,
+			session.TenantID,
+			session.UserID,
+			session.RefreshTokenHash,
+			session.TokenVersion,
+			session.DeviceID,
+			session.UserAgent,
+			session.IPAddress,
+			gtime.New(session.ExpiresAt),
+			gtime.New(loginAt),
+		); err != nil {
+			return gerror.Wrap(err, "insert authentication session")
+		}
+		if _, err = tx.Ctx(ctx).Exec(
+			"UPDATE users SET last_login_at=? WHERE tenant_id=? AND id=?",
+			gtime.New(loginAt),
+			session.TenantID,
+			session.UserID,
+		); err != nil {
+			return gerror.Wrap(err, "update user last login time")
+		}
+		return nil
+	})
 }
 
 func (r *MySQLRepository) FindSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.AuthSession, error) {

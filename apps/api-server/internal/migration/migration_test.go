@@ -174,12 +174,30 @@ func TestCashFinanceMigrationContainsRequiredInvariants(t *testing.T) {
 	}
 }
 
+func TestUserManagementMigrationContainsRequiredGrants(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00006_user_management.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"'user.read'", "'user.create'", "'user.update'", "'user.disable'",
+		"'user.password.reset'", "'user.role.assign'", "'user.store.assign'",
+		"r.code = 'super_admin'", "r.built_in = 1", "r.data_scope = 'tenant'",
+		"-- +goose Down", "DELETE rp FROM role_permissions", "DELETE FROM permissions",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("missing user management migration invariant %q", required)
+		}
+	}
+}
+
 func TestEmbeddedMigrationSequence(t *testing.T) {
 	entries, err := fs.Glob(Files, "sql/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
 		t.Fatalf("embedded migrations = %v, want %v", entries, want)
 	}

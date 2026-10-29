@@ -59,3 +59,39 @@ type AuthSession struct {
 	ExpiresAt        time.Time
 	RevokedAt        *time.Time
 }
+
+type ManagedRole struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	DataScope string `json:"dataScope"`
+	BuiltIn   bool   `json:"builtIn"`
+	Status    uint   `json:"status"`
+}
+
+type ManagedStore struct {
+	ID     string `json:"id"`
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	Status uint   `json:"status"`
+}
+
+type ManagedUser struct {
+	ID          string         `json:"id"`
+	Username    string         `json:"username"`
+	DisplayName string         `json:"displayName"`
+	Phone       string         `json:"phone,omitempty"`
+	Status      uint           `json:"status"`
+	Roles       []ManagedRole  `json:"roles"`
+	Stores      []ManagedStore `json:"stores"`
+	LastLoginAt *time.Time     `json:"lastLoginAt,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
+}
+
+type ManagedUserPage struct {
+	Items    []ManagedUser `json:"items"`
+	Page     int           `json:"page"`
+	PageSize int           `json:"pageSize"`
+	Total    int           `json:"total"`
+}
