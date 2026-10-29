@@ -13,10 +13,9 @@
 ## 运行
 
 ```bash
-# 云端 API（先配置 Apollo，详见 docs/architecture/apollo.md）
+# 云端 API（复制并填写本地 .env，启动时会优先加载该文件）
 cd apps/api-server
-export APOLLO_APP_ID=nova-pos-api
-export APOLLO_META_ADDR=http://127.0.0.1:8080
+cp .env.example .env
 gf run main.go
 
 # 桌面端开发模式
@@ -26,7 +25,7 @@ cd apps/cashier-desktop && wails dev
 cd apps/cashier-desktop/frontend && pnpm dev
 ```
 
-云端配置中心使用 Apollo，连接参数见 `apps/api-server/.env.example`，发布模板见 `apps/api-server/manifest/config/apollo.properties.example`。本地文件配置可通过 `CONFIG_PROVIDER=file` 显式启用，完整说明见 [Apollo 接入文档](docs/architecture/apollo.md)。
+云端服务使用 GoFrame 文件配置；本地开发优先加载 `apps/api-server/.env`，部署环境在该文件不存在时读取进程环境变量或部署密钥。变量说明见 `apps/api-server/.env.example`，真实 `.env` 不提交 Git。
 
 ## AI 工具集成
 

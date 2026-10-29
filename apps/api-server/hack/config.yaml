@@ -4,7 +4,7 @@ gfcli:
   gen:
     dao:
       # Pass the real DSN only at generation time; never commit credentials.
-      # Example: gf gen dao -l "$NOVA_POS_DATABASE_DSN"
+      # 示例：先根据 DB_* 环境变量构造 DSN，再通过 gf gen dao -l 传入。
       - link: "mysql:root:CHANGE_ME@tcp(127.0.0.1:3306)/nova_pos"
         descriptionTag: true
 

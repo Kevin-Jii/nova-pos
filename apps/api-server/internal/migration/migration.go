@@ -19,7 +19,7 @@ var Files embed.FS
 // Open validates connectivity and configures a MySQL handle suitable for migrations.
 func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 	if dsn == "" {
-		return nil, fmt.Errorf("NOVA_POS_DATABASE_DSN is required")
+		return nil, fmt.Errorf("数据库 DSN 不能为空")
 	}
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {

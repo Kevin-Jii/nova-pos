@@ -14,11 +14,16 @@ import (
 
 func main() {
 	ctx := gctx.GetInitCtx()
-	if err := bootstrap.InitConfig(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, err.Error())
+	if err := bootstrap.LoadLocalEnvironment(); err != nil {
+		fmt.Fprintf(os.Stderr, "加载本地 .env 失败：%v\n", err)
 		os.Exit(1)
 	}
 	if err := bootstrap.InitDatabaseConfig(); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		os.Exit(1)
+	}
+	// 在开放 HTTP 端口前确认远程数据库可用，让部署故障在控制台中立即可见。
+	if err := bootstrap.CheckDatabaseConnection(ctx, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		os.Exit(1)
 	}

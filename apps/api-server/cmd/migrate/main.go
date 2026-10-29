@@ -5,16 +5,27 @@ import (
 	"fmt"
 	"os"
 
+	"api-server/internal/bootstrap"
+	"api-server/internal/databaseconfig"
 	"api-server/internal/migration"
 )
 
 func main() {
+	if err := bootstrap.LoadLocalEnvironment(); err != nil {
+		fmt.Fprintf(os.Stderr, "加载本地 .env 失败：%v\n", err)
+		os.Exit(1)
+	}
 	command := "up"
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 	}
 	ctx := context.Background()
-	db, err := migration.Open(ctx, os.Getenv("NOVA_POS_DATABASE_DSN"))
+	dsn, err := databaseconfig.DSNFromEnvironment()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	db, err := migration.Open(ctx, dsn)
 	if err == nil {
 		defer db.Close()
 		err = migration.Run(ctx, db, command)

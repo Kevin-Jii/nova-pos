@@ -5,14 +5,14 @@
 ## 初始化
 
 ```bash
-mysql -uroot -p -e 'CREATE DATABASE nova_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
 cd apps/api-server
-export NOVA_POS_DATABASE_DSN='root:密码@tcp(127.0.0.1:3306)/nova_pos?parseTime=true&loc=Local&charset=utf8mb4'
+cp .env.example .env
+# 编辑 .env，填写远程数据库地址、账号、密码和数据库名。
 make migrate-up
 make migrate-status
 ```
 
-DSN 只通过环境变量、部署密钥或 Apollo 注入，不提交真实密码。迁移命令使用标准 `go-sql-driver/mysql` DSN，不带 GoFrame 的 `mysql:` 前缀。API 进程启动时也优先使用 `NOVA_POS_DATABASE_DSN` 覆盖 GoFrame 数据库配置，因此迁移与运行时可以安全复用同一个环境变量。
+API 进程与迁移命令会优先加载当前工作目录中的 `.env`，文件内的同名变量覆盖进程环境变量；`.env` 不存在时才使用部署环境变量。数据库参数统一使用 `DB_*`，由程序安全构建标准 `go-sql-driver/mysql` DSN。真实 `.env` 已被 Git 忽略，不得提交数据库密码。
 
 常用命令：
 
@@ -22,8 +22,8 @@ make migrate-down    # 仅回滚一个版本，生产环境需变更审批
 make migrate-status  # 查看迁移状态
 make verify          # 测试、vet 和构建
 
-# 使用已迁移的隔离测试库验证 MySQL Repository
-NOVA_POS_TEST_DATABASE_DSN="$NOVA_POS_DATABASE_DSN" make test-integration
+# 使用已迁移的隔离远程测试库验证 MySQL Repository；测试 DSN 需单独注入。
+NOVA_POS_TEST_DATABASE_DSN='USER:PASSWORD@tcp(HOST:3306)/nova_pos_test?parseTime=true' make test-integration
 ```
 
 ## DAO 生成

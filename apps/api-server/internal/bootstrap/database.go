@@ -1,24 +1,63 @@
 package bootstrap
 
 import (
+	"context"
+	"io"
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
+	"api-server/internal/databaseconfig"
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 )
 
-// InitDatabaseConfig lets deployments inject the same standard MySQL DSN used
-// by migrations without checking credentials into a GoFrame configuration file.
-// When unset, the active file or Apollo database configuration remains in use.
+// InitDatabaseConfig 根据 DB_* 环境变量设置 GoFrame 数据库连接，
+// 避免把数据库凭据写入 GoFrame 配置文件。
 func InitDatabaseConfig() error {
-	dsn := strings.TrimSpace(os.Getenv("NOVA_POS_DATABASE_DSN"))
-	if dsn == "" {
-		return nil
-	}
-	if strings.HasPrefix(strings.ToLower(dsn), "mysql:") {
-		return gerror.New("NOVA_POS_DATABASE_DSN must use go-sql-driver/mysql format without the mysql: prefix")
+	dsn, err := databaseconfig.DSNFromEnvironment()
+	if err != nil {
+		return err
 	}
 	gdb.SetConfigGroup(gdb.DefaultGroupName, gdb.ConfigGroup{{Link: "mysql:" + dsn}})
 	return nil
+}
+
+const databasePingTimeout = 5 * time.Second
+
+var databaseDSNPattern = regexp.MustCompile(`[^\s:]+:[^\s@]+@(?:tcp|unix)\([^)]*\)(?:/[^\s]*)?`)
+
+// CheckDatabaseConnection 在 HTTP 服务启动前验证当前配置的远程数据库是否可用。
+// 失败信息会保留排障原因，但会先隐藏可能夹带在驱动错误中的完整 DSN。
+func CheckDatabaseConnection(ctx context.Context, successOutput io.Writer) error {
+	pingCtx, cancel := context.WithTimeout(ctx, databasePingTimeout)
+	defer cancel()
+
+	return checkDatabaseConnection(successOutput, func() error {
+		return g.DB().Ctx(pingCtx).PingMaster()
+	})
+}
+
+func checkDatabaseConnection(successOutput io.Writer, ping func() error) error {
+	if err := ping(); err != nil {
+		return gerror.Newf("远程数据库连接失败：%s", sanitizeDatabaseConnectionError(err))
+	}
+	_, _ = io.WriteString(successOutput, "远程数据库连接成功\n")
+	return nil
+}
+
+func sanitizeDatabaseConnectionError(err error) string {
+	reason := strings.TrimSpace(err.Error())
+	if reason == "" {
+		return "未知错误"
+	}
+
+	// 部分驱动错误会回显完整 DSN；无论其来源如何，都不能把认证信息写入控制台。
+	reason = databaseDSNPattern.ReplaceAllString(reason, "[数据库连接信息已隐藏]")
+	if password := os.Getenv("DB_PASSWORD"); password != "" {
+		reason = strings.ReplaceAll(reason, password, "[数据库密码已隐藏]")
+	}
+	return reason
 }

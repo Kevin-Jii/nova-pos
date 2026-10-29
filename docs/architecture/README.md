@@ -24,5 +24,4 @@
 
 - [完整产品需求](../product/requirements.md)
 - [实施路线图](../product/roadmap.md)
-- [Apollo 配置](apollo.md)
 - [MCP 集成](mcp.md)

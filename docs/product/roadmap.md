@@ -3,7 +3,7 @@
 ## 里程碑 0：工程基线
 
 - 统一开发脚本、数据库迁移、配置策略、错误码和 OpenAPI 生成。
-- 默认本地文件配置，生产环境显式启用 Apollo。
+- 使用 GoFrame 文件配置，敏感参数通过环境变量或部署密钥注入。
 - 云端 PostgreSQL/MySQL 方案定稿；桌面 SQLite 迁移框架。
 - CI：Go test/vet、前端类型检查/build、OpenAPI 校验。
 - 真实 shadcn-vue/Tailwind 方案确认，替换当前模拟组件和静态数据。
