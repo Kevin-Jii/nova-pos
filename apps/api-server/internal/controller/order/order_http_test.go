@@ -59,6 +59,9 @@ type orderHTTPRepository struct {
 func (r *orderHTTPRepository) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
 	return r.publication, nil
 }
+func (r *orderHTTPRepository) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
+	return &model.OrderDetail{ID: "order-1", Items: []model.OrderLine{}}, nil
+}
 func (r *orderHTTPRepository) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	r.commands = append(r.commands, command)
 	command.Order.OrderNo = "O-" + command.Order.ID

@@ -53,6 +53,11 @@ func (r *repo) CreateTable(_ context.Context, v model.DiningTable, _ string) err
 	r.tables = append(r.tables, v)
 	return nil
 }
+func (r *repo) CreateKindTable(_ context.Context, v model.DiningTable, kind, _ string) (model.DiningTable, error) {
+	v.AreaID, v.Code, v.Name = kind, kind, kind
+	r.tables = append(r.tables, v)
+	return v, nil
+}
 func (r *repo) OpenSession(_ context.Context, v model.DiningSession) error {
 	r.sessions[v.ID] = v
 	return nil
@@ -141,6 +146,9 @@ func TestDiningHTTPSelectedStoreCrossStoreAndRoutes(t *testing.T) {
 	}
 	var session model.DiningSession
 	_ = json.Unmarshal(out.Data, &session)
+	if session.ServiceMode != model.DiningServiceDineIn {
+		t.Fatalf("未指定模式时应默认堂食：%+v", session)
+	}
 	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/sessions/"+session.ID+"/close", "x", `{}`)
 	if status != 200 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)

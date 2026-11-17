@@ -49,7 +49,7 @@ func (c *ControllerV1) CreateTable(ctx context.Context, req *v1.CreateTableReq) 
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.CreateTable(ctx, actor, req.StoreID, diningService.CreateTableInput{AreaID: req.AreaID, Code: req.Code, Name: req.Name, Capacity: req.Capacity, SortOrder: req.SortOrder})
+	value, err := c.service.CreateTable(ctx, actor, req.StoreID, diningService.CreateTableInput{AreaID: req.AreaID, Code: req.Code, Name: req.Name, Kind: req.Kind, Capacity: req.Capacity, SortOrder: req.SortOrder})
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (c *ControllerV1) OpenSession(ctx context.Context, req *v1.OpenSessionReq) 
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.OpenSession(ctx, actor, req.StoreID, req.TableID, diningService.OpenSessionInput{GuestCount: req.GuestCount, Note: req.Note})
+	value, err := c.service.OpenSession(ctx, actor, req.StoreID, req.TableID, diningService.OpenSessionInput{GuestCount: req.GuestCount, ServiceMode: req.ServiceMode, Note: req.Note})
 	if err != nil {
 		return nil, err
 	}

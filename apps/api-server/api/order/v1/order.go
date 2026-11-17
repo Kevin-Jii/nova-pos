@@ -40,6 +40,14 @@ type ComboSelection struct {
 
 type CreateOrderRes model.OrderCreateResult
 
+type GetOrderReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}" tags:"订单管理" method:"get" summary:"查看订单" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID string `json:"orderId" in:"path" v:"required|length:1,26"`
+}
+
+type GetOrderRes model.OrderDetail
+
 type SetOrderHeldReq struct {
 	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}/held" tags:"订单管理" method:"patch" summary:"挂起或恢复草稿订单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`

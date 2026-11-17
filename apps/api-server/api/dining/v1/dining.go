@@ -32,20 +32,22 @@ type ListTablesRes struct {
 type CreateTableReq struct {
 	g.Meta    `path:"/api/v1/stores/{storeId}/dining/tables" tags:"堂食管理" method:"post" summary:"创建餐桌" security:"Bearer"`
 	StoreID   string `json:"storeId" in:"path" v:"required|length:1,26"`
-	AreaID    string `json:"areaId" v:"required|length:1,26"`
-	Code      string `json:"code" v:"required|length:1,64"`
-	Name      string `json:"name" v:"required|length:1,128"`
+	AreaID    string `json:"areaId" v:"length:0,26"`
+	Code      string `json:"code" v:"length:0,64"`
+	Name      string `json:"name" v:"length:0,128"`
+	Kind      string `json:"kind" v:"length:0,16"`
 	Capacity  uint   `json:"capacity" v:"required|min:1|max:65535"`
 	SortOrder int    `json:"sortOrder"`
 }
 type CreateTableRes model.DiningTable
 
 type OpenSessionReq struct {
-	g.Meta     `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/sessions" tags:"堂食管理" method:"post" summary:"开台" security:"Bearer"`
-	StoreID    string `json:"storeId" in:"path" v:"required|length:1,26"`
-	TableID    string `json:"tableId" in:"path" v:"required|length:1,26"`
-	GuestCount uint   `json:"guestCount" v:"required|min:1|max:65535"`
-	Note       string `json:"note" v:"length:0,500"`
+	g.Meta      `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/sessions" tags:"堂食管理" method:"post" summary:"开台" security:"Bearer"`
+	StoreID     string `json:"storeId" in:"path" v:"required|length:1,26"`
+	TableID     string `json:"tableId" in:"path" v:"required|length:1,26"`
+	GuestCount  uint   `json:"guestCount" v:"required|min:1|max:65535"`
+	ServiceMode string `json:"serviceMode" v:"length:0,16"`
+	Note        string `json:"note" v:"length:0,500"`
 }
 type OpenSessionRes model.DiningSession
 type CloseSessionReq struct {

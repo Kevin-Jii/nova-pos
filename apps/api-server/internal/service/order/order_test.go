@@ -36,6 +36,9 @@ type fakeRepo struct {
 func (f *fakeRepo) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
 	return f.publication, nil
 }
+func (f *fakeRepo) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
+	return &model.OrderDetail{ID: "order-1", OrderNo: "O1", Status: model.OrderStatusConfirmed, TotalAmount: 2800, Items: []model.OrderLine{{ID: "item-1", ProductName: "番茄牛腩", SKUName: "标准", Quantity: 1, Amount: 2800}}}, nil
+}
 func (f *fakeRepo) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	f.commands = append(f.commands, command)
 	return model.OrderCreateResult{Order: command.Order}, nil
@@ -97,6 +100,35 @@ func validInput() CreateOrderInput {
 	return CreateOrderInput{OrderType: model.OrderTypeDineIn, SessionID: "session-1", PublicationID: "publication-1", GuestCount: 2, Note: " kitchen ", Items: []CreateOrderItemInput{{SKUID: "sku-1", Quantity: 2, Note: "line", Modifiers: []ModifierSelectionInput{{GroupID: "mg-1", ModifierID: "mod-1", Quantity: 2}}, Combo: []ComboSelectionInput{{GroupID: "cg-1", OptionID: "opt-1", Quantity: 1}}}}}
 }
 func testActor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"} }
+
+func TestGetOrderRequiresReadPermission(t *testing.T) {
+	service, auth, _ := newTestService(t)
+	auth.result.Permissions = []string{PermissionRead}
+	result, err := service.GetOrder(context.Background(), testActor(), "store-1", "order-1")
+	if err != nil || result.ID != "order-1" || len(result.Items) != 1 || result.Items[0].ProductName != "番茄牛腩" {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", result, err)
+	}
+	if _, err = service.GetOrder(context.Background(), testActor(), "store-1", " "); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+	auth.result.Permissions = []string{PermissionCreate}
+	if _, err = service.GetOrder(context.Background(), testActor(), "store-1", "order-1"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+}
+
+func TestPayableOrderLinesOmitReturnedDishes(t *testing.T) {
+	lines, err := payableOrderLines([]orderItemRow{
+		{ID: "keep", ProductName: "番茄牛腩", SKUName: "标准", Quantity: 2, TotalAmount: 2000, Status: "partially_returned"},
+		{ID: "gone", ProductName: "米饭", SKUName: "标准", Quantity: 1, TotalAmount: 300, Status: "returned"},
+	}, []returnedLine{{OrderItemID: "keep", Quantity: 1, Amount: 1000}})
+	if err != nil || len(lines) != 1 || lines[0].Quantity != 1 || lines[0].Amount != 1000 || lines[0].ProductName != "番茄牛腩" {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", lines, err)
+	}
+	if _, err = payableOrderLines([]orderItemRow{{ID: "bad", Quantity: 1, TotalAmount: 100, Status: "active"}}, []returnedLine{{OrderItemID: "bad", Quantity: 2, Amount: 0}}); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+}
 
 func TestReturnOrderItemRequiresPermissionAndValidReason(t *testing.T) {
 	service, auth, _ := newTestService(t)
@@ -298,6 +330,25 @@ func TestCreateOrderAuthorizationIsFreshAndSelectedStoreBound(t *testing.T) {
 	}
 	if auth.calls != 2 {
 		t.Fatalf("测试未通过：参数1=%d", auth.calls)
+	}
+}
+
+func TestTakeawayTableOrderKeepsSessionAndQuickSaleRejectsIt(t *testing.T) {
+	service, _, repo := newTestService(t)
+	in := validInput()
+	in.OrderType = model.OrderTypeTakeaway
+	in.SessionID = "session-pack"
+	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "pack-1", in); err != nil {
+		t.Fatal(err)
+	}
+	if repo.commands[0].Order.OrderType != model.OrderTypeTakeaway || repo.commands[0].Order.DiningSessionID != "session-pack" || repo.commands[0].Order.FulfillmentType != model.OrderTypeTakeaway {
+		t.Fatalf("打包订单应保留会话：%+v", repo.commands[0].Order)
+	}
+	in = validInput()
+	in.OrderType = model.OrderTypeQuickSale
+	in.SessionID = "session-1"
+	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "quick-1", in); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("快餐订单不得绑定桌台：%v", err)
 	}
 }
 

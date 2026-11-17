@@ -21,6 +21,7 @@ import (
 )
 
 const (
+	PermissionRead     = "order.read"
 	PermissionCreate   = "order.create"
 	PermissionModify   = "order.modify"
 	PermissionConfirm  = "order.confirm"
@@ -74,6 +75,7 @@ type AuthorizationProvider interface {
 // 会产生冲突。
 type Repository interface {
 	LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error)
+	GetOrder(context.Context, string, string, string) (*model.OrderDetail, error)
 	CreateOrder(context.Context, model.OrderCreateCommand) (model.OrderCreateResult, error)
 	SetOrderHeld(context.Context, model.OrderHeldCommand) (model.OrderHeldResult, error)
 	TransitionOrder(context.Context, model.OrderTransitionCommand) (model.OrderTransitionResult, error)
@@ -83,6 +85,7 @@ type Repository interface {
 }
 
 type Port interface {
+	GetOrder(context.Context, Actor, string, string) (model.OrderDetail, error)
 	CreateOrder(context.Context, Actor, string, string, CreateOrderInput) (model.OrderCreateResult, error)
 	SetOrderHeld(context.Context, Actor, string, string, bool) (model.OrderHeldResult, error)
 	TransitionOrder(context.Context, Actor, string, string, string) (model.OrderTransitionResult, error)
@@ -104,6 +107,27 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 		return nil, gerror.New("订单存储库和授权提供方不能为空")
 	}
 	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
+}
+
+func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID string) (model.OrderDetail, error) {
+	if err := s.authorizePermission(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.OrderDetail{}, err
+	}
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" || utf8.RuneCountInString(orderID) > 26 {
+		return model.OrderDetail{}, gerror.NewCode(consts.CodeInvalidRequest, "订单编号无效")
+	}
+	detail, err := s.repository.GetOrder(ctx, actor.TenantID, storeID, orderID)
+	if err != nil {
+		return model.OrderDetail{}, preserveCode(err, "查询订单")
+	}
+	if detail == nil {
+		return model.OrderDetail{}, gerror.NewCode(consts.CodeNotFound, "未找到订单")
+	}
+	if detail.Items == nil {
+		detail.Items = []model.OrderLine{}
+	}
+	return *detail, nil
 }
 
 func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, orderID, itemID string, quantity uint, reason, requestID string) (model.OrderReturnItemResult, error) {
@@ -328,9 +352,13 @@ func validateInput(requestID string, in CreateOrderInput) error {
 		if in.SessionID == "" || utf8.RuneCountInString(in.SessionID) > 26 {
 			return gerror.NewCode(consts.CodeInvalidRequest, "堂食订单必须提供有效的 sessionId")
 		}
-	case model.OrderTypeTakeaway, model.OrderTypeQuickSale:
+	case model.OrderTypeTakeaway:
+		if utf8.RuneCountInString(in.SessionID) > 26 {
+			return gerror.NewCode(consts.CodeInvalidRequest, "打包订单的 sessionId 无效")
+		}
+	case model.OrderTypeQuickSale:
 		if in.SessionID != "" {
-			return gerror.NewCode(consts.CodeInvalidRequest, "只有堂食订单可以指定 sessionId")
+			return gerror.NewCode(consts.CodeInvalidRequest, "快餐订单不能指定 sessionId")
 		}
 	default:
 		return gerror.NewCode(consts.CodeInvalidRequest, "orderType 无效")

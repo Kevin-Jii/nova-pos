@@ -72,7 +72,7 @@ func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 	}
 	now := time.Now()
 	makeSession := func() model.DiningSession {
-		return model.DiningSession{ID: ulid.Make().String(), TenantID: tenant, StoreID: store, TableID: table.ID, GuestCount: 2, Status: "open", OpenedBy: user, OpenedAt: now}
+		return model.DiningSession{ID: ulid.Make().String(), TenantID: tenant, StoreID: store, TableID: table.ID, GuestCount: 2, ServiceMode: model.DiningServiceDineIn, Status: "open", OpenedBy: user, OpenedAt: now}
 	}
 	var wg sync.WaitGroup
 	errs := make([]error, 2)

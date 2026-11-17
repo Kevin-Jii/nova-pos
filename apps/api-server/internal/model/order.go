@@ -202,3 +202,22 @@ type OrderReturnItemResult struct {
 	ItemStatus         string `json:"itemStatus"`
 	Idempotent         bool   `json:"idempotent"`
 }
+
+// OrderDetail 是收银台查看一张未结订单时需要的只读结果。金额为最小货币单位。
+type OrderDetail struct {
+	ID          string      `json:"id"`
+	OrderNo     string      `json:"orderNo"`
+	Status      string      `json:"status"`
+	TotalAmount int64       `json:"totalAmount"`
+	Items       []OrderLine `json:"items"`
+}
+
+// OrderLine 是扣除已退数量后仍需结账的商品行。
+type OrderLine struct {
+	ID          string `json:"id"`
+	ProductName string `json:"productName"`
+	SKUName     string `json:"skuName"`
+	Quantity    uint   `json:"quantity"`
+	Amount      int64  `json:"amount"`
+	Note        string `json:"note,omitempty"`
+}

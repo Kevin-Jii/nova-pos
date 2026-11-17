@@ -46,6 +46,22 @@ func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable, platformA
 	f.tables = append(f.tables, v)
 	return nil
 }
+func (f *fakeRepo) CreateKindTable(_ context.Context, v model.DiningTable, kind, platformActor string) (model.DiningTable, error) {
+	taken := make([]string, 0, len(f.tables)*2)
+	for _, table := range f.tables {
+		if table.TenantID == v.TenantID && table.StoreID == v.StoreID {
+			taken = append(taken, table.Code, table.Name)
+		}
+	}
+	label, sortOrder, err := nextKindLabel(kind, taken)
+	if err != nil {
+		return model.DiningTable{}, err
+	}
+	v.AreaID, v.Code, v.Name, v.SortOrder = kind, label, label, sortOrder
+	f.tablePlatformActor = platformActor
+	f.tables = append(f.tables, v)
+	return v, nil
+}
 func (f *fakeRepo) OpenSession(_ context.Context, v model.DiningSession) error {
 	for _, s := range f.sessions {
 		if s.TableID == v.TableID && s.Status == model.DiningSessionOpen {
@@ -83,6 +99,32 @@ func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	s.now = func() time.Time { return time.Unix(123, 0) }
 	return s, a, r
 }
+func TestCreateKindTableNumbersHallRoomAndPackSeparately(t *testing.T) {
+	s, _, _ := newTestService(t)
+	first, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{Kind: "hall", Capacity: 4})
+	if err != nil || first.Name != "大厅-1" || first.Code != "大厅-1" {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", first, err)
+	}
+	second, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{Kind: "hall", Capacity: 4})
+	if err != nil || second.Name != "大厅-2" {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", second, err)
+	}
+	room, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{Kind: "room", Capacity: 8})
+	if err != nil || room.Name != "包厢1" {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", room, err)
+	}
+	pack, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{Kind: "pack", Capacity: 1})
+	if err != nil || pack.Name != "打包-1" {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", pack, err)
+	}
+	if _, err = s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{Kind: "bar", Capacity: 2}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+	label, _, err := nextKindLabel("hall", []string{"大厅-2", "大厅-9"})
+	if err != nil || label != "大厅-10" {
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", label, err)
+	}
+}
 func actor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"} }
 func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 	s, a, _ := newTestService(t)
@@ -94,12 +136,12 @@ func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 		t.Fatal(e)
 	}
 	table, e := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T1", Name: "Table 1", Capacity: 4})
-	if e != nil {
-		t.Fatal(e)
+	if e != nil || len(table.QrToken) != 32 {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", table, e)
 	}
 	session, e := s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 2})
-	if e != nil {
-		t.Fatal(e)
+	if e != nil || session.ServiceMode != model.DiningServiceDineIn {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", session, e)
 	}
 	if _, e = s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 2}); gerror.Code(e).Code() != consts.CodeConflict.Code() {
 		t.Fatalf("测试未通过：参数1=%v", e)
@@ -181,6 +223,46 @@ func TestDiningServiceInputLimitsUseCharacters(t *testing.T) {
 	}
 	if _, err = s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T2", Name: "Table", Capacity: 65536}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
 		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+}
+
+func TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders(t *testing.T) {
+	s, _, repo := newTestService(t)
+	area, err := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "main", Name: "大厅"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T1", Name: "一号桌", Capacity: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 1, ServiceMode: "pack"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("非法模式应被拒绝：%v", err)
+	}
+	packed, err := s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 1, ServiceMode: model.DiningServiceTakeaway})
+	if err != nil || packed.ServiceMode != model.DiningServiceTakeaway {
+		t.Fatalf("打包开台错误：%+v %v", packed, err)
+	}
+	repo.tables = []model.DiningTable{
+		{ID: "idle", Status: model.DiningStatusActive},
+		{ID: "opened", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{Status: model.DiningSessionOpen}},
+		{ID: "dining", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{CookingOrderCount: 1}},
+		{ID: "checkout", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{ReadyOrderCount: 1}},
+		{ID: "disabled", Status: model.DiningStatusDisabled, Occupied: true, OpenSession: &model.DiningSession{CookingOrderCount: 1}},
+	}
+	listed, err := s.ListTables(context.Background(), actor(), "store-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, item := range listed {
+		got[item.ID] = item.FloorStatus
+	}
+	want := map[string]string{"idle": model.DiningFloorIdle, "opened": model.DiningFloorOpened, "dining": model.DiningFloorDining, "checkout": model.DiningFloorCheckout, "disabled": model.DiningFloorDisabled}
+	for id, status := range want {
+		if got[id] != status {
+			t.Fatalf("桌台 %s 状态=%s，期望 %s", id, got[id], status)
+		}
 	}
 }
 

@@ -11,6 +11,19 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 )
 
+func (c *ControllerV1) GetOrder(ctx context.Context, req *v1.GetOrderReq) (*v1.GetOrderRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.GetOrder(ctx, actor, req.StoreID, req.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	response := v1.GetOrderRes(result)
+	return &response, nil
+}
+
 func (c *ControllerV1) CreateOrder(ctx context.Context, req *v1.CreateOrderReq) (*v1.CreateOrderRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {

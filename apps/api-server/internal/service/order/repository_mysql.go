@@ -53,6 +53,77 @@ func (r *MySQLRepository) LoadOrderModificationContext(ctx context.Context, tena
 	return &model.OrderModificationContext{OrderID: row.ID, MenuPublicationID: row.MenuPublicationID, Status: row.Status, Held: row.Held}, nil
 }
 
+type orderItemRow struct {
+	ID          string `orm:"id"`
+	ProductName string `orm:"product_name"`
+	SKUName     string `orm:"sku_name"`
+	Quantity    uint   `orm:"quantity"`
+	TotalAmount int64  `orm:"total_amount"`
+	Status      string `orm:"status"`
+	Note        string `orm:"note"`
+}
+
+type returnedLine struct {
+	OrderItemID string `orm:"order_item_id"`
+	Quantity    uint   `orm:"quantity"`
+	Amount      int64  `orm:"amount"`
+}
+
+func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.OrderLine, error) {
+	byItem := make(map[string]returnedLine, len(returned))
+	for _, line := range returned {
+		byItem[line.OrderItemID] = line
+	}
+	items := make([]model.OrderLine, 0, len(rows))
+	for _, row := range rows {
+		if row.Status == "canceled" || row.Status == "returned" {
+			continue
+		}
+		back := byItem[row.ID]
+		if uint64(back.Quantity) > uint64(row.Quantity) || back.Amount > row.TotalAmount || back.Amount < 0 || row.TotalAmount < 0 {
+			return nil, gerror.NewCode(consts.CodeConflict, "订单商品的已退数量或金额无效")
+		}
+		remainingQty := row.Quantity - back.Quantity
+		remainingAmount := row.TotalAmount - back.Amount
+		if remainingQty == 0 {
+			continue
+		}
+		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note})
+	}
+	return items, nil
+}
+
+func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, orderID string) (*model.OrderDetail, error) {
+	var header struct {
+		ID          string `orm:"id"`
+		OrderNo     string `orm:"order_no"`
+		Status      string `orm:"status"`
+		TotalAmount int64  `orm:"total_amount"`
+	}
+	err := dao.Orders.Ctx(ctx).Where(do.Orders{TenantId: tenantID, StoreId: storeID, Id: orderID}).Scan(&header)
+	if errors.Is(err, sql.ErrNoRows) || header.ID == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询订单")
+	}
+	var rows []orderItemRow
+	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询订单商品")
+	}
+	var returned []returnedLine
+	err = dao.OrderItemReturns.Ctx(ctx).Fields("order_item_id, COALESCE(SUM(quantity),0) quantity, COALESCE(SUM(return_amount),0) amount").Where(do.OrderItemReturns{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).Group("order_item_id").Scan(&returned)
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询已退商品")
+	}
+	items, err := payableOrderLines(rows, returned)
+	if err != nil {
+		return nil, err
+	}
+	return &model.OrderDetail{ID: header.ID, OrderNo: header.OrderNo, Status: header.Status, TotalAmount: header.TotalAmount, Items: items}, nil
+}
+
 func (r *MySQLRepository) LoadPublication(ctx context.Context, tenantID, storeID, publicationID string) (*model.MenuPublication, error) {
 	var row entity.StoreMenuPublications
 	err := dao.StoreMenuPublications.Ctx(ctx).Where(do.StoreMenuPublications{TenantId: tenantID, StoreId: storeID, Id: publicationID}).Scan(&row)
@@ -594,9 +665,13 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 		orderValue := command.Order
 		orderValue.OrderNo = "O-" + orderValue.ID
 		var sessionID any
-		if orderValue.OrderType == model.OrderTypeDineIn {
-			var session struct{ ID, Status string }
-			e = tx.Ctx(ctx).GetScan(&session, "SELECT id,status FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", orderValue.TenantID, orderValue.StoreID, orderValue.DiningSessionID)
+		if orderValue.DiningSessionID != "" {
+			var session struct {
+				ID          string
+				Status      string
+				ServiceMode string `orm:"service_mode"`
+			}
+			e = tx.Ctx(ctx).GetScan(&session, "SELECT id,status,service_mode FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", orderValue.TenantID, orderValue.StoreID, orderValue.DiningSessionID)
 			if errors.Is(e, sql.ErrNoRows) || session.ID == "" {
 				return gerror.NewCode(consts.CodeNotFound, "未找到就餐会话")
 			}
@@ -605,6 +680,18 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			}
 			if session.Status != model.DiningSessionOpen {
 				return gerror.NewCode(consts.CodeConflict, "就餐会话未处于开启状态")
+			}
+			switch orderValue.OrderType {
+			case model.OrderTypeDineIn:
+				if session.ServiceMode != model.DiningServiceDineIn {
+					return gerror.NewCode(consts.CodeConflict, "打包桌台不能开堂食订单")
+				}
+			case model.OrderTypeTakeaway:
+				if session.ServiceMode != model.DiningServiceTakeaway {
+					return gerror.NewCode(consts.CodeConflict, "堂食桌台不能开打包订单")
+				}
+			default:
+				return gerror.NewCode(consts.CodeInvalidRequest, "该订单类型不能绑定桌台")
 			}
 			sessionID = orderValue.DiningSessionID
 		}

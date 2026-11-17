@@ -81,6 +81,10 @@ func (*platformOrderManagementRepo) ReplacePlatformManagedUserStores(context.Con
 type platformOrderPort struct{ actors []orderService.Actor }
 
 func (p *platformOrderPort) record(actor orderService.Actor) { p.actors = append(p.actors, actor) }
+func (p *platformOrderPort) GetOrder(_ context.Context, actor orderService.Actor, _, orderID string) (model.OrderDetail, error) {
+	p.record(actor)
+	return model.OrderDetail{ID: orderID, Items: []model.OrderLine{}}, nil
+}
 func (p *platformOrderPort) CreateOrder(_ context.Context, actor orderService.Actor, _, _ string, _ orderService.CreateOrderInput) (model.OrderCreateResult, error) {
 	p.record(actor)
 	return model.OrderCreateResult{Order: model.Order{ID: "order-1"}}, nil

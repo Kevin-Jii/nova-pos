@@ -56,17 +56,30 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		Capacity                                  uint
 		SortOrder                                 int
 		Status                                    uint8
+		QrToken                                   string `orm:"qr_token"`
 		CreatedAt, UpdatedAt                      *gtime.Time
 		SessionID                                 string      `orm:"session_id"`
 		GuestCount                                uint        `orm:"guest_count"`
+		ServiceMode                               string      `orm:"service_mode"`
 		SessionStatus                             string      `orm:"session_status"`
 		OpenedBy                                  string      `orm:"opened_by"`
 		PlatformOpenedBy                          string      `orm:"platform_opened_by"`
 		OpenedAt                                  *gtime.Time `orm:"opened_at"`
 		Note                                      string
+		CookingOrders                             int    `orm:"cooking_orders"`
+		ReadyOrders                               int    `orm:"ready_orders"`
+		ActiveOrderID                             string `orm:"active_order_id"`
+		ActiveOrderTotal                          *int64 `orm:"active_order_total"`
+		ActiveOrderStatus                         string `orm:"active_order_status"`
 	}
 	var rows []row
-	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.created_at,t.updated_at,s.id session_id,s.guest_count,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note FROM dining_tables t LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' WHERE t.tenant_id=? AND t.store_id=?"
+	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.created_at,t.updated_at,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
+		"(SELECT COUNT(*) FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('draft','confirmed','preparing')) cooking_orders," +
+		"(SELECT COUNT(*) FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status='ready') ready_orders," +
+		"(SELECT o.id FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('confirmed','preparing','ready') ORDER BY o.created_at ASC,o.id ASC LIMIT 1) active_order_id," +
+		"(SELECT o.total_amount FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('confirmed','preparing','ready') ORDER BY o.created_at ASC,o.id ASC LIMIT 1) active_order_total," +
+		"(SELECT o.status FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('confirmed','preparing','ready') ORDER BY o.created_at ASC,o.id ASC LIMIT 1) active_order_status " +
+		"FROM dining_tables t LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' WHERE t.tenant_id=? AND t.store_id=?"
 	args := []any{tenantID, storeID}
 	if areaID != "" {
 		query += " AND t.area_id=?"
@@ -78,14 +91,90 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	out := make([]model.DiningTable, 0, len(rows))
 	for _, v := range rows {
-		table := model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status, CreatedAt: toTime(v.CreatedAt), UpdatedAt: toTime(v.UpdatedAt)}
+		table := model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status, QrToken: v.QrToken, CreatedAt: toTime(v.CreatedAt), UpdatedAt: toTime(v.UpdatedAt)}
 		if v.SessionID != "" {
 			table.Occupied = true
-			table.OpenSession = &model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note}
+			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus}
+			if v.ActiveOrderTotal != nil {
+				session.ActiveOrderTotal = *v.ActiveOrderTotal
+			}
+			table.OpenSession = &session
 		}
 		out = append(out, table)
 	}
 	return out, nil
+}
+func (r *MySQLRepository) CreateKindTable(ctx context.Context, v model.DiningTable, kind, platformAdminID string) (model.DiningTable, error) {
+	spec, ok := tableKindByCode[kind]
+	if !ok {
+		return model.DiningTable{}, gerror.NewCode(consts.CodeInvalidRequest, "请选择大厅、包厢或打包")
+	}
+	err := dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		areaID, err := ensureKindArea(ctx, tx, v.TenantID, v.StoreID, spec, platformAdminID)
+		if err != nil {
+			return err
+		}
+		var rows []struct {
+			Code string
+			Name string
+		}
+		if err = tx.Ctx(ctx).GetScan(&rows, "SELECT code,name FROM dining_tables WHERE tenant_id=? AND store_id=? FOR UPDATE", v.TenantID, v.StoreID); err != nil {
+			return gerror.Wrap(err, "锁定餐桌编号")
+		}
+		taken := make([]string, 0, len(rows)*2)
+		for _, row := range rows {
+			taken = append(taken, row.Code, row.Name)
+		}
+		label, sortOrder, err := nextKindLabel(kind, taken)
+		if err != nil {
+			return err
+		}
+		v.AreaID, v.Code, v.Name, v.SortOrder = areaID, label, label, sortOrder
+		token := v.QrToken
+		if token == "" {
+			token, err = newTableQRToken()
+			if err != nil {
+				return gerror.Wrap(err, "生成桌码")
+			}
+			v.QrToken = token
+		}
+		_, err = tx.Ctx(ctx).Exec("INSERT INTO dining_tables (id,tenant_id,store_id,area_id,code,name,capacity,sort_order,status,qr_token) VALUES (?,?,?,?,?,?,?,?,?,?)", v.ID, v.TenantID, v.StoreID, v.AreaID, v.Code, v.Name, v.Capacity, v.SortOrder, v.Status, token)
+		if err = diningWriteError(err, "写入餐桌"); err != nil {
+			return err
+		}
+		return insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.table.create", "dining_table", v.ID, v.StoreID)
+	})
+	if err != nil {
+		return model.DiningTable{}, err
+	}
+	return v, nil
+}
+func ensureKindArea(ctx context.Context, tx gdb.TX, tenantID, storeID string, spec tableKindSpec, platformAdminID string) (string, error) {
+	var area struct {
+		ID     string
+		Status uint8
+	}
+	err := tx.Ctx(ctx).GetScan(&area, "SELECT id,status FROM dining_areas WHERE tenant_id=? AND store_id=? AND code=? FOR UPDATE", tenantID, storeID, spec.areaCode)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", gerror.Wrap(err, "锁定就餐区域")
+	}
+	if area.ID != "" {
+		if area.Status != model.DiningStatusActive {
+			if _, err = tx.Ctx(ctx).Exec("UPDATE dining_areas SET status=? WHERE tenant_id=? AND store_id=? AND id=?", model.DiningStatusActive, tenantID, storeID, area.ID); err != nil {
+				return "", gerror.Wrap(err, "启用就餐区域")
+			}
+		}
+		return area.ID, nil
+	}
+	areaID := ulid.Make().String()
+	_, err = tx.Ctx(ctx).Exec("INSERT INTO dining_areas (id,tenant_id,store_id,code,name,sort_order,status) VALUES (?,?,?,?,?,?,?)", areaID, tenantID, storeID, spec.areaCode, spec.areaName, spec.areaSort, model.DiningStatusActive)
+	if err = diningWriteError(err, "写入就餐区域"); err != nil {
+		return "", err
+	}
+	if err = insertPlatformDiningAudit(ctx, tx, platformAdminID, tenantID, "dining.area.create", "dining_area", areaID, storeID); err != nil {
+		return "", err
+	}
+	return areaID, nil
 }
 func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, platformAdminID string) error {
 	return dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -102,7 +191,14 @@ func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, 
 		if area.Status != model.DiningStatusActive {
 			return gerror.NewCode(consts.CodeConflict, "就餐区域已禁用")
 		}
-		_, err = tx.Model(dao.DiningTables.Table()).Safe().Ctx(ctx).Data(do.DiningTables{Id: v.ID, TenantId: v.TenantID, StoreId: v.StoreID, AreaId: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status}).Insert()
+		token := v.QrToken
+		if token == "" {
+			token, err = newTableQRToken()
+			if err != nil {
+				return gerror.Wrap(err, "生成桌码")
+			}
+		}
+		_, err = tx.Ctx(ctx).Exec("INSERT INTO dining_tables (id,tenant_id,store_id,area_id,code,name,capacity,sort_order,status,qr_token) VALUES (?,?,?,?,?,?,?,?,?,?)", v.ID, v.TenantID, v.StoreID, v.AreaID, v.Code, v.Name, v.Capacity, v.SortOrder, v.Status, token)
 		if err = diningWriteError(err, "写入餐桌"); err != nil {
 			return err
 		}
@@ -125,8 +221,12 @@ func (r *MySQLRepository) OpenSession(ctx context.Context, v model.DiningSession
 		if tableRow.Status != model.DiningStatusActive || tableRow.AreaStatus != model.DiningStatusActive {
 			return gerror.NewCode(consts.CodeConflict, "餐桌或所属区域已禁用")
 		}
+		mode := v.ServiceMode
+		if mode == "" {
+			mode = model.DiningServiceDineIn
+		}
 		// 显式列按设计省略生成列 active_table_id；两类 actor 中空值必须写 SQL NULL。
-		_, err = tx.Ctx(ctx).Exec("INSERT INTO dining_sessions (id,tenant_id,store_id,table_id,guest_count,status,opened_by,platform_opened_by,opened_at,note) VALUES (?,?,?,?,?,?,?,?,?,?)", v.ID, v.TenantID, v.StoreID, v.TableID, v.GuestCount, v.Status, nullableID(v.OpenedBy), nullableID(v.PlatformOpenedBy), v.OpenedAt, v.Note)
+		_, err = tx.Ctx(ctx).Exec("INSERT INTO dining_sessions (id,tenant_id,store_id,table_id,guest_count,service_mode,status,opened_by,platform_opened_by,opened_at,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)", v.ID, v.TenantID, v.StoreID, v.TableID, v.GuestCount, mode, v.Status, nullableID(v.OpenedBy), nullableID(v.PlatformOpenedBy), v.OpenedAt, v.Note)
 		if err = diningWriteError(err, "写入就餐会话"); err != nil {
 			return err
 		}
@@ -138,6 +238,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 		var row struct {
 			ID, TenantID, StoreID, TableID string
 			GuestCount                     uint
+			ServiceMode                    string `orm:"service_mode"`
 			Status, OpenedBy               string
 			PlatformOpenedBy               string `orm:"platform_opened_by"`
 			OpenedAt                       *gtime.Time
@@ -145,7 +246,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 			ClosedAt                       *gtime.Time
 			Note                           string
 		}
-		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,tenant_id,store_id,table_id,guest_count,status,opened_by,platform_opened_by,opened_at,closed_by,closed_at,note FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, sessionID)
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,tenant_id,store_id,table_id,guest_count,service_mode,status,opened_by,platform_opened_by,opened_at,closed_by,closed_at,note FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, sessionID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
 			return gerror.NewCode(consts.CodeNotFound, "未找到就餐会话")
 		}
@@ -174,7 +275,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 		if e = insertPlatformDiningAudit(ctx, tx, platformClosedBy, tenantID, "dining.session.close", "dining_session", sessionID, storeID); e != nil {
 			return e
 		}
-		out = &model.DiningSession{ID: row.ID, TenantID: row.TenantID, StoreID: row.StoreID, TableID: row.TableID, GuestCount: row.GuestCount, Status: model.DiningSessionClosed, OpenedBy: row.OpenedBy, PlatformOpenedBy: row.PlatformOpenedBy, OpenedAt: toTime(row.OpenedAt), ClosedBy: closedBy, PlatformClosedBy: platformClosedBy, ClosedAt: &closedAt, Note: row.Note}
+		out = &model.DiningSession{ID: row.ID, TenantID: row.TenantID, StoreID: row.StoreID, TableID: row.TableID, GuestCount: row.GuestCount, ServiceMode: row.ServiceMode, Status: model.DiningSessionClosed, OpenedBy: row.OpenedBy, PlatformOpenedBy: row.PlatformOpenedBy, OpenedAt: toTime(row.OpenedAt), ClosedBy: closedBy, PlatformClosedBy: platformClosedBy, ClosedAt: &closedAt, Note: row.Note}
 		return nil
 	})
 	return
