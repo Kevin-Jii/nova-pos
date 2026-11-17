@@ -156,6 +156,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/shifts/current:
+    get:
+      operationId: getMyCurrentCashShift
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Returns the current open cash shift owned by the authenticated tenant user across authorized stores, so the cashier desktop can skip store selection after login. This endpoint does not require a previously selected store.
+      responses:
+        '200':
+          description: Current open cash shift
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShiftEnvelope' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/categories:
     post:
       operationId: createCatalogCategory
@@ -949,6 +965,27 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/stores/{storeId}/shifts:
+    get:
+      operationId: listCashShifts
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Lists store cash shifts with optional status filter and pagination. Requires fresh shift.read permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, closed] }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Paged cash shifts
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShiftPageEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       operationId: openCashShift
       tags: [Finance]
@@ -964,6 +1001,71 @@ paths:
           description: Opened cash shift
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
           content: { application/json: { schema: { $ref: '#/components/schemas/ShiftEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts/current:
+    get:
+      operationId: getCurrentCashShift
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Returns the current open cash shift owned by the authenticated tenant user in the selected store, used to restore an open shift after restart. Requires fresh shift.read permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+      responses:
+        '200':
+          description: Current open cash shift
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShiftEnvelope' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts/{shiftId}:
+    get:
+      operationId: getCashShift
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Returns a store cash shift, its signed cash-movement history, and a cash summary. Expected cash is the sum of signed movements (opening float + cash in - cash out - cash drop, including cash sales and refunds). Requires fresh shift.read permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      responses:
+        '200':
+          description: Cash shift detail
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShiftDetailEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts/{shiftId}/movements:
+    post:
+      operationId: createShiftCashMovement
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      description: Records a cash payout (cash_out) or cash drop (cash_drop) on an open shift as a signed append-only cash movement. Request amount is a positive number of minimum currency units and is stored as a negative amount so it reduces expected cash at close. Requires fresh cash.manage permission and appends an audit event. Closed shifts conflict. The same requestId on the same shift is replayed.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateShiftCashMovementRequest' } } }
+      responses:
+        '200':
+          description: Recorded cash movement or completed request replay
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashMovementEnvelope' } } }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -990,6 +1092,57 @@ paths:
           description: Closed and reconciled shift
           headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
           content: { application/json: { schema: { $ref: '#/components/schemas/ShiftEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts/{shiftId}/handover-candidates:
+    get:
+      operationId: listShiftHandoverCandidates
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      summary: 查询可接班同事
+      description: 查询当前开放班次可交接的有效同事。候选人需能访问本门店、拥有 shift.open 权限，且在本租户没有未关闭班次。需要已选择门店，并具备最新的 shift.close 权限。收银员无需 user.read。平台账号返回空列表。
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      responses:
+        '200':
+          description: 可接班同事列表
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HandoverCandidateListEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/shifts/{shiftId}/handover:
+    post:
+      operationId: handoverCashShift
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      summary: 交班给同事
+      description: 在同一事务中关闭当前开放班次（预期现金为已签名现金流水合计，差异为实盘减去预期），并在同一钱箱为接班同事开启新班次，新班次备用金等于本次实盘现金。需要已选择门店，并具备最新的 shift.close 权限。平台账号不得写入。不打印小票。
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: shiftId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/HandoverShiftRequest' } } }
+      responses:
+        '200':
+          description: 已关闭的原班次与接班后新开的班次
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HandoverShiftResultEnvelope' } } }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1964,6 +2117,35 @@ components:
       properties:
         actualCashAmount: { type: integer, format: int64, minimum: 0 }
         note: { type: string, maxLength: 500, default: '' }
+    HandoverShiftRequest:
+      type: object
+      required: [successorUserId, actualCashAmount]
+      properties:
+        successorUserId: { type: string, minLength: 1, maxLength: 26, description: 接班同事用户 ID。 }
+        actualCashAmount: { type: integer, format: int64, minimum: 0, description: 关班实盘现金，单位为分，同时作为接班班次备用金。 }
+        note: { type: string, maxLength: 500, default: '', description: 可选交班备注。 }
+    HandoverCandidate:
+      type: object
+      required: [id, username, displayName]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        displayName: { type: string }
+    HandoverCandidateList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/HandoverCandidate' } }
+    HandoverCandidateListEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/HandoverCandidateList' } } }]
+    HandoverShiftResult:
+      type: object
+      required: [closedShift, openedShift]
+      properties:
+        closedShift: { $ref: '#/components/schemas/Shift' }
+        openedShift: { $ref: '#/components/schemas/Shift' }
+    HandoverShiftResultEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/HandoverShiftResult' } } }]
     Shift:
       type: object
       required: [id, tenantId, storeId, drawerId, shiftNo, status, openedBy, openedAt, openingFloatAmount, note, createdAt, updatedAt]
@@ -1975,9 +2157,11 @@ components:
         shiftNo: { type: string }
         status: { type: string, enum: [open, closed] }
         openedBy: { type: string }
+        platformOpenedBy: { type: string }
         openedAt: { type: string, format: date-time }
         openingFloatAmount: { type: integer, format: int64, minimum: 0 }
         closedBy: { type: string }
+        platformClosedBy: { type: string }
         closedAt: { type: string, format: date-time }
         expectedCashAmount: { type: integer, format: int64 }
         actualCashAmount: { type: integer, format: int64, minimum: 0 }
@@ -1987,6 +2171,65 @@ components:
         updatedAt: { type: string, format: date-time }
     ShiftEnvelope:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/Shift' } } }]
+    ShiftPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Shift' } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, minimum: 0 }
+    ShiftPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/ShiftPage' } } }]
+    CashMovement:
+      type: object
+      required: [id, tenantId, storeId, shiftId, sequenceNo, movementType, amount, reason, requestId, occurredAt]
+      properties:
+        id: { type: string }
+        tenantId: { type: string }
+        storeId: { type: string }
+        shiftId: { type: string }
+        sequenceNo: { type: integer, format: int64, minimum: 1 }
+        movementType: { type: string, enum: [opening_float, cash_sale, cash_refund, cash_in, cash_out, cash_drop, closing_adjustment] }
+        amount: { type: integer, format: int64, description: Signed minimum currency units; positive adds cash, negative removes cash. }
+        paymentTransactionId: { type: string }
+        refundTransactionId: { type: string }
+        reason: { type: string }
+        actorUserId: { type: string }
+        platformActorId: { type: string }
+        requestId: { type: string }
+        occurredAt: { type: string, format: date-time }
+    ShiftCashSummary:
+      type: object
+      required: [openingFloatAmount, cashSalesAmount, cashRefundAmount, cashInAmount, cashOutAmount, cashDropAmount, expectedCashAmount]
+      properties:
+        openingFloatAmount: { type: integer, format: int64 }
+        cashSalesAmount: { type: integer, format: int64, description: Sum of cash_sale movements. }
+        cashRefundAmount: { type: integer, format: int64, description: Absolute sum of cash_refund movements. }
+        cashInAmount: { type: integer, format: int64 }
+        cashOutAmount: { type: integer, format: int64, description: Absolute sum of cash_out movements. }
+        cashDropAmount: { type: integer, format: int64, description: Absolute sum of cash_drop movements. }
+        expectedCashAmount: { type: integer, format: int64, description: Sum of signed cash movements for the shift. }
+    ShiftDetail:
+      allOf:
+        - $ref: '#/components/schemas/Shift'
+        - type: object
+          required: [summary, movements]
+          properties:
+            summary: { $ref: '#/components/schemas/ShiftCashSummary' }
+            movements: { type: array, items: { $ref: '#/components/schemas/CashMovement' } }
+    ShiftDetailEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/ShiftDetail' } } }]
+    CreateShiftCashMovementRequest:
+      type: object
+      additionalProperties: false
+      required: [movementType, amount, reason]
+      properties:
+        movementType: { type: string, enum: [cash_out, cash_drop] }
+        amount: { type: integer, format: int64, minimum: 1, description: Positive amount in minimum currency units; stored as a negative signed movement. }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    CashMovementEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/CashMovement' } } }]
     CreateCashPaymentRequest:
       type: object
       additionalProperties: false
