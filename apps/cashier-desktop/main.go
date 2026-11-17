@@ -12,12 +12,12 @@ import (
 var assets embed.FS
 
 func main() {
-	// Create an instance of the app structure
+	// 创建应用实例。
 	app := NewApp()
 
-	// Create application with options
+	// 使用以下选项创建应用。
 	err := wails.Run(&options.App{
-		Title:  "cashier-desktop",
+		Title:  "Nova POS 收银台",
 		Width:  1024,
 		Height: 768,
 		AssetServer: &assetserver.Options{
@@ -31,6 +31,6 @@ func main() {
 	})
 
 	if err != nil {
-		println("Error:", err.Error())
+		println("应用启动失败：", err.Error())
 	}
 }

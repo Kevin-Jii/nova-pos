@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { desktop } from '../api/desktop'
+import { emptyMenuSnapshot, isPlatformSession } from '../lib/session'
 import type {
   CartItem,
   CashierDataDTO,
@@ -11,6 +12,7 @@ import type {
   SessionDTO,
   ShiftDTO,
   StoreDTO,
+  TenantDTO,
 } from '../types/desktop'
 
 function messageOf(error: unknown): string {
@@ -35,6 +37,8 @@ function parseSnapshot(raw: CashierDataDTO['menu']['snapshot']): MenuSnapshotV2 
 export const useCashierStore = defineStore('cashier', () => {
   const session = ref<SessionDTO | null>(null)
   const stores = ref<StoreDTO[]>([])
+  const tenants = ref<TenantDTO[]>([])
+  const selectedTenant = ref<TenantDTO | null>(null)
   const selectedStore = ref<StoreDTO | null>(null)
   const identity = ref<MeDTO | null>(null)
   const cashierData = ref<CashierDataDTO | null>(null)
@@ -78,6 +82,7 @@ export const useCashierStore = defineStore('cashier', () => {
   const canCheckout = computed(() => ['order.create', 'order.confirm', 'payment.cash.create'].every(
     (permission) => cashierData.value?.permissions.includes(permission),
   ))
+  const isPlatform = computed(() => isPlatformSession(session.value, identity.value))
 
   async function run<T>(operation: () => Promise<T>): Promise<T | undefined> {
     loading.value = true
@@ -92,26 +97,41 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
+  async function applyAccount(nextSession: SessionDTO, accountIdentity: MeDTO, availableStores: StoreDTO[], grants: string[]) {
+    stores.value = availableStores
+    permissions.value = grants
+    selectedStore.value = null
+    cashierData.value = null
+    snapshot.value = null
+    tenants.value = []
+    selectedTenant.value = null
+    if (isPlatformSession(nextSession, accountIdentity)) {
+      await loadTenants(nextSession.tenantId)
+      session.value = session.value ?? nextSession
+      identity.value = { ...accountIdentity, tenantId: session.value.tenantId || accountIdentity.tenantId }
+      return
+    }
+    session.value = nextSession
+    identity.value = accountIdentity
+  }
+
   async function bootstrap() {
     const current = await run(() => desktop.getSession())
     if (!current?.authenticated) return
-    session.value = current
     const account = await run(() => Promise.all([desktop.getMe(), desktop.listStores(), desktop.getPermissions()]))
     if (!account) { resetLocalState(); await desktop.clearSession(); return }
-    identity.value = account[0]
-    stores.value = account[1]
-    permissions.value = account[2]
+    await applyAccount(current, account[0], account[1], account[2])
+    if (isPlatformSession(session.value, identity.value)) return
     if (current.storeId) {
       selectedStore.value = stores.value.find((store) => store.storeId === current.storeId) ?? null
       await refreshData()
     }
   }
 
-  async function login(input: { baseURL: string; tenantCode: string; username: string; password: string }) {
+  async function login(input: { baseURL: string; username: string; password: string }) {
     const result = await run(async () => {
       await desktop.configure(input.baseURL)
       const nextSession = await desktop.login({
-        tenantCode: input.tenantCode.trim(),
         username: input.username.trim(),
         password: input.password,
         deviceId: 'nova-cashier-desktop',
@@ -125,13 +145,35 @@ export const useCashierStore = defineStore('cashier', () => {
       }
     })
     if (!result) return false
-    session.value = result.nextSession
-    identity.value = result.accountIdentity
-    stores.value = result.availableStores
-    permissions.value = result.grants
-    selectedStore.value = null
-    cashierData.value = null
-    snapshot.value = null
+    await applyAccount(result.nextSession, result.accountIdentity, result.availableStores, result.grants)
+    return true
+  }
+
+  async function loadTenants(preferredId?: string) {
+    const page = await run(() => desktop.listTenants({ keyword: '', status: 1, page: 1, pageSize: 100 }))
+    if (!page) {
+      tenants.value = []
+      selectedTenant.value = null
+      return false
+    }
+    const items = page.items.filter((tenant) => tenant.status === 1)
+    tenants.value = items
+    const preferred = preferredId && items.some((tenant) => tenant.id === preferredId) ? preferredId : ''
+    const targetId = preferred || (items.length === 1 ? items[0].id : '')
+    if (!targetId) {
+      if (session.value?.tenantId) return selectTenant('')
+      selectedTenant.value = null
+      return true
+    }
+    return selectTenant(targetId)
+  }
+
+  async function selectTenant(tenantId: string) {
+    const nextSession = await run(() => desktop.selectTenant(tenantId))
+    if (!nextSession) return false
+    session.value = nextSession
+    selectedTenant.value = tenants.value.find((tenant) => tenant.id === tenantId) ?? null
+    if (identity.value) identity.value = { ...identity.value, tenantId }
     return true
   }
 
@@ -152,6 +194,12 @@ export const useCashierStore = defineStore('cashier', () => {
     try {
       const previousPublicationID = cashierData.value?.menu.id
       cashierData.value = data
+      shift.value = data.currentShift && data.currentShift.status === 'open' ? data.currentShift : null
+      if (!data.menu?.id) {
+        snapshot.value = emptyMenuSnapshot(data.menu?.storeId || selectedStore.value?.storeId || '')
+        cart.value = []
+        return true
+      }
       snapshot.value = parseSnapshot(data.menu.snapshot)
       if (previousPublicationID && previousPublicationID !== data.menu.id) {
         cart.value = []
@@ -167,6 +215,7 @@ export const useCashierStore = defineStore('cashier', () => {
     } catch (cause) {
       cashierData.value = null
       snapshot.value = null
+      shift.value = null
       error.value = messageOf(cause)
       return false
     }
@@ -233,6 +282,8 @@ export const useCashierStore = defineStore('cashier', () => {
   function resetLocalState() {
     session.value = null
     stores.value = []
+    tenants.value = []
+    selectedTenant.value = null
     selectedStore.value = null
     identity.value = null
     cashierData.value = null
@@ -256,8 +307,8 @@ export const useCashierStore = defineStore('cashier', () => {
   }
 
   return {
-    session, stores, selectedStore, identity, cashierData, permissions, snapshot, shift, cart, lastSale, loading, error,
-    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, bootstrap, login, chooseStore, refreshData, openShift,
+    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, snapshot, shift, cart, lastSale, loading, error,
+    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, isPlatform, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
     checkout, add, changeQuantity, resetLocalState, invalidateSession, logout,
   }
 })

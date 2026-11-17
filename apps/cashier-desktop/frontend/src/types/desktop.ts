@@ -8,7 +8,30 @@ export interface UserDTO {
 export interface SessionDTO {
   user: UserDTO
   storeId?: string
+  tenantId?: string
+  kind?: 'tenant' | 'platform' | string
   authenticated: boolean
+}
+
+export interface TenantDTO {
+  id: string
+  code: string
+  name: string
+  status: number
+}
+
+export interface TenantPageDTO {
+  items: TenantDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface ListTenantsInput {
+  keyword: string
+  status: number
+  page: number
+  pageSize: number
 }
 
 export interface StoreDTO {
@@ -23,7 +46,39 @@ export interface CashDrawerDTO {
   code: string
   name: string
   deviceId: string
+  isDefault?: boolean
   status: number
+}
+
+export interface StoreSettingsDTO {
+  id: string
+  tenantId: string
+  code: string
+  name: string
+  timezone: string
+  businessDayCutoff: string
+  businessHoursStart: string
+  businessHoursEnd: string
+  status: number
+  updatedAt?: string
+}
+
+export interface UpdateStoreSettingsInput {
+  name: string
+  timezone: string
+  businessDayCutoff: string
+  businessHoursStart: string
+  businessHoursEnd: string
+}
+
+export interface CreateCashDrawerInput {
+  name: string
+  deviceId?: string
+}
+
+export interface UpdateCashDrawerInput {
+  name: string
+  deviceId: string
 }
 
 export interface MenuSku {
@@ -100,6 +155,7 @@ export interface CashierDataDTO {
     publishedAt: string
   }
   cashDrawers: CashDrawerDTO[]
+  currentShift?: ShiftDTO
 }
 
 export interface ShiftDTO {
@@ -150,4 +206,51 @@ export interface AdminUserPageDTO { items: AdminUserDTO[]; page: number; pageSiz
 export interface ListAdminUsersInput { keyword: string; status: number; page: number; pageSize: number }
 export interface CreateAdminUserInput {
   username: string; displayName: string; phone: string; password: string; roleIds: string[]; storeIds: string[]
+}
+
+export interface AdminPermissionDTO { id: string; code: string; name: string; module: string; description: string }
+export interface AdminMenuDTO {
+  id: string; parentId?: string; code: string; name: string; route?: string; icon?: string
+  permissionCode?: string; type: string; sortOrder: number; visible: boolean
+}
+export interface AdminRoleDetailDTO extends AdminRoleDTO {
+  permissions: AdminPermissionDTO[]; menus: AdminMenuDTO[]; memberCount: number; createdAt: string; updatedAt: string
+}
+export interface AdminRolePageDTO { items: AdminRoleDetailDTO[]; page: number; pageSize: number; total: number }
+export interface AdminRoleMemberDTO {
+  id: string; username: string; displayName: string; phone?: string; status: number; lastLoginAt?: string; createdAt: string
+}
+export interface AdminRoleMemberPageDTO { items: AdminRoleMemberDTO[]; page: number; pageSize: number; total: number }
+export interface AdminPermissionModuleDTO { module: string; name: string; permissions: AdminPermissionDTO[] }
+export interface AdminPermissionTreeDTO { modules: AdminPermissionModuleDTO[]; menus: AdminMenuDTO[] }
+export interface ListAdminRolesInput { keyword: string; status: number; page: number; pageSize: number }
+export interface CreateAdminRoleInput { code: string; name: string; dataScope: string; permissionIds: string[] }
+export interface UpdateAdminRoleInput { name: string; dataScope: string }
+
+
+export interface RestaurantStoreDTO {
+  id: string
+  code: string
+  name: string
+  timezone?: string
+  businessDayCutoff?: string
+  status: number
+}
+export interface CreateRestaurantStoreInput {
+  name: string
+  businessDayCutoff?: string
+}
+export interface CreateRestaurantInput {
+  name: string
+  store: CreateRestaurantStoreInput
+}
+export interface UpdateRestaurantInput {
+  name: string
+}
+
+export interface LoginPreferencesDTO {
+  remember: boolean
+  baseURL: string
+  username: string
+  password: string
 }

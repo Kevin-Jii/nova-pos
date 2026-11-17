@@ -43,7 +43,7 @@ func TestLoginAndSelectStoreReplaceAccessToken(t *testing.T) {
 	if err := c.Configure(srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Login(context.Background(), LoginInput{TenantCode: "t", Username: "u", Password: "p"}); err != nil {
+	if _, err := c.Login(context.Background(), LoginInput{Username: "u", Password: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.SelectStore(context.Background(), "s1"); err != nil {
@@ -62,8 +62,12 @@ func TestGetMeBeforeStoreSelectionUsesSessionToken(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/me" { t.Errorf("request=%s %s", r.Method, r.URL.Path) }
-		if got := r.Header.Get("Authorization"); got != "Bearer account-token" { t.Errorf("authorization=%q", got) }
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/me" {
+			t.Errorf("request=%s %s", r.Method, r.URL.Path)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer account-token" {
+			t.Errorf("authorization=%q", got)
+		}
 		fmt.Fprint(w, envelope(MeDTO{TenantID: "tenant", UserID: "user", DataScope: "tenant"}))
 	}))
 	defer srv.Close()
@@ -71,8 +75,12 @@ func TestGetMeBeforeStoreSelectionUsesSessionToken(t *testing.T) {
 	_ = c.Configure(srv.URL)
 	c.setTokens("account-token", "refresh")
 	me, err := c.GetMe(context.Background())
-	if err != nil || me.DataScope != "tenant" || me.StoreID != "" { t.Fatalf("me=%+v err=%v", me, err) }
-	if requests != 1 { t.Fatalf("requests=%d", requests) }
+	if err != nil || me.DataScope != "tenant" || me.StoreID != "" {
+		t.Fatalf("me=%+v err=%v", me, err)
+	}
+	if requests != 1 {
+		t.Fatalf("requests=%d", requests)
+	}
 }
 
 func TestClearSessionIsPureLocalAndPreservesConfiguration(t *testing.T) {
@@ -89,12 +97,20 @@ func TestClearSessionIsPureLocalAndPreservesConfiguration(t *testing.T) {
 	client, base := c.httpClient, c.baseURL
 	c.mu.Unlock()
 	c.ClearSession()
-	if c.GetSession().Authenticated || c.GetSession().StoreID != "" || c.GetSession().User.ID != "" { t.Fatalf("session not cleared: %+v", c.GetSession()) }
+	if c.GetSession().Authenticated || c.GetSession().StoreID != "" || c.GetSession().User.ID != "" {
+		t.Fatalf("session not cleared: %+v", c.GetSession())
+	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if c.refreshToken != "" || c.pendingCheckout != nil { t.Fatal("sensitive local state not cleared") }
-	if c.httpClient != client || c.baseURL != base { t.Fatal("configuration changed while clearing session") }
-	if requests != 0 { t.Fatalf("ClearSession performed %d HTTP requests", requests) }
+	if c.refreshToken != "" || c.pendingCheckout != nil {
+		t.Fatal("sensitive local state not cleared")
+	}
+	if c.httpClient != client || c.baseURL != base {
+		t.Fatal("configuration changed while clearing session")
+	}
+	if requests != 0 {
+		t.Fatalf("ClearSession performed %d HTTP requests", requests)
+	}
 }
 
 func TestRejectErrorEnvelopeAndNon2xx(t *testing.T) {
@@ -192,6 +208,133 @@ func TestAdminUserMethodsUseSessionTokenAndContract(t *testing.T) {
 	}
 }
 
+func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
+	const roleID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer admin-token" {
+			t.Errorf("authorization=%q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		seen = append(seen, r.Method+" "+r.URL.RequestURI())
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/admin/roles":
+			fmt.Fprint(w, envelope(AdminRolePageDTO{Items: []AdminRoleDetailDTO{}, Page: 2, PageSize: 12}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/admin/roles/"+roleID+"/permissions":
+			var body struct {
+				PermissionIDs []string `json:"permissionIds"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if !reflect.DeepEqual(body.PermissionIDs, []string{"perm-1"}) {
+				t.Errorf("permissionIds=%v", body.PermissionIDs)
+			}
+			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/admin/roles/"+roleID+"/members/"+userID:
+			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("admin-token", "refresh")
+	if _, err := c.ListAdminRoles(context.Background(), ListAdminRolesInput{Keyword: " 收银 ", Status: 1, Page: 2, PageSize: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ReplaceAdminRolePermissions(context.Background(), roleID, []string{"perm-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.RemoveAdminRoleMember(context.Background(), roleID, userID); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"GET /api/v1/admin/roles?keyword=%E6%94%B6%E9%93%B6&page=2&pageSize=12&status=1",
+		"PUT /api/v1/admin/roles/" + roleID + "/permissions",
+		"DELETE /api/v1/admin/roles/" + roleID + "/members/" + userID,
+	}
+	if !reflect.DeepEqual(seen, want) {
+		t.Fatalf("requests=%v", seen)
+	}
+}
+
+func TestPlatformAdminRoleMethodsUseTenantScopedRoutes(t *testing.T) {
+	const tenantID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const roleID = "01ARZ3NDEKTSV4RRFFQ69G5FB1"
+	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" && r.URL.Path != "/api/v1/auth/login" && r.URL.Path != "/api/v1/platform/auth/login" {
+			t.Errorf("authorization=%q path=%s", got, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		seen = append(seen, r.Method+" "+r.URL.RequestURI())
+		switch {
+		case r.URL.Path == "/api/v1/auth/login":
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
+		case r.URL.Path == "/api/v1/platform/auth/login":
+			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
+		case r.URL.Path == "/api/v1/platform/tenants" && r.URL.Query().Get("status") == "1":
+			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{
+				{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1},
+				{ID: "01ARZ3NDEKTSV4RRFFQ69G5FB2", Code: "other", Name: "另一家", Status: 1},
+			}, Page: 1, PageSize: 100, Total: 2}))
+		case r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
+			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/roles":
+			fmt.Fprint(w, envelope(AdminRolePageDTO{Items: []AdminRoleDetailDTO{}, Page: 2, PageSize: 12}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/roles/"+roleID+"/permissions":
+			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/roles/"+roleID+"/members/"+userID:
+			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/role-options/permissions":
+			fmt.Fprint(w, envelope(AdminPermissionTreeDTO{Modules: []AdminPermissionModuleDTO{}, Menus: []AdminMenuDTO{}}))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	if _, err := c.Login(context.Background(), LoginInput{Username: "admin", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ListAdminRoles(context.Background(), ListAdminRolesInput{Page: 1, PageSize: 12}); err == nil || !strings.Contains(err.Error(), "请先选择要管理的租户") {
+		t.Fatalf("unselected tenant err=%v", err)
+	}
+	if _, err := c.SelectTenant(context.Background(), tenantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ListAdminRoles(context.Background(), ListAdminRolesInput{Keyword: " 收银 ", Status: 1, Page: 2, PageSize: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ReplaceAdminRolePermissions(context.Background(), roleID, []string{"perm-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.RemoveAdminRoleMember(context.Background(), roleID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.GetAdminPermissionTree(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"POST /api/v1/auth/login",
+		"POST /api/v1/platform/auth/login",
+		"GET /api/v1/platform/tenants?page=1&pageSize=100&status=1",
+		"GET /api/v1/platform/tenants/" + tenantID,
+		"GET /api/v1/platform/tenants/" + tenantID + "/roles?keyword=%E6%94%B6%E9%93%B6&page=2&pageSize=12&status=1",
+		"PUT /api/v1/platform/tenants/" + tenantID + "/roles/" + roleID + "/permissions",
+		"DELETE /api/v1/platform/tenants/" + tenantID + "/roles/" + roleID + "/members/" + userID,
+		"GET /api/v1/platform/tenants/" + tenantID + "/role-options/permissions",
+	}
+	if !reflect.DeepEqual(seen, want) {
+		t.Fatalf("requests=%v want=%v", seen, want)
+	}
+}
+
 func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 	var methodsPaths []string
 	var orderKey, paymentKey string
@@ -286,5 +429,402 @@ func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) 
 	}
 	if orderCalls != 1 || transitionCalls != 1 || paymentCalls != 2 {
 		t.Fatalf("calls order=%d transition=%d payment=%d", orderCalls, transitionCalls, paymentCalls)
+	}
+}
+
+func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/auth/login":
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
+		case "/api/v1/platform/auth/login":
+			var body LoginInput
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.Username != "admin" || r.Header.Get("Authorization") != "" {
+				t.Errorf("platform login username=%q auth=%q", body.Username, r.Header.Get("Authorization"))
+			}
+			fmt.Fprint(w, envelope(map[string]any{
+				"admin":  UserDTO{ID: "pa1", Username: "admin", DisplayName: "平台超级管理员"},
+				"tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "platform-refresh"},
+			}))
+		case "/api/v1/platform/tenants":
+			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{}, Page: 1, PageSize: 100, Total: 0}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	session, err := c.Login(context.Background(), LoginInput{Username: "admin", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Kind != string(sessionKindPlatform) || !session.Authenticated || session.User.Username != "admin" || session.User.TenantID != "" || session.TenantID != "" {
+		t.Fatalf("session=%+v", session)
+	}
+	if !reflect.DeepEqual(paths, []string{"POST /api/v1/auth/login", "POST /api/v1/platform/auth/login", "GET /api/v1/platform/tenants"}) {
+		t.Fatalf("paths=%v", paths)
+	}
+	got := c.GetSession()
+	if got.Kind != string(sessionKindPlatform) || got.TenantID != "" {
+		t.Fatalf("stored session=%+v", got)
+	}
+}
+
+func TestLoginDoesNotFallBackWhenTenantLoginFailsForOtherReasons(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.WriteHeader(http.StatusBadGateway)
+		fmt.Fprint(w, `{"code":10001,"message":"upstream","data":null,"requestId":"t"}`)
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	if _, err := c.Login(context.Background(), LoginInput{Username: "admin", Password: "secret"}); err == nil {
+		t.Fatal("expected tenant login failure to be returned")
+	}
+	if !reflect.DeepEqual(paths, []string{"/api/v1/auth/login"}) {
+		t.Fatalf("paths=%v", paths)
+	}
+}
+
+func TestLoginSucceedsOnTenantWithoutCallingPlatform(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		fmt.Fprint(w, envelope(map[string]any{"user": UserDTO{ID: "u1", TenantID: "t1", Username: "10001"}, "tokens": TokenPairDTO{AccessToken: "tenant-access", RefreshToken: "r"}}))
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	session, err := c.Login(context.Background(), LoginInput{Username: "10001", Password: "secret"})
+	if err != nil || session.Kind != string(sessionKindTenant) || session.User.Username != "10001" {
+		t.Fatalf("session=%+v err=%v", session, err)
+	}
+	if !reflect.DeepEqual(paths, []string{"/api/v1/auth/login"}) {
+		t.Fatalf("paths=%v", paths)
+	}
+}
+
+func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
+	const tenantID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" && r.URL.Path != "/api/v1/platform/auth/login" && r.URL.Path != "/api/v1/auth/login" {
+			t.Errorf("authorization=%q path=%s", got, r.URL.Path)
+		}
+		paths = append(paths, r.Method+" "+r.URL.RequestURI())
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/v1/auth/login":
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
+		case r.URL.Path == "/api/v1/platform/auth/login":
+			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
+		case r.URL.Path == "/api/v1/platform/me":
+			fmt.Fprint(w, envelope(map[string]string{"id": "pa1", "username": "admin", "displayName": "平台超级管理员"}))
+		case r.URL.Path == "/api/v1/platform/tenants":
+			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}}, Page: 1, PageSize: 100, Total: 1}))
+		case r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
+			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/users":
+			fmt.Fprint(w, envelope(AdminUserPageDTO{Items: []AdminUserDTO{}, Page: 1, PageSize: 12}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/users":
+			fmt.Fprint(w, envelope(AdminUserDTO{ID: userID, Username: "10002"}))
+		case r.URL.Path == "/api/v1/platform/auth/logout":
+			fmt.Fprint(w, envelope(map[string]bool{"loggedOut": true}))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	session, err := c.Login(context.Background(), LoginInput{Username: "admin", Password: "secret"})
+	if err != nil || session.TenantID != tenantID || session.Kind != string(sessionKindPlatform) {
+		t.Fatalf("login session=%+v err=%v", session, err)
+	}
+	me, err := c.GetMe(context.Background())
+	if err != nil || me.DataScope != "platform" || me.Username != "admin" || me.TenantID != tenantID {
+		t.Fatalf("me=%+v err=%v", me, err)
+	}
+	grants, err := c.GetPermissions(context.Background())
+	if err != nil || !reflect.DeepEqual(grants, platformAdminPermissions) {
+		t.Fatalf("permissions=%v err=%v", grants, err)
+	}
+	stores, err := c.ListStores(context.Background())
+	if err != nil || stores == nil || len(stores) != 0 {
+		t.Fatalf("stores=%v err=%v", stores, err)
+	}
+	if _, err = c.SelectStore(context.Background(), "s1"); err == nil || !strings.Contains(err.Error(), "不能进入收银台") {
+		t.Fatalf("select store err=%v", err)
+	}
+	if _, err = c.ListAdminUsers(context.Background(), ListAdminUsersInput{Page: 1, PageSize: 12}); err != nil {
+		t.Fatalf("users after auto-selected tenant err=%v", err)
+	}
+	tenants, err := c.ListTenants(context.Background(), ListTenantsInput{})
+	if err != nil || len(tenants.Items) != 1 || tenants.Items[0].Code != "demo" {
+		t.Fatalf("tenants=%+v err=%v", tenants, err)
+	}
+	session, err = c.SelectTenant(context.Background(), tenantID)
+	if err != nil || session.TenantID != tenantID || session.Kind != string(sessionKindPlatform) {
+		t.Fatalf("select tenant session=%+v err=%v", session, err)
+	}
+	if me, err = c.GetMe(context.Background()); err != nil || me.TenantID != tenantID {
+		t.Fatalf("me after tenant=%+v err=%v", me, err)
+	}
+	if _, err = c.ListAdminUsers(context.Background(), ListAdminUsersInput{Page: 1, PageSize: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.CreateAdminUser(context.Background(), CreateAdminUserInput{Username: "10002", DisplayName: "收银员", Password: "correct-horse"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.Logout(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c.GetSession().Authenticated || c.GetSession().Kind != "" {
+		t.Fatalf("session not cleared: %+v", c.GetSession())
+	}
+	wantSuffix := []string{
+		"POST /api/v1/auth/login",
+		"POST /api/v1/platform/auth/login",
+		"GET /api/v1/platform/tenants?page=1&pageSize=100&status=1",
+		"GET /api/v1/platform/tenants/" + tenantID,
+		"GET /api/v1/platform/me",
+		"GET /api/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
+		"GET /api/v1/platform/tenants?page=1&pageSize=100",
+		"GET /api/v1/platform/tenants/" + tenantID,
+		"GET /api/v1/platform/me",
+		"GET /api/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
+		"POST /api/v1/platform/tenants/" + tenantID + "/users",
+		"POST /api/v1/platform/auth/logout",
+	}
+	if !reflect.DeepEqual(paths, wantSuffix) {
+		t.Fatalf("paths=%v", paths)
+	}
+}
+
+func TestPlatformLoginDoesNotAutoSelectWhenMultipleTenants(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/auth/login":
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
+		case "/api/v1/platform/auth/login":
+			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
+		case "/api/v1/platform/tenants":
+			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{
+				{ID: "t1", Code: "a", Name: "餐厅A", Status: 1},
+				{ID: "t2", Code: "b", Name: "餐厅B", Status: 1},
+			}, Page: 1, PageSize: 100, Total: 2}))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	session, err := c.Login(context.Background(), LoginInput{Username: "admin", Password: "secret"})
+	if err != nil || session.Kind != string(sessionKindPlatform) || session.TenantID != "" {
+		t.Fatalf("session=%+v err=%v", session, err)
+	}
+	if _, err = c.ListAdminUsers(context.Background(), ListAdminUsersInput{Page: 1, PageSize: 12}); err == nil || !strings.Contains(err.Error(), "请先选择要管理的租户") {
+		t.Fatalf("users without tenant err=%v", err)
+	}
+}
+
+func TestTenantSessionCannotCallPlatformTenantAPIs(t *testing.T) {
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests++ }))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("tenant-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindTenant
+	c.mu.Unlock()
+	if _, err := c.ListTenants(context.Background(), ListTenantsInput{}); err == nil || !strings.Contains(err.Error(), "只有平台管理员") {
+		t.Fatalf("err=%v", err)
+	}
+	if requests != 0 {
+		t.Fatalf("tenant session issued %d platform HTTP requests", requests)
+	}
+}
+
+func TestLoadCashierDataAllowsMissingPublishedMenu(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/me":
+			fmt.Fprint(w, envelope(MeDTO{TenantID: "t1", UserID: "u1", StoreID: "s1", DataScope: "assigned_stores"}))
+		case "/api/v1/me/permissions":
+			fmt.Fprint(w, envelope(PermissionsDTO{Permissions: []string{"catalog.read", "shift.read"}}))
+		case "/api/v1/stores/s1/menu/published/latest":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"code":10004,"message":"资源不存在","data":null,"requestId":"t"}`)
+		case "/api/v1/stores/s1/cash-drawers":
+			fmt.Fprint(w, envelope(map[string]any{"items": []CashDrawerDTO{}}))
+		case "/api/v1/stores/s1/shifts/current":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"code":10004,"message":"当前没有开放班次","data":null,"requestId":"t"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("tenant-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindTenant
+	c.storeID = "s1"
+	c.mu.Unlock()
+	data, err := c.LoadCashierData(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.Menu.ID != "" || data.Menu.StoreID != "s1" || data.CashDrawers == nil || data.CurrentShift != nil {
+		t.Fatalf("data=%+v", data)
+	}
+}
+
+func TestLoadCashierDataRestoresCurrentOpenShift(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/me":
+			fmt.Fprint(w, envelope(MeDTO{TenantID: "t1", UserID: "u1", StoreID: "s1", DataScope: "assigned_stores"}))
+		case "/api/v1/me/permissions":
+			fmt.Fprint(w, envelope(PermissionsDTO{Permissions: []string{"catalog.read", "shift.read", "shift.open"}}))
+		case "/api/v1/stores/s1/menu/published/latest":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"code":10004,"message":"资源不存在","data":null,"requestId":"t"}`)
+		case "/api/v1/stores/s1/cash-drawers":
+			fmt.Fprint(w, envelope(map[string]any{"items": []CashDrawerDTO{}}))
+		case "/api/v1/stores/s1/shifts/current":
+			fmt.Fprint(w, envelope(ShiftDTO{ID: "shift-1", StoreID: "s1", DrawerID: "drawer-1", ShiftNo: "S-1", Status: "open", OpeningFloatAmount: 1000}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("tenant-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindTenant
+	c.storeID = "s1"
+	c.mu.Unlock()
+	data, err := c.LoadCashierData(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.CurrentShift == nil || data.CurrentShift.ID != "shift-1" || data.CurrentShift.ShiftNo != "S-1" {
+		t.Fatalf("应恢复当前开放班次：%+v", data.CurrentShift)
+	}
+}
+
+func TestRestaurantAPIsUseExplicitTenantWithoutSelection(t *testing.T) {
+	const tenantID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const storeID = "01ARZ3NDEKTSV4RRFFQ69G5FB1"
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" {
+			t.Errorf("authorization=%q path=%s", got, r.URL.Path)
+		}
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/platform/tenants":
+			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo-2", Name: "新餐厅", Status: 1}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
+			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo-2", Name: "旗舰餐厅", Status: 1}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/status":
+			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo-2", Name: "旗舰餐厅", Status: 2}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores":
+			fmt.Fprint(w, envelope(map[string]any{"items": []RestaurantStoreDTO{{ID: storeID, Code: "main", Name: "默认门店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "04:00:00", Status: 1}}}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores":
+			fmt.Fprint(w, envelope(RestaurantStoreDTO{ID: storeID, Code: "branch", Name: "分店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "04:00:00", Status: 1}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores/"+storeID:
+			fmt.Fprint(w, envelope(RestaurantStoreDTO{ID: storeID, Code: "branch", Name: "分店A", Status: 1}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores/"+storeID+"/status":
+			fmt.Fprint(w, envelope(RestaurantStoreDTO{ID: storeID, Code: "branch", Name: "分店A", Status: 2}))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("platform-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindPlatform
+	c.tenantID = ""
+	c.user = UserDTO{ID: "pa1", Username: "admin"}
+	c.mu.Unlock()
+	tenant, err := c.CreateRestaurant(context.Background(), CreateRestaurantInput{Name: "新餐厅", Store: CreateRestaurantStoreInput{Name: "默认门店"}})
+	if err != nil || tenant.ID != tenantID {
+		t.Fatalf("create restaurant=%+v err=%v", tenant, err)
+	}
+	if _, err = c.UpdateRestaurant(context.Background(), tenantID, UpdateRestaurantInput{Name: "旗舰餐厅"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.SetRestaurantStatus(context.Background(), tenantID, 2); err != nil {
+		t.Fatal(err)
+	}
+	stores, err := c.ListRestaurantStores(context.Background(), tenantID)
+	if err != nil || len(stores) != 1 || stores[0].ID != storeID {
+		t.Fatalf("stores=%+v err=%v", stores, err)
+	}
+	if _, err = c.CreateRestaurantStore(context.Background(), tenantID, CreateRestaurantStoreInput{Name: "分店"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.UpdateRestaurantStore(context.Background(), tenantID, storeID, CreateRestaurantStoreInput{Name: "分店A"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.SetRestaurantStoreStatus(context.Background(), tenantID, storeID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if c.selectedTenantID() != "" {
+		t.Fatalf("restaurant APIs must not require or change the selected tenant, got %s", c.selectedTenantID())
+	}
+	want := []string{
+		"POST /api/v1/platform/tenants",
+		"PUT /api/v1/platform/tenants/" + tenantID,
+		"PUT /api/v1/platform/tenants/" + tenantID + "/status",
+		"GET /api/v1/platform/tenants/" + tenantID + "/stores",
+		"POST /api/v1/platform/tenants/" + tenantID + "/stores",
+		"PUT /api/v1/platform/tenants/" + tenantID + "/stores/" + storeID,
+		"PUT /api/v1/platform/tenants/" + tenantID + "/stores/" + storeID + "/status",
+	}
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("paths=%v want=%v", paths, want)
+	}
+}
+
+func TestTenantSessionCannotManageRestaurants(t *testing.T) {
+	c := NewCloudClient()
+	c.setTokens("tenant-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindTenant
+	c.mu.Unlock()
+	if _, err := c.CreateRestaurant(context.Background(), CreateRestaurantInput{Name: "餐厅", Store: CreateRestaurantStoreInput{Name: "默认门店"}}); err == nil || !strings.Contains(err.Error(), "只有平台管理员") {
+		t.Fatalf("tenant create restaurant err=%v", err)
+	}
+	if _, err := c.ListRestaurantStores(context.Background(), "01ARZ3NDEKTSV4RRFFQ69G5FAV"); err == nil || !strings.Contains(err.Error(), "只有平台管理员") {
+		t.Fatalf("tenant list stores err=%v", err)
 	}
 }
