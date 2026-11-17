@@ -27,7 +27,7 @@ var cashierRolePermissionCodes = []string{
 	"dining.read", "dining.session.open", "dining.session.close",
 	"order.read", "order.create", "order.modify", "order.confirm",
 	"order.return", "order.cancel", "order.complete",
-	"shift.read", "shift.open", "shift.close",
+	"shift.read", "shift.open", "shift.close", "cash.manage",
 	"payment.cash.create", "payment.read",
 }
 

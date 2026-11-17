@@ -345,6 +345,39 @@ func (r *MySQLRepository) FindAccessibleStores(
 	return stores, nil
 }
 
+func (r *MySQLRepository) ListActiveUsers(ctx context.Context, tenantID string) ([]ActiveUser, error) {
+	var rows []entity.Users
+	usersColumns := dao.Users.Columns()
+	err := dao.Users.Ctx(ctx).
+		Fields(usersColumns.Id, usersColumns.Username, usersColumns.DisplayName).
+		Where(do.Users{TenantId: tenantID, Status: activeStatus}).
+		Order(usersColumns.DisplayName + "," + usersColumns.Username + "," + usersColumns.Id).
+		Scan(&rows)
+	if err != nil {
+		return nil, gerror.Wrap(err, "列出有效用户")
+	}
+	users := make([]ActiveUser, 0, len(rows))
+	for _, row := range rows {
+		users = append(users, ActiveUser{ID: row.Id, Username: row.Username, DisplayName: row.DisplayName})
+	}
+	return users, nil
+}
+
+func (r *MySQLRepository) FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error) {
+	var row entity.Users
+	err := dao.Users.Ctx(ctx).
+		Fields(dao.Users.Columns().Id, dao.Users.Columns().Username, dao.Users.Columns().DisplayName).
+		Where(do.Users{Id: userID, TenantId: tenantID, Status: activeStatus}).
+		Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "查找有效用户")
+	}
+	return &ActiveUser{ID: row.Id, Username: row.Username, DisplayName: row.DisplayName}, nil
+}
+
 func userIdentityFromEntity(row entity.Users) *model.UserIdentity {
 	return &model.UserIdentity{
 		ID: row.Id, TenantID: row.TenantId, Username: row.Username,

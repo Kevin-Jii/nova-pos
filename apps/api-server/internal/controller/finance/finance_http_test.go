@@ -32,9 +32,16 @@ type financeAuthz struct {
 	paymentAllowed bool
 	refundAllowed  bool
 	approveAllowed bool
+	users          []identity.ActiveUser
+	byUser         map[string]identity.Authorization
 }
 
-func (a *financeAuthz) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
+func (a *financeAuthz) GetAuthorization(_ context.Context, _, userID string) (identity.Authorization, error) {
+	if a.byUser != nil {
+		if value, ok := a.byUser[userID]; ok {
+			return value, nil
+		}
+	}
 	permissions := []string{}
 	if a.allowed {
 		permissions = []string{financeService.PermissionShiftRead, financeService.PermissionShiftOpen, financeService.PermissionShiftClose, financeService.PermissionCashManage, financeService.PermissionCashDrawerCreate, financeService.PermissionCashDrawerUpdate, financeService.PermissionCashDrawerDisable}
@@ -49,6 +56,20 @@ func (a *financeAuthz) GetAuthorization(context.Context, string, string) (identi
 		permissions = append(permissions, financeService.PermissionRefundApprove, financeService.PermissionAuditRead)
 	}
 	return identity.Authorization{Permissions: permissions, Stores: []model.StoreScope{{StoreID: "store-1"}}}, nil
+}
+
+func (a *financeAuthz) ListActiveUsers(context.Context, string) ([]identity.ActiveUser, error) {
+	return append([]identity.ActiveUser(nil), a.users...), nil
+}
+
+func (a *financeAuthz) FindActiveUser(_ context.Context, _, userID string) (*identity.ActiveUser, error) {
+	for _, user := range a.users {
+		if user.ID == userID {
+			copy := user
+			return &copy, nil
+		}
+	}
+	return nil, nil
 }
 
 type financeRepo struct {
@@ -110,10 +131,52 @@ func (r *financeRepo) SetDefaultDrawer(_ context.Context, _, _, drawerID, _, _, 
 	r.requestIDs = append(r.requestIDs, requestID)
 	return found, nil
 }
+
+func (r *financeRepo) ListShifts(_ context.Context, tenantID, storeID string, in financeService.ListShiftsInput) (model.ShiftPage, error) {
+	items := make([]model.Shift, 0)
+	for _, shift := range r.shifts {
+		if shift.TenantID == tenantID && shift.StoreID == storeID && (in.Status == "" || shift.Status == in.Status) {
+			items = append(items, shift)
+		}
+	}
+	return model.ShiftPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: len(items)}, nil
+}
+func (r *financeRepo) GetShift(_ context.Context, tenantID, storeID, shiftID string) (*model.ShiftDetail, error) {
+	shift, ok := r.shifts[shiftID]
+	if !ok || shift.TenantID != tenantID || shift.StoreID != storeID {
+		return nil, nil
+	}
+	expected := shift.OpeningFloatAmount
+	if shift.ExpectedCashAmount != nil {
+		expected = *shift.ExpectedCashAmount
+	} else {
+		shift.ExpectedCashAmount = &expected
+	}
+	return &model.ShiftDetail{Shift: shift, Summary: model.ShiftCashSummary{OpeningFloatAmount: shift.OpeningFloatAmount, ExpectedCashAmount: expected}, Movements: []model.CashMovement{}}, nil
+}
+func (r *financeRepo) CreateShiftCashMovement(_ context.Context, _, _, _, _ string, movement model.CashMovement) (model.CashMovement, error) {
+	r.requestIDs = append(r.requestIDs, movement.RequestID)
+	if movement.SequenceNo == 0 {
+		movement.SequenceNo = 2
+	}
+	return movement, nil
+}
 func (r *financeRepo) GetCurrentOpenShift(_ context.Context, tenantID, storeID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
 	for _, shift := range r.shifts {
 		if shift.TenantID == tenantID && shift.StoreID == storeID && shift.OpenedBy == openedBy && shift.Status == model.ShiftStatusOpen {
+			item := shift
+			if current == nil || item.OpenedAt.After(current.OpenedAt) {
+				current = &item
+			}
+		}
+	}
+	return current, nil
+}
+func (r *financeRepo) GetCurrentOpenShiftForUser(_ context.Context, tenantID, openedBy string) (*model.Shift, error) {
+	var current *model.Shift
+	for _, shift := range r.shifts {
+		if shift.TenantID == tenantID && shift.OpenedBy == openedBy && shift.Status == model.ShiftStatusOpen {
 			item := shift
 			if current == nil || item.OpenedAt.After(current.OpenedAt) {
 				current = &item
@@ -150,6 +213,9 @@ func (r *financeRepo) CompleteCashRefund(_ context.Context, command model.CashRe
 func (r *financeRepo) CloseShift(_ context.Context, tenantID, storeID, shiftID, actorID, _ string, actual int64, note, requestID string, at time.Time) (*model.Shift, error) {
 	v := r.shifts[shiftID]
 	expected := v.OpeningFloatAmount
+	if v.ExpectedCashAmount != nil {
+		expected = *v.ExpectedCashAmount
+	}
 	variance := actual - expected
 	v.Status = model.ShiftStatusClosed
 	v.ClosedBy = actorID
@@ -162,10 +228,24 @@ func (r *financeRepo) CloseShift(_ context.Context, tenantID, storeID, shiftID, 
 	r.requestIDs = append(r.requestIDs, requestID)
 	return &v, nil
 }
+func (r *financeRepo) HandoverShift(_ context.Context, command financeService.HandoverShiftCommand) (*model.HandoverShiftResult, error) {
+	closed, err := r.CloseShift(context.Background(), command.TenantID, command.StoreID, command.ShiftID, command.ActorID, command.PlatformActorID, command.Actual, command.Note, command.RequestID, command.At)
+	if err != nil {
+		return nil, err
+	}
+	opened := model.Shift{
+		ID: command.NewShiftID, TenantID: command.TenantID, StoreID: command.StoreID, DrawerID: closed.DrawerID,
+		ShiftNo: "S-" + command.NewShiftID, Status: model.ShiftStatusOpen, OpenedBy: command.SuccessorUserID,
+		OpenedAt: command.At, OpeningFloatAmount: command.Actual, Note: "交班接收自班次 " + closed.ShiftNo, CreatedAt: command.At, UpdatedAt: command.At,
+	}
+	r.shifts[opened.ID] = opened
+	return &model.HandoverShiftResult{ClosedShift: *closed, OpenedShift: opened}, nil
+}
 
 type financeEnvelope struct {
-	Code int             `json:"code"`
-	Data json.RawMessage `json:"data"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
 }
 
 func financeCall(t *testing.T, method, url, token, requestID, body string) (int, financeEnvelope) {
@@ -379,6 +459,30 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &current); err != nil || current.ID != shift.ID || current.Status != model.ShiftStatusOpen {
 		t.Fatalf("当前班次不匹配：%+v %v", current, err)
 	}
+	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/"+shift.ID+"/movements", "selected", "payout-request", `{"movementType":"cash_out","amount":80,"reason":"购买零钱"}`)
+	if status != 200 || out.Code != 0 {
+		t.Fatalf("登记支出失败：参数1=%d，参数2=%#v", status, out)
+	}
+	var movement model.CashMovement
+	if err = json.Unmarshal(out.Data, &movement); err != nil || movement.Amount != -80 || movement.MovementType != model.CashMovementCashOut || movement.RequestID != "payout-request" {
+		t.Fatalf("支出流水不正确：%s %v", out.Data, err)
+	}
+	status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts?status=open&page=1&pageSize=20", "selected", "", "")
+	if status != 200 || out.Code != 0 {
+		t.Fatalf("班次历史失败：参数1=%d，参数2=%#v", status, out)
+	}
+	var shiftPage model.ShiftPage
+	if err = json.Unmarshal(out.Data, &shiftPage); err != nil || shiftPage.Total != 1 || len(shiftPage.Items) != 1 || shiftPage.Items[0].ID != shift.ID {
+		t.Fatalf("班次历史不匹配：%s %v", out.Data, err)
+	}
+	status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts/"+shift.ID, "selected", "", "")
+	if status != 200 || out.Code != 0 {
+		t.Fatalf("班次明细失败：参数1=%d，参数2=%#v", status, out)
+	}
+	var detail model.ShiftDetail
+	if err = json.Unmarshal(out.Data, &detail); err != nil || detail.ID != shift.ID || detail.Summary.OpeningFloatAmount != 1000 {
+		t.Fatalf("班次明细不匹配：%s %v", out.Data, err)
+	}
 	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/"+shift.ID+"/close", "selected", "close-request", `{"actualCashAmount":950,"note":"short"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
@@ -391,7 +495,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if status != 404 {
 		t.Fatalf("关班后不应再有当前班次：%d %#v", status, out)
 	}
-	if len(repository.requestIDs) != 3 || repository.requestIDs[0] != "drawer-request" || repository.requestIDs[2] != "close-request" {
+	if len(repository.requestIDs) != 4 || repository.requestIDs[0] != "drawer-request" || repository.requestIDs[2] != "payout-request" || repository.requestIDs[3] != "close-request" {
 		t.Fatalf("测试未通过：参数1=%v", repository.requestIDs)
 	}
 	authorization.allowed = false
@@ -450,5 +554,151 @@ func TestCashDrawerHTTPUpdateStatusAndDefault(t *testing.T) {
 	}
 	if err = json.Unmarshal(out.Data, &drawer); err != nil || drawer.Status != 2 {
 		t.Fatalf("停用结果错误：%s %v", out.Data, err)
+	}
+}
+
+func TestMyCurrentShiftHTTPAllowsUnselectedStore(t *testing.T) {
+	repository := &financeRepo{shifts: map[string]model.Shift{
+		"shift-2": {ID: "shift-2", TenantID: "tenant-1", StoreID: "store-1", DrawerID: "drawer-1", ShiftNo: "S-2", Status: model.ShiftStatusOpen, OpenedBy: "user-1", OpeningFloatAmount: 1000},
+	}}
+	service, err := financeService.NewService(repository, &financeAuthz{allowed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := ghttp.GetServer("finance-my-current-shift-http-test")
+	server.SetPort(0)
+	server.SetDumpRouterMap(false)
+	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
+	server.Group("/", func(group *ghttp.RouterGroup) {
+		group.Group("/", func(protected *ghttp.RouterGroup) {
+			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
+			protected.Bind(NewV1(service))
+		})
+	})
+	if err = server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Shutdown()
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
+	if status, out := financeCall(t, "GET", base+"/api/v1/me/shifts/current", "", "", ""); status != 401 || out.Code != 10002 {
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
+	}
+	status, out := financeCall(t, "GET", base+"/api/v1/me/shifts/current", "unselected", "", "")
+	if status != 200 || out.Code != 0 {
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
+	}
+	var current model.Shift
+	if err = json.Unmarshal(out.Data, &current); err != nil || current.ID != "shift-2" || current.StoreID != "store-1" {
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
+	}
+	repository.shifts = map[string]model.Shift{}
+	if status, out := financeCall(t, "GET", base+"/api/v1/me/shifts/current", "unselected", "", ""); status != 404 || out.Code != 10004 {
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
+	}
+}
+
+func TestShiftHandoverHTTP(t *testing.T) {
+	expected := int64(1000)
+	repository := &financeRepo{shifts: map[string]model.Shift{
+		"shift-1":    {ID: "shift-1", TenantID: "tenant-1", StoreID: "store-1", DrawerID: "drawer-1", ShiftNo: "S-1", Status: model.ShiftStatusOpen, OpenedBy: "user-1", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected},
+		"shift-busy": {ID: "shift-busy", TenantID: "tenant-1", StoreID: "store-1", DrawerID: "drawer-2", ShiftNo: "S-busy", Status: model.ShiftStatusOpen, OpenedBy: "user-5", OpeningFloatAmount: 100},
+	}}
+	authorization := &financeAuthz{
+		allowed: true,
+		users: []identity.ActiveUser{
+			{ID: "user-2", Username: "cashier.b", DisplayName: "李四"},
+			{ID: "user-3", Username: "cashier.c", DisplayName: "王五"},
+			{ID: "user-5", Username: "cashier.e", DisplayName: "钱七"},
+		},
+		byUser: map[string]identity.Authorization{
+			"user-2": {Permissions: []string{financeService.PermissionShiftOpen}, Stores: []model.StoreScope{{StoreID: "store-1"}}},
+			"user-3": {Permissions: []string{financeService.PermissionShiftRead}, Stores: []model.StoreScope{{StoreID: "store-1"}}},
+			"user-5": {Permissions: []string{financeService.PermissionShiftOpen}, Stores: []model.StoreScope{{StoreID: "store-1"}}},
+		},
+	}
+	service, err := financeService.NewService(repository, authorization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := ghttp.GetServer("finance-handover-http-test")
+	server.SetPort(0)
+	server.SetDumpRouterMap(false)
+	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
+	server.Group("/", func(group *ghttp.RouterGroup) {
+		group.Group("/", func(protected *ghttp.RouterGroup) {
+			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
+			protected.Bind(NewV1(service))
+		})
+	})
+	if err = server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Shutdown() }()
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
+
+	status, out := financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts/shift-1/handover-candidates", "selected", "candidates", "")
+	if status != 200 || out.Code != 0 {
+		t.Fatalf("列出候选人失败：%d %#v", status, out)
+	}
+	var listed struct{ Items []model.HandoverCandidate }
+	if err = json.Unmarshal(out.Data, &listed); err != nil || len(listed.Items) != 1 || listed.Items[0].ID != "user-2" {
+		t.Fatalf("候选人应仅包含可接班同事：%s %v", out.Data, err)
+	}
+
+	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-1", `{"successorUserId":"user-1","actualCashAmount":950}`)
+	if status != 400 || out.Message != "不能交班给自己" {
+		t.Fatalf("不能交班给自己：%d %#v", status, out)
+	}
+	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-no-perm", `{"successorUserId":"user-3","actualCashAmount":950}`)
+	if status != 400 || out.Message != "接班同事不可用或没有本门店开班权限" {
+		t.Fatalf("无开班权限应拒绝：%d %#v", status, out)
+	}
+	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-busy", `{"successorUserId":"user-5","actualCashAmount":950}`)
+	if status != 409 || out.Message != "该同事已有未关闭班次" {
+		t.Fatalf("已有开放班次应拒绝：%d %#v", status, out)
+	}
+	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "unselected", "handover-unselected", `{"successorUserId":"user-2","actualCashAmount":950}`)
+	if status != 403 {
+		t.Fatalf("未选择门店应拒绝：%d %#v", status, out)
+	}
+
+	denied := &financeAuthz{allowed: false, users: authorization.users, byUser: authorization.byUser}
+	deniedService, err := financeService.NewService(repository, denied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deniedServer := ghttp.GetServer("finance-handover-denied-http-test")
+	deniedServer.SetPort(0)
+	deniedServer.SetDumpRouterMap(false)
+	deniedServer.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
+	deniedServer.Group("/", func(group *ghttp.RouterGroup) {
+		group.Group("/", func(protected *ghttp.RouterGroup) {
+			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
+			protected.Bind(NewV1(deniedService))
+		})
+	})
+	if err = deniedServer.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = deniedServer.Shutdown() }()
+	deniedBase := "http://127.0.0.1:" + strconv.Itoa(deniedServer.GetListenedPort())
+	status, out = financeCall(t, "POST", deniedBase+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-denied", `{"successorUserId":"user-2","actualCashAmount":950}`)
+	if status != 403 {
+		t.Fatalf("缺少关班权限应拒绝：%d %#v", status, out)
+	}
+
+	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-ok", `{"successorUserId":"user-2","actualCashAmount":950,"note":"短款"}`)
+	if status != 200 || out.Code != 0 {
+		t.Fatalf("交班失败：%d %#v", status, out)
+	}
+	var result model.HandoverShiftResult
+	if err = json.Unmarshal(out.Data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.ClosedShift.Status != model.ShiftStatusClosed || result.ClosedShift.ExpectedCashAmount == nil || *result.ClosedShift.ExpectedCashAmount != 1000 || result.ClosedShift.ActualCashAmount == nil || *result.ClosedShift.ActualCashAmount != 950 || result.ClosedShift.VarianceAmount == nil || *result.ClosedShift.VarianceAmount != -50 {
+		t.Fatalf("关班金额不正确：%#v", result.ClosedShift)
+	}
+	if result.OpenedShift.OpenedBy != "user-2" || result.OpenedShift.OpeningFloatAmount != 950 || result.OpenedShift.DrawerID != "drawer-1" || result.OpenedShift.Status != model.ShiftStatusOpen {
+		t.Fatalf("接班班次不正确：%#v", result.OpenedShift)
 	}
 }

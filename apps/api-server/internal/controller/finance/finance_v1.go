@@ -5,6 +5,7 @@ import (
 
 	"api-server/api/finance/v1"
 	"api-server/internal/consts"
+	"api-server/internal/model"
 	financeService "api-server/internal/service/finance"
 	appMiddleware "api-server/internal/service/middleware"
 
@@ -87,6 +88,61 @@ func (c *ControllerV1) GetCurrentShift(ctx context.Context, req *v1.GetCurrentSh
 	response := v1.GetCurrentShiftRes(*value)
 	return &response, nil
 }
+
+func (c *ControllerV1) GetMyCurrentShift(ctx context.Context, _ *v1.GetMyCurrentShiftReq) (*v1.GetMyCurrentShiftRes, error) {
+	actor, err := sessionActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetMyCurrentShift(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if value == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound, "当前没有开放班次")
+	}
+	response := v1.GetMyCurrentShiftRes(*value)
+	return &response, nil
+}
+
+func (c *ControllerV1) ListShifts(ctx context.Context, req *v1.ListShiftsReq) (*v1.ListShiftsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.ListShifts(ctx, actor, req.StoreID, financeService.ListShiftsInput{Status: req.Status, Page: req.Page, PageSize: req.PageSize})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.ListShiftsRes(result)
+	return &response, nil
+}
+func (c *ControllerV1) GetShift(ctx context.Context, req *v1.GetShiftReq) (*v1.GetShiftRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetShift(ctx, actor, req.StoreID, req.ShiftID)
+	if err != nil {
+		return nil, err
+	}
+	response := v1.GetShiftRes(*value)
+	return &response, nil
+}
+func (c *ControllerV1) CreateShiftCashMovement(ctx context.Context, req *v1.CreateShiftCashMovementReq) (*v1.CreateShiftCashMovementRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.CreateShiftCashMovement(ctx, actor, req.StoreID, financeService.CreateShiftCashMovementInput{
+		ShiftID: req.ShiftID, MovementType: req.MovementType, Amount: req.Amount, Reason: req.Reason, RequestID: requestID(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.CreateShiftCashMovementRes(value)
+	return &response, nil
+}
 func (c *ControllerV1) OpenShift(ctx context.Context, req *v1.OpenShiftReq) (*v1.OpenShiftRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -109,6 +165,34 @@ func (c *ControllerV1) CloseShift(ctx context.Context, req *v1.CloseShiftReq) (*
 		return nil, err
 	}
 	response := v1.CloseShiftRes(*value)
+	return &response, nil
+}
+func (c *ControllerV1) ListHandoverCandidates(ctx context.Context, req *v1.ListHandoverCandidatesReq) (*v1.ListHandoverCandidatesRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := c.service.ListHandoverCandidates(ctx, actor, req.StoreID, req.ShiftID)
+	if err != nil {
+		return nil, err
+	}
+	if items == nil {
+		items = []model.HandoverCandidate{}
+	}
+	return &v1.ListHandoverCandidatesRes{Items: items}, nil
+}
+func (c *ControllerV1) HandoverShift(ctx context.Context, req *v1.HandoverShiftReq) (*v1.HandoverShiftRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.HandoverShift(ctx, actor, req.StoreID, req.ShiftID, financeService.HandoverShiftInput{
+		SuccessorUserID: req.SuccessorUserID, ActualCashAmount: req.ActualCashAmount, Note: req.Note, RequestID: requestID(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.HandoverShiftRes(*value)
 	return &response, nil
 }
 func (c *ControllerV1) CreateCashPayment(ctx context.Context, req *v1.CreateCashPaymentReq) (*v1.CreateCashPaymentRes, error) {
@@ -184,12 +268,19 @@ func (c *ControllerV1) CompleteCashRefund(ctx context.Context, req *v1.CompleteC
 	return &response, nil
 }
 func selectedActor(ctx context.Context) (financeService.Actor, error) {
-	claims, ok := appMiddleware.ClaimsFromContext(ctx)
-	if !ok {
-		return financeService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+	actor, err := sessionActor(ctx)
+	if err != nil {
+		return financeService.Actor{}, err
 	}
-	if claims.StoreID == "" {
+	if actor.StoreID == "" {
 		return financeService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
+	}
+	return actor, nil
+}
+func sessionActor(ctx context.Context) (financeService.Actor, error) {
+	claims, ok := appMiddleware.ClaimsFromContext(ctx)
+	if !ok || claims.TenantID == "" || claims.UserID == "" {
+		return financeService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
 	}
 	return financeService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

@@ -175,3 +175,64 @@ type Shift struct {
 	CreatedAt          time.Time  `json:"createdAt"`
 	UpdatedAt          time.Time  `json:"updatedAt"`
 }
+
+const (
+	CashMovementOpeningFloat      = "opening_float"
+	CashMovementCashSale          = "cash_sale"
+	CashMovementCashRefund        = "cash_refund"
+	CashMovementCashIn            = "cash_in"
+	CashMovementCashOut           = "cash_out"
+	CashMovementCashDrop          = "cash_drop"
+	CashMovementClosingAdjustment = "closing_adjustment"
+)
+
+type CashMovement struct {
+	ID                   string    `json:"id"`
+	TenantID             string    `json:"tenantId"`
+	StoreID              string    `json:"storeId"`
+	ShiftID              string    `json:"shiftId"`
+	SequenceNo           int64     `json:"sequenceNo"`
+	MovementType         string    `json:"movementType"`
+	Amount               int64     `json:"amount"`
+	PaymentTransactionID string    `json:"paymentTransactionId,omitempty"`
+	RefundTransactionID  string    `json:"refundTransactionId,omitempty"`
+	Reason               string    `json:"reason"`
+	ActorUserID          string    `json:"actorUserId,omitempty"`
+	PlatformActorID      string    `json:"platformActorId,omitempty"`
+	RequestID            string    `json:"requestId"`
+	OccurredAt           time.Time `json:"occurredAt"`
+}
+
+type ShiftCashSummary struct {
+	OpeningFloatAmount int64 `json:"openingFloatAmount"`
+	CashSalesAmount    int64 `json:"cashSalesAmount"`
+	CashRefundAmount   int64 `json:"cashRefundAmount"`
+	CashInAmount       int64 `json:"cashInAmount"`
+	CashOutAmount      int64 `json:"cashOutAmount"`
+	CashDropAmount     int64 `json:"cashDropAmount"`
+	ExpectedCashAmount int64 `json:"expectedCashAmount"`
+}
+
+type ShiftDetail struct {
+	Shift
+	Summary   ShiftCashSummary `json:"summary"`
+	Movements []CashMovement   `json:"movements"`
+}
+
+type ShiftPage struct {
+	Items    []Shift `json:"items"`
+	Page     int     `json:"page"`
+	PageSize int     `json:"pageSize"`
+	Total    int     `json:"total"`
+}
+
+type HandoverCandidate struct {
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+}
+
+type HandoverShiftResult struct {
+	ClosedShift Shift `json:"closedShift"`
+	OpenedShift Shift `json:"openedShift"`
+}

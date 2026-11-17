@@ -75,6 +75,14 @@ func (f *fakeAuthorizationRepository) FindAccessibleStores(_ context.Context, te
 	return f.assignedStores, nil
 }
 
+func (f *fakeAuthorizationRepository) ListActiveUsers(context.Context, string) ([]ActiveUser, error) {
+	return []ActiveUser{}, nil
+}
+
+func (f *fakeAuthorizationRepository) FindActiveUser(context.Context, string, string) (*ActiveUser, error) {
+	return nil, nil
+}
+
 func TestAuthorizationServiceReloadsAndAppliesEffectiveScope(t *testing.T) {
 	repository := &fakeAuthorizationRepository{
 		roles: []model.RoleGrant{

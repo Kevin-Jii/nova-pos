@@ -22,10 +22,19 @@ type Authorization struct {
 	DataScope   string             `json:"dataScope"`
 }
 
+// ActiveUser 是交接班等资金场景使用的精简用户视图，不含密码哈希，也不依赖 user.read。
+type ActiveUser struct {
+	ID          string
+	Username    string
+	DisplayName string
+}
+
 type AuthorizationRepository interface {
 	FindActiveRoleGrants(ctx context.Context, tenantID, userID string) ([]model.RoleGrant, error)
 	FindAllMenuDefinitions(ctx context.Context) ([]model.MenuDefinition, error)
 	FindAccessibleStores(ctx context.Context, tenantID, userID, dataScope string) ([]model.StoreScope, error)
+	ListActiveUsers(ctx context.Context, tenantID string) ([]ActiveUser, error)
+	FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error)
 }
 
 type AuthorizationService struct {
@@ -58,6 +67,25 @@ func (s *AuthorizationService) GetAuthorization(ctx context.Context, tenantID, u
 	resolved.Stores = append([]model.StoreScope(nil), stores...)
 	sort.Slice(resolved.Stores, func(i, j int) bool { return resolved.Stores[i].Code < resolved.Stores[j].Code })
 	return resolved, nil
+}
+
+func (s *AuthorizationService) ListActiveUsers(ctx context.Context, tenantID string) ([]ActiveUser, error) {
+	users, err := s.repository.ListActiveUsers(ctx, tenantID)
+	if err != nil {
+		return nil, gerror.Wrap(err, "列出有效用户")
+	}
+	if users == nil {
+		return []ActiveUser{}, nil
+	}
+	return users, nil
+}
+
+func (s *AuthorizationService) FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error) {
+	user, err := s.repository.FindActiveUser(ctx, tenantID, userID)
+	if err != nil {
+		return nil, gerror.Wrap(err, "查找有效用户")
+	}
+	return user, nil
 }
 
 func (s *AuthorizationService) CanAccessStore(ctx context.Context, tenantID, userID, storeID string) (bool, error) {

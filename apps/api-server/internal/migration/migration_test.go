@@ -375,7 +375,7 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", entries, want)
 	}
@@ -439,6 +439,22 @@ func TestBuiltInStoreAdminRoleMigrationSeedsPOSGrantsWithoutAdmin(t *testing.T) 
 	for _, forbidden := range []string{"'user.create'", "'user.read'", "'role.read'", "'role.create'", "'role.permission.assign'", "'catalog.write'", "'catalog.publish'"} {
 		if strings.Contains(sqlText, forbidden) {
 			t.Errorf("门店管理员角色默认不得授予管理权限：%q", forbidden)
+		}
+	}
+}
+
+func TestShiftCashManageMigrationGrantsBuiltInRoles(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00018_shift_cash_manage.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"'cash.manage'", "'cashier'", "'store_admin'", "'super_admin'",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("班次现金流水权限迁移缺少：%q", required)
 		}
 	}
 }

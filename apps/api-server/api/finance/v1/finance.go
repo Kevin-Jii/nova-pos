@@ -51,6 +51,37 @@ type GetCurrentShiftReq struct {
 }
 type GetCurrentShiftRes model.Shift
 
+type GetMyCurrentShiftReq struct {
+	g.Meta `path:"/api/v1/me/shifts/current" tags:"现金资金管理" method:"get" summary:"查询当前用户的开放班次" security:"Bearer"`
+}
+type GetMyCurrentShiftRes model.Shift
+
+type ListShiftsReq struct {
+	g.Meta   `path:"/api/v1/stores/{storeId}/shifts" tags:"现金资金管理" method:"get" summary:"查询班次历史" security:"Bearer"`
+	StoreID  string `json:"storeId" in:"path" v:"required|length:1,26"`
+	Status   string `json:"status" in:"query" v:"length:0,16"`
+	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
+	PageSize int    `json:"pageSize" in:"query" d:"20" v:"between:1,100"`
+}
+type ListShiftsRes model.ShiftPage
+
+type GetShiftReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/shifts/{shiftId}" tags:"现金资金管理" method:"get" summary:"查询班次明细" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	ShiftID string `json:"shiftId" in:"path" v:"required|length:1,26"`
+}
+type GetShiftRes model.ShiftDetail
+
+type CreateShiftCashMovementReq struct {
+	g.Meta       `path:"/api/v1/stores/{storeId}/shifts/{shiftId}/movements" tags:"现金资金管理" method:"post" summary:"登记班次现金支出或缴款" security:"Bearer"`
+	StoreID      string `json:"storeId" in:"path" v:"required|length:1,26"`
+	ShiftID      string `json:"shiftId" in:"path" v:"required|length:1,26"`
+	MovementType string `json:"movementType" v:"required|in:cash_out,cash_drop"`
+	Amount       int64  `json:"amount" v:"required|min:1"`
+	Reason       string `json:"reason" v:"required|length:1,500"`
+}
+type CreateShiftCashMovementRes model.CashMovement
+
 type OpenShiftReq struct {
 	g.Meta             `path:"/api/v1/stores/{storeId}/shifts" tags:"现金资金管理" method:"post" summary:"开启现金班次" security:"Bearer"`
 	StoreID            string `json:"storeId" in:"path" v:"required|length:1,26"`
@@ -68,6 +99,25 @@ type CloseShiftReq struct {
 	Note             string `json:"note" v:"length:0,500"`
 }
 type CloseShiftRes model.Shift
+
+type ListHandoverCandidatesReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/shifts/{shiftId}/handover-candidates" tags:"现金资金管理" method:"get" summary:"查询可接班同事" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	ShiftID string `json:"shiftId" in:"path" v:"required|length:1,26"`
+}
+type ListHandoverCandidatesRes struct {
+	Items []model.HandoverCandidate `json:"items"`
+}
+
+type HandoverShiftReq struct {
+	g.Meta           `path:"/api/v1/stores/{storeId}/shifts/{shiftId}/handover" tags:"现金资金管理" method:"post" summary:"交班给同事并开启新班次" security:"Bearer"`
+	StoreID          string `json:"storeId" in:"path" v:"required|length:1,26"`
+	ShiftID          string `json:"shiftId" in:"path" v:"required|length:1,26"`
+	SuccessorUserID  string `json:"successorUserId" v:"required|length:1,26"`
+	ActualCashAmount int64  `json:"actualCashAmount" v:"min:0"`
+	Note             string `json:"note" v:"length:0,500"`
+}
+type HandoverShiftRes model.HandoverShiftResult
 
 type CreateCashPaymentReq struct {
 	g.Meta         `path:"/api/v1/stores/{storeId}/orders/{orderId}/payments/cash" tags:"现金资金管理" method:"post" summary:"创建现金支付" security:"Bearer"`

@@ -13,13 +13,34 @@ import (
 )
 
 type fakeAuthorization struct {
-	value identity.Authorization
-	calls int
+	value  identity.Authorization
+	byUser map[string]identity.Authorization
+	users  []identity.ActiveUser
+	calls  int
 }
 
-func (f *fakeAuthorization) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
+func (f *fakeAuthorization) GetAuthorization(_ context.Context, _, userID string) (identity.Authorization, error) {
 	f.calls++
+	if f.byUser != nil {
+		if value, ok := f.byUser[userID]; ok {
+			return value, nil
+		}
+	}
 	return f.value, nil
+}
+
+func (f *fakeAuthorization) ListActiveUsers(context.Context, string) ([]identity.ActiveUser, error) {
+	return append([]identity.ActiveUser(nil), f.users...), nil
+}
+
+func (f *fakeAuthorization) FindActiveUser(_ context.Context, _, userID string) (*identity.ActiveUser, error) {
+	for _, user := range f.users {
+		if user.ID == userID {
+			copy := user
+			return &copy, nil
+		}
+	}
+	return nil, nil
 }
 
 type fakeRepository struct {
@@ -30,8 +51,45 @@ type fakeRepository struct {
 	refund                           model.CashRefundCommand
 	decision                         model.CashRefundDecisionCommand
 	completion                       model.CashRefundCommand
+	shifts                           []model.Shift
+	details                          map[string]model.ShiftDetail
+	movement                         model.CashMovement
+	movementActor, movementPlatform  string
 }
 
+func (r *fakeRepository) ListShifts(_ context.Context, tenantID, storeID string, in ListShiftsInput) (model.ShiftPage, error) {
+	items := make([]model.Shift, 0)
+	for _, shift := range r.shifts {
+		if shift.TenantID == tenantID && shift.StoreID == storeID && (in.Status == "" || shift.Status == in.Status) {
+			items = append(items, shift)
+		}
+	}
+	return model.ShiftPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: len(items)}, nil
+}
+func (r *fakeRepository) GetShift(_ context.Context, tenantID, storeID, shiftID string) (*model.ShiftDetail, error) {
+	if r.details != nil {
+		if detail, ok := r.details[shiftID]; ok && detail.TenantID == tenantID && detail.StoreID == storeID {
+			copy := detail
+			return &copy, nil
+		}
+	}
+	for _, shift := range r.shifts {
+		if shift.ID == shiftID && shift.TenantID == tenantID && shift.StoreID == storeID {
+			return &model.ShiftDetail{Shift: shift, Movements: []model.CashMovement{}}, nil
+		}
+	}
+	if r.opened.ID == shiftID && r.opened.TenantID == tenantID && r.opened.StoreID == storeID {
+		return &model.ShiftDetail{Shift: r.opened, Movements: []model.CashMovement{}}, nil
+	}
+	return nil, nil
+}
+func (r *fakeRepository) CreateShiftCashMovement(_ context.Context, _, _, actorID, platformActorID string, movement model.CashMovement) (model.CashMovement, error) {
+	r.movementActor, r.movementPlatform, r.movement = actorID, platformActorID, movement
+	if movement.SequenceNo == 0 {
+		movement.SequenceNo = 2
+	}
+	return movement, nil
+}
 func (*fakeRepository) ListAuditEvents(_ context.Context, tenantID, storeID string, in ListAuditEventsInput) (model.AuditEventPage, error) {
 	return model.AuditEventPage{Items: []model.AuditEvent{{ID: "audit-1", TenantID: tenantID, StoreID: storeID, Action: in.Action}}, Page: in.Page, PageSize: in.PageSize, Total: 1}, nil
 }
@@ -58,11 +116,36 @@ func (r *fakeRepository) SetDefaultDrawer(_ context.Context, _, _, drawerID, act
 	return &model.CashDrawer{ID: drawerID, IsDefault: true, Status: model.CashDrawerActive}, nil
 }
 func (r *fakeRepository) GetCurrentOpenShift(_ context.Context, tenantID, storeID, openedBy string) (*model.Shift, error) {
-	if r.opened.ID == "" || r.opened.TenantID != tenantID || r.opened.StoreID != storeID || r.opened.OpenedBy != openedBy || r.opened.Status != model.ShiftStatusOpen {
-		return nil, nil
+	var current *model.Shift
+	if r.opened.ID != "" && r.opened.TenantID == tenantID && r.opened.StoreID == storeID && r.opened.OpenedBy == openedBy && r.opened.Status == model.ShiftStatusOpen {
+		value := r.opened
+		current = &value
 	}
-	value := r.opened
-	return &value, nil
+	for _, shift := range r.shifts {
+		if shift.TenantID == tenantID && shift.StoreID == storeID && shift.OpenedBy == openedBy && shift.Status == model.ShiftStatusOpen {
+			item := shift
+			if current == nil || item.OpenedAt.After(current.OpenedAt) || (item.OpenedAt.Equal(current.OpenedAt) && item.ID > current.ID) {
+				current = &item
+			}
+		}
+	}
+	return current, nil
+}
+func (r *fakeRepository) GetCurrentOpenShiftForUser(_ context.Context, tenantID, openedBy string) (*model.Shift, error) {
+	var current *model.Shift
+	if r.opened.ID != "" && r.opened.TenantID == tenantID && r.opened.OpenedBy == openedBy && r.opened.Status == model.ShiftStatusOpen {
+		value := r.opened
+		current = &value
+	}
+	for _, shift := range r.shifts {
+		if shift.TenantID == tenantID && shift.OpenedBy == openedBy && shift.Status == model.ShiftStatusOpen {
+			item := shift
+			if current == nil || item.OpenedAt.After(current.OpenedAt) || (item.OpenedAt.Equal(current.OpenedAt) && item.ID > current.ID) {
+				current = &item
+			}
+		}
+	}
+	return current, nil
 }
 func (r *fakeRepository) OpenShift(_ context.Context, value model.Shift, _ string) error {
 	r.opened = value
@@ -71,6 +154,59 @@ func (r *fakeRepository) OpenShift(_ context.Context, value model.Shift, _ strin
 func (r *fakeRepository) CloseShift(_ context.Context, tenantID, storeID, shiftID, actorID, platformActorID string, actual int64, note, requestID string, _ time.Time) (*model.Shift, error) {
 	r.closedActor, r.closedPlatformActor = actorID, platformActorID
 	return &model.Shift{ID: shiftID, TenantID: tenantID, StoreID: storeID, Status: model.ShiftStatusClosed, ClosedBy: actorID, PlatformClosedBy: platformActorID}, nil
+}
+func (r *fakeRepository) HandoverShift(_ context.Context, command HandoverShiftCommand) (*model.HandoverShiftResult, error) {
+	if command.PlatformActorID != "" {
+		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+	}
+	r.closedActor, r.closedPlatformActor = command.ActorID, command.PlatformActorID
+	expected := int64(0)
+	drawerID := "drawer-1"
+	shiftNo := "S-" + command.ShiftID
+	openedAt := command.At
+	for _, shift := range r.shifts {
+		if shift.ID == command.ShiftID {
+			if shift.ExpectedCashAmount != nil {
+				expected = *shift.ExpectedCashAmount
+			} else {
+				expected = shift.OpeningFloatAmount
+			}
+			drawerID = shift.DrawerID
+			shiftNo = shift.ShiftNo
+			openedAt = shift.OpenedAt
+			break
+		}
+	}
+	if r.opened.ID == command.ShiftID {
+		expected = r.opened.OpeningFloatAmount
+		if r.opened.DrawerID != "" {
+			drawerID = r.opened.DrawerID
+		}
+		if r.opened.ShiftNo != "" {
+			shiftNo = r.opened.ShiftNo
+		}
+		if !r.opened.OpenedAt.IsZero() {
+			openedAt = r.opened.OpenedAt
+		}
+	}
+	variance := command.Actual - expected
+	closed := model.Shift{
+		ID: command.ShiftID, TenantID: command.TenantID, StoreID: command.StoreID, DrawerID: drawerID, ShiftNo: shiftNo,
+		Status: model.ShiftStatusClosed, ClosedBy: command.ActorID, ClosedAt: &command.At,
+		ExpectedCashAmount: &expected, ActualCashAmount: &command.Actual, VarianceAmount: &variance, Note: command.Note,
+		OpenedAt: openedAt, OpeningFloatAmount: expected, UpdatedAt: command.At,
+	}
+	opened := model.Shift{
+		ID: command.NewShiftID, TenantID: command.TenantID, StoreID: command.StoreID, DrawerID: drawerID,
+		ShiftNo: "S-" + command.NewShiftID, Status: model.ShiftStatusOpen, OpenedBy: command.SuccessorUserID,
+		OpenedAt: command.At, OpeningFloatAmount: command.Actual, Note: "交班接收自班次 " + shiftNo, CreatedAt: command.At, UpdatedAt: command.At,
+	}
+	if command.Note != "" {
+		opened.Note += "：" + command.Note
+	}
+	r.opened = opened
+	r.shifts = append(r.shifts, closed, opened)
+	return &model.HandoverShiftResult{ClosedShift: closed, OpenedShift: opened}, nil
 }
 func (r *fakeRepository) CreateCashPayment(_ context.Context, command model.CashPaymentCommand) (model.CashPaymentResult, error) {
 	r.payment = command
@@ -322,5 +458,176 @@ func TestGetCurrentShiftReturnsOpenShiftForCurrentUser(t *testing.T) {
 	opened, err := service.OpenShift(context.Background(), actor, "store-1", OpenShiftInput{DrawerID: "drawer-2", OpeningFloatAmount: 2000, RequestID: "shift-again"})
 	if err != nil || opened == nil || opened.ID != "shift-1" || repository.opened.ID != "shift-1" {
 		t.Fatalf("已开班时应返回现有班次且不再新建：%+v %+v %v", opened, repository.opened, err)
+	}
+}
+
+func TestGetMyCurrentShiftReturnsLatestOpenShiftWithoutSelectedStore(t *testing.T) {
+	repository := &fakeRepository{opened: model.Shift{ID: "shift-2", TenantID: "tenant-1", StoreID: "store-2", DrawerID: "drawer-1", ShiftNo: "S-2", Status: model.ShiftStatusOpen, OpenedBy: "user-1"}}
+	service, err := NewService(repository, &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}, {StoreID: "store-2"}}, Permissions: []string{PermissionShiftOpen}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := service.GetMyCurrentShift(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1"})
+	if err != nil || current == nil || current.ID != "shift-2" || current.StoreID != "store-2" {
+		t.Fatalf("未选门店时也应返回当前开放班次：%+v %v", current, err)
+	}
+	foreign, err := service.GetMyCurrentShift(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-2"})
+	if err != nil || foreign != nil {
+		t.Fatalf("其他人不应拿到该班次：%+v %v", foreign, err)
+	}
+	service, err = NewService(repository, &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftOpen}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost, err := service.GetMyCurrentShift(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1"})
+	if err != nil || lost != nil {
+		t.Fatalf("失去门店授权时不应返回班次：%+v %v", lost, err)
+	}
+}
+
+func TestShiftHistoryAndCashMovements(t *testing.T) {
+	expected := int64(700)
+	repository := &fakeRepository{
+		shifts: []model.Shift{
+			{ID: "shift-open", TenantID: "tenant-1", StoreID: "store-1", Status: model.ShiftStatusOpen, OpeningFloatAmount: 1000, ExpectedCashAmount: &expected},
+			{ID: "shift-closed", TenantID: "tenant-1", StoreID: "store-1", Status: model.ShiftStatusClosed, OpeningFloatAmount: 500},
+		},
+		details: map[string]model.ShiftDetail{
+			"shift-open": {Shift: model.Shift{ID: "shift-open", TenantID: "tenant-1", StoreID: "store-1", Status: model.ShiftStatusOpen, OpeningFloatAmount: 1000, ExpectedCashAmount: &expected}, Summary: model.ShiftCashSummary{OpeningFloatAmount: 1000, CashSalesAmount: 200, CashOutAmount: 300, CashDropAmount: 200, ExpectedCashAmount: 700}, Movements: []model.CashMovement{{ID: "m1", MovementType: model.CashMovementOpeningFloat, Amount: 1000}}},
+		},
+	}
+	auth := &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftRead, PermissionCashManage}}}
+	service, err := NewService(repository, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	page, err := service.ListShifts(context.Background(), actor, "store-1", ListShiftsInput{Page: 1, PageSize: 20})
+	if err != nil || page.Total != 2 || len(page.Items) != 2 {
+		t.Fatalf("应返回门店班次历史：%#v %v", page, err)
+	}
+	openOnly, err := service.ListShifts(context.Background(), actor, "store-1", ListShiftsInput{Status: model.ShiftStatusOpen, Page: 1, PageSize: 20})
+	if err != nil || openOnly.Total != 1 || openOnly.Items[0].ID != "shift-open" {
+		t.Fatalf("应按状态筛选：%#v %v", openOnly, err)
+	}
+	if _, err = service.ListShifts(context.Background(), actor, "store-1", ListShiftsInput{Status: "unknown", Page: 1, PageSize: 20}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("无效状态应拒绝：%v", err)
+	}
+	detail, err := service.GetShift(context.Background(), actor, "store-1", "shift-open")
+	if err != nil || detail == nil || detail.Summary.ExpectedCashAmount != 700 || len(detail.Movements) != 1 {
+		t.Fatalf("应返回班次明细：%#v %v", detail, err)
+	}
+	if _, err = service.GetShift(context.Background(), actor, "store-1", "missing"); gerror.Code(err).Code() != consts.CodeNotFound.Code() {
+		t.Fatalf("缺失班次应404：%v", err)
+	}
+	out, err := service.CreateShiftCashMovement(context.Background(), actor, "store-1", CreateShiftCashMovementInput{ShiftID: "shift-open", MovementType: model.CashMovementCashOut, Amount: 150, Reason: "买零钱", RequestID: "move-1"})
+	if err != nil || out.Amount != -150 || out.MovementType != model.CashMovementCashOut || repository.movementActor != "user-1" || repository.movementPlatform != "" {
+		t.Fatalf("支出应按负数入账：%#v %#v %v", out, repository.movement, err)
+	}
+	drop, err := service.CreateShiftCashMovement(context.Background(), actor, "store-1", CreateShiftCashMovementInput{ShiftID: "shift-open", MovementType: model.CashMovementCashDrop, Amount: 200, Reason: "缴款", RequestID: "drop-1"})
+	if err != nil || drop.Amount != -200 || drop.MovementType != model.CashMovementCashDrop {
+		t.Fatalf("缴款应按负数入账：%#v %v", drop, err)
+	}
+	if _, err = service.CreateShiftCashMovement(context.Background(), actor, "store-1", CreateShiftCashMovementInput{ShiftID: "shift-open", MovementType: model.CashMovementCashSale, Amount: 1, Reason: "x", RequestID: "bad"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("不允许直接登记销售收入：%v", err)
+	}
+	auth.value.Permissions = []string{PermissionShiftRead}
+	if _, err = service.CreateShiftCashMovement(context.Background(), actor, "store-1", CreateShiftCashMovementInput{ShiftID: "shift-open", MovementType: model.CashMovementCashOut, Amount: 1, Reason: "x", RequestID: "no-perm"}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("缺少 cash.manage 应拒绝：%v", err)
+	}
+	platform := Actor{TenantID: "tenant-1", PlatformAdminID: "01JPLATFORMADMIN0000000001", StoreID: "store-1"}
+	if _, err = service.CreateShiftCashMovement(context.Background(), platform, "store-1", CreateShiftCashMovementInput{ShiftID: "shift-open", MovementType: model.CashMovementCashOut, Amount: 1, Reason: "x", RequestID: "plat"}); err != nil || repository.movementPlatform != platform.PlatformAdminID || repository.movementActor != "" {
+		t.Fatalf("平台 actor 应向下传播并交由仓储拒绝写入：%#v %v", repository, err)
+	}
+}
+
+func TestHandoverCandidatesAndShift(t *testing.T) {
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	successor := identity.ActiveUser{ID: "user-2", Username: "cashier.b", DisplayName: "李四"}
+	otherStoreOnly := identity.ActiveUser{ID: "user-3", Username: "cashier.c", DisplayName: "王五"}
+	noPermission := identity.ActiveUser{ID: "user-4", Username: "cashier.d", DisplayName: "赵六"}
+	busy := identity.ActiveUser{ID: "user-5", Username: "cashier.e", DisplayName: "钱七"}
+	self := identity.ActiveUser{ID: "user-1", Username: "cashier.a", DisplayName: "张三"}
+	laterName := identity.ActiveUser{ID: "user-6", Username: "cashier.f", DisplayName: "aaa"}
+	auth := &fakeAuthorization{
+		value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftClose, PermissionShiftOpen, PermissionShiftRead}},
+		users: []identity.ActiveUser{successor, otherStoreOnly, noPermission, busy, self, laterName},
+		byUser: map[string]identity.Authorization{
+			"user-1": {Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftClose, PermissionShiftOpen}},
+			"user-2": {Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftOpen}},
+			"user-3": {Stores: []model.StoreScope{{StoreID: "store-2"}}, Permissions: []string{PermissionShiftOpen}},
+			"user-4": {Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftRead}},
+			"user-5": {Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftOpen}},
+			"user-6": {Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftOpen}},
+		},
+	}
+	expected := int64(1000)
+	openShift := model.Shift{ID: "shift-1", TenantID: "tenant-1", StoreID: "store-1", DrawerID: "drawer-1", ShiftNo: "S-shift-1", Status: model.ShiftStatusOpen, OpenedBy: "user-1", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected}
+	busyShift := model.Shift{ID: "shift-busy", TenantID: "tenant-1", StoreID: "store-2", DrawerID: "drawer-2", Status: model.ShiftStatusOpen, OpenedBy: "user-5"}
+	repository := &fakeRepository{shifts: []model.Shift{openShift, busyShift}, details: map[string]model.ShiftDetail{"shift-1": {Shift: openShift}}}
+	service, err := NewService(repository, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.newID = func() string { return "shift-2" }
+	service.now = func() time.Time { return time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC) }
+
+	candidates, err := service.ListHandoverCandidates(context.Background(), actor, "store-1", "shift-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(candidates) != 2 || candidates[0].ID != "user-6" || candidates[1].ID != "user-2" {
+		t.Fatalf("候选人应排除自己、无权限、无门店权限和已有开放班次的同事，并按姓名排序：%#v", candidates)
+	}
+
+	result, err := service.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 950, Note: "短款", RequestID: "handover-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ClosedShift.Status != model.ShiftStatusClosed || result.ClosedShift.ClosedBy != "user-1" || result.ClosedShift.ExpectedCashAmount == nil || *result.ClosedShift.ExpectedCashAmount != 1000 || result.ClosedShift.ActualCashAmount == nil || *result.ClosedShift.ActualCashAmount != 950 || result.ClosedShift.VarianceAmount == nil || *result.ClosedShift.VarianceAmount != -50 {
+		t.Fatalf("关班金额与差异不正确：%#v", result.ClosedShift)
+	}
+	if result.OpenedShift.OpenedBy != "user-2" || result.OpenedShift.OpeningFloatAmount != 950 || result.OpenedShift.DrawerID != "drawer-1" || result.OpenedShift.ShiftNo != "S-shift-2" {
+		t.Fatalf("接班班次备用金或钱箱不正确：%#v", result.OpenedShift)
+	}
+
+	if _, err = service.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-1", ActualCashAmount: 950, RequestID: "self"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() || err.Error() != "不能交班给自己" {
+		t.Fatalf("不能交班给自己：%v", err)
+	}
+	if _, err = service.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-3", ActualCashAmount: 950, RequestID: "no-store"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() || err.Error() != "接班同事不可用或没有本门店开班权限" {
+		t.Fatalf("无门店权限应拒绝：%v", err)
+	}
+	if _, err = service.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-4", ActualCashAmount: 950, RequestID: "no-open"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() || err.Error() != "接班同事不可用或没有本门店开班权限" {
+		t.Fatalf("无开班权限应拒绝：%v", err)
+	}
+	if _, err = service.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-5", ActualCashAmount: 950, RequestID: "busy"}); gerror.Code(err).Code() != consts.CodeConflict.Code() || err.Error() != "该同事已有未关闭班次" {
+		t.Fatalf("已有开放班次应拒绝：%v", err)
+	}
+	if _, err = service.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "missing", ActualCashAmount: 950, RequestID: "missing"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("不存在的同事应拒绝：%v", err)
+	}
+
+	platform := Actor{TenantID: "tenant-1", PlatformAdminID: "01JPLATFORMADMIN0000000001", StoreID: "store-1"}
+	empty, err := service.ListHandoverCandidates(context.Background(), platform, "store-1", "shift-1")
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("平台查询候选人应为空：%#v %v", empty, err)
+	}
+	if _, err = service.HandoverShift(context.Background(), platform, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 950, RequestID: "platform"}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("平台交班应拒绝：%v", err)
+	}
+
+	denied := &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftRead}}}
+	deniedService, err := NewService(repository, denied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = deniedService.ListHandoverCandidates(context.Background(), actor, "store-1", "shift-1"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("缺少关班权限应拒绝：%v", err)
+	}
+	if _, err = deniedService.HandoverShift(context.Background(), actor, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 950, RequestID: "denied"}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("缺少关班权限交班应拒绝：%v", err)
+	}
+	if _, err = service.HandoverShift(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-2"}, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 950, RequestID: "store"}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("未选择对应门店应拒绝：%v", err)
 	}
 }

@@ -378,3 +378,86 @@ func mustFinance(t *testing.T) func(sql.Result, error) {
 		}
 	}
 }
+
+func TestMySQLFinanceRepositoryShiftHistoryAndMovements(t *testing.T) {
+	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
+	if dsn == "" {
+		t.Skip("NOVA_POS_TEST_DATABASE_DSN is not set")
+	}
+	gdb.SetConfigGroup("default", gdb.ConfigGroup{{Link: "mysql:" + dsn}})
+	ctx := context.Background()
+	if err := dao.CashDrawers.DB().PingMaster(); err != nil {
+		t.Fatal(err)
+	}
+	tenantID, storeID, otherStoreID, userID := ulid.Make().String(), ulid.Make().String(), ulid.Make().String(), ulid.Make().String()
+	t.Cleanup(func() {
+		_, _ = dao.AuditEvents.Ctx(ctx).Where(do.AuditEvents{TenantId: tenantID}).Delete()
+		_, _ = dao.CashMovements.Ctx(ctx).Where(do.CashMovements{TenantId: tenantID}).Delete()
+		_, _ = dao.Shifts.Ctx(ctx).Where(do.Shifts{TenantId: tenantID}).Delete()
+		_, _ = dao.CashDrawers.Ctx(ctx).Where(do.CashDrawers{TenantId: tenantID}).Delete()
+		_, _ = dao.Users.Ctx(ctx).Where(do.Users{TenantId: tenantID}).Delete()
+		_, _ = dao.Stores.Ctx(ctx).Where(do.Stores{TenantId: tenantID}).Delete()
+		_, _ = dao.Tenants.Ctx(ctx).Where(do.Tenants{Id: tenantID}).Delete()
+	})
+	mustFinance(t)(dao.Tenants.Ctx(ctx).Data(do.Tenants{Id: tenantID, Code: "finh-" + tenantID, Name: "FinanceHistory", Status: 1}).Insert())
+	mustFinance(t)(dao.Stores.Ctx(ctx).Data(do.Stores{Id: storeID, TenantId: tenantID, Code: "S1", Name: "Store", Status: 1}).Insert())
+	mustFinance(t)(dao.Stores.Ctx(ctx).Data(do.Stores{Id: otherStoreID, TenantId: tenantID, Code: "S2", Name: "Other", Status: 1}).Insert())
+	hash, err := identity.HashPassword("integration-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustFinance(t)(dao.Users.Ctx(ctx).Data(do.Users{Id: userID, TenantId: tenantID, Username: "cashier-history", DisplayName: "Cashier", PasswordHash: hash, Status: 1, TokenVersion: 1}).Insert())
+	repository := NewMySQLRepository()
+	drawer := model.CashDrawer{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, Name: "Counter", Status: model.CashDrawerActive}
+	if err = repository.CreateDrawer(ctx, &drawer, userID, "", "drawer-history"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	openID := ulid.Make().String()
+	opened := model.Shift{ID: openID, TenantID: tenantID, StoreID: storeID, DrawerID: drawer.ID, ShiftNo: "S-" + openID, Status: model.ShiftStatusOpen, OpenedBy: userID, OpenedAt: now, OpeningFloatAmount: 1000, CreatedAt: now, UpdatedAt: now}
+	if err = repository.OpenShift(ctx, opened, "open-history"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = repository.CreateShiftCashMovement(ctx, tenantID, storeID, userID, "01JPLATFORMADMIN0000000001", model.CashMovement{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, ShiftID: openID, MovementType: model.CashMovementCashOut, Amount: -150, Reason: "平台试写", RequestID: "platform-blocked", OccurredAt: now}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("平台写入应被拒绝：%v", err)
+	}
+	out, err := repository.CreateShiftCashMovement(ctx, tenantID, storeID, userID, "", model.CashMovement{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, ShiftID: openID, MovementType: model.CashMovementCashOut, Amount: -150, Reason: "购买零钱", RequestID: "payout-1", OccurredAt: now.Add(time.Minute)})
+	if err != nil || out.Amount != -150 || out.SequenceNo != 2 {
+		t.Fatalf("登记支出失败：%#v %v", out, err)
+	}
+	replay, err := repository.CreateShiftCashMovement(ctx, tenantID, storeID, userID, "", model.CashMovement{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, ShiftID: openID, MovementType: model.CashMovementCashOut, Amount: -150, Reason: "购买零钱", RequestID: "payout-1", OccurredAt: now.Add(2 * time.Minute)})
+	if err != nil || replay.ID != out.ID || replay.SequenceNo != out.SequenceNo {
+		t.Fatalf("同一 requestId 应幂等返回：%#v %#v %v", replay, out, err)
+	}
+	drop, err := repository.CreateShiftCashMovement(ctx, tenantID, storeID, userID, "", model.CashMovement{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, ShiftID: openID, MovementType: model.CashMovementCashDrop, Amount: -200, Reason: "缴款", RequestID: "drop-1", OccurredAt: now.Add(3 * time.Minute)})
+	if err != nil || drop.Amount != -200 || drop.SequenceNo != 3 {
+		t.Fatalf("登记缴款失败：%#v %v", drop, err)
+	}
+	detail, err := repository.GetShift(ctx, tenantID, storeID, openID)
+	if err != nil || detail == nil || detail.Summary.OpeningFloatAmount != 1000 || detail.Summary.CashOutAmount != 150 || detail.Summary.CashDropAmount != 200 || detail.Summary.ExpectedCashAmount != 650 || detail.ExpectedCashAmount == nil || *detail.ExpectedCashAmount != 650 || len(detail.Movements) != 3 {
+		t.Fatalf("开放班次明细不正确：%#v %v", detail, err)
+	}
+	closed, err := repository.CloseShift(ctx, tenantID, storeID, openID, userID, "", 600, "短款", "close-history", now.Add(time.Hour))
+	if err != nil || closed.ExpectedCashAmount == nil || *closed.ExpectedCashAmount != 650 || closed.ActualCashAmount == nil || *closed.ActualCashAmount != 600 || closed.VarianceAmount == nil || *closed.VarianceAmount != -50 {
+		t.Fatalf("关班预期现金应计入支出和缴款：%#v %v", closed, err)
+	}
+	if _, err = repository.CreateShiftCashMovement(ctx, tenantID, storeID, userID, "", model.CashMovement{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, ShiftID: openID, MovementType: model.CashMovementCashOut, Amount: -10, Reason: "关班后", RequestID: "after-close", OccurredAt: now.Add(2 * time.Hour)}); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("已关闭班次禁止登记流水：%v", err)
+	}
+	page, err := repository.ListShifts(ctx, tenantID, storeID, ListShiftsInput{Page: 1, PageSize: 20})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Status != model.ShiftStatusClosed {
+		t.Fatalf("班次历史不正确：%#v %v", page, err)
+	}
+	openPage, err := repository.ListShifts(ctx, tenantID, storeID, ListShiftsInput{Status: model.ShiftStatusOpen, Page: 1, PageSize: 20})
+	if err != nil || openPage.Total != 0 || len(openPage.Items) != 0 {
+		t.Fatalf("按状态筛选失败：%#v %v", openPage, err)
+	}
+	foreign, err := repository.ListShifts(ctx, tenantID, otherStoreID, ListShiftsInput{Page: 1, PageSize: 20})
+	if err != nil || foreign.Total != 0 {
+		t.Fatalf("不应返回其他门店班次：%#v %v", foreign, err)
+	}
+	closedDetail, err := repository.GetShift(ctx, tenantID, storeID, openID)
+	if err != nil || closedDetail == nil || closedDetail.ActualCashAmount == nil || *closedDetail.ActualCashAmount != 600 || closedDetail.Summary.ExpectedCashAmount != 650 {
+		t.Fatalf("关班后明细应保留核对结果：%#v %v", closedDetail, err)
+	}
+}
