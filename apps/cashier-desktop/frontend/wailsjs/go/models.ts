@@ -435,13 +435,83 @@ export namespace main {
 	        this.status = source["status"];
 	    }
 	}
+	export class CashMovementDTO {
+	    id: string;
+	    tenantId?: string;
+	    storeId?: string;
+	    shiftId: string;
+	    sequenceNo: number;
+	    movementType: string;
+	    amount: number;
+	    paymentTransactionId?: string;
+	    refundTransactionId?: string;
+	    reason: string;
+	    actorUserId?: string;
+	    platformActorId?: string;
+	    requestId?: string;
+	    // Go type: time
+	    occurredAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new CashMovementDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.tenantId = source["tenantId"];
+	        this.storeId = source["storeId"];
+	        this.shiftId = source["shiftId"];
+	        this.sequenceNo = source["sequenceNo"];
+	        this.movementType = source["movementType"];
+	        this.amount = source["amount"];
+	        this.paymentTransactionId = source["paymentTransactionId"];
+	        this.refundTransactionId = source["refundTransactionId"];
+	        this.reason = source["reason"];
+	        this.actorUserId = source["actorUserId"];
+	        this.platformActorId = source["platformActorId"];
+	        this.requestId = source["requestId"];
+	        this.occurredAt = this.convertValues(source["occurredAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ShiftDTO {
 	    id: string;
+	    tenantId?: string;
 	    storeId: string;
 	    drawerId: string;
 	    shiftNo: string;
 	    status: string;
+	    openedBy?: string;
+	    platformOpenedBy?: string;
+	    // Go type: time
+	    openedAt: any;
 	    openingFloatAmount: number;
+	    closedBy?: string;
+	    platformClosedBy?: string;
+	    // Go type: time
+	    closedAt?: any;
+	    expectedCashAmount?: number;
+	    actualCashAmount?: number;
+	    varianceAmount?: number;
+	    note?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ShiftDTO(source);
@@ -450,12 +520,41 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.tenantId = source["tenantId"];
 	        this.storeId = source["storeId"];
 	        this.drawerId = source["drawerId"];
 	        this.shiftNo = source["shiftNo"];
 	        this.status = source["status"];
+	        this.openedBy = source["openedBy"];
+	        this.platformOpenedBy = source["platformOpenedBy"];
+	        this.openedAt = this.convertValues(source["openedAt"], null);
 	        this.openingFloatAmount = source["openingFloatAmount"];
+	        this.closedBy = source["closedBy"];
+	        this.platformClosedBy = source["platformClosedBy"];
+	        this.closedAt = this.convertValues(source["closedAt"], null);
+	        this.expectedCashAmount = source["expectedCashAmount"];
+	        this.actualCashAmount = source["actualCashAmount"];
+	        this.varianceAmount = source["varianceAmount"];
+	        this.note = source["note"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class MenuPublicationDTO {
 	    id: string;
@@ -539,6 +638,20 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class CloseShiftInput {
+	    actualCashAmount: number;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CloseShiftInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.actualCashAmount = source["actualCashAmount"];
+	        this.note = source["note"];
+	    }
+	}
 	export class CreateAdminRoleInput {
 	    code: string;
 	    name: string;
@@ -593,6 +706,44 @@ export namespace main {
 	        this.deviceId = source["deviceId"];
 	    }
 	}
+	export class CreateDiningAreaInput {
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateDiningAreaInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CreateDiningTableInput {
+	    areaId?: string;
+	    code?: string;
+	    name?: string;
+	    kind?: string;
+	    capacity: number;
+	    sortOrder?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateDiningTableInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.areaId = source["areaId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.capacity = source["capacity"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
 	export class CreateRestaurantStoreInput {
 	    name: string;
 	    businessDayCutoff?: string;
@@ -640,6 +791,250 @@ export namespace main {
 		}
 	}
 	
+	export class CreateShiftCashMovementInput {
+	    movementType: string;
+	    amount: number;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateShiftCashMovementInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.movementType = source["movementType"];
+	        this.amount = source["amount"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class DiningAreaDTO {
+	    id: string;
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	    status: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiningAreaDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	    }
+	}
+	export class DiningAreaListDTO {
+	    items: DiningAreaDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DiningAreaListDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], DiningAreaDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DiningSessionDTO {
+	    id: string;
+	    tableId: string;
+	    guestCount: number;
+	    serviceMode: string;
+	    status: string;
+	    openedAt: string;
+	    note: string;
+	    cookingOrderCount: number;
+	    readyOrderCount: number;
+	    activeOrderId?: string;
+	    activeOrderTotal?: number;
+	    activeOrderStatus?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiningSessionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.tableId = source["tableId"];
+	        this.guestCount = source["guestCount"];
+	        this.serviceMode = source["serviceMode"];
+	        this.status = source["status"];
+	        this.openedAt = source["openedAt"];
+	        this.note = source["note"];
+	        this.cookingOrderCount = source["cookingOrderCount"];
+	        this.readyOrderCount = source["readyOrderCount"];
+	        this.activeOrderId = source["activeOrderId"];
+	        this.activeOrderTotal = source["activeOrderTotal"];
+	        this.activeOrderStatus = source["activeOrderStatus"];
+	    }
+	}
+	export class DiningTableDTO {
+	    id: string;
+	    areaId: string;
+	    code: string;
+	    name: string;
+	    capacity: number;
+	    sortOrder: number;
+	    status: number;
+	    qrToken?: string;
+	    occupied: boolean;
+	    floorStatus: string;
+	    openSession?: DiningSessionDTO;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiningTableDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.areaId = source["areaId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.capacity = source["capacity"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.qrToken = source["qrToken"];
+	        this.occupied = source["occupied"];
+	        this.floorStatus = source["floorStatus"];
+	        this.openSession = this.convertValues(source["openSession"], DiningSessionDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DiningTableListDTO {
+	    items: DiningTableDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DiningTableListDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], DiningTableDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class HandoverCandidateDTO {
+	    id: string;
+	    username: string;
+	    displayName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HandoverCandidateDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.username = source["username"];
+	        this.displayName = source["displayName"];
+	    }
+	}
+	export class HandoverShiftInput {
+	    successorUserId: string;
+	    actualCashAmount: number;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HandoverShiftInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.successorUserId = source["successorUserId"];
+	        this.actualCashAmount = source["actualCashAmount"];
+	        this.note = source["note"];
+	    }
+	}
+	export class HandoverShiftResultDTO {
+	    closedShift: ShiftDTO;
+	    openedShift: ShiftDTO;
+	
+	    static createFrom(source: any = {}) {
+	        return new HandoverShiftResultDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.closedShift = this.convertValues(source["closedShift"], ShiftDTO);
+	        this.openedShift = this.convertValues(source["openedShift"], ShiftDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ListAdminRolesInput {
 	    keyword: string;
 	    status: number;
@@ -671,6 +1066,22 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.keyword = source["keyword"];
+	        this.status = source["status"];
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	    }
+	}
+	export class ListShiftsInput {
+	    status?: string;
+	    page: number;
+	    pageSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ListShiftsInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.status = source["status"];
 	        this.page = source["page"];
 	        this.pageSize = source["pageSize"];
@@ -730,6 +1141,22 @@ export namespace main {
 	}
 	
 	
+	export class OpenDiningSessionInput {
+	    guestCount: number;
+	    serviceMode: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OpenDiningSessionInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.guestCount = source["guestCount"];
+	        this.serviceMode = source["serviceMode"];
+	        this.note = source["note"];
+	    }
+	}
 	export class OpenShiftInput {
 	    drawerId: string;
 	    openingFloatAmount: number;
@@ -762,6 +1189,67 @@ export namespace main {
 	        this.status = source["status"];
 	    }
 	}
+	export class OrderLineDTO {
+	    id: string;
+	    productName: string;
+	    skuName: string;
+	    quantity: number;
+	    amount: number;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderLineDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.productName = source["productName"];
+	        this.skuName = source["skuName"];
+	        this.quantity = source["quantity"];
+	        this.amount = source["amount"];
+	        this.note = source["note"];
+	    }
+	}
+	export class OrderDetailDTO {
+	    id: string;
+	    orderNo: string;
+	    status: string;
+	    totalAmount: number;
+	    items: OrderLineDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new OrderDetailDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.orderNo = source["orderNo"];
+	        this.status = source["status"];
+	        this.totalAmount = source["totalAmount"];
+	        this.items = this.convertValues(source["items"], OrderLineDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class PaymentDTO {
 	    id: string;
 	    orderId: string;
@@ -955,7 +1443,135 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ShiftCashSummaryDTO {
+	    openingFloatAmount: number;
+	    cashSalesAmount: number;
+	    cashRefundAmount: number;
+	    cashInAmount: number;
+	    cashOutAmount: number;
+	    cashDropAmount: number;
+	    expectedCashAmount: number;
 	
+	    static createFrom(source: any = {}) {
+	        return new ShiftCashSummaryDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.openingFloatAmount = source["openingFloatAmount"];
+	        this.cashSalesAmount = source["cashSalesAmount"];
+	        this.cashRefundAmount = source["cashRefundAmount"];
+	        this.cashInAmount = source["cashInAmount"];
+	        this.cashOutAmount = source["cashOutAmount"];
+	        this.cashDropAmount = source["cashDropAmount"];
+	        this.expectedCashAmount = source["expectedCashAmount"];
+	    }
+	}
+	
+	export class ShiftDetailDTO {
+	    id: string;
+	    tenantId?: string;
+	    storeId: string;
+	    drawerId: string;
+	    shiftNo: string;
+	    status: string;
+	    openedBy?: string;
+	    platformOpenedBy?: string;
+	    // Go type: time
+	    openedAt: any;
+	    openingFloatAmount: number;
+	    closedBy?: string;
+	    platformClosedBy?: string;
+	    // Go type: time
+	    closedAt?: any;
+	    expectedCashAmount?: number;
+	    actualCashAmount?: number;
+	    varianceAmount?: number;
+	    note?: string;
+	    summary: ShiftCashSummaryDTO;
+	    movements: CashMovementDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ShiftDetailDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.tenantId = source["tenantId"];
+	        this.storeId = source["storeId"];
+	        this.drawerId = source["drawerId"];
+	        this.shiftNo = source["shiftNo"];
+	        this.status = source["status"];
+	        this.openedBy = source["openedBy"];
+	        this.platformOpenedBy = source["platformOpenedBy"];
+	        this.openedAt = this.convertValues(source["openedAt"], null);
+	        this.openingFloatAmount = source["openingFloatAmount"];
+	        this.closedBy = source["closedBy"];
+	        this.platformClosedBy = source["platformClosedBy"];
+	        this.closedAt = this.convertValues(source["closedAt"], null);
+	        this.expectedCashAmount = source["expectedCashAmount"];
+	        this.actualCashAmount = source["actualCashAmount"];
+	        this.varianceAmount = source["varianceAmount"];
+	        this.note = source["note"];
+	        this.summary = this.convertValues(source["summary"], ShiftCashSummaryDTO);
+	        this.movements = this.convertValues(source["movements"], CashMovementDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ShiftPageDTO {
+	    items: ShiftDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ShiftPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], ShiftDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class StoreDTO {
 	    storeId: string;
 	    code: string;
@@ -1001,6 +1617,58 @@ export namespace main {
 	        this.businessHoursEnd = source["businessHoursEnd"];
 	        this.status = source["status"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TableSaleInput {
+	    orderType: string;
+	    sessionId: string;
+	    publicationId: string;
+	    items: QuickSaleItem[];
+	    guestCount: number;
+	    note?: string;
+	    expectedAmount: number;
+	    activeOrderId?: string;
+	    activeOrderTotal: number;
+	    shiftId?: string;
+	    receivedAmount: number;
+	    pay: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TableSaleInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.orderType = source["orderType"];
+	        this.sessionId = source["sessionId"];
+	        this.publicationId = source["publicationId"];
+	        this.items = this.convertValues(source["items"], QuickSaleItem);
+	        this.guestCount = source["guestCount"];
+	        this.note = source["note"];
+	        this.expectedAmount = source["expectedAmount"];
+	        this.activeOrderId = source["activeOrderId"];
+	        this.activeOrderTotal = source["activeOrderTotal"];
+	        this.shiftId = source["shiftId"];
+	        this.receivedAmount = source["receivedAmount"];
+	        this.pay = source["pay"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

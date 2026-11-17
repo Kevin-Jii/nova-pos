@@ -7,4 +7,12 @@ import './style.css'
 
 install({ presets: [presetTailwind()] })
 
-createApp(App).use(createPinia()).mount('#app')
+async function boot() {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('floorPreview')) {
+    const { installFloorPreview } = await import('./dev/floorPreview')
+    installFloorPreview()
+  }
+  createApp(App).use(createPinia()).mount('#app')
+}
+
+void boot()

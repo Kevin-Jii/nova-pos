@@ -385,6 +385,57 @@ func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 	}
 }
 
+func TestSubmitTableOrderUsesSessionModeAndCompletesAfterPayment(t *testing.T) {
+	var methods []string
+	var created map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		methods = append(methods, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders":
+			_ = json.NewDecoder(r.Body).Decode(&created)
+			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 1800, Status: "draft"}}))
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/v1/stores/s1/orders/o1/status":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: body["status"]}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders/o1/payments/cash":
+			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 1800, ReceivedAmount: 2000, ChangeAmount: 200}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	input := TableSaleInput{OrderType: "takeaway", SessionID: "sess-1", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, GuestCount: 1, ExpectedAmount: 1800, ShiftID: "shift1", ReceivedAmount: 2000, Pay: true}
+	out, err := c.SubmitTableOrder(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created["orderType"] != "takeaway" || created["sessionId"] != "sess-1" {
+		t.Fatalf("创建请求=%v", created)
+	}
+	want := []string{
+		"POST /api/v1/stores/s1/orders",
+		"PATCH /api/v1/stores/s1/orders/o1/status",
+		"POST /api/v1/stores/s1/orders/o1/payments/cash",
+		"PATCH /api/v1/stores/s1/orders/o1/status",
+		"PATCH /api/v1/stores/s1/orders/o1/status",
+		"PATCH /api/v1/stores/s1/orders/o1/status",
+	}
+	if !reflect.DeepEqual(methods, want) {
+		t.Fatalf("sequence=%v", methods)
+	}
+	if out.Order.Status != "completed" || out.Payment.ChangeAmount != 200 {
+		t.Fatalf("result=%+v", out)
+	}
+}
+
 func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) {
 	var orderCalls, transitionCalls, paymentCalls int
 	var firstPaymentKey string
@@ -826,5 +877,152 @@ func TestTenantSessionCannotManageRestaurants(t *testing.T) {
 	}
 	if _, err := c.ListRestaurantStores(context.Background(), "01ARZ3NDEKTSV4RRFFQ69G5FAV"); err == nil || !strings.Contains(err.Error(), "只有平台管理员") {
 		t.Fatalf("tenant list stores err=%v", err)
+	}
+}
+
+func TestShiftHistoryAndCloseUsesStoreRoutes(t *testing.T) {
+	expected, actual, variance := int64(700), int64(680), int64(-20)
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.RequestURI())
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/shifts" && r.URL.Query().Get("status") == "open":
+			fmt.Fprint(w, envelope(ShiftPageDTO{Items: []ShiftDTO{{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "open", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected}}, Page: 1, PageSize: 20, Total: 1}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1":
+			fmt.Fprint(w, envelope(ShiftDetailDTO{ShiftDTO: ShiftDTO{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "open", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected}, Summary: ShiftCashSummaryDTO{OpeningFloatAmount: 1000, CashSalesAmount: 0, CashOutAmount: 100, CashDropAmount: 200, ExpectedCashAmount: 700}, Movements: []CashMovementDTO{{ID: "m1", ShiftID: "shift-1", MovementType: "opening_float", Amount: 1000}}}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/movements":
+			fmt.Fprint(w, envelope(CashMovementDTO{ID: "m2", ShiftID: "shift-1", MovementType: "cash_out", Amount: -80, Reason: "购买零钱", SequenceNo: 2}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/close":
+			fmt.Fprint(w, envelope(ShiftDTO{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "closed", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected, ActualCashAmount: &actual, VarianceAmount: &variance}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/handover-candidates":
+			fmt.Fprint(w, envelope(map[string]any{"items": []HandoverCandidateDTO{{ID: "user-2", Username: "cashier.b", DisplayName: "李四"}}}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/handover":
+			fmt.Fprint(w, envelope(HandoverShiftResultDTO{
+				ClosedShift: ShiftDTO{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "closed", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected, ActualCashAmount: &actual, VarianceAmount: &variance},
+				OpenedShift: ShiftDTO{ID: "shift-2", StoreID: "s1", DrawerID: "drawer-1", ShiftNo: "S-2", Status: "open", OpenedBy: "user-2", OpeningFloatAmount: 680},
+			}))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("tenant-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindTenant
+	c.storeID = "s1"
+	c.mu.Unlock()
+	page, err := c.ListShifts(context.Background(), ListShiftsInput{Status: "open", Page: 1, PageSize: 20})
+	if err != nil || page.Total != 1 || page.Items[0].ID != "shift-1" || page.Items[0].ExpectedCashAmount == nil || *page.Items[0].ExpectedCashAmount != 700 {
+		t.Fatalf("list=%+v err=%v", page, err)
+	}
+	detail, err := c.GetShift(context.Background(), "shift-1")
+	if err != nil || detail.ID != "shift-1" || detail.Summary.ExpectedCashAmount != 700 || len(detail.Movements) != 1 {
+		t.Fatalf("detail=%+v err=%v", detail, err)
+	}
+	movement, err := c.CreateShiftCashMovement(context.Background(), "shift-1", CreateShiftCashMovementInput{MovementType: "cash_out", Amount: 80, Reason: "购买零钱"})
+	if err != nil || movement.Amount != -80 || movement.MovementType != "cash_out" {
+		t.Fatalf("movement=%+v err=%v", movement, err)
+	}
+	closed, err := c.CloseShift(context.Background(), "shift-1", CloseShiftInput{ActualCashAmount: 680, Note: "短款"})
+	if err != nil || closed.Status != "closed" || closed.VarianceAmount == nil || *closed.VarianceAmount != -20 {
+		t.Fatalf("close=%+v err=%v", closed, err)
+	}
+	candidates, err := c.ListHandoverCandidates(context.Background(), "shift-1")
+	if err != nil || len(candidates) != 1 || candidates[0].ID != "user-2" {
+		t.Fatalf("candidates=%+v err=%v", candidates, err)
+	}
+	handed, err := c.HandoverShift(context.Background(), "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 680, Note: "短款"})
+	if err != nil || handed.ClosedShift.Status != "closed" || handed.OpenedShift.OpenedBy != "user-2" || handed.OpenedShift.OpeningFloatAmount != 680 {
+		t.Fatalf("handover=%+v err=%v", handed, err)
+	}
+	want := []string{
+		"GET /api/v1/stores/s1/shifts?page=1&pageSize=20&status=open",
+		"GET /api/v1/stores/s1/shifts/shift-1",
+		"POST /api/v1/stores/s1/shifts/shift-1/movements",
+		"POST /api/v1/stores/s1/shifts/shift-1/close",
+		"GET /api/v1/stores/s1/shifts/shift-1/handover-candidates",
+		"POST /api/v1/stores/s1/shifts/shift-1/handover",
+	}
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("paths=%v want=%v", paths, want)
+	}
+}
+
+func TestPlatformSessionCannotWriteShiftFinance(t *testing.T) {
+	c := NewCloudClient()
+	c.setTokens("platform-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindPlatform
+	c.storeID = "s1"
+	c.mu.Unlock()
+	if _, err := c.ListShifts(context.Background(), ListShiftsInput{Page: 1, PageSize: 20}); err == nil || !strings.Contains(err.Error(), "平台账号") {
+		t.Fatalf("platform list err=%v", err)
+	}
+	if _, err := c.CreateShiftCashMovement(context.Background(), "shift-1", CreateShiftCashMovementInput{MovementType: "cash_out", Amount: 1, Reason: "x"}); err == nil || !strings.Contains(err.Error(), "平台账号不能登记或核对门店资金") {
+		t.Fatalf("platform movement err=%v", err)
+	}
+	if _, err := c.CloseShift(context.Background(), "shift-1", CloseShiftInput{ActualCashAmount: 1}); err == nil || !strings.Contains(err.Error(), "平台账号不能登记或核对门店资金") {
+		t.Fatalf("platform close err=%v", err)
+	}
+	if _, err := c.ListHandoverCandidates(context.Background(), "shift-1"); err == nil || !strings.Contains(err.Error(), "平台账号不能登记或核对门店资金") {
+		t.Fatalf("platform candidates err=%v", err)
+	}
+	if _, err := c.HandoverShift(context.Background(), "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 1}); err == nil || !strings.Contains(err.Error(), "平台账号不能登记或核对门店资金") {
+		t.Fatalf("platform handover err=%v", err)
+	}
+}
+
+func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/auth/login":
+			fmt.Fprint(w, envelope(map[string]any{"user": UserDTO{ID: "u1", Username: "cashier"}, "tokens": TokenPairDTO{AccessToken: "access-1", RefreshToken: "r1"}}))
+		case "/api/v1/me/shifts/current":
+			if r.Header.Get("Authorization") != "Bearer access-1" {
+				t.Errorf("missing session token: %s", r.Header.Get("Authorization"))
+			}
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"code":10004,"message":"当前没有开放班次","data":null,"requestId":"t"}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	if _, err := c.Login(context.Background(), LoginInput{Username: "cashier", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := c.GetMyCurrentShift(context.Background())
+	if err != nil || current.StoreID != "" || current.ID != "" {
+		t.Fatalf("missing shift should be empty: %+v %v", current, err)
+	}
+
+	paths = nil
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/me/shifts/current":
+			fmt.Fprint(w, envelope(ShiftDTO{ID: "shift-1", StoreID: "s2", ShiftNo: "S-1", Status: "open"}))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
+	})
+	current, err = c.GetMyCurrentShift(context.Background())
+	if err != nil || current.ID != "shift-1" || current.StoreID != "s2" {
+		t.Fatalf("current=%+v err=%v", current, err)
+	}
+	if !reflect.DeepEqual(paths, []string{"GET /api/v1/me/shifts/current"}) {
+		t.Fatalf("paths=%v", paths)
 	}
 }

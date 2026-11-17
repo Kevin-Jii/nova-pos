@@ -7,6 +7,9 @@ import type {
   CashierDataDTO,
   MeDTO,
   MenuSnapshotV2,
+  DiningAreaDTO,
+  DiningTableDTO,
+  OrderDetailDTO,
   QuickSaleResultDTO,
   SaleProduct,
   SessionDTO,
@@ -46,6 +49,10 @@ export const useCashierStore = defineStore('cashier', () => {
   const snapshot = ref<MenuSnapshotV2 | null>(null)
   const shift = ref<ShiftDTO | null>(null)
   const cart = ref<CartItem[]>([])
+  const areas = ref<DiningAreaDTO[]>([])
+  const tables = ref<DiningTableDTO[]>([])
+  const orderingTable = ref<DiningTableDTO | null>(null)
+  const placedOrder = ref<OrderDetailDTO | null>(null)
   const lastSale = ref<QuickSaleResultDTO | null>(null)
   const loading = ref(false)
   const error = ref('')
@@ -82,6 +89,10 @@ export const useCashierStore = defineStore('cashier', () => {
   const canCheckout = computed(() => ['order.create', 'order.confirm', 'payment.cash.create'].every(
     (permission) => cashierData.value?.permissions.includes(permission),
   ))
+  const canOpenTable = computed(() => cashierData.value?.permissions.includes('dining.session.open') ?? false)
+  const canCloseTable = computed(() => cashierData.value?.permissions.includes('dining.session.close') ?? false)
+  const canManageTables = computed(() => cashierData.value?.permissions.includes('dining.manage') ?? false)
+  const canPlaceOrder = computed(() => cashierData.value?.permissions.includes('order.create') ?? false)
   const isPlatform = computed(() => isPlatformSession(session.value, identity.value))
 
   async function run<T>(operation: () => Promise<T>): Promise<T | undefined> {
@@ -123,9 +134,10 @@ export const useCashierStore = defineStore('cashier', () => {
     await applyAccount(current, account[0], account[1], account[2])
     if (isPlatformSession(session.value, identity.value)) return
     if (current.storeId) {
-      selectedStore.value = stores.value.find((store) => store.storeId === current.storeId) ?? null
-      await refreshData()
+      await adoptSessionStore(current.storeId)
+      return
     }
+    await restoreOpenShiftStore()
   }
 
   async function login(input: { baseURL: string; username: string; password: string }) {
@@ -146,7 +158,30 @@ export const useCashierStore = defineStore('cashier', () => {
     })
     if (!result) return false
     await applyAccount(result.nextSession, result.accountIdentity, result.availableStores, result.grants)
+    if (!isPlatformSession(result.nextSession, result.accountIdentity)) {
+      if (result.nextSession.storeId) await adoptSessionStore(result.nextSession.storeId)
+      else await restoreOpenShiftStore()
+    }
     return true
+  }
+
+  async function adoptSessionStore(storeId: string) {
+    selectedStore.value = stores.value.find((store) => store.storeId === storeId) ?? null
+    if (!selectedStore.value) return false
+    return refreshData()
+  }
+
+  async function restoreOpenShiftStore() {
+    if (selectedStore.value) return true
+    try {
+      const current = await desktop.getMyCurrentShift()
+      if (!current?.storeId) return false
+      const store = stores.value.find((item) => item.storeId === current.storeId)
+      if (!store) return false
+      return chooseStore(store)
+    } catch {
+      return false
+    }
   }
 
   async function loadTenants(preferredId?: string) {
@@ -184,13 +219,52 @@ export const useCashierStore = defineStore('cashier', () => {
     selectedStore.value = store
     shift.value = null
     cart.value = []
+    orderingTable.value = null
+    placedOrder.value = null
     lastSale.value = null
     return refreshData()
+  }
+
+  async function loadFloor() {
+    const [areaPage, tablePage] = await Promise.all([desktop.listDiningAreas(), desktop.listDiningTables()])
+    areas.value = areaPage.items ?? []
+    tables.value = tablePage.items ?? []
+    if (!orderingTable.value) return
+    const current = tables.value.find((table) => table.id === orderingTable.value?.id)
+    if (!current?.openSession) {
+      orderingTable.value = null
+      cart.value = []
+      placedOrder.value = null
+      return
+    }
+    orderingTable.value = current
+    try {
+      await loadPlacedOrder(current.openSession.activeOrderId)
+    } catch (cause) {
+      placedOrder.value = null
+      error.value = messageOf(cause)
+    }
+  }
+
+  async function loadPlacedOrder(orderId?: string) {
+    if (!orderId) {
+      placedOrder.value = null
+      return
+    }
+    const detail = await desktop.getOrder(orderId)
+    placedOrder.value = { ...detail, items: detail.items ?? [] }
   }
 
   async function refreshData() {
     const data = await run(() => desktop.loadCashierData())
     if (!data) return false
+    try {
+      await loadFloor()
+    } catch (cause) {
+      areas.value = []
+      tables.value = []
+      error.value = messageOf(cause)
+    }
     try {
       const previousPublicationID = cashierData.value?.menu.id
       cashierData.value = data
@@ -264,6 +338,123 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  async function openTable(tableId: string, serviceMode: 'dine_in' | 'takeaway', guestCount: number, note: string) {
+    if (!canOpenTable.value) {
+      error.value = '当前账号缺少开台权限。'
+      return false
+    }
+    const opened = await run(() => desktop.openDiningSession(tableId, { guestCount, serviceMode, note: note.trim() }))
+    if (!opened) return false
+    await run(() => loadFloor())
+    return true
+  }
+
+  async function closeTable(sessionId: string) {
+    if (!canCloseTable.value) {
+      error.value = '当前账号缺少关台权限。'
+      return false
+    }
+    const closed = await run(() => desktop.closeDiningSession(sessionId))
+    if (!closed) return false
+    if (orderingTable.value?.openSession?.id === sessionId) {
+      orderingTable.value = null
+      cart.value = []
+      placedOrder.value = null
+    }
+    await run(() => loadFloor())
+    return true
+  }
+
+  async function createArea(input: { code: string; name: string }) {
+    if (!canManageTables.value) {
+      error.value = '当前账号缺少维护桌台权限。'
+      return null
+    }
+    const created = await run(() => desktop.createDiningArea(input))
+    if (!created) return null
+    await run(() => loadFloor())
+    return created
+  }
+
+  async function createTable(input: { areaId: string; code: string; name: string; capacity: number }) {
+    if (!canManageTables.value) {
+      error.value = '当前账号缺少维护桌台权限。'
+      return null
+    }
+    const created = await run(() => desktop.createDiningTable(input))
+    if (!created) return null
+    await run(() => loadFloor())
+    return created
+  }
+
+  async function beginOrder(table: DiningTableDTO) {
+    if (!table.openSession || table.floorStatus === 'idle' || table.floorStatus === 'disabled') return
+    if (orderingTable.value?.id !== table.id) cart.value = []
+    orderingTable.value = table
+    lastSale.value = null
+    try {
+      await loadPlacedOrder(table.openSession.activeOrderId)
+    } catch (cause) {
+      placedOrder.value = null
+      error.value = messageOf(cause)
+    }
+  }
+
+  function leaveOrder() {
+    orderingTable.value = null
+    cart.value = []
+    placedOrder.value = null
+  }
+
+  async function submitTableOrder(pay: boolean, receivedAmount: number, note = '', table = orderingTable.value) {
+    const session = table?.openSession
+    if (!table || !session) {
+      error.value = '请先开台，再点单。'
+      return false
+    }
+    if (cart.value.length && !cashierData.value?.menu.id) {
+      error.value = '当前没有可用于下单的已发布菜单。'
+      return false
+    }
+    if (cart.value.length && !canPlaceOrder.value) {
+      error.value = '当前账号缺少下单权限。'
+      return false
+    }
+    if (pay && !canCheckout.value) {
+      error.value = '当前账号缺少确认订单或现金收款权限。'
+      return false
+    }
+    if (pay && !shift.value) {
+      error.value = '请先开班。'
+      return false
+    }
+    if (!cart.value.length && !session.activeOrderId) {
+      error.value = '请先添加商品。'
+      return false
+    }
+    const result = await run(() => desktop.submitTableOrder({
+      orderType: session.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in',
+      sessionId: session.id,
+      publicationId: cashierData.value?.menu.id || '',
+      items: cart.value.map((item) => ({ skuId: item.product.sku!.id, quantity: item.quantity })),
+      guestCount: session.guestCount || 1,
+      note: note.trim(),
+      expectedAmount: totalAmount.value,
+      activeOrderId: session.activeOrderId,
+      activeOrderTotal: placedOrder.value?.id === session.activeOrderId ? placedOrder.value?.totalAmount ?? 0 : (session.activeOrderTotal ?? 0),
+      shiftId: shift.value?.id,
+      receivedAmount,
+      pay,
+    }))
+    if (!result) return false
+    cart.value = []
+    orderingTable.value = null
+    placedOrder.value = null
+    if (pay && result.payment?.id) lastSale.value = result
+    await run(() => loadFloor())
+    return true
+  }
+
   function add(product: SaleProduct) {
     if (!product.enabled || !product.sku) return
     const existing = cart.value.find((item) => item.product.sku?.id === product.sku?.id)
@@ -291,6 +482,10 @@ export const useCashierStore = defineStore('cashier', () => {
     snapshot.value = null
     shift.value = null
     cart.value = []
+    areas.value = []
+    tables.value = []
+    orderingTable.value = null
+    placedOrder.value = null
     lastSale.value = null
     error.value = ''
   }
@@ -308,7 +503,8 @@ export const useCashierStore = defineStore('cashier', () => {
 
   return {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, snapshot, shift, cart, lastSale, loading, error,
-    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, isPlatform, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, add, changeQuantity, resetLocalState, invalidateSession, logout,
+    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, isPlatform,
+    areas, tables, orderingTable, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
+    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, submitTableOrder, add, changeQuantity, resetLocalState, invalidateSession, logout,
   }
 })

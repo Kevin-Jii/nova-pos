@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +64,7 @@ type CloudClient struct {
 	kind                                        sessionKind
 	user                                        UserDTO
 	pendingCheckout                             *pendingCheckout
+	pendingTableSale                            *pendingTableSale
 	httpClient                                  *http.Client
 }
 
@@ -72,6 +74,16 @@ type pendingCheckout struct {
 	order                 OrderDTO
 	confirmationAttempted bool
 	confirmed             bool
+}
+
+type pendingTableSale struct {
+	fingerprint           string
+	orderKey, paymentKey  string
+	order                 OrderDTO
+	confirmationAttempted bool
+	confirmed             bool
+	paid                  bool
+	payment               PaymentDTO
 }
 
 func NewCloudClient() *CloudClient {
@@ -125,6 +137,7 @@ func (c *CloudClient) ClearSession() {
 	c.kind = sessionKindNone
 	c.user = UserDTO{}
 	c.pendingCheckout = nil
+	c.pendingTableSale = nil
 	c.mu.Unlock()
 }
 
@@ -424,12 +437,87 @@ type CashierDataDTO struct {
 	CurrentShift *ShiftDTO          `json:"currentShift,omitempty"`
 }
 type ShiftDTO struct {
-	ID                 string `json:"id"`
-	StoreID            string `json:"storeId"`
-	DrawerID           string `json:"drawerId"`
-	ShiftNo            string `json:"shiftNo"`
-	Status             string `json:"status"`
-	OpeningFloatAmount int64  `json:"openingFloatAmount"`
+	ID                 string     `json:"id"`
+	TenantID           string     `json:"tenantId,omitempty"`
+	StoreID            string     `json:"storeId"`
+	DrawerID           string     `json:"drawerId"`
+	ShiftNo            string     `json:"shiftNo"`
+	Status             string     `json:"status"`
+	OpenedBy           string     `json:"openedBy,omitempty"`
+	PlatformOpenedBy   string     `json:"platformOpenedBy,omitempty"`
+	OpenedAt           time.Time  `json:"openedAt"`
+	OpeningFloatAmount int64      `json:"openingFloatAmount"`
+	ClosedBy           string     `json:"closedBy,omitempty"`
+	PlatformClosedBy   string     `json:"platformClosedBy,omitempty"`
+	ClosedAt           *time.Time `json:"closedAt,omitempty"`
+	ExpectedCashAmount *int64     `json:"expectedCashAmount,omitempty"`
+	ActualCashAmount   *int64     `json:"actualCashAmount,omitempty"`
+	VarianceAmount     *int64     `json:"varianceAmount,omitempty"`
+	Note               string     `json:"note,omitempty"`
+}
+type ShiftPageDTO struct {
+	Items    []ShiftDTO `json:"items"`
+	Page     int        `json:"page"`
+	PageSize int        `json:"pageSize"`
+	Total    int        `json:"total"`
+}
+type ListShiftsInput struct {
+	Status   string `json:"status,omitempty"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+type CashMovementDTO struct {
+	ID                   string    `json:"id"`
+	TenantID             string    `json:"tenantId,omitempty"`
+	StoreID              string    `json:"storeId,omitempty"`
+	ShiftID              string    `json:"shiftId"`
+	SequenceNo           int64     `json:"sequenceNo"`
+	MovementType         string    `json:"movementType"`
+	Amount               int64     `json:"amount"`
+	PaymentTransactionID string    `json:"paymentTransactionId,omitempty"`
+	RefundTransactionID  string    `json:"refundTransactionId,omitempty"`
+	Reason               string    `json:"reason"`
+	ActorUserID          string    `json:"actorUserId,omitempty"`
+	PlatformActorID      string    `json:"platformActorId,omitempty"`
+	RequestID            string    `json:"requestId,omitempty"`
+	OccurredAt           time.Time `json:"occurredAt"`
+}
+type ShiftCashSummaryDTO struct {
+	OpeningFloatAmount int64 `json:"openingFloatAmount"`
+	CashSalesAmount    int64 `json:"cashSalesAmount"`
+	CashRefundAmount   int64 `json:"cashRefundAmount"`
+	CashInAmount       int64 `json:"cashInAmount"`
+	CashOutAmount      int64 `json:"cashOutAmount"`
+	CashDropAmount     int64 `json:"cashDropAmount"`
+	ExpectedCashAmount int64 `json:"expectedCashAmount"`
+}
+type ShiftDetailDTO struct {
+	ShiftDTO
+	Summary   ShiftCashSummaryDTO `json:"summary"`
+	Movements []CashMovementDTO   `json:"movements"`
+}
+type CreateShiftCashMovementInput struct {
+	MovementType string `json:"movementType"`
+	Amount       int64  `json:"amount"`
+	Reason       string `json:"reason"`
+}
+type CloseShiftInput struct {
+	ActualCashAmount int64  `json:"actualCashAmount"`
+	Note             string `json:"note,omitempty"`
+}
+type HandoverShiftInput struct {
+	SuccessorUserID  string `json:"successorUserId"`
+	ActualCashAmount int64  `json:"actualCashAmount"`
+	Note             string `json:"note,omitempty"`
+}
+type HandoverCandidateDTO struct {
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+}
+type HandoverShiftResultDTO struct {
+	ClosedShift ShiftDTO `json:"closedShift"`
+	OpenedShift ShiftDTO `json:"openedShift"`
 }
 type OpenShiftInput struct {
 	DrawerID           string `json:"drawerId"`
@@ -454,6 +542,21 @@ type OrderDTO struct {
 	ID          string `json:"id"`
 	TotalAmount int64  `json:"totalAmount"`
 	Status      string `json:"status"`
+}
+type OrderLineDTO struct {
+	ID          string `json:"id"`
+	ProductName string `json:"productName"`
+	SKUName     string `json:"skuName"`
+	Quantity    uint   `json:"quantity"`
+	Amount      int64  `json:"amount"`
+	Note        string `json:"note,omitempty"`
+}
+type OrderDetailDTO struct {
+	ID          string         `json:"id"`
+	OrderNo     string         `json:"orderNo"`
+	Status      string         `json:"status"`
+	TotalAmount int64          `json:"totalAmount"`
+	Items       []OrderLineDTO `json:"items"`
 }
 type OrderCreateDTO struct {
 	Order      OrderDTO `json:"order"`
@@ -652,6 +755,19 @@ func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 		result.Stores = []StoreDTO{}
 	}
 	return result.Stores, nil
+}
+func (c *CloudClient) GetMyCurrentShift(ctx context.Context) (ShiftDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return ShiftDTO{}, err
+	}
+	var current ShiftDTO
+	if err := c.request(ctx, http.MethodGet, "/api/v1/me/shifts/current", nil, "", &current); err != nil {
+		if isNotFoundAPIError(err) {
+			return ShiftDTO{}, nil
+		}
+		return ShiftDTO{}, err
+	}
+	return current, nil
 }
 func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
@@ -1278,6 +1394,472 @@ func (c *CloudClient) OpenShift(ctx context.Context, in OpenShiftInput) (ShiftDT
 	err := c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts", in, "", &out)
 	return out, err
 }
+func (c *CloudClient) rejectPlatformFinanceWrite() error {
+	if c.currentKind() == sessionKindPlatform {
+		return fmt.Errorf("平台账号不能登记或核对门店资金。开班、支出、缴款和关班需由门店收银员或管理员在对应门店完成。")
+	}
+	return nil
+}
+func (c *CloudClient) requireSelectedStore() (string, error) {
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return "", fmt.Errorf("请先选择门店")
+	}
+	return store, nil
+}
+func (c *CloudClient) ListShifts(ctx context.Context, in ListShiftsInput) (ShiftPageDTO, error) {
+	if err := c.rejectPlatformFinanceWrite(); err != nil {
+		return ShiftPageDTO{}, fmt.Errorf("平台账号不能直接查询门店班次。请使用门店账号查看班次历史，或先由门店人员完成开班和关班。")
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return ShiftPageDTO{}, err
+	}
+	if in.Page == 0 {
+		in.Page = 1
+	}
+	if in.PageSize == 0 {
+		in.PageSize = 20
+	}
+	query := url.Values{}
+	if in.Status != "" {
+		query.Set("status", in.Status)
+	}
+	query.Set("page", strconv.Itoa(in.Page))
+	query.Set("pageSize", strconv.Itoa(in.PageSize))
+	var out ShiftPageDTO
+	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts?"+query.Encode(), nil, "", &out)
+	if err != nil {
+		return ShiftPageDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []ShiftDTO{}
+	}
+	return out, nil
+}
+func (c *CloudClient) GetShift(ctx context.Context, shiftID string) (ShiftDetailDTO, error) {
+	if err := c.rejectPlatformFinanceWrite(); err != nil {
+		return ShiftDetailDTO{}, fmt.Errorf("平台账号不能直接查询门店班次明细。请使用门店账号查看备用金、现金收入、支出、缴款和关班差异。")
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return ShiftDetailDTO{}, err
+	}
+	shiftID = strings.TrimSpace(shiftID)
+	if shiftID == "" {
+		return ShiftDetailDTO{}, fmt.Errorf("请选择要查看的班次")
+	}
+	var out ShiftDetailDTO
+	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID), nil, "", &out)
+	if err != nil {
+		return ShiftDetailDTO{}, err
+	}
+	if out.Movements == nil {
+		out.Movements = []CashMovementDTO{}
+	}
+	return out, nil
+}
+func (c *CloudClient) CreateShiftCashMovement(ctx context.Context, shiftID string, in CreateShiftCashMovementInput) (CashMovementDTO, error) {
+	if err := c.rejectPlatformFinanceWrite(); err != nil {
+		return CashMovementDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return CashMovementDTO{}, err
+	}
+	shiftID = strings.TrimSpace(shiftID)
+	if shiftID == "" {
+		return CashMovementDTO{}, fmt.Errorf("请选择要登记的班次")
+	}
+	var out CashMovementDTO
+	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/movements", in, "", &out)
+	return out, err
+}
+func (c *CloudClient) CloseShift(ctx context.Context, shiftID string, in CloseShiftInput) (ShiftDTO, error) {
+	if err := c.rejectPlatformFinanceWrite(); err != nil {
+		return ShiftDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return ShiftDTO{}, err
+	}
+	shiftID = strings.TrimSpace(shiftID)
+	if shiftID == "" {
+		return ShiftDTO{}, fmt.Errorf("请选择要关闭的班次")
+	}
+	var out ShiftDTO
+	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/close", in, "", &out)
+	return out, err
+}
+func (c *CloudClient) ListHandoverCandidates(ctx context.Context, shiftID string) ([]HandoverCandidateDTO, error) {
+	if err := c.rejectPlatformFinanceWrite(); err != nil {
+		return nil, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return nil, err
+	}
+	shiftID = strings.TrimSpace(shiftID)
+	if shiftID == "" {
+		return nil, fmt.Errorf("请选择要交接的班次")
+	}
+	var out struct {
+		Items []HandoverCandidateDTO `json:"items"`
+	}
+	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/handover-candidates", nil, "", &out)
+	if err != nil {
+		return nil, err
+	}
+	if out.Items == nil {
+		out.Items = []HandoverCandidateDTO{}
+	}
+	return out.Items, nil
+}
+func (c *CloudClient) HandoverShift(ctx context.Context, shiftID string, in HandoverShiftInput) (HandoverShiftResultDTO, error) {
+	if err := c.rejectPlatformFinanceWrite(); err != nil {
+		return HandoverShiftResultDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return HandoverShiftResultDTO{}, err
+	}
+	shiftID = strings.TrimSpace(shiftID)
+	if shiftID == "" {
+		return HandoverShiftResultDTO{}, fmt.Errorf("请选择要交接的班次")
+	}
+	var out HandoverShiftResultDTO
+	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/handover", in, "", &out)
+	return out, err
+}
+
+type DiningAreaDTO struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+	Status    uint8  `json:"status"`
+}
+type DiningSessionDTO struct {
+	ID                string `json:"id"`
+	TableID           string `json:"tableId"`
+	GuestCount        uint   `json:"guestCount"`
+	ServiceMode       string `json:"serviceMode"`
+	Status            string `json:"status"`
+	OpenedAt          string `json:"openedAt"`
+	Note              string `json:"note"`
+	CookingOrderCount int    `json:"cookingOrderCount"`
+	ReadyOrderCount   int    `json:"readyOrderCount"`
+	ActiveOrderID     string `json:"activeOrderId,omitempty"`
+	ActiveOrderTotal  int64  `json:"activeOrderTotal,omitempty"`
+	ActiveOrderStatus string `json:"activeOrderStatus,omitempty"`
+}
+type DiningTableDTO struct {
+	ID          string            `json:"id"`
+	AreaID      string            `json:"areaId"`
+	Code        string            `json:"code"`
+	Name        string            `json:"name"`
+	Capacity    uint              `json:"capacity"`
+	SortOrder   int               `json:"sortOrder"`
+	Status      uint8             `json:"status"`
+	QrToken     string            `json:"qrToken,omitempty"`
+	Occupied    bool              `json:"occupied"`
+	FloorStatus string            `json:"floorStatus"`
+	OpenSession *DiningSessionDTO `json:"openSession"`
+}
+type DiningAreaListDTO struct {
+	Items []DiningAreaDTO `json:"items"`
+}
+type DiningTableListDTO struct {
+	Items []DiningTableDTO `json:"items"`
+}
+type OpenDiningSessionInput struct {
+	GuestCount  uint   `json:"guestCount"`
+	ServiceMode string `json:"serviceMode"`
+	Note        string `json:"note,omitempty"`
+}
+type CreateDiningAreaInput struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+}
+type CreateDiningTableInput struct {
+	AreaID    string `json:"areaId,omitempty"`
+	Code      string `json:"code,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	Capacity  uint   `json:"capacity"`
+	SortOrder int    `json:"sortOrder,omitempty"`
+}
+type TableSaleInput struct {
+	OrderType        string          `json:"orderType"`
+	SessionID        string          `json:"sessionId"`
+	PublicationID    string          `json:"publicationId"`
+	Items            []QuickSaleItem `json:"items"`
+	GuestCount       uint            `json:"guestCount"`
+	Note             string          `json:"note,omitempty"`
+	ExpectedAmount   int64           `json:"expectedAmount"`
+	ActiveOrderID    string          `json:"activeOrderId,omitempty"`
+	ActiveOrderTotal int64           `json:"activeOrderTotal"`
+	ShiftID          string          `json:"shiftId,omitempty"`
+	ReceivedAmount   int64           `json:"receivedAmount"`
+	Pay              bool            `json:"pay"`
+}
+
+func (c *CloudClient) diningBase() (string, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return "", err
+	}
+	store, err := c.requireTenantStore()
+	if err != nil {
+		return "", err
+	}
+	return "/api/v1/stores/" + url.PathEscape(store) + "/dining", nil
+}
+func (c *CloudClient) ListDiningAreas(ctx context.Context) (DiningAreaListDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningAreaListDTO{}, err
+	}
+	var out DiningAreaListDTO
+	if err = c.request(ctx, http.MethodGet, base+"/areas", nil, "", &out); err != nil {
+		return DiningAreaListDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []DiningAreaDTO{}
+	}
+	return out, nil
+}
+func (c *CloudClient) ListDiningTables(ctx context.Context) (DiningTableListDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningTableListDTO{}, err
+	}
+	var out DiningTableListDTO
+	if err = c.request(ctx, http.MethodGet, base+"/tables", nil, "", &out); err != nil {
+		return DiningTableListDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []DiningTableDTO{}
+	}
+	return out, nil
+}
+func (c *CloudClient) CreateDiningArea(ctx context.Context, in CreateDiningAreaInput) (DiningAreaDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningAreaDTO{}, err
+	}
+	var out DiningAreaDTO
+	err = c.request(ctx, http.MethodPost, base+"/areas", in, "", &out)
+	return out, err
+}
+func (c *CloudClient) CreateDiningTable(ctx context.Context, in CreateDiningTableInput) (DiningTableDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningTableDTO{}, err
+	}
+	var out DiningTableDTO
+	err = c.request(ctx, http.MethodPost, base+"/tables", in, "", &out)
+	return out, err
+}
+func (c *CloudClient) OpenDiningSession(ctx context.Context, tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningSessionDTO{}, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	if tableID == "" || in.GuestCount == 0 || (in.ServiceMode != "dine_in" && in.ServiceMode != "takeaway") {
+		return DiningSessionDTO{}, fmt.Errorf("请选择堂食或打包，并填写就餐人数")
+	}
+	var out DiningSessionDTO
+	err = c.request(ctx, http.MethodPost, base+"/tables/"+url.PathEscape(tableID)+"/sessions", in, "", &out)
+	return out, err
+}
+func (c *CloudClient) CloseDiningSession(ctx context.Context, sessionID string) (DiningSessionDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningSessionDTO{}, err
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return DiningSessionDTO{}, fmt.Errorf("请选择要关闭的桌台")
+	}
+	var out DiningSessionDTO
+	err = c.request(ctx, http.MethodPost, base+"/sessions/"+url.PathEscape(sessionID)+"/close", map[string]any{}, "", &out)
+	return out, err
+}
+func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetailDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请先选择门店")
+	}
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请选择订单")
+	}
+	var out OrderDetailDTO
+	err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID), nil, "", &out)
+	if out.Items == nil {
+		out.Items = []OrderLineDTO{}
+	}
+	return out, err
+}
+func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (QuickSaleResultDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return QuickSaleResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请先选择门店")
+	}
+	if in.OrderType != "dine_in" && in.OrderType != "takeaway" {
+		return QuickSaleResultDTO{}, fmt.Errorf("桌台订单只能是堂食或打包")
+	}
+	if in.SessionID == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请先开台，再点单")
+	}
+	if len(in.Items) > 0 && in.PublicationID == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请确认门店已发布菜单")
+	}
+	if len(in.Items) == 0 && in.ActiveOrderID == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请先添加商品")
+	}
+	if in.Pay && in.ShiftID == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请先开班")
+	}
+	if in.GuestCount == 0 {
+		in.GuestCount = 1
+	}
+	fingerprintBytes, err := json.Marshal(in)
+	if err != nil {
+		return QuickSaleResultDTO{}, err
+	}
+	fingerprint := string(fingerprintBytes)
+	c.mu.Lock()
+	pending := c.pendingTableSale
+	if pending != nil && pending.fingerprint != fingerprint {
+		c.mu.Unlock()
+		return QuickSaleResultDTO{}, fmt.Errorf("上一笔桌台订单尚未确认，请重试同一笔交易后再开始新订单")
+	}
+	if pending == nil {
+		orderKey, keyErr := makeIdempotencyKey()
+		if keyErr != nil {
+			c.mu.Unlock()
+			return QuickSaleResultDTO{}, keyErr
+		}
+		paymentKey, keyErr := makeIdempotencyKey()
+		if keyErr != nil {
+			c.mu.Unlock()
+			return QuickSaleResultDTO{}, keyErr
+		}
+		pending = &pendingTableSale{fingerprint: fingerprint, orderKey: orderKey, paymentKey: paymentKey}
+		c.pendingTableSale = pending
+	}
+	c.mu.Unlock()
+
+	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders"
+	if pending.order.ID == "" {
+		if in.ActiveOrderID == "" {
+			var created OrderCreateDTO
+			body := map[string]any{"orderType": in.OrderType, "sessionId": in.SessionID, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
+			if err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &created); err != nil {
+				return QuickSaleResultDTO{}, err
+			}
+			pending.order = created.Order
+			if pending.order.TotalAmount != in.ExpectedAmount {
+				serverTotal := pending.order.TotalAmount
+				c.mu.Lock()
+				c.pendingTableSale = nil
+				c.mu.Unlock()
+				return QuickSaleResultDTO{}, fmt.Errorf("服务端订单金额已从 %d 变为 %d，购物车已清空，请重新加载商品", in.ExpectedAmount, serverTotal)
+			}
+		} else if len(in.Items) > 0 {
+			var added struct {
+				OrderID     string `json:"orderId"`
+				TotalAmount int64  `json:"totalAmount"`
+			}
+			if err = c.request(ctx, http.MethodPost, orderPath+"/"+url.PathEscape(in.ActiveOrderID)+"/items", map[string]any{"items": in.Items}, pending.orderKey, &added); err != nil {
+				return QuickSaleResultDTO{}, err
+			}
+			pending.order = OrderDTO{ID: added.OrderID, TotalAmount: added.TotalAmount, Status: "confirmed"}
+		} else {
+			pending.order = OrderDTO{ID: in.ActiveOrderID, TotalAmount: in.ActiveOrderTotal, Status: "confirmed"}
+		}
+	}
+	if !pending.confirmed && in.ActiveOrderID == "" {
+		wasAttempted := pending.confirmationAttempted
+		pending.confirmationAttempted = true
+		var transition TransitionDTO
+		if err = c.request(ctx, http.MethodPatch, orderPath+"/"+url.PathEscape(pending.order.ID)+"/status", map[string]string{"status": "confirmed"}, "", &transition); err != nil {
+			var apiErr *APIError
+			if !wasAttempted || !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+				return QuickSaleResultDTO{}, err
+			}
+			pending.order.Status = "confirmed"
+		} else {
+			pending.order.Status = transition.ToStatus
+		}
+		pending.confirmed = true
+	} else {
+		pending.confirmed = true
+	}
+	result := QuickSaleResultDTO{Order: pending.order}
+	if in.Pay {
+		if pending.order.TotalAmount <= 0 || in.ReceivedAmount < pending.order.TotalAmount {
+			return QuickSaleResultDTO{}, fmt.Errorf("实收金额不能少于订单金额")
+		}
+		if !pending.paid {
+			var payment PaymentResultDTO
+			paymentBody := map[string]any{"shiftId": in.ShiftID, "amount": pending.order.TotalAmount, "receivedAmount": in.ReceivedAmount}
+			if err = c.request(ctx, http.MethodPost, orderPath+"/"+url.PathEscape(pending.order.ID)+"/payments/cash", paymentBody, pending.paymentKey, &payment); err != nil {
+				return QuickSaleResultDTO{}, err
+			}
+			pending.payment = payment.Payment
+			pending.paid = true
+		}
+		result.Payment = pending.payment
+		if pending.order.Status != "completed" {
+			if err = c.finishTableOrder(ctx, orderPath+"/"+url.PathEscape(pending.order.ID), pending.order.Status); err != nil {
+				return QuickSaleResultDTO{}, err
+			}
+			pending.order.Status = "completed"
+		}
+		result.Order = pending.order
+	}
+	result.IdempotencyKey = pending.orderKey
+	c.mu.Lock()
+	c.pendingTableSale = nil
+	c.mu.Unlock()
+	return result, nil
+}
+func (c *CloudClient) finishTableOrder(ctx context.Context, orderPath, fromStatus string) error {
+	steps := []string{"confirmed", "preparing", "ready", "completed"}
+	start := 0
+	for i, status := range steps {
+		if status == fromStatus {
+			start = i
+			break
+		}
+	}
+	for _, next := range steps[start+1:] {
+		var transition TransitionDTO
+		if err := c.request(ctx, http.MethodPatch, orderPath+"/status", map[string]string{"status": next}, "", &transition); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) (QuickSaleResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return QuickSaleResultDTO{}, err

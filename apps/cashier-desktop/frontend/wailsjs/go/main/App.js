@@ -14,6 +14,14 @@ export function ClearSession() {
   return window['go']['main']['App']['ClearSession']();
 }
 
+export function CloseDiningSession(arg1) {
+  return window['go']['main']['App']['CloseDiningSession'](arg1);
+}
+
+export function CloseShift(arg1, arg2) {
+  return window['go']['main']['App']['CloseShift'](arg1, arg2);
+}
+
 export function Configure(arg1) {
   return window['go']['main']['App']['Configure'](arg1);
 }
@@ -30,12 +38,24 @@ export function CreateCashDrawer(arg1) {
   return window['go']['main']['App']['CreateCashDrawer'](arg1);
 }
 
+export function CreateDiningArea(arg1) {
+  return window['go']['main']['App']['CreateDiningArea'](arg1);
+}
+
+export function CreateDiningTable(arg1) {
+  return window['go']['main']['App']['CreateDiningTable'](arg1);
+}
+
 export function CreateRestaurant(arg1) {
   return window['go']['main']['App']['CreateRestaurant'](arg1);
 }
 
 export function CreateRestaurantStore(arg1, arg2) {
   return window['go']['main']['App']['CreateRestaurantStore'](arg1, arg2);
+}
+
+export function CreateShiftCashMovement(arg1, arg2) {
+  return window['go']['main']['App']['CreateShiftCashMovement'](arg1, arg2);
 }
 
 export function GetAdminPermissionTree() {
@@ -54,6 +74,14 @@ export function GetMe() {
   return window['go']['main']['App']['GetMe']();
 }
 
+export function GetMyCurrentShift() {
+  return window['go']['main']['App']['GetMyCurrentShift']();
+}
+
+export function GetOrder(arg1) {
+  return window['go']['main']['App']['GetOrder'](arg1);
+}
+
 export function GetPermissions() {
   return window['go']['main']['App']['GetPermissions']();
 }
@@ -62,8 +90,16 @@ export function GetSession() {
   return window['go']['main']['App']['GetSession']();
 }
 
+export function GetShift(arg1) {
+  return window['go']['main']['App']['GetShift'](arg1);
+}
+
 export function GetStoreSettings() {
   return window['go']['main']['App']['GetStoreSettings']();
+}
+
+export function HandoverShift(arg1, arg2) {
+  return window['go']['main']['App']['HandoverShift'](arg1, arg2);
 }
 
 export function ListAdminRoleMemberCandidates(arg1, arg2) {
@@ -94,8 +130,24 @@ export function ListCashDrawers() {
   return window['go']['main']['App']['ListCashDrawers']();
 }
 
+export function ListDiningAreas() {
+  return window['go']['main']['App']['ListDiningAreas']();
+}
+
+export function ListDiningTables() {
+  return window['go']['main']['App']['ListDiningTables']();
+}
+
+export function ListHandoverCandidates(arg1) {
+  return window['go']['main']['App']['ListHandoverCandidates'](arg1);
+}
+
 export function ListRestaurantStores(arg1) {
   return window['go']['main']['App']['ListRestaurantStores'](arg1);
+}
+
+export function ListShifts(arg1) {
+  return window['go']['main']['App']['ListShifts'](arg1);
 }
 
 export function ListStores() {
@@ -120,6 +172,10 @@ export function Login(arg1) {
 
 export function Logout() {
   return window['go']['main']['App']['Logout']();
+}
+
+export function OpenDiningSession(arg1, arg2) {
+  return window['go']['main']['App']['OpenDiningSession'](arg1, arg2);
 }
 
 export function OpenShift(arg1) {
@@ -148,6 +204,10 @@ export function ResetAdminUserPassword(arg1, arg2) {
 
 export function SaveLoginPreferences(arg1) {
   return window['go']['main']['App']['SaveLoginPreferences'](arg1);
+}
+
+export function SaveTableQR(arg1, arg2) {
+  return window['go']['main']['App']['SaveTableQR'](arg1, arg2);
 }
 
 export function SelectStore(arg1) {
@@ -184,6 +244,10 @@ export function SetRestaurantStoreStatus(arg1, arg2, arg3) {
 
 export function SetStoreStatus(arg1) {
   return window['go']['main']['App']['SetStoreStatus'](arg1);
+}
+
+export function SubmitTableOrder(arg1) {
+  return window['go']['main']['App']['SubmitTableOrder'](arg1);
 }
 
 export function UpdateAdminRole(arg1, arg2) {

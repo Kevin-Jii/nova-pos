@@ -24,6 +24,7 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) Configure(baseURL string) error          { return a.cloud.Configure(baseURL) }
 func (a *App) Login(in LoginInput) (SessionDTO, error) { return a.cloud.Login(a.ctx, in) }
 func (a *App) ListStores() ([]StoreDTO, error)         { return a.cloud.ListStores(a.ctx) }
+func (a *App) GetMyCurrentShift() (ShiftDTO, error)    { return a.cloud.GetMyCurrentShift(a.ctx) }
 func (a *App) SelectStore(storeID string) (SessionDTO, error) {
 	return a.cloud.SelectStore(a.ctx, storeID)
 }
@@ -66,6 +67,28 @@ func (a *App) ListAdminStoreOptions() ([]AdminStoreDTO, error) {
 func (a *App) OpenShift(in OpenShiftInput) (ShiftDTO, error) { return a.cloud.OpenShift(a.ctx, in) }
 func (a *App) CheckoutQuickSale(in QuickSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.CheckoutQuickSale(a.ctx, in)
+}
+func (a *App) ListDiningAreas() (DiningAreaListDTO, error) { return a.cloud.ListDiningAreas(a.ctx) }
+func (a *App) ListDiningTables() (DiningTableListDTO, error) {
+	return a.cloud.ListDiningTables(a.ctx)
+}
+func (a *App) CreateDiningArea(in CreateDiningAreaInput) (DiningAreaDTO, error) {
+	return a.cloud.CreateDiningArea(a.ctx, in)
+}
+func (a *App) CreateDiningTable(in CreateDiningTableInput) (DiningTableDTO, error) {
+	return a.cloud.CreateDiningTable(a.ctx, in)
+}
+func (a *App) OpenDiningSession(tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
+	return a.cloud.OpenDiningSession(a.ctx, tableID, in)
+}
+func (a *App) CloseDiningSession(sessionID string) (DiningSessionDTO, error) {
+	return a.cloud.CloseDiningSession(a.ctx, sessionID)
+}
+func (a *App) GetOrder(orderID string) (OrderDetailDTO, error) {
+	return a.cloud.GetOrder(a.ctx, orderID)
+}
+func (a *App) SubmitTableOrder(in TableSaleInput) (QuickSaleResultDTO, error) {
+	return a.cloud.SubmitTableOrder(a.ctx, in)
 }
 func (a *App) ListAdminRoles(in ListAdminRolesInput) (AdminRolePageDTO, error) {
 	return a.cloud.ListAdminRoles(a.ctx, in)
@@ -160,4 +183,23 @@ func (a *App) SetCashDrawerStatus(drawerID string, status uint) (CashDrawerDTO, 
 }
 func (a *App) SetDefaultCashDrawer(drawerID string) (CashDrawerDTO, error) {
 	return a.cloud.SetDefaultCashDrawer(a.ctx, drawerID)
+}
+
+func (a *App) ListShifts(in ListShiftsInput) (ShiftPageDTO, error) {
+	return a.cloud.ListShifts(a.ctx, in)
+}
+func (a *App) GetShift(shiftID string) (ShiftDetailDTO, error) {
+	return a.cloud.GetShift(a.ctx, shiftID)
+}
+func (a *App) CreateShiftCashMovement(shiftID string, in CreateShiftCashMovementInput) (CashMovementDTO, error) {
+	return a.cloud.CreateShiftCashMovement(a.ctx, shiftID, in)
+}
+func (a *App) CloseShift(shiftID string, in CloseShiftInput) (ShiftDTO, error) {
+	return a.cloud.CloseShift(a.ctx, shiftID, in)
+}
+func (a *App) ListHandoverCandidates(shiftID string) ([]HandoverCandidateDTO, error) {
+	return a.cloud.ListHandoverCandidates(a.ctx, shiftID)
+}
+func (a *App) HandoverShift(shiftID string, in HandoverShiftInput) (HandoverShiftResultDTO, error) {
+	return a.cloud.HandoverShift(a.ctx, shiftID, in)
 }

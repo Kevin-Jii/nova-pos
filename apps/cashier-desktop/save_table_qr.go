@@ -1,0 +1,120 @@
+package main
+
+import (
+	"encoding/base64"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+const tableQRSaveProgressEvent = "table-qr-save-progress"
+
+type tableQRSaveProgress struct {
+	Percent int    `json:"percent"`
+	Label   string `json:"label"`
+}
+
+func (a *App) SaveTableQR(filename, dataURL string) (string, error) {
+	name := sanitizeQRFilename(filename)
+	payload, err := decodePNGDataURL(dataURL)
+	if err != nil {
+		return "", err
+	}
+	a.emitQRProgress(8, "正在选择保存位置")
+	directory := ""
+	if home, homeErr := os.UserHomeDir(); homeErr == nil {
+		downloads := filepath.Join(home, "Downloads")
+		if info, statErr := os.Stat(downloads); statErr == nil && info.IsDir() {
+			directory = downloads
+		}
+	}
+	selected, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:                "保存桌码",
+		DefaultDirectory:     directory,
+		DefaultFilename:      name,
+		CanCreateDirectories: true,
+		Filters: []runtime.FileFilter{{
+			DisplayName: "PNG 图片 (*.png)",
+			Pattern:     "*.png",
+		}},
+	})
+	if err != nil {
+		return "", fmt.Errorf("打开保存窗口失败：%w", err)
+	}
+	if strings.TrimSpace(selected) == "" {
+		return "", nil
+	}
+	if !strings.EqualFold(filepath.Ext(selected), ".png") {
+		selected += ".png"
+	}
+	a.emitQRProgress(28, "正在写入本地文件")
+	file, err := os.OpenFile(selected, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return "", fmt.Errorf("创建文件失败：%w", err)
+	}
+	defer file.Close()
+	const chunk = 4096
+	written := 0
+	for written < len(payload) {
+		end := written + chunk
+		if end > len(payload) {
+			end = len(payload)
+		}
+		n, writeErr := file.Write(payload[written:end])
+		if writeErr != nil {
+			return "", fmt.Errorf("写入文件失败：%w", writeErr)
+		}
+		written += n
+		percent := 28 + int(float64(written)/float64(len(payload))*62)
+		a.emitQRProgress(percent, "正在写入本地文件")
+	}
+	if err = file.Sync(); err != nil {
+		return "", fmt.Errorf("保存文件失败：%w", err)
+	}
+	info, err := os.Stat(selected)
+	if err != nil || info.IsDir() || info.Size() != int64(len(payload)) {
+		return "", fmt.Errorf("文件未能完整保存")
+	}
+	a.emitQRProgress(100, "保存完成")
+	return selected, nil
+}
+
+func (a *App) emitQRProgress(percent int, label string) {
+	if percent < 0 {
+		percent = 0
+	}
+	if percent > 100 {
+		percent = 100
+	}
+	runtime.EventsEmit(a.ctx, tableQRSaveProgressEvent, tableQRSaveProgress{Percent: percent, Label: label})
+}
+
+func sanitizeQRFilename(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "桌码.png"
+	}
+	replacer := strings.NewReplacer("/", "-", "\\", "-", ":", "-", "*", "-", "?", "-", "\"", "-", "<", "-", ">", "-", "|", "-")
+	name = replacer.Replace(name)
+	if !strings.EqualFold(filepath.Ext(name), ".png") {
+		name += ".png"
+	}
+	return name
+}
+
+func decodePNGDataURL(value string) ([]byte, error) {
+	value = strings.TrimSpace(value)
+	const prefix = "data:image/png;base64,"
+	if !strings.HasPrefix(strings.ToLower(value), prefix) {
+		return nil, fmt.Errorf("桌码图片格式不正确")
+	}
+	raw := value[len(prefix):]
+	payload, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil || len(payload) == 0 {
+		return nil, fmt.Errorf("桌码图片无法读取")
+	}
+	return payload, nil
+}

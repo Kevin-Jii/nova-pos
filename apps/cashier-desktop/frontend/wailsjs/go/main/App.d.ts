@@ -8,6 +8,10 @@ export function CheckoutQuickSale(arg1:main.QuickSaleInput):Promise<main.QuickSa
 
 export function ClearSession():Promise<void>;
 
+export function CloseDiningSession(arg1:string):Promise<main.DiningSessionDTO>;
+
+export function CloseShift(arg1:string,arg2:main.CloseShiftInput):Promise<main.ShiftDTO>;
+
 export function Configure(arg1:string):Promise<void>;
 
 export function CreateAdminRole(arg1:main.CreateAdminRoleInput):Promise<main.AdminRoleDetailDTO>;
@@ -16,9 +20,15 @@ export function CreateAdminUser(arg1:main.CreateAdminUserInput):Promise<main.Adm
 
 export function CreateCashDrawer(arg1:main.CreateCashDrawerInput):Promise<main.CashDrawerDTO>;
 
+export function CreateDiningArea(arg1:main.CreateDiningAreaInput):Promise<main.DiningAreaDTO>;
+
+export function CreateDiningTable(arg1:main.CreateDiningTableInput):Promise<main.DiningTableDTO>;
+
 export function CreateRestaurant(arg1:main.CreateRestaurantInput):Promise<main.TenantDTO>;
 
 export function CreateRestaurantStore(arg1:string,arg2:main.CreateRestaurantStoreInput):Promise<main.RestaurantStoreDTO>;
+
+export function CreateShiftCashMovement(arg1:string,arg2:main.CreateShiftCashMovementInput):Promise<main.CashMovementDTO>;
 
 export function GetAdminPermissionTree():Promise<main.AdminPermissionTreeDTO>;
 
@@ -28,11 +38,19 @@ export function GetAdminUser(arg1:string):Promise<main.AdminUserDTO>;
 
 export function GetMe():Promise<main.MeDTO>;
 
+export function GetMyCurrentShift():Promise<main.ShiftDTO>;
+
+export function GetOrder(arg1:string):Promise<main.OrderDetailDTO>;
+
 export function GetPermissions():Promise<Array<string>>;
 
 export function GetSession():Promise<main.SessionDTO>;
 
+export function GetShift(arg1:string):Promise<main.ShiftDetailDTO>;
+
 export function GetStoreSettings():Promise<main.StoreSettingsDTO>;
+
+export function HandoverShift(arg1:string,arg2:main.HandoverShiftInput):Promise<main.HandoverShiftResultDTO>;
 
 export function ListAdminRoleMemberCandidates(arg1:string,arg2:any):Promise<main.AdminRoleMemberPageDTO>;
 
@@ -48,7 +66,15 @@ export function ListAdminUsers(arg1:main.ListAdminUsersInput):Promise<main.Admin
 
 export function ListCashDrawers():Promise<Array<main.CashDrawerDTO>>;
 
+export function ListDiningAreas():Promise<main.DiningAreaListDTO>;
+
+export function ListDiningTables():Promise<main.DiningTableListDTO>;
+
+export function ListHandoverCandidates(arg1:string):Promise<Array<main.HandoverCandidateDTO>>;
+
 export function ListRestaurantStores(arg1:string):Promise<Array<main.RestaurantStoreDTO>>;
+
+export function ListShifts(arg1:main.ListShiftsInput):Promise<main.ShiftPageDTO>;
 
 export function ListStores():Promise<Array<main.StoreDTO>>;
 
@@ -61,6 +87,8 @@ export function LoadLoginPreferences():Promise<main.LoginPreferencesDTO>;
 export function Login(arg1:main.LoginInput):Promise<main.SessionDTO>;
 
 export function Logout():Promise<void>;
+
+export function OpenDiningSession(arg1:string,arg2:main.OpenDiningSessionInput):Promise<main.DiningSessionDTO>;
 
 export function OpenShift(arg1:main.OpenShiftInput):Promise<main.ShiftDTO>;
 
@@ -75,6 +103,8 @@ export function ReplaceAdminUserStores(arg1:string,arg2:Array<string>):Promise<m
 export function ResetAdminUserPassword(arg1:string,arg2:string):Promise<void>;
 
 export function SaveLoginPreferences(arg1:main.LoginPreferencesDTO):Promise<void>;
+
+export function SaveTableQR(arg1:string,arg2:string):Promise<string>;
 
 export function SelectStore(arg1:string):Promise<main.SessionDTO>;
 
@@ -93,6 +123,8 @@ export function SetRestaurantStatus(arg1:string,arg2:number):Promise<main.Tenant
 export function SetRestaurantStoreStatus(arg1:string,arg2:string,arg3:number):Promise<main.RestaurantStoreDTO>;
 
 export function SetStoreStatus(arg1:number):Promise<main.StoreSettingsDTO>;
+
+export function SubmitTableOrder(arg1:main.TableSaleInput):Promise<main.QuickSaleResultDTO>;
 
 export function UpdateAdminRole(arg1:string,arg2:main.UpdateAdminRoleInput):Promise<main.AdminRoleDetailDTO>;
 

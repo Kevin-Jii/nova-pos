@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import {
-  AlertTriangle, Armchair, ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList,
-  Clock3, KeyRound, LoaderCircle, LogOut, Minus, Package, Plus, QrCode, RefreshCw,
+  AlertTriangle, Armchair, ArrowRightLeft, ChevronLeft, ChevronRight, CircleDollarSign, ClipboardList,
+  Clock3, KeyRound, LoaderCircle, LogOut, Minus, Package, Plus, RefreshCw,
   ScrollText, Search, ShieldCheck, ShoppingCart, Store, Users, UtensilsCrossed, WalletCards, Wifi,
 } from 'lucide-vue-next'
 import AdminUsers from './components/AdminUsers.vue'
 import AdminRoles from './components/AdminRoles.vue'
 import AdminRestaurants from './components/AdminRestaurants.vue'
 import AdminStoreSettings from './components/AdminStoreSettings.vue'
+import AdminShifts from './components/AdminShifts.vue'
+import AdminTables from './components/AdminTables.vue'
+import ShiftHandover from './components/ShiftHandover.vue'
+import CashierFloor from './components/CashierFloor.vue'
 import { desktop } from './api/desktop'
 import { canManageRoles, canManageStoreSettings, canManageUsers } from './lib/session'
 import { useCashierStore } from './stores/cashier'
@@ -23,17 +27,22 @@ const selectedStoreId = ref('')
 const activeCategory = ref('all')
 const query = ref('')
 const showShift = ref(false)
+const showHandover = ref(false)
+const handoverNotice = ref('')
 const drawerId = ref('')
 const openingFloat = ref('0.00')
 const shiftNote = ref('')
 const received = ref('')
 const orderNote = ref('')
-const activeView = ref<'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'planned'>('pos')
+const activeView = ref<'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'shifts' | 'tables' | 'planned'>('pos')
 
 const isPlatform = computed(() => cashier.isPlatform)
 const canReadUsers = computed(() => canManageUsers(cashier.permissions, cashier.identity, cashier.session))
 const canReadRoles = computed(() => canManageRoles(cashier.permissions, cashier.identity, cashier.session))
 const canReadStore = computed(() => canManageStoreSettings(cashier.permissions, cashier.identity, cashier.session))
+const canReadShifts = computed(() => isPlatform.value || cashier.permissions.includes('shift.read'))
+const canReadTables = computed(() => !isPlatform.value && (cashier.permissions.includes('dining.read') || cashier.permissions.includes('dining.manage')))
+const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && cashier.permissions.includes('shift.close'))
 const categories = computed(() => cashier.snapshot?.categories ?? [])
 const filteredProducts = computed(() => cashier.products.filter((product) => {
   const categoryMatch = activeCategory.value === 'all' || product.categoryId === activeCategory.value
@@ -42,8 +51,14 @@ const filteredProducts = computed(() => cashier.products.filter((product) => {
 }))
 const selectedStore = computed(() => cashier.stores.find((store) => store.storeId === selectedStoreId.value))
 const receivedCents = computed(() => parseYuan(received.value))
+const placedDue = computed(() => cashier.placedOrder?.id && cashier.placedOrder.id === cashier.orderingTable?.openSession?.activeOrderId
+  ? cashier.placedOrder.totalAmount
+  : (cashier.orderingTable?.openSession?.activeOrderTotal ?? 0))
+const tableDue = computed(() => placedDue.value + (cashier.cart.length ? cashier.totalAmount : 0))
+const canPlace = computed(() => Boolean(cashier.orderingTable && cashier.canPlaceOrder && cashier.cart.length && !cashier.loading))
 const canPay = computed(() => Boolean(
-  cashier.shift && cashier.canCheckout && cashier.cart.length && receivedCents.value !== null && receivedCents.value >= cashier.totalAmount && !cashier.loading,
+  cashier.shift && cashier.canCheckout && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading
+    && (cashier.cart.length || cashier.orderingTable?.openSession?.activeOrderId),
 ))
 
 function parseYuan(value: string): number | null {
@@ -110,7 +125,7 @@ async function submitLogin() {
 async function submitStore() {
   if (!selectedStore.value) return
   const ok = await cashier.chooseStore(selectedStore.value)
-  if (ok) prepareShift()
+  if (ok && activeView.value === 'pos') prepareShift()
 }
 function prepareShift() {
   const drawers = cashier.activeDrawers
@@ -126,14 +141,31 @@ async function submitShift() {
   }
 }
 async function submitPayment() {
-  if (!canPay.value || receivedCents.value === null) return
-  if (await cashier.checkout(receivedCents.value, orderNote.value)) {
+  if (!canPay.value || receivedCents.value === null || !cashier.orderingTable) return
+  if (await cashier.submitTableOrder(true, receivedCents.value, orderNote.value)) {
     received.value = ''
     orderNote.value = ''
   }
 }
+async function submitTableOrder() {
+  if (!canPlace.value) return
+  if (await cashier.submitTableOrder(false, 0, orderNote.value)) orderNote.value = ''
+}
 async function refresh() {
   if (await cashier.refreshData()) prepareShift()
+}
+async function onShiftChanged() {
+  if (cashier.selectedStore) await cashier.refreshData()
+}
+function openHandover() {
+  if (!canHandover.value) return
+  handoverNotice.value = ''
+  showHandover.value = true
+}
+async function onHandoverCompleted(message: string) {
+  showHandover.value = false
+  handoverNotice.value = message
+  if (cashier.selectedStore) await cashier.refreshData()
 }
 async function onStoreSettingsChanged() {
   if (await cashier.refreshData()) {
@@ -141,12 +173,14 @@ async function onStoreSettingsChanged() {
     drawerId.value = drawers.find((drawer) => drawer.isDefault)?.id ?? drawers[0]?.id ?? drawerId.value
   }
 }
-function navigate(view: 'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'planned') {
+function navigate(view: 'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'shifts' | 'tables' | 'planned') {
   if (view === 'pos' && isPlatform.value) return
   if (view === 'restaurants' && !isPlatform.value) return
   if (view === 'users' && !canReadUsers.value) return
   if (view === 'roles' && !canReadRoles.value) return
   if (view === 'settings' && !canReadStore.value) return
+  if (view === 'shifts' && !canReadShifts.value) return
+  if (view === 'tables' && !canReadTables.value) return
   activeView.value = view
 }
 async function onTenantsChanged() {
@@ -168,15 +202,15 @@ async function backToStores() {
   selectedStoreId.value = ''
 }
 
-watch(() => cashier.totalAmount, (amount) => {
+watch(tableDue, (amount) => {
   if (amount > 0 && (!received.value || receivedCents.value === null || receivedCents.value < amount)) received.value = (amount / 100).toFixed(2)
 })
-watch([canReadUsers, canReadRoles, canReadStore, isPlatform], () => {
+watch([canReadUsers, canReadRoles, canReadStore, canReadShifts, canReadTables, isPlatform], () => {
   if (isPlatform.value) {
-    if (activeView.value !== 'restaurants' && activeView.value !== 'users' && activeView.value !== 'roles') activeView.value = 'restaurants'
+    if (activeView.value !== 'restaurants' && activeView.value !== 'users' && activeView.value !== 'roles' && activeView.value !== 'shifts') activeView.value = 'restaurants'
     return
   }
-  if (activeView.value === 'restaurants' || (activeView.value === 'users' && !canReadUsers.value) || (activeView.value === 'roles' && !canReadRoles.value) || (activeView.value === 'settings' && !canReadStore.value)) activeView.value = 'pos'
+  if (activeView.value === 'restaurants' || (activeView.value === 'users' && !canReadUsers.value) || (activeView.value === 'roles' && !canReadRoles.value) || (activeView.value === 'settings' && !canReadStore.value) || (activeView.value === 'shifts' && !canReadShifts.value) || (activeView.value === 'tables' && !canReadTables.value)) activeView.value = 'pos'
 })
 onMounted(async () => {
   await restoreLoginPreferences()
@@ -199,7 +233,7 @@ onMounted(async () => {
       <form class="auth-card" @submit.prevent="submitLogin">
         <div class="eyebrow">账号登录</div>
         <h2>进入工作台</h2>
-        <p class="muted">请输入账号密码。收银员进入收银台，平台管理员进入员工管理。</p>
+        <p class="muted">请输入账号密码。收银员进入桌台，点击已开台的桌后结账；平台管理员进入员工管理。</p>
         <label>API 地址<input v-model="baseURL" type="url" required autocomplete="url" placeholder="http://127.0.0.1:8000"></label>
         <label>用户名<input v-model="username" required autocomplete="username" placeholder="请输入用户名"></label>
         <label>密码<input v-model="password" type="password" required autocomplete="current-password" placeholder="请输入密码"></label>
@@ -213,7 +247,7 @@ onMounted(async () => {
     </section>
 
     <section v-else-if="!isPlatform && !cashier.selectedStore && activeView !== 'users' && activeView !== 'roles'" class="store-page">
-      <header class="simple-header"><div class="logo"><Store :size="21" /><strong>Nova POS</strong></div><nav class="workspace-nav"><button class="active"><ShoppingCart :size="16"/>收银台</button><button v-if="canReadUsers" @click="navigate('users')"><Users :size="16"/>员工管理</button><button v-if="canReadRoles" @click="navigate('roles')"><KeyRound :size="16"/>角色权限</button><button v-if="canReadStore" @click="navigate('settings')"><Store :size="16"/>门店设置</button></nav><button class="text-button" @click="cashier.logout"><LogOut :size="16" />退出登录</button></header>
+      <header class="simple-header"><div class="logo"><Store :size="21" /><strong>Nova POS</strong></div><nav class="workspace-nav"><button v-if="canReadTables" :class="{active: activeView==='tables'}" @click="navigate('tables')"><Armchair :size="16"/>桌台</button><button v-if="canReadUsers" @click="navigate('users')"><Users :size="16"/>员工管理</button><button v-if="canReadRoles" @click="navigate('roles')"><KeyRound :size="16"/>角色权限</button><button v-if="canReadShifts" @click="navigate('shifts')"><Clock3 :size="16"/>班次</button><button v-if="canReadStore" @click="navigate('settings')"><Store :size="16"/>门店设置</button></nav><button class="text-button" @click="cashier.logout"><LogOut :size="16" />退出登录</button></header>
       <main class="store-card">
         <div class="icon-disc"><Store :size="28" /></div>
         <div class="eyebrow">门店上下文</div><h2>选择本次收银门店</h2>
@@ -223,30 +257,32 @@ onMounted(async () => {
         </label>
         <div v-if="!cashier.stores.length" class="empty-note">当前账号没有可用门店。</div>
         <div v-if="cashier.error" class="error-box"><AlertTriangle :size="17" />{{ cashier.error }}</div>
-        <button class="primary-button" :disabled="!selectedStoreId || cashier.loading" @click="submitStore">进入收银台<ChevronRight :size="18" /></button>
+        <button class="primary-button" :disabled="!selectedStoreId || cashier.loading" @click="submitStore">{{ activeView === 'tables' ? '进入桌台维护' : '进入门店' }}<ChevronRight :size="18" /></button>
       </main>
     </section>
 
-    <section v-else-if="isPlatform || (activeView === 'users' && canReadUsers) || (activeView === 'roles' && canReadRoles) || (activeView === 'settings' && canReadStore)" class="admin-shell">
-      <aside class="app-sidebar"><div class="logo"><Store :size="21"/><div><strong>Nova POS</strong><small>后台工作台</small></div></div><nav><button v-if="isPlatform" :class="{active: activeView==='restaurants'}" @click="navigate('restaurants')"><UtensilsCrossed :size="18"/><span>餐厅管理</span></button><button v-if="!isPlatform" @click="navigate('pos')"><ShoppingCart :size="18"/><span>收银台</span></button><button v-else disabled><ShoppingCart :size="18"/><span>收银台</span><small>平台账号不可用</small></button><button v-if="canReadUsers" :class="{active: activeView==='users'}" @click="navigate('users')"><Users :size="18"/><span>员工管理</span></button><button disabled><ClipboardList :size="18"/><span>订单</span><small>待建设</small></button><button disabled><Armchair :size="18"/><span>桌台</span><small>待建设</small></button><button disabled><QrCode :size="18"/><span>桌码</span><small>待建设</small></button><button disabled><Package :size="18"/><span>商品</span><small>待建设</small></button><button v-if="canReadRoles" :class="{active: activeView==='roles'}" @click="navigate('roles')"><KeyRound :size="18"/><span>角色</span></button><button disabled><Clock3 :size="18"/><span>班次</span><small>待建设</small></button><button v-if="!isPlatform && canReadStore" :class="{active: activeView==='settings'}" @click="navigate('settings')"><Store :size="18"/><span>门店</span></button><button disabled><ScrollText :size="18"/><span>操作日志</span><small>待建设</small></button></nav><div class="sidebar-user"><span>{{ initials(cashier.session?.user.displayName) }}</span><div><strong>{{ cashier.session?.user.displayName || cashier.session?.user.username }}</strong><small>{{ cashier.permissions.length }} 项权限</small></div><button title="退出登录" @click="cashier.logout"><LogOut :size="17"/></button></div></aside>
-      <main class="admin-main"><header class="admin-topbar"><div><strong>{{ isPlatform ? '平台管理' : '组织管理' }}</strong><span>{{ isPlatform ? (activeView==='restaurants' ? '创建和维护餐厅及其门店' : activeView==='roles' ? '选择租户后即可管理该餐厅的角色、权限与菜单' : '选择租户后即可创建和管理员工账号') : (activeView==='settings' ? '维护当前门店的基础资料、营业时间和钱箱' : '安全地管理账号、角色与访问范围') }}</span></div><label v-if="isPlatform && activeView !== 'restaurants'" class="tenant-picker">管理租户<select :value="cashier.selectedTenant?.id || ''" :disabled="cashier.loading" @change="changeTenant(($event.target as HTMLSelectElement).value)"><option value="" disabled>请选择租户</option><option v-for="tenant in cashier.tenants" :key="tenant.id" :value="tenant.id">{{ tenant.name }} · {{ tenant.code }}<template v-if="tenant.status!==1"> · 已停用</template></option></select></label><span class="online-pill compact"><Wifi :size="14"/>云端在线</span></header><AdminRestaurants v-if="activeView==='restaurants' && isPlatform" @tenants-changed="onTenantsChanged" @session-invalidated="handleSessionInvalidated"/><AdminUsers v-else-if="activeView==='users' && canReadUsers" :permissions="cashier.permissions" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/><AdminRoles v-else-if="activeView==='roles' && canReadRoles" :permissions="cashier.permissions" :data-scope="cashier.identity?.dataScope || ''" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/><AdminStoreSettings v-else-if="activeView==='settings' && canReadStore" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}` : ''" @store-updated="onStoreSettingsChanged" @drawers-changed="onStoreSettingsChanged"/></main>
+    <section v-else-if="isPlatform || (activeView === 'users' && canReadUsers) || (activeView === 'roles' && canReadRoles) || (activeView === 'settings' && canReadStore) || (activeView === 'shifts' && canReadShifts) || (activeView === 'tables' && canReadTables)" class="admin-shell">
+      <aside class="app-sidebar"><button v-if="!isPlatform" class="logo logo-link" type="button" @click="navigate('pos')"><Store :size="21"/><div><strong>Nova POS</strong><small>返回桌台</small></div></button><div v-else class="logo"><Store :size="21"/><div><strong>Nova POS</strong><small>后台工作台</small></div></div><nav><button v-if="isPlatform" :class="{active: activeView==='restaurants'}" @click="navigate('restaurants')"><UtensilsCrossed :size="18"/><span>餐厅管理</span></button><button v-if="canReadUsers" :class="{active: activeView==='users'}" @click="navigate('users')"><Users :size="18"/><span>员工管理</span></button><button disabled><ClipboardList :size="18"/><span>订单</span><small>待建设</small></button><button v-if="canReadTables" :class="{active: activeView==='tables'}" @click="navigate('tables')"><Armchair :size="18"/><span>桌台</span></button><button v-else disabled><Armchair :size="18"/><span>桌台</span><small>{{ isPlatform ? '平台账号不可用' : '需要桌台权限' }}</small></button><button disabled><Package :size="18"/><span>商品</span><small>待建设</small></button><button v-if="canReadRoles" :class="{active: activeView==='roles'}" @click="navigate('roles')"><KeyRound :size="18"/><span>角色</span></button><button v-if="canReadShifts" :class="{active: activeView==='shifts'}" @click="navigate('shifts')"><Clock3 :size="18"/><span>班次</span></button><button v-else disabled><Clock3 :size="18"/><span>班次</span><small>待建设</small></button><button v-if="!isPlatform && canReadStore" :class="{active: activeView==='settings'}" @click="navigate('settings')"><Store :size="18"/><span>门店</span></button><button disabled><ScrollText :size="18"/><span>操作日志</span><small>待建设</small></button></nav><div class="sidebar-user"><span>{{ initials(cashier.session?.user.displayName) }}</span><div><strong>{{ cashier.session?.user.displayName || cashier.session?.user.username }}</strong><small>{{ cashier.permissions.length }} 项权限</small></div><button title="退出登录" @click="cashier.logout"><LogOut :size="17"/></button></div></aside>
+      <main class="admin-main"><header class="admin-topbar"><div><strong>{{ isPlatform ? '平台管理' : '组织管理' }}</strong><span>{{ isPlatform ? (activeView==='restaurants' ? '创建和维护餐厅及其门店' : activeView==='roles' ? '选择租户后即可管理该餐厅的角色、权限与菜单' : activeView==='shifts' ? '平台账号不能直接操作门店资金，班次需由门店人员完成' : '选择租户后即可创建和管理员工账号') : (activeView==='tables' ? '维护区域和桌台，每张桌对应一张桌码' : activeView==='settings' ? '维护当前门店的基础资料、营业时间和钱箱' : activeView==='shifts' ? '查看当前班次与历史，登记支出缴款并关班核对' : '安全地管理账号、角色与访问范围') }}</span></div><label v-if="isPlatform && activeView !== 'restaurants'" class="tenant-picker">管理租户<select :value="cashier.selectedTenant?.id || ''" :disabled="cashier.loading" @change="changeTenant(($event.target as HTMLSelectElement).value)"><option value="" disabled>请选择租户</option><option v-for="tenant in cashier.tenants" :key="tenant.id" :value="tenant.id">{{ tenant.name }} · {{ tenant.code }}<template v-if="tenant.status!==1"> · 已停用</template></option></select></label><span class="online-pill compact"><Wifi :size="14"/>云端在线</span></header><AdminRestaurants v-if="activeView==='restaurants' && isPlatform" @tenants-changed="onTenantsChanged" @session-invalidated="handleSessionInvalidated"/><AdminUsers v-else-if="activeView==='users' && canReadUsers" :permissions="cashier.permissions" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/><AdminRoles v-else-if="activeView==='roles' && canReadRoles" :permissions="cashier.permissions" :data-scope="cashier.identity?.dataScope || ''" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/><AdminStoreSettings v-else-if="activeView==='settings' && canReadStore" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}` : ''" @store-updated="onStoreSettingsChanged" @drawers-changed="onStoreSettingsChanged"/><AdminShifts v-else-if="activeView==='shifts' && canReadShifts" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" :is-platform="isPlatform" :store-ready="!isPlatform && Boolean(cashier.selectedStore)" :current-shift-id="cashier.shift?.id || ''" @shift-changed="onShiftChanged"/><AdminTables v-else-if="activeView==='tables' && canReadTables" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/></main>
     </section>
 
     <section v-else class="pos-page">
       <header class="pos-header">
-        <div class="header-left"><div class="logo"><Store :size="21" /><div><strong>Nova POS</strong><small>{{ cashier.selectedStore?.name }} · {{ cashier.selectedStore?.code }}</small></div></div><nav class="workspace-nav"><button class="active"><ShoppingCart :size="16"/>收银台</button><button v-if="canReadUsers" @click="navigate('users')"><Users :size="16"/>员工管理</button><button v-if="canReadRoles" @click="navigate('roles')"><KeyRound :size="16"/>角色权限</button><button v-if="canReadStore" @click="navigate('settings')"><Store :size="16"/>门店设置</button></nav></div>
+        <div class="header-left"><div class="logo"><Store :size="21" /><div><strong>Nova POS</strong><small>{{ cashier.selectedStore?.name }} · {{ cashier.selectedStore?.code }}</small></div></div><nav class="workspace-nav"><button v-if="canReadTables" :class="{active: activeView==='tables'}" @click="navigate('tables')"><Armchair :size="16"/>桌台</button><button v-if="canReadUsers" @click="navigate('users')"><Users :size="16"/>员工管理</button><button v-if="canReadRoles" @click="navigate('roles')"><KeyRound :size="16"/>角色权限</button><button v-if="canReadShifts" @click="navigate('shifts')"><Clock3 :size="16"/>班次</button><button v-if="canReadStore" @click="navigate('settings')"><Store :size="16"/>门店设置</button></nav></div>
         <div class="header-actions">
           <span class="online-pill compact"><Wifi :size="14" />在线模式</span>
           <button class="icon-button" title="刷新收银数据" :disabled="cashier.loading" @click="refresh"><RefreshCw :class="{ spin: cashier.loading }" :size="18" /></button>
+          <button v-if="canHandover" class="handover-button" title="结束班次或交班给同事" :disabled="cashier.loading" @click="openHandover"><ArrowRightLeft :size="16" />交接班</button>
           <button class="user-chip"><span>{{ initials(cashier.cashierData?.me.displayName) }}</span><div><strong>{{ cashier.cashierData?.me.displayName || cashier.cashierData?.me.username }}</strong><small>{{ cashier.cashierData?.permissions.length ?? 0 }} 项权限</small></div></button>
           <button class="icon-button" title="退出" @click="cashier.logout"><LogOut :size="18" /></button>
         </div>
       </header>
 
       <div v-if="cashier.error" class="global-error"><AlertTriangle :size="17" /><span>{{ cashier.error }}</span><button @click="clearError">关闭</button></div>
-      <div class="pos-body">
-        <main class="catalog">
-          <div class="catalog-title"><div><div class="eyebrow">{{ cashier.cashierData?.menu.id ? `已发布菜单 V${cashier.cashierData?.menu.version}` : '尚未发布菜单' }}</div><h1>快速收银</h1></div><button v-if="!cashier.shift" class="shift-warning" @click="prepareShift"><AlertTriangle :size="16" />尚未开班</button><span v-else class="shift-ok"><ShieldCheck :size="16" />班次 {{ cashier.shift.shiftNo }}</span></div>
+      <div class="pos-body" :class="{ 'floor-only': !cashier.orderingTable }">
+        <CashierFloor v-if="!cashier.orderingTable" @shift="prepareShift" />
+        <main v-else class="catalog">
+          <div class="catalog-title"><div><div class="eyebrow">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }} · {{ cashier.orderingTable.openSession?.guestCount }} 人</div><h1>{{ cashier.orderingTable.code }} {{ cashier.orderingTable.name }}</h1></div><div class="floor-actions"><button class="secondary-button floor-manage" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</button><button v-if="!cashier.shift" class="shift-warning" @click="prepareShift"><AlertTriangle :size="16" />尚未开班</button><span v-else class="shift-ok"><ShieldCheck :size="16" />班次 {{ cashier.shift.shiftNo }}</span></div></div>
           <div class="catalog-tools"><div class="search-box"><Search :size="18" /><input v-model="query" placeholder="搜索商品、商品编码或 SKU"></div></div>
           <div class="category-tabs"><button :class="{ active: activeCategory === 'all' }" @click="activeCategory = 'all'">全部</button><button v-for="category in categories" :key="category.id" :class="{ active: activeCategory === category.id }" @click="activeCategory = category.id">{{ category.name }}</button></div>
           <div v-if="filteredProducts.length" class="product-grid">
@@ -256,13 +292,21 @@ onMounted(async () => {
               <strong>{{ product.sku ? money(product.sku.finalPriceAmount) : '不可售' }}</strong>
             </button>
           </div>
-          <div v-else class="catalog-empty"><Search :size="28" /><strong>{{ cashier.cashierData?.menu.id ? '没有匹配的商品' : '门店尚未发布菜单' }}</strong><span>{{ cashier.cashierData?.menu.id ? '请尝试其他关键词或分类。' : '当前账号已进入收银台，但还没有可售商品。请先在后台发布菜单后再刷新。' }}</span></div>
+          <div v-else class="catalog-empty"><Search :size="28" /><strong>{{ cashier.cashierData?.menu.id ? '没有匹配的商品' : '门店尚未发布菜单' }}</strong><span>{{ cashier.cashierData?.menu.id ? '请尝试其他关键词或分类。' : '这张桌还没有可售商品。请先在后台发布菜单后再刷新。' }}</span></div>
         </main>
 
-        <aside class="cart-panel">
-          <div class="cart-header"><div><span class="eyebrow">当前交易</span><h2>当前订单</h2></div><span class="count-badge">{{ cashier.itemCount }} 件</span></div>
+        <aside v-if="cashier.orderingTable" class="cart-panel">
+          <div class="cart-header"><div><span class="eyebrow">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }}</span><h2>{{ cashier.orderingTable.code }} 收银台</h2></div><span class="count-badge">{{ (cashier.placedOrder?.items.length ?? 0) + cashier.itemCount }} 件</span></div>
           <div class="cart-items">
-            <div v-if="!cashier.cart.length" class="cart-empty"><div><ShoppingCart :size="30" /></div><strong>购物车为空</strong><span>从左侧选择可售商品</span></div>
+            <div class="cart-section">已下单</div>
+            <div v-if="!cashier.placedOrder?.items.length" class="cart-note">这桌还没有下单</div>
+            <div v-for="item in cashier.placedOrder?.items ?? []" :key="item.id" class="cart-item placed">
+              <div class="item-info"><strong>{{ item.productName }}</strong><span>{{ item.skuName }}<template v-if="item.note"> · {{ item.note }}</template></span></div>
+              <b>× {{ item.quantity }}</b>
+              <strong>{{ money(item.amount) }}</strong>
+            </div>
+            <div class="cart-section">本次加菜</div>
+            <div v-if="!cashier.cart.length" class="cart-note">从左侧选择商品，或直接结账</div>
             <div v-for="item in cashier.cart" :key="item.product.sku!.id" class="cart-item">
               <div class="item-info"><strong>{{ item.product.name }}</strong><span>{{ item.product.sku?.name }} · {{ money(item.product.sku?.finalPriceAmount) }}</span></div>
               <div class="quantity"><button @click="cashier.changeQuantity(item.product.sku!.id, -1)"><Minus :size="14" /></button><b>{{ item.quantity }}</b><button @click="cashier.changeQuantity(item.product.sku!.id, 1)"><Plus :size="14" /></button></div>
@@ -271,16 +315,20 @@ onMounted(async () => {
           </div>
           <div class="checkout-box">
             <label class="note-field">订单备注<input v-model="orderNote" maxlength="200" placeholder="可选"></label>
-            <div class="total-row"><span>应收合计</span><strong>{{ money(cashier.totalAmount) }}</strong></div>
+            <div class="total-row"><span>应收合计</span><strong>{{ money(tableDue) }}</strong></div>
             <label class="money-field"><span>现金实收（元）</span><div><span>¥</span><input v-model="received" inputmode="decimal" placeholder="0.00"></div></label>
             <div v-if="received && receivedCents === null" class="field-error">请输入最多两位小数的有效金额</div>
-            <div v-else-if="receivedCents !== null && receivedCents >= cashier.totalAmount && cashier.totalAmount" class="change-row"><span>预计找零</span><strong>{{ money(receivedCents - cashier.totalAmount) }}</strong></div>
-            <button v-if="!cashier.shift" class="primary-button warning" :disabled="!cashier.canOpenShift" @click="prepareShift"><WalletCards :size="18" />{{ cashier.canOpenShift ? '先开班' : '无开班权限' }}</button>
-            <button v-else class="primary-button pay" :disabled="!canPay" @click="submitPayment"><CircleDollarSign :size="19" />{{ cashier.canCheckout ? '确认现金收款' : '无收款权限' }}</button>
+            <div v-else-if="receivedCents !== null && receivedCents >= tableDue && tableDue" class="change-row"><span>预计找零</span><strong>{{ money(receivedCents - tableDue) }}</strong></div>
+            <button class="secondary-button" :disabled="!canPlace" @click="submitTableOrder">确认下单</button>
+            <button v-if="!cashier.shift" class="primary-button warning" :disabled="!cashier.canOpenShift" @click="prepareShift"><WalletCards :size="18" />{{ cashier.canOpenShift ? '先开班再收款' : '无开班权限' }}</button>
+            <button v-else class="primary-button pay" :disabled="!canPay" @click="submitPayment"><CircleDollarSign :size="19" />{{ cashier.canCheckout ? '结账' : '无结账权限' }}</button>
           </div>
         </aside>
       </div>
     </section>
+
+    <div v-if="handoverNotice && cashier.selectedStore && cashier.shift === null" class="handover-banner">{{ handoverNotice }}</div>
+    <ShiftHandover :open="showHandover" :shift="cashier.shift" @close="showHandover = false" @completed="onHandoverCompleted" />
 
     <div v-if="showShift && cashier.selectedStore" class="modal-backdrop">
       <form class="modal" @submit.prevent="submitShift">

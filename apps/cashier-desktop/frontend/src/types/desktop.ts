@@ -160,11 +160,95 @@ export interface CashierDataDTO {
 
 export interface ShiftDTO {
   id: string
+  tenantId?: string
   storeId: string
   drawerId: string
   shiftNo: string
   status: string
+  openedBy?: string
+  platformOpenedBy?: string
+  openedAt?: string
   openingFloatAmount: number
+  closedBy?: string
+  platformClosedBy?: string
+  closedAt?: string
+  expectedCashAmount?: number
+  actualCashAmount?: number
+  varianceAmount?: number
+  note?: string
+}
+
+export interface ShiftPageDTO {
+  items: ShiftDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface ListShiftsInput {
+  status?: string
+  page: number
+  pageSize: number
+}
+
+export interface CashMovementDTO {
+  id: string
+  tenantId?: string
+  storeId?: string
+  shiftId: string
+  sequenceNo: number
+  movementType: string
+  amount: number
+  paymentTransactionId?: string
+  refundTransactionId?: string
+  reason: string
+  actorUserId?: string
+  platformActorId?: string
+  requestId?: string
+  occurredAt: string
+}
+
+export interface ShiftCashSummaryDTO {
+  openingFloatAmount: number
+  cashSalesAmount: number
+  cashRefundAmount: number
+  cashInAmount: number
+  cashOutAmount: number
+  cashDropAmount: number
+  expectedCashAmount: number
+}
+
+export interface ShiftDetailDTO extends ShiftDTO {
+  summary: ShiftCashSummaryDTO
+  movements: CashMovementDTO[]
+}
+
+export interface CreateShiftCashMovementInput {
+  movementType: 'cash_out' | 'cash_drop'
+  amount: number
+  reason: string
+}
+
+export interface CloseShiftInput {
+  actualCashAmount: number
+  note?: string
+}
+
+export interface HandoverCandidateDTO {
+  id: string
+  username: string
+  displayName: string
+}
+
+export interface HandoverShiftInput {
+  successorUserId: string
+  actualCashAmount: number
+  note?: string
+}
+
+export interface HandoverShiftResultDTO {
+  closedShift: ShiftDTO
+  openedShift: ShiftDTO
 }
 
 export interface QuickSaleResultDTO {
@@ -246,6 +330,88 @@ export interface CreateRestaurantInput {
 }
 export interface UpdateRestaurantInput {
   name: string
+}
+
+export interface DiningSessionDTO {
+  id: string
+  tableId: string
+  guestCount: number
+  serviceMode: 'dine_in' | 'takeaway' | string
+  status: string
+  openedAt: string
+  note: string
+  cookingOrderCount: number
+  readyOrderCount: number
+  activeOrderId?: string
+  activeOrderTotal?: number
+  activeOrderStatus?: string
+}
+export interface DiningTableDTO {
+  id: string
+  areaId: string
+  code: string
+  name: string
+  capacity: number
+  sortOrder: number
+  status: number
+  qrToken?: string
+  occupied: boolean
+  floorStatus: 'idle' | 'opened' | 'dining' | 'checkout' | 'disabled' | string
+  openSession?: DiningSessionDTO | null
+}
+export interface DiningAreaDTO {
+  id: string
+  code: string
+  name: string
+  sortOrder: number
+  status: number
+}
+export interface OpenDiningSessionInput {
+  guestCount: number
+  serviceMode: 'dine_in' | 'takeaway'
+  note?: string
+}
+export interface CreateDiningAreaInput {
+  code: string
+  name: string
+  sortOrder?: number
+}
+export interface CreateDiningTableInput {
+  areaId?: string
+  code?: string
+  name?: string
+  kind?: 'hall' | 'room' | 'pack'
+  capacity: number
+  sortOrder?: number
+}
+export interface OrderLineDTO {
+  id: string
+  productName: string
+  skuName: string
+  quantity: number
+  amount: number
+  note?: string
+}
+export interface OrderDetailDTO {
+  id: string
+  orderNo: string
+  status: string
+  totalAmount: number
+  items: OrderLineDTO[]
+}
+export interface TableSaleInput {
+  orderType: 'dine_in' | 'takeaway'
+  sessionId: string
+  publicationId: string
+  items: Array<{ skuId: string; quantity: number; note?: string }>
+  guestCount: number
+  note?: string
+  expectedAmount: number
+  activeOrderId?: string
+  activeOrderTotal: number
+  shiftId?: string
+  receivedAmount: number
+  pay: boolean
 }
 
 export interface LoginPreferencesDTO {

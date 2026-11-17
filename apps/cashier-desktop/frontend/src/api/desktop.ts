@@ -1,16 +1,19 @@
 import type {
   AdminPermissionTreeDTO, AdminRoleDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO,
   AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, CreateAdminRoleInput, CreateAdminUserInput,
-  ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, StoreDTO,
+  ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
+  ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
   TenantDTO, TenantPageDTO, UpdateAdminRoleInput, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
+  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
 } from '../types/desktop'
 
 interface DesktopApp {
   Configure(baseURL: string): Promise<void>
   Login(input: { username: string; password: string; deviceId?: string }): Promise<SessionDTO>
   ListStores(): Promise<StoreDTO[]>
+  GetMyCurrentShift(): Promise<ShiftDTO>
   SelectStore(storeID: string): Promise<SessionDTO>
   ListTenants(input: ListTenantsInput): Promise<TenantPageDTO>
   SelectTenant(tenantID: string): Promise<SessionDTO>
@@ -21,7 +24,21 @@ interface DesktopApp {
   Logout(): Promise<void>
   LoadCashierData(): Promise<CashierDataDTO>
   OpenShift(input: { drawerId: string; openingFloatAmount: number; note?: string }): Promise<ShiftDTO>
+  ListShifts(input: ListShiftsInput): Promise<ShiftPageDTO>
+  GetShift(shiftID: string): Promise<ShiftDetailDTO>
+  CreateShiftCashMovement(shiftID: string, input: CreateShiftCashMovementInput): Promise<CashMovementDTO>
+  CloseShift(shiftID: string, input: CloseShiftInput): Promise<ShiftDTO>
+  ListHandoverCandidates(shiftID: string): Promise<HandoverCandidateDTO[]>
+  HandoverShift(shiftID: string, input: HandoverShiftInput): Promise<HandoverShiftResultDTO>
   CheckoutQuickSale(input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
+  ListDiningTables(): Promise<{ items: DiningTableDTO[] }>
+  CreateDiningArea(input: CreateDiningAreaInput): Promise<DiningAreaDTO>
+  CreateDiningTable(input: CreateDiningTableInput): Promise<DiningTableDTO>
+  OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
+  CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
+  GetOrder(orderID: string): Promise<OrderDetailDTO>
+  SubmitTableOrder(input: TableSaleInput): Promise<QuickSaleResultDTO>
   ListAdminUsers(input: ListAdminUsersInput): Promise<AdminUserPageDTO>
   GetAdminUser(userID: string): Promise<AdminUserDTO>
   CreateAdminUser(input: CreateAdminUserInput): Promise<AdminUserDTO>
@@ -60,6 +77,7 @@ interface DesktopApp {
   SetDefaultCashDrawer(drawerID: string): Promise<CashDrawerDTO>
   LoadLoginPreferences(): Promise<LoginPreferencesDTO>
   SaveLoginPreferences(input: LoginPreferencesDTO): Promise<void>
+  SaveTableQR(filename: string, dataURL: string): Promise<string>
 }
 
 
@@ -72,13 +90,27 @@ function app(): DesktopApp {
 }
 export const desktop = {
   configure: (baseURL: string) => app().Configure(baseURL), login: (input: { username: string; password: string; deviceId?: string }) => app().Login(input),
-  listStores: () => app().ListStores(), selectStore: (storeID: string) => app().SelectStore(storeID),
+  listStores: () => app().ListStores(), getMyCurrentShift: () => app().GetMyCurrentShift(), selectStore: (storeID: string) => app().SelectStore(storeID),
   listTenants: (input: ListTenantsInput) => app().ListTenants(input), selectTenant: (tenantID: string) => app().SelectTenant(tenantID),
   getSession: () => app().GetSession(),
   getMe: () => app().GetMe(), getPermissions: () => app().GetPermissions(), clearSession: () => app().ClearSession(),
   logout: () => app().Logout(), loadCashierData: () => app().LoadCashierData(),
   openShift: (input: { drawerId: string; openingFloatAmount: number; note?: string }) => app().OpenShift(input),
+  listShifts: (input: ListShiftsInput) => app().ListShifts(input),
+  getShift: (shiftID: string) => app().GetShift(shiftID),
+  createShiftCashMovement: (shiftID: string, input: CreateShiftCashMovementInput) => app().CreateShiftCashMovement(shiftID, input),
+  closeShift: (shiftID: string, input: CloseShiftInput) => app().CloseShift(shiftID, input),
+  listHandoverCandidates: (shiftID: string) => app().ListHandoverCandidates(shiftID),
+  handoverShift: (shiftID: string, input: HandoverShiftInput) => app().HandoverShift(shiftID, input),
   checkoutQuickSale: (input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  listDiningAreas: () => app().ListDiningAreas(),
+  listDiningTables: () => app().ListDiningTables(),
+  createDiningArea: (input: CreateDiningAreaInput) => app().CreateDiningArea(input),
+  createDiningTable: (input: CreateDiningTableInput) => app().CreateDiningTable(input),
+  openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
+  closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
+  getOrder: (orderID: string) => app().GetOrder(orderID),
+  submitTableOrder: (input: TableSaleInput) => app().SubmitTableOrder(input),
   listAdminUsers: (input: ListAdminUsersInput) => app().ListAdminUsers(input), getAdminUser: (id: string) => app().GetAdminUser(id),
   createAdminUser: (input: CreateAdminUserInput) => app().CreateAdminUser(input),
   updateAdminUser: (id: string, input: { displayName: string; phone: string }) => app().UpdateAdminUser(id, input),
@@ -115,6 +147,7 @@ export const desktop = {
   setDefaultCashDrawer: (drawerID: string) => app().SetDefaultCashDrawer(drawerID),
   loadLoginPreferences: () => app().LoadLoginPreferences(),
   saveLoginPreferences: (input: LoginPreferencesDTO) => app().SaveLoginPreferences(input),
+  saveTableQR: (filename: string, dataURL: string) => app().SaveTableQR(filename, dataURL),
 }
 
 
