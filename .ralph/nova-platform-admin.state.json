@@ -1,0 +1,14 @@
+{
+  "name": "nova-platform-admin",
+  "taskFile": ".ralph/nova-platform-admin.md",
+  "iteration": 10,
+  "maxIterations": 18,
+  "itemsPerIteration": 3,
+  "reflectEvery": 4,
+  "reflectInstructions": "REFLECTION CHECKPOINT\n\nPause and reflect on your progress:\n1. What has been accomplished so far?\n2. What's working well?\n3. What's not working or blocking progress?\n4. Should the approach be adjusted?\n5. What are the next priorities?\n\nUpdate the task file with your reflection, then continue working.",
+  "active": true,
+  "status": "active",
+  "startedAt": "2026-10-29T08:05:01.803Z",
+  "lastReflectionAt": 9,
+  "ownerSessionId": "01a15b17-fde4-7e36-8c43-a7bcfd867d50"
+}
