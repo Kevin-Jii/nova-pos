@@ -356,10 +356,10 @@ func selectedActor(ctx context.Context) (catalogService.Actor, error) {
 		return catalogService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return catalogService.Actor{}, gerror.NewCode(consts.CodeForbidden, "selected store is required")
+		return catalogService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
 	}
 	return catalogService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }
 func publicationResponse(value model.MenuPublication) v1.MenuPublication {
-	return v1.MenuPublication{ID: value.ID, StoreID: value.StoreID, Version: value.Version, IdempotencyKey: value.IdempotencyKey, Snapshot: value.Snapshot, SnapshotSHA256: value.SnapshotSHA256, PublishedBy: value.PublishedBy, PublishedAt: value.PublishedAt}
+	return v1.MenuPublication{ID: value.ID, StoreID: value.StoreID, Version: value.Version, IdempotencyKey: value.IdempotencyKey, Snapshot: value.Snapshot, SnapshotSHA256: value.SnapshotSHA256, PublishedBy: value.PublishedBy, PlatformPublishedBy: value.PlatformPublishedBy, PublishedAt: value.PublishedAt}
 }

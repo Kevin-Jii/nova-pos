@@ -23,22 +23,26 @@ func (f *fakeAuth) GetAuthorization(context.Context, string, string) (identity.A
 }
 
 type fakeRepo struct {
-	areas    []model.DiningArea
-	tables   []model.DiningTable
-	sessions map[string]model.DiningSession
+	areas              []model.DiningArea
+	tables             []model.DiningTable
+	sessions           map[string]model.DiningSession
+	areaPlatformActor  string
+	tablePlatformActor string
 }
 
 func (f *fakeRepo) ListAreas(context.Context, string, string) ([]model.DiningArea, error) {
 	return f.areas, nil
 }
-func (f *fakeRepo) CreateArea(_ context.Context, v model.DiningArea) error {
+func (f *fakeRepo) CreateArea(_ context.Context, v model.DiningArea, platformActor string) error {
+	f.areaPlatformActor = platformActor
 	f.areas = append(f.areas, v)
 	return nil
 }
 func (f *fakeRepo) ListTables(context.Context, string, string, string) ([]model.DiningTable, error) {
 	return f.tables, nil
 }
-func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable) error {
+func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable, platformActor string) error {
+	f.tablePlatformActor = platformActor
 	f.tables = append(f.tables, v)
 	return nil
 }
@@ -51,7 +55,7 @@ func (f *fakeRepo) OpenSession(_ context.Context, v model.DiningSession) error {
 	f.sessions[v.ID] = v
 	return nil
 }
-func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user string, at time.Time) (*model.DiningSession, error) {
+func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user, platformUser string, at time.Time) (*model.DiningSession, error) {
 	s, ok := f.sessions[id]
 	if !ok || s.TenantID != tenant || s.StoreID != store {
 		return nil, nil
@@ -61,6 +65,7 @@ func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user strin
 	}
 	s.Status = "closed"
 	s.ClosedBy = user
+	s.PlatformClosedBy = platformUser
 	s.ClosedAt = &at
 	f.sessions[id] = s
 	return &s, nil
@@ -82,7 +87,7 @@ func actor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreI
 func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 	s, a, _ := newTestService(t)
 	if _, e := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{}); gerror.Code(e).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("invalid area error=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	area, e := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "main", Name: "Main"})
 	if e != nil {
@@ -97,19 +102,67 @@ func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 		t.Fatal(e)
 	}
 	if _, e = s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 2}); gerror.Code(e).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate open=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	closed, e := s.CloseSession(context.Background(), actor(), "store-1", session.ID)
 	if e != nil || closed.ClosedBy != "user-1" {
-		t.Fatalf("close=%#v %v", closed, e)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", closed, e)
 	}
 	if _, e = s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 1}); e != nil {
-		t.Fatalf("reopen=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	if a.calls != 7 {
-		t.Fatalf("fresh auth calls=%d", a.calls)
+		t.Fatalf("测试未通过：参数1=%d", a.calls)
 	}
 }
+func TestPlatformDiningActorBypassesTenantAuthorizationAndPreservesIdentity(t *testing.T) {
+	s, authorization, repository := newTestService(t)
+	platformActor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
+	area, err := s.CreateArea(context.Background(), platformActor, "store-1", CreateAreaInput{Code: "main", Name: "大厅"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := s.CreateTable(context.Background(), platformActor, "store-1", CreateTableInput{AreaID: area.ID, Code: "T1", Name: "一号桌", Capacity: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := s.OpenSession(context.Background(), platformActor, "store-1", table.ID, OpenSessionInput{GuestCount: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.OpenedBy != "" || session.PlatformOpenedBy != platformActor.PlatformAdminID {
+		t.Fatalf("平台开台 actor 错误：%+v", session)
+	}
+	closed, err := s.CloseSession(context.Background(), platformActor, "store-1", session.ID)
+	if err != nil || closed.ClosedBy != "" || closed.PlatformClosedBy != platformActor.PlatformAdminID {
+		t.Fatalf("平台关台 actor 错误：session=%+v err=%v", closed, err)
+	}
+	if authorization.calls != 0 {
+		t.Fatalf("平台 actor 不得调用租户授权：%d", authorization.calls)
+	}
+	if repository.areaPlatformActor != platformActor.PlatformAdminID || repository.tablePlatformActor != platformActor.PlatformAdminID {
+		t.Fatalf("平台区域/餐桌写入必须传递审计 actor：%+v", repository)
+	}
+}
+
+func TestDiningActorBranchesAreStrictlyExclusive(t *testing.T) {
+	s, authorization, _ := newTestService(t)
+	actors := []Actor{
+		{TenantID: "tenant-1", StoreID: "store-1"},
+		{TenantID: "tenant-1", UserID: "user-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"},
+		{TenantID: "tenant-1", PlatformAdminID: "short", StoreID: "store-1"},
+		{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-2"},
+	}
+	for _, actor := range actors {
+		if _, err := s.ListAreas(context.Background(), actor, "store-1"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+			t.Fatalf("非法 actor 应被拒绝：actor=%+v err=%v", actor, err)
+		}
+	}
+	if authorization.calls != 0 {
+		t.Fatalf("非法 actor 不得进入租户授权：%d", authorization.calls)
+	}
+}
+
 func TestDiningServiceInputLimitsUseCharacters(t *testing.T) {
 	s, _, _ := newTestService(t)
 	area, err := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "main", Name: "Main"})
@@ -121,26 +174,26 @@ func TestDiningServiceInputLimitsUseCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 1, Note: strings.Repeat("中", 500)}); err != nil {
-		t.Fatalf("500 Unicode characters must be accepted: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if _, err = s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 65536}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("guestCount overflow=%v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if _, err = s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T2", Name: "Table", Capacity: 65536}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("capacity overflow=%v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 }
 
 func TestDiningAuthorizationSelectedStoreAndRevocation(t *testing.T) {
 	s, a, _ := newTestService(t)
 	if _, e := s.ListAreas(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1"}, "store-1"); gerror.Code(e).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("missing selected store=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	if _, e := s.ListAreas(context.Background(), actor(), "store-2"); gerror.Code(e).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("cross store=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	a.result.Permissions = nil
 	if _, e := s.ListAreas(context.Background(), actor(), "store-1"); gerror.Code(e).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("revoked permission=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 }

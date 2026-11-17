@@ -11,14 +11,15 @@ import (
 
 // StoreMenuPublications is the golang structure of table store_menu_publications for DAO operations like Where/Data.
 type StoreMenuPublications struct {
-	g.Meta         `orm:"table:store_menu_publications, do:true"`
-	Id             any         //
-	TenantId       any         //
-	StoreId        any         //
-	Version        any         //
-	IdempotencyKey any         //
-	Snapshot       any         //
-	SnapshotSha256 any         //
-	PublishedBy    any         //
-	PublishedAt    *gtime.Time //
+	g.Meta              `orm:"table:store_menu_publications, do:true"`
+	Id                  any         //
+	TenantId            any         //
+	StoreId             any         //
+	Version             any         //
+	IdempotencyKey      any         //
+	Snapshot            any         //
+	SnapshotSha256      any         //
+	PublishedBy         any         //
+	PlatformPublishedBy any         //
+	PublishedAt         *gtime.Time //
 }

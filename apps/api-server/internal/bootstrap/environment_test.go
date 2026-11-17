@@ -18,10 +18,10 @@ func TestLoadLocalEnvironmentOverridesProcessEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := os.Getenv("DB_HOST"); got != "local-db.example.com" {
-		t.Fatalf("DB_HOST = %q", got)
+		t.Fatalf("测试未通过：参数1=%q", got)
 	}
 	if got := os.Getenv("DB_PASSWORD"); got != "local-secret!value" {
-		t.Fatalf("DB_PASSWORD was not loaded from local file")
+		t.Fatalf("测试未通过")
 	}
 }
 
@@ -37,6 +37,6 @@ func TestLoadLocalEnvironmentRejectsInvalidFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := loadLocalEnvironment(path); err == nil {
-		t.Fatal("invalid .env was accepted")
+		t.Fatal("测试未通过")
 	}
 }

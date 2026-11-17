@@ -29,6 +29,7 @@ type Orders struct {
 	TotalAmount         int64       `json:"totalAmount"         orm:"total_amount"          ` //
 	Note                string      `json:"note"                orm:"note"                  ` //
 	CreatedBy           string      `json:"createdBy"           orm:"created_by"            ` //
+	PlatformCreatedBy   string      `json:"platformCreatedBy"   orm:"platform_created_by"   ` //
 	ConfirmedAt         *gtime.Time `json:"confirmedAt"         orm:"confirmed_at"          ` //
 	CompletedAt         *gtime.Time `json:"completedAt"         orm:"completed_at"          ` //
 	CanceledAt          *gtime.Time `json:"canceledAt"          orm:"canceled_at"           ` //

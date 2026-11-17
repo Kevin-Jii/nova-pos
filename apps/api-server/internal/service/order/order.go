@@ -1,4 +1,4 @@
-// Package order implements order creation and pricing without persistence details.
+// Package order 实现不涉及持久化细节的订单创建和计价。
 package order
 
 import (
@@ -29,7 +29,12 @@ const (
 	PermissionReturn   = "order.return"
 )
 
-type Actor struct{ TenantID, UserID, StoreID string }
+type Actor struct {
+	TenantID        string
+	UserID          string
+	PlatformAdminID string
+	StoreID         string
+}
 
 type CreateOrderInput struct {
 	OrderType     string                 `json:"orderType"`
@@ -64,10 +69,9 @@ type AuthorizationProvider interface {
 	GetAuthorization(context.Context, string, string) (identity.Authorization, error)
 }
 
-// Repository implementations must scope both methods by tenant and store.
-// CreateOrder atomically handles request idempotency, locks/validates an open
-// dining session when present, allocates the order number, and writes the
-// aggregate and event. A reused request ID with a different hash is a conflict.
+// Repository 实现必须按租户和门店限定这两个方法的作用域。CreateOrder 以原子方式处理请求幂等性；
+// 若存在开放的用餐会话，则锁定并校验该会话；随后分配订单号并写入聚合和事件。使用不同哈希复用请求 ID
+// 会产生冲突。
 type Repository interface {
 	LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error)
 	CreateOrder(context.Context, model.OrderCreateCommand) (model.OrderCreateResult, error)
@@ -97,7 +101,7 @@ var _ Port = (*Service)(nil)
 
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
-		return nil, gerror.New("order repository and authorization provider are required")
+		return nil, gerror.New("订单存储库和授权提供方不能为空")
 	}
 	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
 }
@@ -108,24 +112,26 @@ func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, ord
 	}
 	orderID, itemID, reason, requestID = strings.TrimSpace(orderID), strings.TrimSpace(itemID), strings.TrimSpace(reason), strings.TrimSpace(requestID)
 	if orderID == "" || itemID == "" || utf8.RuneCountInString(orderID) > 26 || utf8.RuneCountInString(itemID) > 26 || quantity == 0 || uint64(quantity) > math.MaxUint32 || reason == "" || utf8.RuneCountInString(reason) > 500 || requestID == "" || utf8.RuneCountInString(requestID) > 128 {
-		return model.OrderReturnItemResult{}, gerror.NewCode(consts.CodeInvalidRequest, "orderId, itemId, quantity, reason and requestId must fit their limits")
+		return model.OrderReturnItemResult{}, gerror.NewCode(consts.CodeInvalidRequest, "orderId、itemId、数量、原因和 requestId 必须符合限制")
 	}
 	canonical := struct {
-		TenantID string `json:"tenantId"`
-		StoreID  string `json:"storeId"`
-		OrderID  string `json:"orderId"`
-		ItemID   string `json:"itemId"`
-		Quantity uint   `json:"quantity"`
-		Reason   string `json:"reason"`
-	}{actor.TenantID, storeID, orderID, itemID, quantity, reason}
+		TenantID        string `json:"tenantId"`
+		StoreID         string `json:"storeId"`
+		OrderID         string `json:"orderId"`
+		ItemID          string `json:"itemId"`
+		Quantity        uint   `json:"quantity"`
+		Reason          string `json:"reason"`
+		ActorID         string `json:"actorId,omitempty"`
+		PlatformActorID string `json:"platformActorId,omitempty"`
+	}{actor.TenantID, storeID, orderID, itemID, quantity, reason, actor.UserID, actor.PlatformAdminID}
 	encoded, err := json.Marshal(canonical)
 	if err != nil {
-		return model.OrderReturnItemResult{}, gerror.WrapCode(consts.CodeInternal, err, "hash normalized return request")
+		return model.OrderReturnItemResult{}, gerror.WrapCode(consts.CodeInternal, err, "计算哈希规范化退菜请求")
 	}
 	digest := sha256.Sum256(encoded)
-	result, err := s.repository.ReturnOrderItem(ctx, model.OrderReturnItemCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, OrderItemID: itemID, Quantity: quantity, Reason: reason, ActorID: actor.UserID, RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), ReturnedAt: s.now().UTC()})
+	result, err := s.repository.ReturnOrderItem(ctx, model.OrderReturnItemCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, OrderItemID: itemID, Quantity: quantity, Reason: reason, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), ReturnedAt: s.now().UTC()})
 	if err != nil {
-		return model.OrderReturnItemResult{}, preserveCode(err, "return order item")
+		return model.OrderReturnItemResult{}, preserveCode(err, "执行退菜")
 	}
 	return result, nil
 }
@@ -138,34 +144,34 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 	input := CreateOrderInput{OrderType: model.OrderTypeTakeaway, PublicationID: "placeholder", GuestCount: 1, Items: items}
 	normalizeInput(&input)
 	if orderID == "" || utf8.RuneCountInString(orderID) > 26 {
-		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeInvalidRequest, "invalid orderId")
+		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeInvalidRequest, "orderId 无效")
 	}
 	if err := validateInput(requestID, input); err != nil {
 		return model.OrderAddItemsResult{}, err
 	}
 	orderContext, err := s.repository.LoadOrderModificationContext(ctx, actor.TenantID, storeID, orderID)
 	if err != nil {
-		return model.OrderAddItemsResult{}, preserveCode(err, "load order modification context")
+		return model.OrderAddItemsResult{}, preserveCode(err, "加载订单修改上下文")
 	}
 	if orderContext == nil {
-		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeNotFound, "order not found")
+		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeNotFound, "未找到订单")
 	}
 	if orderContext.Held || (orderContext.Status != model.OrderStatusDraft && orderContext.Status != model.OrderStatusConfirmed) {
-		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeConflict, "order does not allow added items")
+		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeConflict, "订单当前不允许加菜")
 	}
 	publication, err := s.repository.LoadPublication(ctx, actor.TenantID, storeID, orderContext.MenuPublicationID)
 	if err != nil {
-		return model.OrderAddItemsResult{}, preserveCode(err, "load order menu publication")
+		return model.OrderAddItemsResult{}, preserveCode(err, "加载订单菜单发布记录")
 	}
 	if publication == nil {
-		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeNotFound, "menu publication not found")
+		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeNotFound, "未找到菜单发布记录")
 	}
 	var snapshot model.MenuSnapshot
 	if err = json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
-		return model.OrderAddItemsResult{}, gerror.WrapCode(consts.CodeInternal, err, "decode menu publication")
+		return model.OrderAddItemsResult{}, gerror.WrapCode(consts.CodeInternal, err, "解码菜单发布记录")
 	}
 	if snapshot.SchemaVersion != 2 || snapshot.StoreID != storeID || publication.ID != orderContext.MenuPublicationID || publication.StoreID != storeID || publication.TenantID != actor.TenantID {
-		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeConflict, "order menu publication does not match the requested store or schema")
+		return model.OrderAddItemsResult{}, gerror.NewCode(consts.CodeConflict, "订单菜单发布记录与请求的门店或数据结构不匹配")
 	}
 	input.PublicationID = publication.ID
 	priced, err := s.price(actor, storeID, publication.ID, input, snapshot)
@@ -173,19 +179,21 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 		return model.OrderAddItemsResult{}, err
 	}
 	hashInput := struct {
-		TenantID string                 `json:"tenantId"`
-		StoreID  string                 `json:"storeId"`
-		OrderID  string                 `json:"orderId"`
-		Items    []CreateOrderItemInput `json:"items"`
-	}{actor.TenantID, storeID, orderID, input.Items}
+		TenantID        string                 `json:"tenantId"`
+		StoreID         string                 `json:"storeId"`
+		OrderID         string                 `json:"orderId"`
+		ActorID         string                 `json:"actorId,omitempty"`
+		PlatformActorID string                 `json:"platformActorId,omitempty"`
+		Items           []CreateOrderItemInput `json:"items"`
+	}{actor.TenantID, storeID, orderID, actor.UserID, actor.PlatformAdminID, input.Items}
 	encoded, err := json.Marshal(hashInput)
 	if err != nil {
-		return model.OrderAddItemsResult{}, gerror.WrapCode(consts.CodeInternal, err, "hash normalized add-items request")
+		return model.OrderAddItemsResult{}, gerror.WrapCode(consts.CodeInternal, err, "计算哈希规范化加菜请求")
 	}
 	digest := sha256.Sum256(encoded)
-	result, err := s.repository.AddOrderItems(ctx, model.OrderAddItemsCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ActorID: actor.UserID, RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), Items: priced.Items})
+	result, err := s.repository.AddOrderItems(ctx, model.OrderAddItemsCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), Items: priced.Items})
 	if err != nil {
-		return model.OrderAddItemsResult{}, preserveCode(err, "add order items")
+		return model.OrderAddItemsResult{}, preserveCode(err, "添加订单项")
 	}
 	return result, nil
 }
@@ -193,7 +201,7 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, orderID, toStatus string) (model.OrderTransitionResult, error) {
 	orderID, toStatus = strings.TrimSpace(orderID), strings.TrimSpace(toStatus)
 	if orderID == "" || utf8.RuneCountInString(orderID) > 26 {
-		return model.OrderTransitionResult{}, gerror.NewCode(consts.CodeInvalidRequest, "invalid orderId")
+		return model.OrderTransitionResult{}, gerror.NewCode(consts.CodeInvalidRequest, "orderId 无效")
 	}
 	permission := ""
 	switch toStatus {
@@ -204,14 +212,14 @@ func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, ord
 	case model.OrderStatusCanceled:
 		permission = PermissionCancel
 	default:
-		return model.OrderTransitionResult{}, gerror.NewCode(consts.CodeInvalidRequest, "invalid target order status")
+		return model.OrderTransitionResult{}, gerror.NewCode(consts.CodeInvalidRequest, "目标订单状态无效")
 	}
 	if err := s.authorizePermission(ctx, actor, storeID, permission); err != nil {
 		return model.OrderTransitionResult{}, err
 	}
-	result, err := s.repository.TransitionOrder(ctx, model.OrderTransitionCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ToStatus: toStatus, ActorID: actor.UserID, RequestID: ulid.Make().String(), ChangedAt: s.now().UTC()})
+	result, err := s.repository.TransitionOrder(ctx, model.OrderTransitionCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ToStatus: toStatus, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: ulid.Make().String(), ChangedAt: s.now().UTC()})
 	if err != nil {
-		return model.OrderTransitionResult{}, preserveCode(err, "transition order")
+		return model.OrderTransitionResult{}, preserveCode(err, "流转订单状态")
 	}
 	return result, nil
 }
@@ -222,11 +230,11 @@ func (s *Service) SetOrderHeld(ctx context.Context, actor Actor, storeID, orderI
 	}
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" || utf8.RuneCountInString(orderID) > 26 {
-		return model.OrderHeldResult{}, gerror.NewCode(consts.CodeInvalidRequest, "invalid orderId")
+		return model.OrderHeldResult{}, gerror.NewCode(consts.CodeInvalidRequest, "orderId 无效")
 	}
-	result, err := s.repository.SetOrderHeld(ctx, model.OrderHeldCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, Held: held, ActorID: actor.UserID, RequestID: ulid.Make().String()})
+	result, err := s.repository.SetOrderHeld(ctx, model.OrderHeldCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, Held: held, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: ulid.Make().String()})
 	if err != nil {
-		return model.OrderHeldResult{}, preserveCode(err, "set order held state")
+		return model.OrderHeldResult{}, preserveCode(err, "设置订单挂起状态")
 	}
 	return result, nil
 }
@@ -242,29 +250,29 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 	}
 	publication, err := s.repository.LoadPublication(ctx, actor.TenantID, storeID, input.PublicationID)
 	if err != nil {
-		return model.OrderCreateResult{}, preserveCode(err, "load menu publication")
+		return model.OrderCreateResult{}, preserveCode(err, "加载菜单发布记录")
 	}
 	if publication == nil {
-		return model.OrderCreateResult{}, gerror.NewCode(consts.CodeNotFound, "menu publication not found")
+		return model.OrderCreateResult{}, gerror.NewCode(consts.CodeNotFound, "未找到菜单发布记录")
 	}
 	var snapshot model.MenuSnapshot
 	if err = json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
-		return model.OrderCreateResult{}, gerror.WrapCode(consts.CodeInternal, err, "decode menu publication")
+		return model.OrderCreateResult{}, gerror.WrapCode(consts.CodeInternal, err, "解码菜单发布记录")
 	}
 	if snapshot.SchemaVersion != 2 || snapshot.StoreID != storeID || publication.ID != input.PublicationID || publication.StoreID != storeID || publication.TenantID != actor.TenantID {
-		return model.OrderCreateResult{}, gerror.NewCode(consts.CodeConflict, "menu publication does not match the requested store or schema")
+		return model.OrderCreateResult{}, gerror.NewCode(consts.CodeConflict, "菜单发布记录与请求的门店或数据结构不匹配")
 	}
 	order, err := s.price(actor, storeID, publication.ID, input, snapshot)
 	if err != nil {
 		return model.OrderCreateResult{}, err
 	}
-	hash, err := requestHash(actor.TenantID, storeID, input)
+	hash, err := requestHash(actor, storeID, input)
 	if err != nil {
-		return model.OrderCreateResult{}, gerror.WrapCode(consts.CodeInternal, err, "hash normalized order request")
+		return model.OrderCreateResult{}, gerror.WrapCode(consts.CodeInternal, err, "计算哈希规范化订单请求")
 	}
-	result, err := s.repository.CreateOrder(ctx, model.OrderCreateCommand{RequestID: requestID, RequestSHA256: hash, Order: order})
+	result, err := s.repository.CreateOrder(ctx, model.OrderCreateCommand{RequestID: requestID, RequestSHA256: hash, PlatformActorID: actor.PlatformAdminID, Order: order})
 	if err != nil {
-		return model.OrderCreateResult{}, preserveCode(err, "create order")
+		return model.OrderCreateResult{}, preserveCode(err, "创建订单")
 	}
 	return result, nil
 }
@@ -313,42 +321,42 @@ func normalizeInput(in *CreateOrderInput) {
 func validateInput(requestID string, in CreateOrderInput) error {
 	requestID = strings.TrimSpace(requestID)
 	if requestID == "" || utf8.RuneCountInString(requestID) > 128 || in.PublicationID == "" || utf8.RuneCountInString(in.PublicationID) > 26 || len(in.Items) == 0 || utf8.RuneCountInString(in.Note) > 1000 || in.GuestCount == 0 || in.GuestCount > 65535 {
-		return gerror.NewCode(consts.CodeInvalidRequest, "requestId, publicationId, guestCount, items and note must fit their limits")
+		return gerror.NewCode(consts.CodeInvalidRequest, "requestId、publicationId、guestCount、订单项和备注必须符合限制")
 	}
 	switch in.OrderType {
 	case model.OrderTypeDineIn:
 		if in.SessionID == "" || utf8.RuneCountInString(in.SessionID) > 26 {
-			return gerror.NewCode(consts.CodeInvalidRequest, "dine-in orders require a valid sessionId")
+			return gerror.NewCode(consts.CodeInvalidRequest, "堂食订单必须提供有效的 sessionId")
 		}
 	case model.OrderTypeTakeaway, model.OrderTypeQuickSale:
 		if in.SessionID != "" {
-			return gerror.NewCode(consts.CodeInvalidRequest, "only dine-in orders may specify sessionId")
+			return gerror.NewCode(consts.CodeInvalidRequest, "只有堂食订单可以指定 sessionId")
 		}
 	default:
-		return gerror.NewCode(consts.CodeInvalidRequest, "invalid orderType")
+		return gerror.NewCode(consts.CodeInvalidRequest, "orderType 无效")
 	}
 	for _, item := range in.Items {
 		if item.SKUID == "" || utf8.RuneCountInString(item.SKUID) > 26 || item.Quantity == 0 || uint64(item.Quantity) > math.MaxUint32 || utf8.RuneCountInString(item.Note) > 500 {
-			return gerror.NewCode(consts.CodeInvalidRequest, "each item requires a valid skuId, positive quantity and valid note")
+			return gerror.NewCode(consts.CodeInvalidRequest, "每个订单项都必须包含有效的 skuId、正数数量和有效备注")
 		}
 		seenModifiers, seenCombo := map[string]struct{}{}, map[string]struct{}{}
 		for _, selection := range item.Modifiers {
 			key := selection.GroupID + "\x00" + selection.ModifierID
 			if selection.GroupID == "" || selection.ModifierID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.ModifierID) > 26 {
-				return gerror.NewCode(consts.CodeInvalidRequest, "invalid modifier selection")
+				return gerror.NewCode(consts.CodeInvalidRequest, "加料选择无效")
 			}
 			if _, exists := seenModifiers[key]; exists {
-				return gerror.NewCode(consts.CodeInvalidRequest, "duplicate modifier selection")
+				return gerror.NewCode(consts.CodeInvalidRequest, "加料选项重复")
 			}
 			seenModifiers[key] = struct{}{}
 		}
 		for _, selection := range item.Combo {
 			key := selection.GroupID + "\x00" + selection.OptionID
 			if selection.GroupID == "" || selection.OptionID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.OptionID) > 26 {
-				return gerror.NewCode(consts.CodeInvalidRequest, "invalid combo selection")
+				return gerror.NewCode(consts.CodeInvalidRequest, "套餐选择无效")
 			}
 			if _, exists := seenCombo[key]; exists {
-				return gerror.NewCode(consts.CodeInvalidRequest, "duplicate combo selection")
+				return gerror.NewCode(consts.CodeInvalidRequest, "套餐选项重复")
 			}
 			seenCombo[key] = struct{}{}
 		}
@@ -356,12 +364,14 @@ func validateInput(requestID string, in CreateOrderInput) error {
 	return nil
 }
 
-func requestHash(tenantID, storeID string, in CreateOrderInput) (string, error) {
+func requestHash(actor Actor, storeID string, in CreateOrderInput) (string, error) {
 	canonical := struct {
-		TenantID string           `json:"tenantId"`
-		StoreID  string           `json:"storeId"`
-		Input    CreateOrderInput `json:"input"`
-	}{tenantID, storeID, in}
+		TenantID        string           `json:"tenantId"`
+		StoreID         string           `json:"storeId"`
+		ActorID         string           `json:"actorId,omitempty"`
+		PlatformActorID string           `json:"platformActorId,omitempty"`
+		Input           CreateOrderInput `json:"input"`
+	}{actor.TenantID, storeID, actor.UserID, actor.PlatformAdminID, in}
 	encoded, err := json.Marshal(canonical)
 	if err != nil {
 		return "", err
@@ -376,7 +386,7 @@ func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrd
 		for _, product := range category.Products {
 			for _, sku := range product.SKUs {
 				if _, duplicate := products[sku.ID]; duplicate {
-					return model.Order{}, gerror.NewCode(consts.CodeConflict, "publication contains duplicate SKU")
+					return model.Order{}, gerror.NewCode(consts.CodeConflict, "发布菜单包含重复 SKU")
 				}
 				products[sku.ID] = product
 			}
@@ -387,7 +397,7 @@ func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrd
 	for index, requested := range in.Items {
 		product, ok := products[requested.SKUID]
 		if !ok {
-			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "SKU is not present in the publication")
+			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "发布菜单中不存在该 SKU")
 		}
 		var sku model.DraftMenuSKU
 		for _, candidate := range product.SKUs {
@@ -397,10 +407,10 @@ func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrd
 			}
 		}
 		if !sku.Available {
-			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "SKU is unavailable")
+			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "SKU 不可用")
 		}
 		if sku.FinalPriceAmount < 0 {
-			return model.Order{}, gerror.NewCode(consts.CodeConflict, "publication contains a negative SKU price")
+			return model.Order{}, gerror.NewCode(consts.CodeConflict, "发布菜单包含负数 SKU 价格")
 		}
 		specs, err := buildSpecs(product, sku)
 		if err != nil {
@@ -432,19 +442,19 @@ func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrd
 		}
 		lineTotal, ok = safeAdd(lineTotal, comboAmount)
 		if !ok || lineTotal < 0 {
-			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "item total must not be negative")
+			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "订单项总额不能为负数")
 		}
 		subtotal, ok = safeAdd(subtotal, lineTotal)
 		if !ok {
 			return model.Order{}, amountOverflow()
 		}
-		items = append(items, model.OrderItem{ID: s.newID(), LineNo: uint(index + 1), SKUID: sku.ID, ProductCode: product.Code, ProductName: product.Name, SKUCode: sku.Code, SKUName: sku.Name, SpecSnapshot: specs, ModifierSnapshot: modifiers, ComboSnapshot: combos, Quantity: requested.Quantity, UnitPriceAmount: sku.FinalPriceAmount, ModifierAmount: modifierAmount, ComboDeltaAmount: comboAmount, DiscountAmount: 0, TotalAmount: lineTotal, Status: model.OrderItemStatusActive, Note: requested.Note, CreatedBy: actor.UserID})
+		items = append(items, model.OrderItem{ID: s.newID(), LineNo: uint(index + 1), SKUID: sku.ID, ProductCode: product.Code, ProductName: product.Name, SKUCode: sku.Code, SKUName: sku.Name, SpecSnapshot: specs, ModifierSnapshot: modifiers, ComboSnapshot: combos, Quantity: requested.Quantity, UnitPriceAmount: sku.FinalPriceAmount, ModifierAmount: modifierAmount, ComboDeltaAmount: comboAmount, DiscountAmount: 0, TotalAmount: lineTotal, Status: model.OrderItemStatusActive, Note: requested.Note, CreatedBy: actor.UserID, PlatformCreatedBy: actor.PlatformAdminID})
 	}
 	fulfillment := model.OrderTypeTakeaway
 	if in.OrderType == model.OrderTypeDineIn {
 		fulfillment = model.OrderTypeDineIn
 	}
-	return model.Order{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, OrderType: in.OrderType, FulfillmentType: fulfillment, DiningSessionID: in.SessionID, MenuPublicationID: publicationID, Status: model.OrderStatusDraft, GuestCount: in.GuestCount, SubtotalAmount: subtotal, TotalAmount: subtotal, Note: in.Note, CreatedBy: actor.UserID, CreatedAt: s.now().UTC(), Items: items}, nil
+	return model.Order{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, OrderType: in.OrderType, FulfillmentType: fulfillment, DiningSessionID: in.SessionID, MenuPublicationID: publicationID, Status: model.OrderStatusDraft, GuestCount: in.GuestCount, SubtotalAmount: subtotal, TotalAmount: subtotal, Note: in.Note, CreatedBy: actor.UserID, PlatformCreatedBy: actor.PlatformAdminID, CreatedAt: s.now().UTC(), Items: items}, nil
 }
 
 func buildSpecs(product model.DraftMenuProduct, sku model.DraftMenuSKU) ([]model.OrderItemSpec, error) {
@@ -458,7 +468,7 @@ func buildSpecs(product model.DraftMenuProduct, sku model.DraftMenuSKU) ([]model
 	for _, id := range sku.SpecValueIDs {
 		value, ok := values[id]
 		if !ok {
-			return nil, gerror.NewCode(consts.CodeConflict, "publication SKU references an unknown specification value")
+			return nil, gerror.NewCode(consts.CodeConflict, "发布菜单中的 SKU 引用了未知规格值")
 		}
 		result = append(result, value)
 	}
@@ -473,7 +483,7 @@ func buildModifiers(product model.DraftMenuProduct, requested []ModifierSelectio
 	}
 	for _, selection := range requested {
 		if _, ok := groups[selection.GroupID]; !ok {
-			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "modifier group is not valid for product")
+			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "加料组不适用于该商品")
 		}
 		byGroup[selection.GroupID] = append(byGroup[selection.GroupID], selection)
 	}
@@ -490,10 +500,10 @@ func buildModifiers(product model.DraftMenuProduct, requested []ModifierSelectio
 		for _, selection := range selections {
 			modifier, ok := mods[selection.ModifierID]
 			if !ok {
-				return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "modifier is not valid for group")
+				return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "加料项不属于该分组")
 			}
 			if !group.AllowRepeat && selection.Quantity != 1 {
-				return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "modifier group does not allow repeats")
+				return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "加料组不允许重复选择")
 			}
 			count += uint64(selection.Quantity)
 			if count > math.MaxUint32 {
@@ -510,7 +520,7 @@ func buildModifiers(product model.DraftMenuProduct, requested []ModifierSelectio
 			snapshot.Selections = append(snapshot.Selections, model.OrderItemModifier{ModifierID: modifier.ID, Code: modifier.Code, Name: modifier.Name, Quantity: selection.Quantity, PriceAmount: modifier.PriceAmount})
 		}
 		if count < uint64(group.MinSelect) || count > uint64(group.MaxSelect) {
-			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "modifier selection count is outside group limits")
+			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "加料选择数量超出分组限制")
 		}
 		if len(snapshot.Selections) > 0 {
 			result = append(result, snapshot)
@@ -522,12 +532,12 @@ func buildModifiers(product model.DraftMenuProduct, requested []ModifierSelectio
 func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput) ([]model.OrderItemComboGroup, int64, error) {
 	if product.ProductType != "combo" {
 		if len(requested) != 0 {
-			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "non-combo product cannot have combo selections")
+			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "非套餐商品不能包含套餐选择")
 		}
 		return []model.OrderItemComboGroup{}, 0, nil
 	}
 	if product.Combo == nil {
-		return nil, 0, gerror.NewCode(consts.CodeConflict, "combo product has no combo definition")
+		return nil, 0, gerror.NewCode(consts.CodeConflict, "套餐商品没有套餐定义")
 	}
 	byGroup := make(map[string][]ComboSelectionInput)
 	groups := make(map[string]model.DraftMenuComboGroup)
@@ -536,7 +546,7 @@ func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput)
 	}
 	for _, selection := range requested {
 		if _, ok := groups[selection.GroupID]; !ok {
-			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "combo group is not valid for product")
+			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "套餐组不适用于该商品")
 		}
 		byGroup[selection.GroupID] = append(byGroup[selection.GroupID], selection)
 	}
@@ -553,7 +563,7 @@ func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput)
 		for _, selection := range selections {
 			option, ok := options[selection.OptionID]
 			if !ok || !option.Available {
-				return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "combo option is invalid or unavailable")
+				return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "套餐选项无效或不可用")
 			}
 			count += uint64(selection.Quantity)
 			if count > math.MaxUint32 {
@@ -570,7 +580,7 @@ func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput)
 			snapshot.Selections = append(snapshot.Selections, model.OrderItemComboOption{OptionID: option.ID, SKUID: option.SKUID, ProductCode: option.ProductCode, ProductName: option.ProductName, SKUCode: option.Code, SKUName: option.Name, Quantity: selection.Quantity, PriceDeltaAmount: option.PriceDeltaAmount})
 		}
 		if count < uint64(group.MinSelect) || count > uint64(group.MaxSelect) {
-			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "combo selection count is outside group limits")
+			return nil, 0, gerror.NewCode(consts.CodeInvalidRequest, "套餐选择数量超出分组限制")
 		}
 		result = append(result, snapshot)
 	}
@@ -582,15 +592,23 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID string) er
 }
 
 func (s *Service) authorizePermission(ctx context.Context, actor Actor, storeID, requiredPermission string) error {
-	if actor.TenantID == "" || actor.UserID == "" {
+	if actor.TenantID == "" {
 		return gerror.NewCode(consts.CodeUnauthenticated)
 	}
+	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
+	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
+	if !isTenantUser && !isPlatformAdmin {
+		return gerror.NewCode(consts.CodeForbidden, "订单操作身份无效")
+	}
 	if actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
-		return gerror.NewCode(consts.CodeForbidden, "selected store does not match request store")
+		return gerror.NewCode(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
+	}
+	if isPlatformAdmin {
+		return nil
 	}
 	authorization, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
-		return preserveCode(err, "load fresh authorization")
+		return preserveCode(err, "加载最新授权信息")
 	}
 	storeOK, permissionOK := false, false
 	for _, store := range authorization.Stores {
@@ -628,7 +646,7 @@ func safeMul(a, b int64) (int64, bool) {
 	return v, v/b == a
 }
 func amountOverflow() error {
-	return gerror.NewCode(consts.CodeInvalidRequest, "amount exceeds supported range")
+	return gerror.NewCode(consts.CodeInvalidRequest, "金额超出支持范围")
 }
 func preserveCode(err error, message string) error {
 	if err == nil {

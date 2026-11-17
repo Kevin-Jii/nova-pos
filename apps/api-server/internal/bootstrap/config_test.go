@@ -9,7 +9,7 @@ func TestLoadAuthConfigRequiresProductionSecret(t *testing.T) {
 	t.Setenv("NOVA_POS_ENV", "production")
 	t.Setenv("NOVA_POS_AUTH_SECRET", "")
 	if _, err := LoadAuthConfig(context.Background()); err == nil {
-		t.Fatal("production accepted development-only auth secret")
+		t.Fatal("测试未通过")
 	}
 }
 
@@ -21,6 +21,6 @@ func TestLoadAuthConfigUsesEnvironmentSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	if config.Secret != "production-secret-with-at-least-32-bytes" {
-		t.Fatal("environment auth secret was not used")
+		t.Fatal("测试未通过")
 	}
 }

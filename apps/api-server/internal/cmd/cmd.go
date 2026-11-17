@@ -11,12 +11,18 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"api-server/internal/bootstrap"
+	"api-server/internal/cmd/swaggerui"
 	adminController "api-server/internal/controller/admin"
 	authController "api-server/internal/controller/auth"
 	catalogController "api-server/internal/controller/catalog"
 	diningController "api-server/internal/controller/dining"
 	financeController "api-server/internal/controller/finance"
 	orderController "api-server/internal/controller/order"
+	platformController "api-server/internal/controller/platform"
+	platformCatalogController "api-server/internal/controller/platformcatalog"
+	platformDiningController "api-server/internal/controller/platformdining"
+	platformOrderController "api-server/internal/controller/platformorder"
+	storeController "api-server/internal/controller/store"
 	"api-server/internal/controller/system"
 	catalogService "api-server/internal/service/catalog"
 	diningService "api-server/internal/service/dining"
@@ -24,30 +30,39 @@ import (
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
+	storeService "api-server/internal/service/store"
 )
 
 var (
 	Main = gcmd.Command{
 		Name:  "main",
 		Usage: "main",
-		Brief: "start http server",
+		Brief: "启动 HTTP 服务",
 		Func: func(ctx context.Context, parser *gcmd.Parser) (err error) {
 			var (
 				authConfig           bootstrap.AuthConfig
 				tokens               *identity.TokenManager
+				platformTokens       *identity.TokenManager
 				repository           = identity.NewMySQLRepository()
 				authService          *identity.AuthenticationService
+				platformAuthService  *identity.PlatformAuthenticationService
+				platformManagement   *identity.PlatformManagementService
 				authorizationService *identity.AuthorizationService
 				userManagement       *identity.UserManagementService
+				roleManagement       *identity.RoleManagementService
 				catalog              *catalogService.Service
 				dining               *diningService.Service
 				finance              *financeService.Service
 				orders               *orderService.Service
+				stores               *storeService.Service
 			)
 			if authConfig, err = bootstrap.LoadAuthConfig(ctx); err != nil {
 				return err
 			}
 			if tokens, err = identity.NewTokenManager(authConfig.Issuer, authConfig.Audience, authConfig.Secret, authConfig.AccessTTL); err != nil {
+				return err
+			}
+			if platformTokens, err = identity.NewTokenManager(authConfig.Issuer, authConfig.PlatformAudience, authConfig.Secret, authConfig.AccessTTL); err != nil {
 				return err
 			}
 			if authorizationService, err = identity.NewAuthorizationService(repository); err != nil {
@@ -56,7 +71,16 @@ var (
 			if authService, err = identity.NewAuthenticationService(repository, tokens, authConfig.RefreshTTL, repository); err != nil {
 				return err
 			}
+			if platformAuthService, err = identity.NewPlatformAuthenticationService(repository, platformTokens, authConfig.RefreshTTL); err != nil {
+				return err
+			}
+			if platformManagement, err = identity.NewPlatformManagementService(repository); err != nil {
+				return err
+			}
 			if userManagement, err = identity.NewUserManagementService(repository, authorizationService); err != nil {
+				return err
+			}
+			if roleManagement, err = identity.NewRoleManagementService(repository, authorizationService); err != nil {
 				return err
 			}
 			if catalog, err = catalogService.NewService(catalogService.NewMySQLRepository(), authorizationService); err != nil {
@@ -71,19 +95,31 @@ var (
 			if orders, err = orderService.NewService(orderService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
+			if stores, err = storeService.NewService(storeService.NewMySQLRepository(), authorizationService); err != nil {
+				return err
+			}
 
 			s := g.Server()
+			// API 文档资源随二进制发布，避免外部 CDN 不可用时 Swagger 显示空白页。
+			s.SetSwaggerUITemplate(swaggerui.Template)
+			s.BindHandler("GET:/swagger-assets/redoc.standalone.js", func(r *ghttp.Request) {
+				r.Response.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+				r.Response.Write(swaggerui.RedocJavaScript)
+			})
 			s.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
 			s.Group("/", func(group *ghttp.RouterGroup) {
-				group.Bind(system.NewV1(), authController.NewPublicV1(authService))
+				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
-					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders))
+					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders), storeController.NewV1(stores))
+				})
+				group.Group("/", func(platformProtected *ghttp.RouterGroup) {
+					platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
+					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
 				})
 			})
 
-			// MCP is mounted on the same GoFrame HTTP server so local AI clients
-			// can inspect the cloud API without introducing another process.
+			// MCP 挂载在同一个 GoFrame HTTP 服务上，使本地 AI 客户端无需新增进程即可检查云端 API。
 			s.BindHandler("/mcp", ghttp.WrapH(newMCPServer()))
 			s.Run()
 			return nil
@@ -99,24 +135,24 @@ func newMCPServer() *server.StreamableHTTPServer {
 
 	mcpServer.AddTool(mcp.NewTool(
 		"health_check",
-		mcp.WithDescription("Check the Nova POS GoFrame API service status."),
+		mcp.WithDescription("检查 Nova POS GoFrame API 服务状态。"),
 	), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		return mcp.NewToolResultText("Nova POS API is healthy"), nil
+		return mcp.NewToolResultText("Nova POS API 运行正常"), nil
 	})
 
 	mcpServer.AddTool(mcp.NewTool(
 		"add",
-		mcp.WithDescription("Add two numbers; useful for verifying MCP connectivity."),
-		mcp.WithNumber("a", mcp.Required(), mcp.Description("First number")),
-		mcp.WithNumber("b", mcp.Required(), mcp.Description("Second number")),
+		mcp.WithDescription("将两个数字相加，用于验证 MCP 连接。"),
+		mcp.WithNumber("a", mcp.Required(), mcp.Description("第一个数字")),
+		mcp.WithNumber("b", mcp.Required(), mcp.Description("第二个数字")),
 	), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		a, err := request.RequireFloat("a")
 		if err != nil {
-			return mcp.NewToolResultError("invalid a: " + err.Error()), nil
+			return mcp.NewToolResultError("参数 a 无效：" + err.Error()), nil
 		}
 		b, err := request.RequireFloat("b")
 		if err != nil {
-			return mcp.NewToolResultError("invalid b: " + err.Error()), nil
+			return mcp.NewToolResultError("参数 b 无效：" + err.Error()), nil
 		}
 		return mcp.NewToolResultText(fmt.Sprintf("%v + %v = %v", a, b, a+b)), nil
 	})

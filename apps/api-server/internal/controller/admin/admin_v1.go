@@ -17,7 +17,7 @@ func (c *ControllerV1) ListUsers(ctx context.Context, req *v1.ListUsersReq) (*v1
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.ListUsers(ctx, actor, identity.ListManagedUsersInput{Keyword: req.Keyword, Status: req.Status, Page: req.Page, PageSize: req.PageSize})
+	result, err := c.users.ListUsers(ctx, actor, identity.ListManagedUsersInput{Keyword: req.Keyword, Status: req.Status, Page: req.Page, PageSize: req.PageSize})
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func (c *ControllerV1) GetUser(ctx context.Context, req *v1.GetUserReq) (*v1.Get
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.GetUser(ctx, actor, req.UserID)
+	result, err := c.users.GetUser(ctx, actor, req.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (c *ControllerV1) CreateUser(ctx context.Context, req *v1.CreateUserReq) (*
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.CreateUser(ctx, actor, identity.CreateManagedUserInput{Username: req.Username, DisplayName: req.DisplayName, Phone: req.Phone, Password: req.Password, RoleIDs: req.RoleIDs, StoreIDs: req.StoreIDs, RequestID: requestID(ctx)})
+	result, err := c.users.CreateUser(ctx, actor, identity.CreateManagedUserInput{Username: req.Username, DisplayName: req.DisplayName, Phone: req.Phone, Password: req.Password, RoleIDs: req.RoleIDs, StoreIDs: req.StoreIDs, RequestID: requestID(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +53,7 @@ func (c *ControllerV1) UpdateUser(ctx context.Context, req *v1.UpdateUserReq) (*
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.UpdateUser(ctx, actor, req.UserID, identity.UpdateManagedUserInput{DisplayName: req.DisplayName, Phone: req.Phone, RequestID: requestID(ctx)})
+	result, err := c.users.UpdateUser(ctx, actor, req.UserID, identity.UpdateManagedUserInput{DisplayName: req.DisplayName, Phone: req.Phone, RequestID: requestID(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (c *ControllerV1) SetUserStatus(ctx context.Context, req *v1.SetUserStatusR
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.SetStatus(ctx, actor, req.UserID, req.Status, requestID(ctx))
+	result, err := c.users.SetStatus(ctx, actor, req.UserID, req.Status, requestID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (c *ControllerV1) ResetUserPassword(ctx context.Context, req *v1.ResetUserP
 	if err != nil {
 		return nil, err
 	}
-	if err = c.service.ResetPassword(ctx, actor, req.UserID, req.Password, requestID(ctx)); err != nil {
+	if err = c.users.ResetPassword(ctx, actor, req.UserID, req.Password, requestID(ctx)); err != nil {
 		return nil, err
 	}
 	return &v1.ResetUserPasswordRes{RevokedSessions: true}, nil
@@ -87,7 +87,7 @@ func (c *ControllerV1) ReplaceUserRoles(ctx context.Context, req *v1.ReplaceUser
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.ReplaceRoles(ctx, actor, req.UserID, req.RoleIDs, requestID(ctx))
+	result, err := c.users.ReplaceRoles(ctx, actor, req.UserID, req.RoleIDs, requestID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (c *ControllerV1) ReplaceUserStores(ctx context.Context, req *v1.ReplaceUse
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.ReplaceStores(ctx, actor, req.UserID, req.StoreIDs, requestID(ctx))
+	result, err := c.users.ReplaceStores(ctx, actor, req.UserID, req.StoreIDs, requestID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (c *ControllerV1) ListRoleOptions(ctx context.Context, _ *v1.ListRoleOption
 	if err != nil {
 		return nil, err
 	}
-	items, err := c.service.ListRoles(ctx, actor)
+	items, err := c.users.ListRoles(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (c *ControllerV1) ListStoreOptions(ctx context.Context, _ *v1.ListStoreOpti
 	if err != nil {
 		return nil, err
 	}
-	items, err := c.service.ListStores(ctx, actor)
+	items, err := c.users.ListStores(ctx, actor)
 	if err != nil {
 		return nil, err
 	}

@@ -21,28 +21,30 @@ type StoreMenuPublicationsDao struct {
 
 // StoreMenuPublicationsColumns defines and stores column names for the table store_menu_publications.
 type StoreMenuPublicationsColumns struct {
-	Id             string //
-	TenantId       string //
-	StoreId        string //
-	Version        string //
-	IdempotencyKey string //
-	Snapshot       string //
-	SnapshotSha256 string //
-	PublishedBy    string //
-	PublishedAt    string //
+	Id                  string //
+	TenantId            string //
+	StoreId             string //
+	Version             string //
+	IdempotencyKey      string //
+	Snapshot            string //
+	SnapshotSha256      string //
+	PublishedBy         string //
+	PlatformPublishedBy string //
+	PublishedAt         string //
 }
 
 // storeMenuPublicationsColumns holds the columns for the table store_menu_publications.
 var storeMenuPublicationsColumns = StoreMenuPublicationsColumns{
-	Id:             "id",
-	TenantId:       "tenant_id",
-	StoreId:        "store_id",
-	Version:        "version",
-	IdempotencyKey: "idempotency_key",
-	Snapshot:       "snapshot",
-	SnapshotSha256: "snapshot_sha256",
-	PublishedBy:    "published_by",
-	PublishedAt:    "published_at",
+	Id:                  "id",
+	TenantId:            "tenant_id",
+	StoreId:             "store_id",
+	Version:             "version",
+	IdempotencyKey:      "idempotency_key",
+	Snapshot:            "snapshot",
+	SnapshotSha256:      "snapshot_sha256",
+	PublishedBy:         "published_by",
+	PlatformPublishedBy: "platform_published_by",
+	PublishedAt:         "published_at",
 }
 
 // NewStoreMenuPublicationsDao creates and returns a new DAO object for table data access.

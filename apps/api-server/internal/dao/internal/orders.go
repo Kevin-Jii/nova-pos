@@ -40,6 +40,7 @@ type OrdersColumns struct {
 	TotalAmount         string //
 	Note                string //
 	CreatedBy           string //
+	PlatformCreatedBy   string //
 	ConfirmedAt         string //
 	CompletedAt         string //
 	CanceledAt          string //
@@ -68,6 +69,7 @@ var ordersColumns = OrdersColumns{
 	TotalAmount:         "total_amount",
 	Note:                "note",
 	CreatedBy:           "created_by",
+	PlatformCreatedBy:   "platform_created_by",
 	ConfirmedAt:         "confirmed_at",
 	CompletedAt:         "completed_at",
 	CanceledAt:          "canceled_at",

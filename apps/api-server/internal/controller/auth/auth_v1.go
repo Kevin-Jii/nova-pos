@@ -16,12 +16,11 @@ import (
 func (c *PublicControllerV1) Login(ctx context.Context, req *v1.LoginReq) (*v1.LoginRes, error) {
 	httpRequest := g.RequestFromCtx(ctx)
 	user, tokens, err := c.authentication.Login(ctx, identity.LoginInput{
-		TenantCode: req.TenantCode,
-		Username:   req.Username,
-		Password:   req.Password,
-		DeviceID:   req.DeviceID,
-		UserAgent:  httpRequest.Header.Get("User-Agent"),
-		IPAddress:  httpRequest.GetClientIp(),
+		Username:  req.Username,
+		Password:  req.Password,
+		DeviceID:  req.DeviceID,
+		UserAgent: httpRequest.Header.Get("User-Agent"),
+		IPAddress: httpRequest.GetClientIp(),
 	})
 	if err != nil {
 		return nil, err

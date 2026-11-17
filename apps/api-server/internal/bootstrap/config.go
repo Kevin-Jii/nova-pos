@@ -1,4 +1,4 @@
-// Package bootstrap initializes configuration before framework components are created.
+// Package bootstrap 在创建框架组件之前初始化配置。
 package bootstrap
 
 import (

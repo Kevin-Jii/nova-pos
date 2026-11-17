@@ -1,4 +1,4 @@
-// Package migration owns versioned cloud database schema migrations.
+// Package migration 管理带版本的云端数据库结构迁移。
 package migration
 
 import (
@@ -11,32 +11,32 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// Files contains immutable, ordered SQL migrations.
+// Files 包含不可变且有序的 SQL 迁移。
 //
 //go:embed sql/*.sql
 var Files embed.FS
 
-// Open validates connectivity and configures a MySQL handle suitable for migrations.
+// Open 验证连接并配置适用于迁移的 MySQL 句柄。
 func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 	if dsn == "" {
 		return nil, fmt.Errorf("数据库 DSN 不能为空")
 	}
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open database: %w", err)
+		return nil, fmt.Errorf("打开数据库：%w", err)
 	}
 	if err = db.PingContext(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("connect database: %w", err)
+		return nil, fmt.Errorf("连接数据库：%w", err)
 	}
 	return db, nil
 }
 
-// Run executes a goose command against the embedded migration files.
+// Run 对嵌入的迁移文件执行 goose 命令。
 func Run(_ context.Context, db *sql.DB, command string) error {
 	goose.SetBaseFS(Files)
 	if err := goose.SetDialect("mysql"); err != nil {
-		return fmt.Errorf("set migration dialect: %w", err)
+		return fmt.Errorf("设置迁移方言：%w", err)
 	}
 	switch command {
 	case "up":
@@ -46,6 +46,6 @@ func Run(_ context.Context, db *sql.DB, command string) error {
 	case "status":
 		return goose.Status(db, "sql")
 	default:
-		return fmt.Errorf("unsupported migration command %q (use up, down or status)", command)
+		return fmt.Errorf("不支持迁移命令 %q（请使用 up、down 或 status）", command)
 	}
 }

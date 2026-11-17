@@ -42,14 +42,14 @@ type repo struct {
 func (r *repo) ListAreas(context.Context, string, string) ([]model.DiningArea, error) {
 	return r.areas, nil
 }
-func (r *repo) CreateArea(_ context.Context, v model.DiningArea) error {
+func (r *repo) CreateArea(_ context.Context, v model.DiningArea, _ string) error {
 	r.areas = append(r.areas, v)
 	return nil
 }
 func (r *repo) ListTables(context.Context, string, string, string) ([]model.DiningTable, error) {
 	return r.tables, nil
 }
-func (r *repo) CreateTable(_ context.Context, v model.DiningTable) error {
+func (r *repo) CreateTable(_ context.Context, v model.DiningTable, _ string) error {
 	r.tables = append(r.tables, v)
 	return nil
 }
@@ -57,7 +57,7 @@ func (r *repo) OpenSession(_ context.Context, v model.DiningSession) error {
 	r.sessions[v.ID] = v
 	return nil
 }
-func (r *repo) CloseSession(_ context.Context, _, _, id, user string, at time.Time) (*model.DiningSession, error) {
+func (r *repo) CloseSession(_ context.Context, _, _, id, user, platformUser string, at time.Time) (*model.DiningSession, error) {
 	v, ok := r.sessions[id]
 	if !ok {
 		return nil, nil
@@ -89,7 +89,7 @@ func call(t *testing.T, method, url, token, body string) (int, envelope) {
 	b, _ := io.ReadAll(res.Body)
 	var out envelope
 	if e = json.Unmarshal(b, &out); e != nil {
-		t.Fatalf("body=%s err=%v", b, e)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", b, e)
 	}
 	return res.StatusCode, out
 }
@@ -115,38 +115,38 @@ func TestDiningHTTPSelectedStoreCrossStoreAndRoutes(t *testing.T) {
 	defer server.Shutdown()
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
 	if status, out := call(t, "GET", base+"/api/v1/stores/store-1/dining/areas", "", ""); status != 401 || out.Code != 10002 {
-		t.Fatalf("unauth=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if status, out := call(t, "GET", base+"/api/v1/stores/store-1/dining/areas", "unselected", ""); status != 403 || out.Code != 10003 {
-		t.Fatalf("unselected=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if status, out := call(t, "GET", base+"/api/v1/stores/store-2/dining/areas", "x", ""); status != 403 || out.Code != 10003 {
-		t.Fatalf("cross=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	status, out := call(t, "POST", base+"/api/v1/stores/store-1/dining/areas", "x", `{"code":"main","name":"Main"}`)
 	if status != 200 || out.Code != 0 {
-		t.Fatalf("area=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var area model.DiningArea
 	_ = json.Unmarshal(out.Data, &area)
 	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/tables", "x", `{"areaId":"`+area.ID+`","code":"T1","name":"Table 1","capacity":4}`)
 	if status != 200 {
-		t.Fatalf("table=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var table model.DiningTable
 	_ = json.Unmarshal(out.Data, &table)
 	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/tables/"+table.ID+"/sessions", "x", `{"guestCount":2}`)
 	if status != 200 {
-		t.Fatalf("open=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var session model.DiningSession
 	_ = json.Unmarshal(out.Data, &session)
 	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/sessions/"+session.ID+"/close", "x", `{}`)
 	if status != 200 {
-		t.Fatalf("close=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	status, _ = call(t, "GET", base+"/api/v1/stores/store-1/dining/tables?areaId="+area.ID, "x", "")
 	if status != 200 {
-		t.Fatalf("list=%d", status)
+		t.Fatalf("测试未通过：参数1=%d", status)
 	}
 }

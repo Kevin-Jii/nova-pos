@@ -6,11 +6,12 @@ import (
 )
 
 type ControllerV1 struct {
-	service *identity.UserManagementService
+	users *identity.UserManagementService
+	roles *identity.RoleManagementService
 }
 
-func NewV1(service *identity.UserManagementService) *ControllerV1 {
-	return &ControllerV1{service: service}
+func NewV1(users *identity.UserManagementService, roles *identity.RoleManagementService) *ControllerV1 {
+	return &ControllerV1{users: users, roles: roles}
 }
 
 var _ adminAPI.IAdminV1 = (*ControllerV1)(nil)

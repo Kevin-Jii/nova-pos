@@ -21,60 +21,62 @@ type OrderItemsDao struct {
 
 // OrderItemsColumns defines and stores column names for the table order_items.
 type OrderItemsColumns struct {
-	Id               string //
-	TenantId         string //
-	StoreId          string //
-	OrderId          string //
-	BatchNo          string // incremented when dishes are added later
-	LineNo           string //
-	SkuId            string // catalog trace only; snapshots remain authoritative
-	ProductCode      string //
-	ProductName      string //
-	SkuCode          string //
-	SkuName          string //
-	SpecSnapshot     string //
-	ModifierSnapshot string //
-	ComboSnapshot    string //
-	Quantity         string //
-	UnitPriceAmount  string //
-	ModifierAmount   string //
-	ComboDeltaAmount string // minimum currency unit; may be negative
-	DiscountAmount   string //
-	TotalAmount      string //
-	Status           string // active, partially_returned, returned, canceled
-	Note             string //
-	CreatedBy        string //
-	CreatedAt        string //
-	UpdatedAt        string //
+	Id                string //
+	TenantId          string //
+	StoreId           string //
+	OrderId           string //
+	BatchNo           string // incremented when dishes are added later
+	LineNo            string //
+	SkuId             string // catalog trace only; snapshots remain authoritative
+	ProductCode       string //
+	ProductName       string //
+	SkuCode           string //
+	SkuName           string //
+	SpecSnapshot      string //
+	ModifierSnapshot  string //
+	ComboSnapshot     string //
+	Quantity          string //
+	UnitPriceAmount   string //
+	ModifierAmount    string //
+	ComboDeltaAmount  string // minimum currency unit; may be negative
+	DiscountAmount    string //
+	TotalAmount       string //
+	Status            string // active, partially_returned, returned, canceled
+	Note              string //
+	CreatedBy         string //
+	PlatformCreatedBy string //
+	CreatedAt         string //
+	UpdatedAt         string //
 }
 
 // orderItemsColumns holds the columns for the table order_items.
 var orderItemsColumns = OrderItemsColumns{
-	Id:               "id",
-	TenantId:         "tenant_id",
-	StoreId:          "store_id",
-	OrderId:          "order_id",
-	BatchNo:          "batch_no",
-	LineNo:           "line_no",
-	SkuId:            "sku_id",
-	ProductCode:      "product_code",
-	ProductName:      "product_name",
-	SkuCode:          "sku_code",
-	SkuName:          "sku_name",
-	SpecSnapshot:     "spec_snapshot",
-	ModifierSnapshot: "modifier_snapshot",
-	ComboSnapshot:    "combo_snapshot",
-	Quantity:         "quantity",
-	UnitPriceAmount:  "unit_price_amount",
-	ModifierAmount:   "modifier_amount",
-	ComboDeltaAmount: "combo_delta_amount",
-	DiscountAmount:   "discount_amount",
-	TotalAmount:      "total_amount",
-	Status:           "status",
-	Note:             "note",
-	CreatedBy:        "created_by",
-	CreatedAt:        "created_at",
-	UpdatedAt:        "updated_at",
+	Id:                "id",
+	TenantId:          "tenant_id",
+	StoreId:           "store_id",
+	OrderId:           "order_id",
+	BatchNo:           "batch_no",
+	LineNo:            "line_no",
+	SkuId:             "sku_id",
+	ProductCode:       "product_code",
+	ProductName:       "product_name",
+	SkuCode:           "sku_code",
+	SkuName:           "sku_name",
+	SpecSnapshot:      "spec_snapshot",
+	ModifierSnapshot:  "modifier_snapshot",
+	ComboSnapshot:     "combo_snapshot",
+	Quantity:          "quantity",
+	UnitPriceAmount:   "unit_price_amount",
+	ModifierAmount:    "modifier_amount",
+	ComboDeltaAmount:  "combo_delta_amount",
+	DiscountAmount:    "discount_amount",
+	TotalAmount:       "total_amount",
+	Status:            "status",
+	Note:              "note",
+	CreatedBy:         "created_by",
+	PlatformCreatedBy: "platform_created_by",
+	CreatedAt:         "created_at",
+	UpdatedAt:         "updated_at",
 }
 
 // NewOrderItemsDao creates and returns a new DAO object for table data access.

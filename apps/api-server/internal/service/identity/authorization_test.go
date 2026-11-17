@@ -23,16 +23,16 @@ func TestResolveAuthorizationMergesRolesAndBuildsMenuTree(t *testing.T) {
 
 	got := ResolveAuthorization(roles, menus, stores)
 	if got.DataScope != DataScopeAssignedStores {
-		t.Fatalf("data scope = %s", got.DataScope)
+		t.Fatalf("测试未通过：参数1=%s", got.DataScope)
 	}
 	if !reflect.DeepEqual(got.Permissions, []string{"order.create", "order.read"}) {
-		t.Fatalf("permissions = %#v", got.Permissions)
+		t.Fatalf("测试未通过：参数1=%#v", got.Permissions)
 	}
 	if len(got.Menus) != 1 || got.Menus[0].Code != "workbench" || len(got.Menus[0].Children) != 2 {
-		t.Fatalf("menu tree = %#v", got.Menus)
+		t.Fatalf("测试未通过：参数1=%#v", got.Menus)
 	}
 	if got.Stores[0].Code != "A" {
-		t.Fatalf("stores not sorted: %#v", got.Stores)
+		t.Fatalf("测试未通过：参数1=%#v", got.Stores)
 	}
 }
 
@@ -44,7 +44,7 @@ func TestResolveAuthorizationIncludesAncestorWithoutExplicitGrant(t *testing.T) 
 	}
 	got := ResolveAuthorization(roles, menus, nil)
 	if len(got.Menus) != 1 || len(got.Menus[0].Children) != 1 {
-		t.Fatalf("authorized page ancestor missing: %#v", got.Menus)
+		t.Fatalf("测试未通过：参数1=%#v", got.Menus)
 	}
 }
 
@@ -92,20 +92,20 @@ func TestAuthorizationServiceReloadsAndAppliesEffectiveScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if authorization.DataScope != DataScopeTenant || repository.lastStoreDataScope != DataScopeTenant {
-		t.Fatalf("effective scope = %q, repository scope = %q", authorization.DataScope, repository.lastStoreDataScope)
+		t.Fatalf("测试未通过：参数1=%q，参数2=%q", authorization.DataScope, repository.lastStoreDataScope)
 	}
 	if !reflect.DeepEqual(authorization.Permissions, []string{"order.create", "order.read", "shared"}) {
-		t.Fatalf("deduplicated permissions = %#v", authorization.Permissions)
+		t.Fatalf("测试未通过：参数1=%#v", authorization.Permissions)
 	}
 	if len(authorization.Stores) != 2 || authorization.Stores[0].StoreID != "store-a" {
-		t.Fatalf("tenant stores = %#v", authorization.Stores)
+		t.Fatalf("测试未通过：参数1=%#v", authorization.Stores)
 	}
 	allowed, err := service.CanAccessStore(context.Background(), "tenant-1", "user-1", "store-b")
 	if err != nil || !allowed {
-		t.Fatalf("authorized store rejected: allowed=%v err=%v", allowed, err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", allowed, err)
 	}
 	allowed, err = service.CanAccessStore(context.Background(), "tenant-1", "user-1", "foreign-store")
 	if err != nil || allowed {
-		t.Fatalf("unauthorized store accepted: allowed=%v err=%v", allowed, err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", allowed, err)
 	}
 }

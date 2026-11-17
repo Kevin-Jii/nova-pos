@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// Money amounts in catalog models are always expressed in the minimum currency
-// unit (for example, fen for CNY). Floating-point money is intentionally absent.
+// 商品目录模型中的金额始终以最小货币单位表示（例如 CNY 的分），按设计不使用浮点金额。
 type CatalogCategory struct {
 	ID          string `json:"id"`
 	TenantID    string `json:"-"`
@@ -142,8 +141,7 @@ type CatalogComboOption struct {
 	Status           uint8  `json:"status"`
 }
 
-// StoreSKUOverride is a complete per-store replacement of the nullable SKU
-// attributes. A nil field inherits the catalog value.
+// StoreSKUOverride 是各门店对可空 SKU 属性的完整替换；nil 字段继承商品目录值。
 type StoreSKUOverride struct {
 	TenantID    string `json:"-"`
 	StoreID     string `json:"storeId"`
@@ -152,8 +150,8 @@ type StoreSKUOverride struct {
 	IsAvailable *bool  `json:"isAvailable"`
 }
 
-// DraftMenu is the editable catalog projected for one store. Repositories must
-// resolve store overrides into FinalPriceAmount and Available before returning it.
+// DraftMenu 是投影到单个门店的可编辑商品目录。仓储返回前必须将门店覆盖值解析到
+// FinalPriceAmount 和 Available。
 type DraftMenu struct {
 	SchemaVersion int                 `json:"schemaVersion"`
 	StoreID       string              `json:"storeId"`
@@ -258,9 +256,8 @@ type DraftMenuComboOption struct {
 	SortOrder        int    `json:"sortOrder"`
 }
 
-// MenuSnapshot is serialized once and stored in store_menu_publications.snapshot.
-// It deliberately contains only values needed by consumers; later catalog edits
-// cannot alter an already published release.
+// MenuSnapshot 仅序列化一次并存入 store_menu_publications.snapshot。它按设计仅包含消费端
+// 所需的值，后续商品目录编辑无法改变已发布版本。
 type MenuSnapshot struct {
 	SchemaVersion int                 `json:"schemaVersion"`
 	StoreID       string              `json:"storeId"`
@@ -270,13 +267,14 @@ type MenuSnapshot struct {
 }
 
 type MenuPublication struct {
-	ID             string          `json:"id"`
-	TenantID       string          `json:"-"`
-	StoreID        string          `json:"storeId"`
-	Version        uint64          `json:"version"`
-	IdempotencyKey string          `json:"idempotencyKey"`
-	Snapshot       json.RawMessage `json:"snapshot"`
-	SnapshotSHA256 string          `json:"snapshotSha256"`
-	PublishedBy    string          `json:"publishedBy"`
-	PublishedAt    time.Time       `json:"publishedAt"`
+	ID                  string          `json:"id"`
+	TenantID            string          `json:"-"`
+	StoreID             string          `json:"storeId"`
+	Version             uint64          `json:"version"`
+	IdempotencyKey      string          `json:"idempotencyKey"`
+	Snapshot            json.RawMessage `json:"snapshot"`
+	SnapshotSHA256      string          `json:"snapshotSha256"`
+	PublishedBy         string          `json:"publishedBy,omitempty"`
+	PlatformPublishedBy string          `json:"platformPublishedBy,omitempty"`
+	PublishedAt         time.Time       `json:"publishedAt"`
 }

@@ -86,7 +86,7 @@ func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq
 		return nil, err
 	}
 	if req.Held == nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "held is required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "held 不能为空")
 	}
 	result, err := c.service.SetOrderHeld(ctx, actor, req.StoreID, req.OrderID, *req.Held)
 	if err != nil {
@@ -102,7 +102,7 @@ func selectedActor(ctx context.Context) (orderService.Actor, error) {
 		return orderService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return orderService.Actor{}, gerror.NewCode(consts.CodeForbidden, "selected store is required")
+		return orderService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
 	}
 	return orderService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

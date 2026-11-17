@@ -21,34 +21,36 @@ type OrderEventsDao struct {
 
 // OrderEventsColumns defines and stores column names for the table order_events.
 type OrderEventsColumns struct {
-	Id          string //
-	TenantId    string //
-	StoreId     string //
-	OrderId     string //
-	SequenceNo  string //
-	EventType   string //
-	FromStatus  string //
-	ToStatus    string //
-	ActorUserId string //
-	RequestId   string //
-	Payload     string //
-	CreatedAt   string //
+	Id              string //
+	TenantId        string //
+	StoreId         string //
+	OrderId         string //
+	SequenceNo      string //
+	EventType       string //
+	FromStatus      string //
+	ToStatus        string //
+	ActorUserId     string //
+	PlatformActorId string //
+	RequestId       string //
+	Payload         string //
+	CreatedAt       string //
 }
 
 // orderEventsColumns holds the columns for the table order_events.
 var orderEventsColumns = OrderEventsColumns{
-	Id:          "id",
-	TenantId:    "tenant_id",
-	StoreId:     "store_id",
-	OrderId:     "order_id",
-	SequenceNo:  "sequence_no",
-	EventType:   "event_type",
-	FromStatus:  "from_status",
-	ToStatus:    "to_status",
-	ActorUserId: "actor_user_id",
-	RequestId:   "request_id",
-	Payload:     "payload",
-	CreatedAt:   "created_at",
+	Id:              "id",
+	TenantId:        "tenant_id",
+	StoreId:         "store_id",
+	OrderId:         "order_id",
+	SequenceNo:      "sequence_no",
+	EventType:       "event_type",
+	FromStatus:      "from_status",
+	ToStatus:        "to_status",
+	ActorUserId:     "actor_user_id",
+	PlatformActorId: "platform_actor_id",
+	RequestId:       "request_id",
+	Payload:         "payload",
+	CreatedAt:       "created_at",
 }
 
 // NewOrderEventsDao creates and returns a new DAO object for table data access.

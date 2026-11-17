@@ -26,7 +26,7 @@ func TestDSNFromEnvironment(t *testing.T) {
 	if config.Net != "tcp" || config.Addr != "[2001:db8::1]:3307" || config.User != "nova-user" ||
 		config.Passwd != "p@ss:word/with?symbols" || config.DBName != "nova-pos" || !config.ParseTime ||
 		!strings.Contains(dsn, "charset=utf8mb4") {
-		t.Fatalf("unexpected database config: %#v", config)
+		t.Fatalf("测试未通过：参数1=%#v", config)
 	}
 }
 
@@ -47,7 +47,7 @@ func TestDSNFromEnvironmentUsesDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if config.Addr != "db.example.com:3306" {
-		t.Fatalf("address = %q", config.Addr)
+		t.Fatalf("测试未通过：参数1=%q", config.Addr)
 	}
 }
 
@@ -60,19 +60,19 @@ func TestDSNFromEnvironmentReportsMissingVariablesWithoutValues(t *testing.T) {
 
 	_, err := DSNFromEnvironment()
 	if err == nil {
-		t.Fatal("missing environment was accepted")
+		t.Fatal("测试未通过")
 	}
 	if got := err.Error(); got != "缺少数据库环境变量：DB_HOST、DB_NAME" {
-		t.Fatalf("error = %q", got)
+		t.Fatalf("测试未通过：参数1=%q", got)
 	}
 	if strings.Contains(err.Error(), "secret-user") || strings.Contains(err.Error(), "secret-password") {
-		t.Fatalf("error leaked credentials: %q", err)
+		t.Fatalf("测试未通过：参数1=%q", err)
 	}
 }
 
 func TestDSNFromEnvironmentRejectsUnsupportedDriver(t *testing.T) {
 	t.Setenv("DB_DRIVER", "postgres")
 	if _, err := DSNFromEnvironment(); err == nil {
-		t.Fatal("unsupported driver was accepted")
+		t.Fatal("测试未通过")
 	}
 }

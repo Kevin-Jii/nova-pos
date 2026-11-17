@@ -11,19 +11,19 @@ func TestPasswordHashAndVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	if hash == "correct-horse-battery" || !VerifyPassword(hash, "correct-horse-battery") {
-		t.Fatal("valid password was not verified")
+		t.Fatal("测试未通过")
 	}
 	if VerifyPassword(hash, "wrong-password") {
-		t.Fatal("wrong password was accepted")
+		t.Fatal("测试未通过")
 	}
 }
 
 func TestPasswordPolicy(t *testing.T) {
 	if _, err := HashPassword("short"); err == nil {
-		t.Fatal("short password must be rejected")
+		t.Fatal("测试未通过")
 	}
 	if _, err := HashPassword(string(make([]byte, 73))); err == nil {
-		t.Fatal("passwords longer than bcrypt's 72-byte limit must be rejected")
+		t.Fatal("测试未通过")
 	}
 }
 
@@ -41,11 +41,40 @@ func TestAccessTokenRoundTripAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.TenantID != "tenant-1" || claims.StoreID != "store-1" || claims.TokenVersion != 2 {
-		t.Fatalf("unexpected claims: %#v", claims)
+	if claims.IdentityType != IdentityTypeTenantUser || claims.TenantID != "tenant-1" || claims.StoreID != "store-1" || claims.TokenVersion != 2 {
+		t.Fatalf("测试未通过：参数1=%#v", claims)
 	}
 	if _, err = manager.ParseAccessToken(token, now.Add(16*time.Minute)); err == nil {
-		t.Fatal("expired token must be rejected")
+		t.Fatal("测试未通过")
+	}
+}
+
+func TestPlatformAndTenantAccessTokensAreMutuallyExclusive(t *testing.T) {
+	manager, err := NewTokenManager("nova-pos", "nova-pos-clients", "0123456789abcdef0123456789abcdef", 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	tenantToken, err := manager.IssueAccessToken(now, "tenant-1", "user-1", "tenant-session", "", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	platformToken, err := manager.IssuePlatformAccessToken(now, "platform-admin-1", "platform-session", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	platformClaims, err := manager.ParsePlatformAccessToken(platformToken, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if platformClaims.IdentityType != IdentityTypePlatformAdmin || platformClaims.PlatformAdminID != "platform-admin-1" || platformClaims.TokenVersion != 3 {
+		t.Fatalf("测试未通过：参数1=%#v", platformClaims)
+	}
+	if _, err = manager.ParseAccessToken(platformToken, now.Add(time.Minute)); err == nil {
+		t.Fatal("平台令牌不得通过租户令牌解析")
+	}
+	if _, err = manager.ParsePlatformAccessToken(tenantToken, now.Add(time.Minute)); err == nil {
+		t.Fatal("租户令牌不得通过平台令牌解析")
 	}
 }
 
@@ -59,9 +88,9 @@ func TestRefreshTokensAreRandomAndStoredAsHashes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if first == second || firstHash == secondHash || first == firstHash {
-		t.Fatal("refresh tokens are not independently random and hashed")
+		t.Fatal("测试未通过")
 	}
 	if HashRefreshToken(first) != firstHash {
-		t.Fatal("refresh token digest is unstable")
+		t.Fatal("测试未通过")
 	}
 }

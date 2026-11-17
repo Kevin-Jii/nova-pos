@@ -1,0 +1,178 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"api-server/internal/consts"
+	"api-server/internal/dao"
+	"api-server/internal/model"
+	"api-server/internal/model/do"
+
+	mysqlDriver "github.com/go-sql-driver/mysql"
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gtime"
+	"github.com/oklog/ulid/v2"
+)
+
+const storeSelectSQL = "SELECT id,tenant_id,code,name,timezone,TIME_FORMAT(business_day_cutoff,'%H:%i:%s') AS business_day_cutoff,TIME_FORMAT(business_hours_start,'%H:%i:%s') AS business_hours_start,TIME_FORMAT(business_hours_end,'%H:%i:%s') AS business_hours_end,status,updated_at FROM stores"
+
+type MySQLRepository struct{}
+
+func NewMySQLRepository() *MySQLRepository { return &MySQLRepository{} }
+
+func (r *MySQLRepository) GetStore(ctx context.Context, tenantID, storeID string) (*model.StoreSettings, error) {
+	store, err := scanStore(ctx, nil, tenantID, storeID)
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询门店设置")
+	}
+	return store, nil
+}
+
+func (r *MySQLRepository) UpdateStore(ctx context.Context, tenantID, storeID, actorID string, in model.StoreSettings, requestID string) (*model.StoreSettings, error) {
+	var out *model.StoreSettings
+	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		before, err := scanStore(ctx, tx, tenantID, storeID)
+		if err != nil {
+			return err
+		}
+		if before == nil {
+			return nil
+		}
+		_, err = tx.Ctx(ctx).Exec(
+			"UPDATE stores SET name=?,timezone=?,business_day_cutoff=?,business_hours_start=?,business_hours_end=? WHERE tenant_id=? AND id=?",
+			in.Name, in.Timezone, in.BusinessDayCutoff, in.BusinessHoursStart, in.BusinessHoursEnd, tenantID, storeID,
+		)
+		if err != nil {
+			return storeWriteError(err, "更新门店设置")
+		}
+		after, err := scanStore(ctx, tx, tenantID, storeID)
+		if err != nil {
+			return err
+		}
+		out = after
+		return insertStoreAudit(ctx, tx, tenantID, storeID, actorID, "store.updated", requestID, before, after)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (r *MySQLRepository) SetStoreStatus(ctx context.Context, tenantID, storeID, actorID string, status uint, requestID string) (*model.StoreSettings, error) {
+	var out *model.StoreSettings
+	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		before, err := scanStore(ctx, tx, tenantID, storeID)
+		if err != nil {
+			return err
+		}
+		if before == nil {
+			return nil
+		}
+		_, err = tx.Ctx(ctx).Exec("UPDATE stores SET status=? WHERE tenant_id=? AND id=?", status, tenantID, storeID)
+		if err != nil {
+			return storeWriteError(err, "更新门店状态")
+		}
+		after, err := scanStore(ctx, tx, tenantID, storeID)
+		if err != nil {
+			return err
+		}
+		out = after
+		action := "store.enabled"
+		if status == model.StoreDisabled {
+			action = "store.disabled"
+		}
+		return insertStoreAudit(ctx, tx, tenantID, storeID, actorID, action, requestID, before, after)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func scanStore(ctx context.Context, tx gdb.TX, tenantID, storeID string) (*model.StoreSettings, error) {
+	var row struct {
+		ID, TenantID, Code, Name, Timezone                      string
+		BusinessDayCutoff, BusinessHoursStart, BusinessHoursEnd string
+		Status                                                  uint
+		UpdatedAt                                               *gtime.Time
+	}
+	var err error
+	if tx != nil {
+		err = tx.Ctx(ctx).GetScan(&row, storeSelectSQL+" WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, storeID)
+	} else {
+		err = g.DB().GetScan(ctx, &row, storeSelectSQL+" WHERE tenant_id=? AND id=?", tenantID, storeID)
+	}
+	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return mapStore(row.ID, row.TenantID, row.Code, row.Name, row.Timezone, row.BusinessDayCutoff, row.BusinessHoursStart, row.BusinessHoursEnd, row.Status, row.UpdatedAt), nil
+}
+
+func mapStore(id, tenantID, code, name, timezone, cutoff, start, end string, status uint, updatedAt *gtime.Time) *model.StoreSettings {
+	updated := time.Time{}
+	if updatedAt != nil {
+		updated = updatedAt.Time
+	}
+	return &model.StoreSettings{
+		ID: id, TenantID: tenantID, Code: code, Name: name, Timezone: timezone,
+		BusinessDayCutoff: cutoff, BusinessHoursStart: start, BusinessHoursEnd: end,
+		Status: status, UpdatedAt: updated,
+	}
+}
+
+func insertStoreAudit(ctx context.Context, tx gdb.TX, tenantID, storeID, actorID, action, requestID string, before, after any) error {
+	var beforeJSON, afterJSON []byte
+	var err error
+	if before != nil {
+		beforeJSON, err = json.Marshal(before)
+		if err != nil {
+			return gerror.Wrap(err, "编码审计变更前数据")
+		}
+	}
+	if after != nil {
+		afterJSON, err = json.Marshal(after)
+		if err != nil {
+			return gerror.Wrap(err, "编码审计变更后数据")
+		}
+	}
+	_, err = tx.Model(dao.AuditEvents.Table()).Safe().Ctx(ctx).Data(do.AuditEvents{
+		Id: ulid.Make().String(), TenantId: tenantID, StoreId: storeID, ActorUserId: actorID,
+		Action: action, ResourceType: "store", ResourceId: storeID, RequestId: requestID,
+		BeforeData: nullableJSON(beforeJSON), AfterData: nullableJSON(afterJSON),
+	}).Insert()
+	return storeWriteError(err, "写入审计事件")
+}
+
+func nullableJSON(value []byte) any {
+	if len(value) == 0 {
+		return nil
+	}
+	return string(value)
+}
+
+func storeWriteError(err error, message string) error {
+	if err == nil {
+		return nil
+	}
+	var my *mysqlDriver.MySQLError
+	if errors.As(err, &my) {
+		switch my.Number {
+		case 1062:
+			return gerror.WrapCode(consts.CodeConflict, err, message)
+		case 1451, 1452:
+			return gerror.WrapCode(consts.CodeNotFound, err, message)
+		case 3819:
+			return gerror.WrapCode(consts.CodeInvalidRequest, err, message)
+		}
+	}
+	return gerror.Wrap(err, message)
+}

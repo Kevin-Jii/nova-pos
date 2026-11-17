@@ -111,19 +111,19 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	mustInsertCatalog(t)(dao.CatalogCategories.Ctx(ctx).Data(do.CatalogCategories{Id: disabledCategoryID, TenantId: tenantID, Code: "disabled", Name: "Disabled", Status: 2}).Insert())
 	loaded, err := repository.GetCategory(ctx, tenantID, categoryOneID)
 	if err != nil || loaded == nil || loaded.Code != "drinks" {
-		t.Fatalf("get category: %#v %v", loaded, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loaded, err)
 	}
 	foreign, err := repository.GetCategory(ctx, foreignTenantID, categoryOneID)
 	if err != nil || foreign != nil {
-		t.Fatalf("tenant leak: %#v %v", foreign, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreign, err)
 	}
 	err = repository.CreateCategory(ctx, model.CatalogCategory{ID: ulid.Make().String(), TenantID: tenantID, ParentID: ulid.Make().String(), Code: "orphan", Name: "Orphan", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("parent FK code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.CreateCategory(ctx, model.CatalogCategory{ID: ulid.Make().String(), TenantID: tenantID, Code: "drinks", Name: "Duplicate", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.CreateProduct(ctx, model.CatalogProduct{ID: productOneID, TenantID: tenantID, CategoryID: categoryOneID, Code: "tea", Name: "Tea", ProductType: "standard", SortOrder: 2, Status: 1}); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	mustInsertCatalog(t)(dao.CatalogProducts.Ctx(ctx).Data(do.CatalogProducts{Id: foreignProductID, TenantId: foreignTenantID, CategoryId: foreignCategoryID, Code: "foreign-product", Name: "Foreign product", ProductType: "standard", Status: 1}).Insert())
 	err = repository.CreateProduct(ctx, model.CatalogProduct{ID: ulid.Make().String(), TenantID: tenantID, CategoryID: ulid.Make().String(), Code: "orphan-product", Name: "Orphan", ProductType: "standard", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("category FK code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	cost := int64(400)
 	if err = repository.CreateSKU(ctx, model.CatalogSKU{ID: skuOneID, TenantID: tenantID, ProductID: productOneID, Code: "tea-large", Name: "Large", Barcode: "barcode-1", PriceAmount: 1200, CostAmount: &cost, SortOrder: 2, Status: 1}); err != nil {
@@ -155,34 +155,34 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	mustInsertCatalog(t)(dao.CatalogSkus.Ctx(ctx).Data(do.CatalogSkus{Id: foreignSKUID, TenantId: foreignTenantID, ProductId: foreignProductID, Code: "foreign-sku", Name: "Foreign SKU", PriceAmount: 1, Status: 1}).Insert())
 	sku, err := repository.GetSKU(ctx, tenantID, skuOneID)
 	if err != nil || sku == nil || sku.CostAmount == nil || *sku.CostAmount != cost {
-		t.Fatalf("get sku: %#v %v", sku, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", sku, err)
 	}
 	err = repository.CreateSKU(ctx, model.CatalogSKU{ID: ulid.Make().String(), TenantID: tenantID, ProductID: ulid.Make().String(), Code: "orphan-sku", Name: "Orphan", PriceAmount: 1, Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("product FK code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 
 	err = repository.CreateCombo(ctx, model.CatalogCombo{ID: ulid.Make().String(), TenantID: tenantID, ProductID: productOneID, Code: "invalid-standard", Name: "Invalid Standard", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("standard product combo code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.CreateCombo(ctx, model.CatalogCombo{ID: comboID, TenantID: tenantID, ProductID: comboProductID, Code: "tea-set", Name: "Tea Set", Status: 1}); err != nil {
 		t.Fatal(err)
 	}
 	loadedCombo, err := repository.GetCombo(ctx, tenantID, comboID)
 	if err != nil || loadedCombo == nil || loadedCombo.ProductID != comboProductID || loadedCombo.Code != "tea-set" {
-		t.Fatalf("get combo: %#v %v", loadedCombo, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedCombo, err)
 	}
 	err = repository.CreateCombo(ctx, model.CatalogCombo{ID: ulid.Make().String(), TenantID: tenantID, ProductID: comboProductID, Code: "duplicate-product", Name: "Duplicate Product", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate combo product code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.CreateComboGroup(ctx, model.CatalogComboGroup{ID: comboGroupID, TenantID: tenantID, ComboID: comboID, Name: "Drink", MinSelect: 1, MaxSelect: 1, SortOrder: 1}); err != nil {
 		t.Fatal(err)
 	}
 	loadedComboGroup, err := repository.GetComboGroup(ctx, tenantID, comboGroupID)
 	if err != nil || loadedComboGroup == nil || loadedComboGroup.ComboID != comboID || loadedComboGroup.MinSelect != 1 || loadedComboGroup.MaxSelect != 1 {
-		t.Fatalf("get combo group: %#v %v", loadedComboGroup, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedComboGroup, err)
 	}
 	if err = repository.CreateComboOption(ctx, model.CatalogComboOption{ID: comboOptionID, TenantID: tenantID, ComboGroupID: comboGroupID, SKUID: skuOneID, PriceDeltaAmount: -250, IsDefault: true, SortOrder: 1, Status: 1}); err != nil {
 		t.Fatal(err)
@@ -190,19 +190,19 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	mustInsertCatalog(t)(dao.CatalogComboOptions.Ctx(ctx).Data(do.CatalogComboOptions{Id: disabledComboOptionID, TenantId: tenantID, ComboGroupId: comboGroupID, SkuId: skuTwoID, PriceDeltaAmount: 100, SortOrder: 2, Status: 2}).Insert())
 	loadedOption, err := repository.GetComboOption(ctx, tenantID, comboOptionID)
 	if err != nil || loadedOption == nil || loadedOption.PriceDeltaAmount != -250 || !loadedOption.IsDefault || loadedOption.SKUID != skuOneID {
-		t.Fatalf("get combo option: %#v %v", loadedOption, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedOption, err)
 	}
 	err = repository.CreateComboOption(ctx, model.CatalogComboOption{ID: ulid.Make().String(), TenantID: tenantID, ComboGroupID: comboGroupID, SKUID: skuOneID, Status: 1})
 	if gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate combo group SKU code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.CreateComboOption(ctx, model.CatalogComboOption{ID: ulid.Make().String(), TenantID: tenantID, ComboGroupID: comboGroupID, SKUID: foreignSKUID, Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant combo option SKU code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.CreateComboOption(ctx, model.CatalogComboOption{ID: ulid.Make().String(), TenantID: tenantID, ComboGroupID: comboGroupID, SKUID: ulid.Make().String(), Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("missing combo option SKU code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 
 	if err = repository.CreateSpecGroup(ctx, model.CatalogSpecGroup{ID: specGroupID, TenantID: tenantID, Code: "size", Name: "Size", SelectionMode: "single", MinSelect: 1, MaxSelect: 1, SortOrder: 1, Status: 1}); err != nil {
@@ -219,15 +219,15 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	loadedSpecGroup, err := repository.GetSpecGroup(ctx, tenantID, specGroupID)
 	if err != nil || loadedSpecGroup == nil || loadedSpecGroup.SelectionMode != "single" {
-		t.Fatalf("get specification group: %#v %v", loadedSpecGroup, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedSpecGroup, err)
 	}
 	loadedSpecValue, err := repository.GetSpecValue(ctx, tenantID, specValueOneID)
 	if err != nil || loadedSpecValue == nil || loadedSpecValue.SpecGroupID != specGroupID {
-		t.Fatalf("get specification value: %#v %v", loadedSpecValue, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedSpecValue, err)
 	}
 	foreignRead, err := repository.GetSpecGroup(ctx, foreignTenantID, specGroupID)
 	if err != nil || foreignRead != nil {
-		t.Fatalf("specification group tenant leak: %#v %v", foreignRead, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreignRead, err)
 	}
 	if err = repository.BindProductSpecGroup(ctx, model.CatalogProductSpecGroup{TenantID: tenantID, ProductID: productOneID, SpecGroupID: specGroupID, SortOrder: 1}); err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	err = repository.BindSKUSpecValue(ctx, model.CatalogSKUSpecValue{TenantID: tenantID, SKUID: skuOneID, SpecValueID: specValueTwoID})
 	if gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("single specification second value code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.CreateSpecGroup(ctx, model.CatalogSpecGroup{ID: unboundSpecGroupID, TenantID: tenantID, Code: "temperature", Name: "Temperature", SelectionMode: "multiple", MaxSelect: 2, Status: 1}); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	err = repository.BindSKUSpecValue(ctx, model.CatalogSKUSpecValue{TenantID: tenantID, SKUID: skuOneID, SpecValueID: unboundSpecValueID})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("missing product specification binding code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.CreateSpecGroup(ctx, model.CatalogSpecGroup{ID: foreignSpecGroupID, TenantID: foreignTenantID, Code: "foreign-size", Name: "Foreign size", SelectionMode: "single", MaxSelect: 1, Status: 1}); err != nil {
 		t.Fatal(err)
@@ -263,19 +263,19 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	err = repository.CreateSpecValue(ctx, model.CatalogSpecValue{ID: ulid.Make().String(), TenantID: tenantID, SpecGroupID: ulid.Make().String(), Code: "orphan-value", Name: "Orphan", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("missing specification group code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.CreateSpecValue(ctx, model.CatalogSpecValue{ID: ulid.Make().String(), TenantID: tenantID, SpecGroupID: foreignSpecGroupID, Code: "cross-tenant-value", Name: "Cross tenant", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant specification value group code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.BindProductSpecGroup(ctx, model.CatalogProductSpecGroup{TenantID: tenantID, ProductID: productOneID, SpecGroupID: foreignSpecGroupID})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant specification group binding code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.BindSKUSpecValue(ctx, model.CatalogSKUSpecValue{TenantID: tenantID, SKUID: skuOneID, SpecValueID: foreignSpecValueID})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant specification value binding code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 
 	if err = repository.CreateModifierGroup(ctx, model.CatalogModifierGroup{ID: modifierGroupID, TenantID: tenantID, Code: "toppings", Name: "Toppings", MinSelect: 0, MaxSelect: 2, AllowRepeat: true, SortOrder: 1, Status: 1}); err != nil {
@@ -287,11 +287,11 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	mustInsertCatalog(t)(dao.CatalogModifiers.Ctx(ctx).Data(do.CatalogModifiers{Id: disabledModifierID, TenantId: tenantID, ModifierGroupId: modifierGroupID, Code: "disabled-modifier", Name: "Disabled Modifier", PriceAmount: 999, SortOrder: 2, Status: 2}).Insert())
 	loadedModifierGroup, err := repository.GetModifierGroup(ctx, tenantID, modifierGroupID)
 	if err != nil || loadedModifierGroup == nil || !loadedModifierGroup.AllowRepeat {
-		t.Fatalf("get modifier group: %#v %v", loadedModifierGroup, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedModifierGroup, err)
 	}
 	loadedModifier, err := repository.GetModifier(ctx, tenantID, modifierID)
 	if err != nil || loadedModifier == nil || loadedModifier.PriceAmount != 200 {
-		t.Fatalf("get modifier: %#v %v", loadedModifier, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedModifier, err)
 	}
 	if err = repository.BindProductModifierGroup(ctx, model.CatalogProductModifierGroup{TenantID: tenantID, ProductID: productOneID, ModifierGroupID: modifierGroupID, SortOrder: 1}); err != nil {
 		t.Fatal(err)
@@ -307,7 +307,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 		t.Fatal(err)
 	}
 	if nullableOverride.MinSelect != nil || nullableOverride.MaxSelect != nil {
-		t.Fatalf("modifier binding defaults must remain nullable: %#v", nullableOverride)
+		t.Fatalf("测试未通过：参数1=%#v", nullableOverride)
 	}
 	if err = repository.CreateModifierGroup(ctx, model.CatalogModifierGroup{ID: overrideModifierGroup, TenantID: tenantID, Code: "sauces", Name: "Sauces", MinSelect: 0, MaxSelect: 3, Status: 1}); err != nil {
 		t.Fatal(err)
@@ -330,7 +330,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 		t.Fatal(err)
 	}
 	if explicitOverride.MinSelect == nil || *explicitOverride.MinSelect != minOverride || explicitOverride.MaxSelect == nil || *explicitOverride.MaxSelect != maxOverride {
-		t.Fatalf("modifier binding overrides: %#v", explicitOverride)
+		t.Fatalf("测试未通过：参数1=%#v", explicitOverride)
 	}
 	if err = repository.CreateModifierGroup(ctx, model.CatalogModifierGroup{ID: disabledModifierGroup, TenantID: tenantID, Code: "disabled-group", Name: "Disabled Group", MaxSelect: 1, Status: 2}); err != nil {
 		t.Fatal(err)
@@ -340,22 +340,22 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	err = repository.CreateModifier(ctx, model.CatalogModifier{ID: ulid.Make().String(), TenantID: tenantID, ModifierGroupID: ulid.Make().String(), Code: "orphan-modifier", Name: "Orphan", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("missing modifier group code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.BindProductModifierGroup(ctx, model.CatalogProductModifierGroup{TenantID: tenantID, ProductID: ulid.Make().String(), ModifierGroupID: modifierGroupID})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("missing product modifier binding code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.CreateModifierGroup(ctx, model.CatalogModifierGroup{ID: foreignModifierGroup, TenantID: foreignTenantID, Code: "foreign-toppings", Name: "Foreign toppings", MaxSelect: 1, Status: 1}); err != nil {
 		t.Fatal(err)
 	}
 	err = repository.CreateModifier(ctx, model.CatalogModifier{ID: ulid.Make().String(), TenantID: tenantID, ModifierGroupID: foreignModifierGroup, Code: "cross-tenant-modifier", Name: "Cross tenant", Status: 1})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant modifier group code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.BindProductModifierGroup(ctx, model.CatalogProductModifierGroup{TenantID: tenantID, ProductID: productOneID, ModifierGroupID: foreignModifierGroup})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant modifier group binding code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 
 	zeroPrice, unavailable := int64(0), false
@@ -364,7 +364,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	loadedOverride, err := repository.GetStoreSKUOverride(ctx, tenantID, storeID, skuOneID)
 	if err != nil || loadedOverride == nil || loadedOverride.PriceAmount == nil || *loadedOverride.PriceAmount != 0 || loadedOverride.IsAvailable == nil || *loadedOverride.IsAvailable {
-		t.Fatalf("explicit zero/false override: %#v %v", loadedOverride, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedOverride, err)
 	}
 	overriddenMenu, err := repository.FindDraftMenu(ctx, tenantID, storeID)
 	if err != nil {
@@ -372,7 +372,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	projected := overriddenMenu.Categories[1].Products[0].SKUs
 	if len(projected) != 1 || projected[0].FinalPriceAmount != 0 || projected[0].Available {
-		t.Fatalf("zero/false override draft projection: %#v", projected)
+		t.Fatalf("测试未通过：参数1=%#v", projected)
 	}
 	updatedPrice := int64(1500)
 	if err = repository.PutStoreSKUOverride(ctx, model.StoreSKUOverride{TenantID: tenantID, StoreID: storeID, SKUID: skuOneID, PriceAmount: &updatedPrice}); err != nil {
@@ -380,65 +380,65 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 	loadedOverride, err = repository.GetStoreSKUOverride(ctx, tenantID, storeID, skuOneID)
 	if err != nil || loadedOverride == nil || loadedOverride.PriceAmount == nil || *loadedOverride.PriceAmount != updatedPrice || loadedOverride.IsAvailable != nil {
-		t.Fatalf("single-field repeated PUT override: %#v %v", loadedOverride, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedOverride, err)
 	}
 	if err = repository.PutStoreSKUOverride(ctx, model.StoreSKUOverride{TenantID: tenantID, StoreID: storeID, SKUID: skuOneID}); err != nil {
 		t.Fatal(err)
 	}
 	loadedOverride, err = repository.GetStoreSKUOverride(ctx, tenantID, storeID, skuOneID)
 	if err != nil || loadedOverride != nil {
-		t.Fatalf("two-nil override must delete row: %#v %v", loadedOverride, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedOverride, err)
 	}
 	err = repository.PutStoreSKUOverride(ctx, model.StoreSKUOverride{TenantID: tenantID, StoreID: foreignStoreID, SKUID: skuOneID, PriceAmount: &updatedPrice})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant override store code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	err = repository.PutStoreSKUOverride(ctx, model.StoreSKUOverride{TenantID: tenantID, StoreID: storeID, SKUID: foreignSKUID, PriceAmount: &updatedPrice})
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-tenant override SKU code=%v err=%v", gerror.Code(err), err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 	}
 	if err = repository.PutStoreSKUOverride(ctx, model.StoreSKUOverride{TenantID: tenantID, StoreID: storeID, SKUID: skuOneID, PriceAmount: &updatedPrice, IsAvailable: &unavailable}); err != nil {
 		t.Fatal(err)
 	}
 	foreignMenu, err := repository.FindDraftMenu(ctx, tenantID, foreignStoreID)
 	if err != nil || len(foreignMenu.Categories) != 0 {
-		t.Fatalf("foreign store draft leaked tenant catalog: %#v %v", foreignMenu, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreignMenu, err)
 	}
 	menu, err := repository.FindDraftMenu(ctx, tenantID, storeID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if menu.SchemaVersion != 2 || len(menu.Categories) != 2 || menu.Categories[0].ID != categoryTwoID || menu.Categories[1].ID != categoryOneID {
-		t.Fatalf("schema/category filtering: %#v", menu)
+		t.Fatalf("测试未通过：参数1=%#v", menu)
 	}
 	if len(menu.Categories[0].Products) != 1 || menu.Categories[0].Products[0].ID != productTwoID || len(menu.Categories[1].Products) != 2 || menu.Categories[1].Products[1].ID != comboProductID {
-		t.Fatalf("product filtering: %#v", menu)
+		t.Fatalf("测试未通过：参数1=%#v", menu)
 	}
 	standardProduct := menu.Categories[1].Products[0]
 	if len(standardProduct.SKUs) != 1 || standardProduct.SKUs[0].ID != skuOneID || standardProduct.SKUs[0].FinalPriceAmount != 1500 || standardProduct.SKUs[0].Available ||
 		len(standardProduct.SKUs[0].SpecValueIDs) != 1 || standardProduct.SKUs[0].SpecValueIDs[0] != specValueOneID {
-		t.Fatalf("SKU override/spec projection: %#v", standardProduct.SKUs)
+		t.Fatalf("测试未通过：参数1=%#v", standardProduct.SKUs)
 	}
 	if len(standardProduct.SpecGroups) != 1 || standardProduct.SpecGroups[0].ID != specGroupID || len(standardProduct.SpecGroups[0].Values) != 2 ||
 		standardProduct.SpecGroups[0].Values[0].ID != specValueOneID || standardProduct.SpecGroups[0].Values[1].ID != specValueTwoID {
-		t.Fatalf("specification projection/filtering: %#v", standardProduct.SpecGroups)
+		t.Fatalf("测试未通过：参数1=%#v", standardProduct.SpecGroups)
 	}
 	if len(standardProduct.ModifierGroups) != 2 || standardProduct.ModifierGroups[0].ID != modifierGroupID || len(standardProduct.ModifierGroups[0].Modifiers) != 1 ||
 		standardProduct.ModifierGroups[0].Modifiers[0].ID != modifierID || standardProduct.ModifierGroups[1].ID != overrideModifierGroup ||
 		standardProduct.ModifierGroups[1].MinSelect != minOverride || standardProduct.ModifierGroups[1].MaxSelect != maxOverride ||
 		len(standardProduct.ModifierGroups[1].Modifiers) != 1 || standardProduct.ModifierGroups[1].Modifiers[0].ID != overrideModifierID {
-		t.Fatalf("modifier projection/override/filtering: %#v", standardProduct.ModifierGroups)
+		t.Fatalf("测试未通过：参数1=%#v", standardProduct.ModifierGroups)
 	}
 	comboProduct := menu.Categories[1].Products[1]
 	if comboProduct.Combo == nil || comboProduct.Combo.ID != comboID || len(comboProduct.Combo.Groups) != 1 || comboProduct.Combo.Groups[0].ID != comboGroupID ||
 		len(comboProduct.Combo.Groups[0].Options) != 1 || comboProduct.Combo.Groups[0].Options[0].ID != comboOptionID ||
 		comboProduct.Combo.Groups[0].Options[0].SKUID != skuOneID || comboProduct.Combo.Groups[0].Options[0].ID == skuOneID || comboProduct.Combo.Groups[0].Options[0].ProductID != productOneID ||
 		comboProduct.Combo.Groups[0].Options[0].Available || comboProduct.Combo.Groups[0].Options[0].PriceDeltaAmount != -250 || !comboProduct.Combo.Groups[0].Options[0].IsDefault {
-		t.Fatalf("combo projection/availability/filtering: %#v", comboProduct.Combo)
+		t.Fatalf("测试未通过：参数1=%#v", comboProduct.Combo)
 	}
 	stableMenu, err := repository.FindDraftMenu(ctx, tenantID, storeID)
 	if err != nil || !reflect.DeepEqual(menu, stableMenu) {
-		t.Fatalf("draft structure is not stable: first=%#v second=%#v err=%v", menu, stableMenu, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%#v，参数3=%v", menu, stableMenu, err)
 	}
 	authorization := &fakeAuthorization{result: identity.Authorization{Permissions: []string{PermissionPublish, PermissionRead}, Stores: []model.StoreScope{{StoreID: storeID}}}}
 	service, err := NewService(repository, authorization)
@@ -456,15 +456,15 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 		t.Fatal(err)
 	}
 	if first.ID != second.ID || first.Version != 1 {
-		t.Fatalf("idempotency: first=%#v second=%#v", first, second)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%#v", first, second)
 	}
 	third, err := service.PublishMenu(ctx, actor, storeID, "integration-publish-2")
 	if err != nil || third.Version != 2 || third.ID == first.ID {
-		t.Fatalf("next version: %#v %v", third, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", third, err)
 	}
 	latest, err := repository.FindLatestPublication(ctx, tenantID, storeID)
 	if err != nil || latest == nil || latest.ID != third.ID {
-		t.Fatalf("latest: %#v %v", latest, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", latest, err)
 	}
 	var snapshot model.MenuSnapshot
 	if err = json.Unmarshal(latest.Snapshot, &snapshot); err != nil {
@@ -477,7 +477,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 		snapshotStandard.SpecGroups[0].Values[0].ID != specValueOneID || snapshotStandard.ModifierGroups[1].MinSelect != minOverride ||
 		snapshotStandard.ModifierGroups[1].Modifiers[0].ID != overrideModifierID || snapshotCombo.Combo == nil ||
 		snapshotCombo.Combo.Groups[0].Options[0].ID != comboOptionID || snapshotCombo.Combo.Groups[0].Options[0].Available {
-		t.Fatalf("nested v2 snapshot=%#v", snapshot)
+		t.Fatalf("测试未通过：参数1=%#v", snapshot)
 	}
 }
 

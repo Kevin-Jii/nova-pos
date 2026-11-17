@@ -34,27 +34,26 @@ type AuthorizationService struct {
 
 func NewAuthorizationService(repository AuthorizationRepository) (*AuthorizationService, error) {
 	if repository == nil {
-		return nil, gerror.New("authorization repository is required")
+		return nil, gerror.New("授权存储库不能为空")
 	}
 	return &AuthorizationService{repository: repository}, nil
 }
 
-// GetAuthorization always reloads active roles, grants, menu definitions and
-// active stores. Authorization changes therefore take effect without waiting
-// for the access token to expire.
+// GetAuthorization 始终重新加载有效角色、授权、菜单定义和有效门店，因此授权变更无需等待访问令牌
+// 过期即可生效。
 func (s *AuthorizationService) GetAuthorization(ctx context.Context, tenantID, userID string) (Authorization, error) {
 	roles, err := s.repository.FindActiveRoleGrants(ctx, tenantID, userID)
 	if err != nil {
-		return Authorization{}, gerror.Wrap(err, "find active role grants")
+		return Authorization{}, gerror.Wrap(err, "查找有效角色授权")
 	}
 	definitions, err := s.repository.FindAllMenuDefinitions(ctx)
 	if err != nil {
-		return Authorization{}, gerror.Wrap(err, "find menu definitions")
+		return Authorization{}, gerror.Wrap(err, "查找菜单定义")
 	}
 	resolved := ResolveAuthorization(roles, definitions, nil)
 	stores, err := s.repository.FindAccessibleStores(ctx, tenantID, userID, resolved.DataScope)
 	if err != nil {
-		return Authorization{}, gerror.Wrap(err, "find accessible stores")
+		return Authorization{}, gerror.Wrap(err, "查找可访问门店")
 	}
 	resolved.Stores = append([]model.StoreScope(nil), stores...)
 	sort.Slice(resolved.Stores, func(i, j int) bool { return resolved.Stores[i].Code < resolved.Stores[j].Code })
@@ -74,8 +73,8 @@ func (s *AuthorizationService) CanAccessStore(ctx context.Context, tenantID, use
 	return false, nil
 }
 
-// ResolveAuthorization merges multiple role grants deterministically. Tenant
-// scope dominates assigned stores, which dominates self scope.
+// ResolveAuthorization 以确定性方式合并多个角色授权。租户作用域优先于指定门店作用域，指定门店作用域
+// 又优先于本人作用域。
 func ResolveAuthorization(
 	roles []model.RoleGrant,
 	definitions []model.MenuDefinition,
@@ -121,7 +120,7 @@ func buildMenuTree(
 		_, permissionAllowed := permissions[definition.PermissionCode]
 		include[definition.ID] = definition.Visible && menuAllowed && (definition.PermissionCode == "" || permissionAllowed)
 	}
-	// Include visible ancestors of authorized pages so their route remains reachable.
+	// 包含已授权页面的可见祖先节点，确保其路由仍然可达。
 	for id, included := range include {
 		if !included {
 			continue

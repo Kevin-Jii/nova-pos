@@ -2,8 +2,7 @@ package consts
 
 import "github.com/gogf/gf/v2/errors/gcode"
 
-// Stable business codes are part of the public API contract. Do not reuse a
-// retired code for another meaning.
+// 稳定的业务码属于公共 API 契约。不得将已停用的业务码复用于其他含义。
 var (
 	CodeInvalidRequest  = gcode.New(10001, "请求参数不正确", nil)
 	CodeUnauthenticated = gcode.New(10002, "请先登录", nil)

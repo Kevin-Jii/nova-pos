@@ -18,8 +18,11 @@ type fakeIdentityRepository struct {
 	loginCalls int
 }
 
-func (f *fakeIdentityRepository) FindUserByTenantUsername(context.Context, string, string) (*model.UserIdentity, error) {
-	return f.user, nil
+func (f *fakeIdentityRepository) FindUsersByUsername(context.Context, string) ([]model.UserIdentity, error) {
+	if f.user == nil {
+		return []model.UserIdentity{}, nil
+	}
+	return []model.UserIdentity{*f.user}, nil
 }
 func (f *fakeIdentityRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
@@ -93,24 +96,24 @@ func TestLoginRefreshRotationAndReplayRejection(t *testing.T) {
 	service.now = func() time.Time { return fixedNow }
 
 	user, first, err := service.Login(context.Background(), LoginInput{
-		TenantCode: "demo", Username: "cashier", Password: "correct-horse-battery", DeviceID: "pos-1",
+		Username: "cashier", Password: "correct-horse-battery", DeviceID: "pos-1",
 	})
 	if err != nil || user.ID != "user-1" || first.AccessToken == "" || first.RefreshToken == "" {
-		t.Fatalf("login failed: user=%#v pair=%#v err=%v", user, first, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%#v，参数3=%v", user, first, err)
 	}
 	if repository.loginCalls != 1 || !repository.loginAt.Equal(fixedNow) {
-		t.Fatalf("login persistence timestamp=%s calls=%d, want %s and one call", repository.loginAt, repository.loginCalls, fixedNow)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%d，参数3=%s", repository.loginAt, repository.loginCalls, fixedNow)
 	}
 	second, err := service.Refresh(context.Background(), first.RefreshToken)
 	if err != nil || second.RefreshToken == first.RefreshToken {
-		t.Fatalf("refresh failed: pair=%#v err=%v", second, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", second, err)
 	}
 	claims, err := manager.ParseAccessToken(second.AccessToken, fixedNow)
 	if err != nil || claims.StoreID != "" {
-		t.Fatalf("refreshed access token must not contain store: %#v %v", claims, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", claims, err)
 	}
 	if _, err = service.Refresh(context.Background(), first.RefreshToken); err == nil {
-		t.Fatal("replayed refresh token was accepted")
+		t.Fatal("测试未通过")
 	}
 }
 
@@ -132,17 +135,17 @@ func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err != nil {
-		t.Fatalf("valid access token rejected: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 
 	repository.user.Status = 2
 	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil {
-		t.Fatal("disabled user access token accepted")
+		t.Fatal("测试未通过")
 	}
 	repository.user.Status = activeStatus
 	repository.user.TokenVersion = 2
 	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil {
-		t.Fatal("stale user token version accepted")
+		t.Fatal("测试未通过")
 	}
 	repository.user.TokenVersion = 1
 	for hash, session := range repository.sessions {
@@ -150,7 +153,7 @@ func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 		repository.sessions[hash] = session
 	}
 	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil {
-		t.Fatal("stale session token version accepted")
+		t.Fatal("测试未通过")
 	}
 	for hash, session := range repository.sessions {
 		session.TokenVersion = 1
@@ -158,7 +161,7 @@ func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 		repository.sessions[hash] = session
 	}
 	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil {
-		t.Fatal("expired session access token accepted")
+		t.Fatal("测试未通过")
 	}
 	for hash, session := range repository.sessions {
 		revokedAt := fixedNow
@@ -167,7 +170,7 @@ func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 		repository.sessions[hash] = session
 	}
 	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil {
-		t.Fatal("revoked session access token accepted")
+		t.Fatal("测试未通过")
 	}
 }
 
@@ -201,22 +204,95 @@ func TestIssueStoreAccessTokenUsesVerifiedSessionAndFreshAuthorization(t *testin
 	}
 	selected, err := service.IssueStoreAccessToken(context.Background(), claims, "store-1")
 	if err != nil || selected.AccessToken == "" {
-		t.Fatalf("issue selected-store token: token=%#v err=%v", selected, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", selected, err)
 	}
 	selectedClaims, err := manager.ParseAccessToken(selected.AccessToken, fixedNow)
 	if err != nil || selectedClaims.StoreID != "store-1" || selectedClaims.SessionID != claims.SessionID {
-		t.Fatalf("selected claims=%#v err=%v", selectedClaims, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", selectedClaims, err)
 	}
 
-	// Revoking the database grant immediately prevents another token from being
-	// issued and invalidates an already-issued store-scoped token.
+	// 立即撤销数据库授权后，既不能再签发令牌，
+	// 也会使已经签发的门店范围令牌失效。
 	authorizationRepository.assignedStores = nil
 	if _, err = service.IssueStoreAccessToken(context.Background(), claims, "store-1"); err == nil {
-		t.Fatal("removed store grant was accepted")
+		t.Fatal("测试未通过")
 	}
 	if _, err = service.Authenticate(context.Background(), selected.AccessToken); err == nil ||
 		gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("removed store grant did not invalidate scoped token: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+}
+
+func TestLoginRejectsAmbiguousCredentialsAcrossTenants(t *testing.T) {
+	hash, _ := HashPassword("correct-horse-battery")
+	repository := &multiUserIdentityRepository{
+		fakeIdentityRepository: fakeIdentityRepository{sessions: make(map[string]model.AuthSession)},
+		users: []model.UserIdentity{
+			{ID: "u1", TenantID: "t1", Username: "cashier", PasswordHash: hash, Status: activeStatus, TokenVersion: 1},
+			{ID: "u2", TenantID: "t2", Username: "cashier", PasswordHash: hash, Status: activeStatus, TokenVersion: 1},
+		},
+	}
+	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
+	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
+	if _, _, err := service.Login(context.Background(), LoginInput{Username: "cashier", Password: "correct-horse-battery"}); err == nil {
+		t.Fatal("相同用户名和密码匹配多个租户时必须拒绝登录")
+	}
+	if repository.loginCalls != 0 {
+		t.Fatal("歧义凭据不得创建会话")
+	}
+}
+
+type multiUserIdentityRepository struct {
+	fakeIdentityRepository
+	users []model.UserIdentity
+}
+
+func (f *multiUserIdentityRepository) FindUsersByUsername(context.Context, string) ([]model.UserIdentity, error) {
+	return f.users, nil
+}
+
+func (f *multiUserIdentityRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
+	f.loginAt = loginAt
+	f.loginCalls++
+	f.sessions[session.RefreshTokenHash] = session
+	return nil
+}
+
+func TestLoginSelectsTheSinglePasswordMatchAcrossTenants(t *testing.T) {
+	firstHash, _ := HashPassword("first-tenant-password")
+	secondHash, _ := HashPassword("second-tenant-password")
+	repository := &multiUserIdentityRepository{
+		fakeIdentityRepository: fakeIdentityRepository{sessions: make(map[string]model.AuthSession)},
+		users: []model.UserIdentity{
+			{ID: "u1", TenantID: "t1", Username: "cashier", PasswordHash: firstHash, Status: activeStatus, TokenVersion: 1},
+			{ID: "u2", TenantID: "t2", Username: "cashier", PasswordHash: secondHash, Status: activeStatus, TokenVersion: 1},
+		},
+	}
+	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
+	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
+	user, _, err := service.Login(context.Background(), LoginInput{Username: "cashier", Password: "second-tenant-password"})
+	if err != nil || user.TenantID != "t2" || repository.loginCalls != 1 {
+		t.Fatalf("应由服务端凭据唯一确定租户：user=%#v err=%v calls=%d", user, err, repository.loginCalls)
+	}
+}
+
+func TestLoginRejectsExcessiveCrossTenantCandidates(t *testing.T) {
+	hash, _ := HashPassword("correct-horse-battery")
+	users := make([]model.UserIdentity, maxLoginCandidates+1)
+	for i := range users {
+		users[i] = model.UserIdentity{ID: "u", TenantID: "t", Username: "cashier", PasswordHash: hash, Status: activeStatus, TokenVersion: 1}
+	}
+	repository := &multiUserIdentityRepository{
+		fakeIdentityRepository: fakeIdentityRepository{sessions: make(map[string]model.AuthSession)},
+		users:                  users,
+	}
+	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
+	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
+	if _, _, err := service.Login(context.Background(), LoginInput{Username: "cashier", Password: "correct-horse-battery"}); err == nil {
+		t.Fatal("同名候选超过安全上限时必须拒绝登录")
+	}
+	if repository.loginCalls != 0 {
+		t.Fatal("候选过多时不得创建会话")
 	}
 }
 
@@ -229,11 +305,11 @@ func TestLoginRejectsWrongPasswordAndDisabledUser(t *testing.T) {
 	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
 	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
 	if _, _, err := service.Login(context.Background(), LoginInput{Password: "wrong-password"}); err == nil {
-		t.Fatal("wrong password was accepted")
+		t.Fatal("测试未通过")
 	}
 	repository.user.Status = 2
 	if _, _, err := service.Login(context.Background(), LoginInput{Password: "correct-horse-battery"}); err == nil {
-		t.Fatal("disabled user was accepted")
+		t.Fatal("测试未通过")
 	}
 }
 
@@ -246,9 +322,9 @@ func TestLoginSignsTokensBeforePersistingSession(t *testing.T) {
 	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
 	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
 	if _, _, err := service.Login(context.Background(), LoginInput{Password: "correct-horse-battery"}); err == nil {
-		t.Fatal("incomplete token identity unexpectedly signed")
+		t.Fatal("测试未通过")
 	}
 	if repository.loginCalls != 0 || len(repository.sessions) != 0 {
-		t.Fatalf("failed token issuance persisted state: calls=%d sessions=%d", repository.loginCalls, len(repository.sessions))
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d", repository.loginCalls, len(repository.sessions))
 	}
 }

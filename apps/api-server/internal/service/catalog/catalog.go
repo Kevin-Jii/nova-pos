@@ -1,6 +1,5 @@
-// Package catalog implements tenant catalog authoring and store menu publishing.
-// Persistence is behind interfaces until the schema has been applied and
-// GoFrame DAO/DO/entity files can be generated from the real MySQL database.
+// Package catalog 实现租户商品目录编辑和门店菜单发布。持久化能力封装在接口之后，待数据库结构应用后，
+// 即可根据真实 MySQL 数据库生成 GoFrame DAO/DO/entity 文件。
 package catalog
 
 import (
@@ -26,9 +25,10 @@ const (
 )
 
 type Actor struct {
-	TenantID string
-	UserID   string
-	StoreID  string
+	TenantID        string
+	UserID          string
+	PlatformAdminID string
+	StoreID         string
 }
 
 type CreateCategoryInput struct {
@@ -139,16 +139,15 @@ type StoreSKUOverrideInput struct {
 	IsAvailable *bool
 }
 
-// PutStoreSKUOverrideInput is retained as an operation-specific alias.
+// PutStoreSKUOverrideInput 保留为操作专用别名。
 type PutStoreSKUOverrideInput = StoreSKUOverrideInput
 
 type AuthorizationProvider interface {
 	GetAuthorization(ctx context.Context, tenantID, userID string) (identity.Authorization, error)
 }
 
-// Repository methods must always constrain reads and writes by tenantID. A nil
-// result from a Get method means not found. Duplicate business keys should be
-// returned with CodeConflict by the concrete repository.
+// Repository 方法必须始终按 tenantID 限制读写。Get 方法返回 nil 表示未找到；具体仓储遇到重复业务键时
+// 应返回 CodeConflict。
 type Repository interface {
 	CreateCategory(ctx context.Context, category model.CatalogCategory) error
 	GetCategory(ctx context.Context, tenantID, categoryID string) (*model.CatalogCategory, error)
@@ -161,9 +160,8 @@ type Repository interface {
 	WithinPublishTransaction(ctx context.Context, tenantID, storeID string, fn func(MenuPublishTransaction) error) error
 }
 
-// CatalogDetailsRepository contains specification and modifier persistence.
-// It is kept separate so repositories implementing the earlier catalog core
-// contract remain source-compatible.
+// CatalogDetailsRepository 包含规格和加料项持久化能力。该接口保持独立，以便实现早期商品目录核心契约的
+// 仓储仍保持源码兼容。
 type CatalogDetailsRepository interface {
 	CreateSpecGroup(ctx context.Context, group model.CatalogSpecGroup) error
 	GetSpecGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogSpecGroup, error)
@@ -178,8 +176,7 @@ type CatalogDetailsRepository interface {
 	BindProductModifierGroup(ctx context.Context, binding model.CatalogProductModifierGroup) error
 }
 
-// CatalogComboRepository is separate from the core/details contracts so older
-// repository fakes can continue to construct a Service while adopting combos.
+// CatalogComboRepository 独立于核心和详情契约，使旧仓储替身在接入套餐功能时仍可构造 Service。
 type CatalogComboRepository interface {
 	CreateCombo(ctx context.Context, combo model.CatalogCombo) error
 	GetCombo(ctx context.Context, tenantID, comboID string) (*model.CatalogCombo, error)
@@ -194,15 +191,15 @@ type StoreSKUOverrideRepository interface {
 	PutStoreSKUOverride(ctx context.Context, override model.StoreSKUOverride) error
 }
 
-// MenuPublishTransaction is valid only during the WithinPublishTransaction
-// callback. LockCurrentVersion must create the state row if needed and lock it
-// with SELECT ... FOR UPDATE. InsertPublication and SetCurrentVersion must use
-// the same transaction.
+// MenuPublishTransaction 仅在 WithinPublishTransaction 回调期间有效。LockCurrentVersion 必须在需要时
+// 创建状态行，并使用 SELECT ... FOR UPDATE 锁定。InsertPublication 和 SetCurrentVersion 必须使用
+// 同一事务。
 type MenuPublishTransaction interface {
 	FindPublicationByIdempotency(ctx context.Context, idempotencyKey string) (*model.MenuPublication, error)
 	LockCurrentVersion(ctx context.Context) (uint64, error)
 	FindDraftMenu(ctx context.Context) (model.DraftMenu, error)
 	InsertPublication(ctx context.Context, publication model.MenuPublication) error
+	InsertPlatformPublishAudit(ctx context.Context, publication model.MenuPublication) error
 	SetCurrentVersion(ctx context.Context, version uint64) error
 }
 
@@ -218,7 +215,7 @@ type Service struct {
 
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
-		return nil, gerror.New("catalog repository and authorization provider are required")
+		return nil, gerror.New("商品存储库和授权提供方不能为空")
 	}
 	return &Service{
 		repository: repository, catalogDetails: detailsRepositoryOrNil(repository),
@@ -232,7 +229,7 @@ func (s *Service) CreateCategory(ctx context.Context, actor Actor, storeID strin
 		return nil, err
 	}
 	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "category code and name are required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "分类编码和名称不能为空")
 	}
 	category := model.CatalogCategory{
 		ID: s.newID(), TenantID: actor.TenantID, ParentID: input.ParentID,
@@ -240,7 +237,7 @@ func (s *Service) CreateCategory(ctx context.Context, actor Actor, storeID strin
 		Description: input.Description, SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.repository.CreateCategory(ctx, category); err != nil {
-		return nil, preserveCode(err, "create catalog category")
+		return nil, preserveCode(err, "创建商品分类")
 	}
 	return &category, nil
 }
@@ -251,7 +248,7 @@ func (s *Service) GetCategory(ctx context.Context, actor Actor, storeID, categor
 	}
 	category, err := s.repository.GetCategory(ctx, actor.TenantID, categoryID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog category")
+		return nil, preserveCode(err, "获取商品分类")
 	}
 	if category == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -268,7 +265,7 @@ func (s *Service) CreateProduct(ctx context.Context, actor Actor, storeID string
 		productType = "standard"
 	}
 	if strings.TrimSpace(input.CategoryID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || (productType != "standard" && productType != "combo") {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid product")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "商品无效")
 	}
 	product := model.CatalogProduct{
 		ID: s.newID(), TenantID: actor.TenantID, CategoryID: input.CategoryID,
@@ -277,7 +274,7 @@ func (s *Service) CreateProduct(ctx context.Context, actor Actor, storeID string
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.repository.CreateProduct(ctx, product); err != nil {
-		return nil, preserveCode(err, "create catalog product")
+		return nil, preserveCode(err, "创建商品")
 	}
 	return &product, nil
 }
@@ -288,7 +285,7 @@ func (s *Service) GetProduct(ctx context.Context, actor Actor, storeID, productI
 	}
 	product, err := s.repository.GetProduct(ctx, actor.TenantID, productID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog product")
+		return nil, preserveCode(err, "获取商品")
 	}
 	if product == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -301,7 +298,7 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 		return nil, err
 	}
 	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid SKU")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "SKU 无效")
 	}
 	sku := model.CatalogSKU{
 		ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
@@ -310,7 +307,7 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.repository.CreateSKU(ctx, sku); err != nil {
-		return nil, preserveCode(err, "create catalog SKU")
+		return nil, preserveCode(err, "创建商品 SKU")
 	}
 	return &sku, nil
 }
@@ -321,7 +318,7 @@ func (s *Service) GetSKU(ctx context.Context, actor Actor, storeID, skuID string
 	}
 	sku, err := s.repository.GetSKU(ctx, actor.TenantID, skuID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog SKU")
+		return nil, preserveCode(err, "获取商品 SKU")
 	}
 	if sku == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -358,7 +355,7 @@ func (s *Service) CreateSpecGroup(ctx context.Context, actor Actor, storeID stri
 	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" ||
 		(mode != "single" && mode != "multiple") || input.MaxSelect < input.MinSelect ||
 		(mode == "single" && input.MaxSelect > 1) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid specification group")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "规格组无效")
 	}
 	group := model.CatalogSpecGroup{
 		ID: s.newID(), TenantID: actor.TenantID, Code: strings.TrimSpace(input.Code),
@@ -366,7 +363,7 @@ func (s *Service) CreateSpecGroup(ctx context.Context, actor Actor, storeID stri
 		MaxSelect: input.MaxSelect, SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.catalogDetails.CreateSpecGroup(ctx, group); err != nil {
-		return nil, preserveCode(err, "create catalog specification group")
+		return nil, preserveCode(err, "创建商品规格组")
 	}
 	return &group, nil
 }
@@ -380,7 +377,7 @@ func (s *Service) GetSpecGroup(ctx context.Context, actor Actor, storeID, groupI
 	}
 	group, err := s.catalogDetails.GetSpecGroup(ctx, actor.TenantID, groupID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog specification group")
+		return nil, preserveCode(err, "获取商品规格组")
 	}
 	if group == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -396,7 +393,7 @@ func (s *Service) CreateSpecValue(ctx context.Context, actor Actor, storeID stri
 		return nil, err
 	}
 	if strings.TrimSpace(input.SpecGroupID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid specification value")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "规格值无效")
 	}
 	value := model.CatalogSpecValue{
 		ID: s.newID(), TenantID: actor.TenantID, SpecGroupID: input.SpecGroupID,
@@ -404,7 +401,7 @@ func (s *Service) CreateSpecValue(ctx context.Context, actor Actor, storeID stri
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.catalogDetails.CreateSpecValue(ctx, value); err != nil {
-		return nil, preserveCode(err, "create catalog specification value")
+		return nil, preserveCode(err, "创建商品规格值")
 	}
 	return &value, nil
 }
@@ -418,7 +415,7 @@ func (s *Service) GetSpecValue(ctx context.Context, actor Actor, storeID, valueI
 	}
 	value, err := s.catalogDetails.GetSpecValue(ctx, actor.TenantID, valueID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog specification value")
+		return nil, preserveCode(err, "获取商品规格值")
 	}
 	if value == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -434,11 +431,11 @@ func (s *Service) BindProductSpecGroup(ctx context.Context, actor Actor, storeID
 		return nil, err
 	}
 	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.SpecGroupID) == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "product and specification group are required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "商品和规格组不能为空")
 	}
 	binding := model.CatalogProductSpecGroup{TenantID: actor.TenantID, ProductID: input.ProductID, SpecGroupID: input.SpecGroupID, SortOrder: input.SortOrder}
 	if err := s.catalogDetails.BindProductSpecGroup(ctx, binding); err != nil {
-		return nil, preserveCode(err, "bind product specification group")
+		return nil, preserveCode(err, "绑定商品规格组")
 	}
 	return &binding, nil
 }
@@ -451,11 +448,11 @@ func (s *Service) BindSKUSpecValue(ctx context.Context, actor Actor, storeID str
 		return nil, err
 	}
 	if strings.TrimSpace(input.SKUID) == "" || strings.TrimSpace(input.SpecValueID) == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "SKU and specification value are required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "SKU 和规格值不能为空")
 	}
 	binding := model.CatalogSKUSpecValue{TenantID: actor.TenantID, SKUID: input.SKUID, SpecValueID: input.SpecValueID}
 	if err := s.catalogDetails.BindSKUSpecValue(ctx, binding); err != nil {
-		return nil, preserveCode(err, "bind SKU specification value")
+		return nil, preserveCode(err, "绑定 SKU 规格值")
 	}
 	return &binding, nil
 }
@@ -468,14 +465,14 @@ func (s *Service) CreateModifierGroup(ctx context.Context, actor Actor, storeID 
 		return nil, err
 	}
 	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.MaxSelect < input.MinSelect {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid modifier group")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "加料组无效")
 	}
 	group := model.CatalogModifierGroup{
 		ID: s.newID(), TenantID: actor.TenantID, Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name),
 		MinSelect: input.MinSelect, MaxSelect: input.MaxSelect, AllowRepeat: input.AllowRepeat, SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.catalogDetails.CreateModifierGroup(ctx, group); err != nil {
-		return nil, preserveCode(err, "create catalog modifier group")
+		return nil, preserveCode(err, "创建商品加料组")
 	}
 	return &group, nil
 }
@@ -489,7 +486,7 @@ func (s *Service) GetModifierGroup(ctx context.Context, actor Actor, storeID, gr
 	}
 	group, err := s.catalogDetails.GetModifierGroup(ctx, actor.TenantID, groupID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog modifier group")
+		return nil, preserveCode(err, "获取商品加料组")
 	}
 	if group == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -505,7 +502,7 @@ func (s *Service) CreateModifier(ctx context.Context, actor Actor, storeID strin
 		return nil, err
 	}
 	if strings.TrimSpace(input.ModifierGroupID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid modifier")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "加料项无效")
 	}
 	modifier := model.CatalogModifier{
 		ID: s.newID(), TenantID: actor.TenantID, ModifierGroupID: input.ModifierGroupID,
@@ -513,7 +510,7 @@ func (s *Service) CreateModifier(ctx context.Context, actor Actor, storeID strin
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.catalogDetails.CreateModifier(ctx, modifier); err != nil {
-		return nil, preserveCode(err, "create catalog modifier")
+		return nil, preserveCode(err, "创建商品加料项")
 	}
 	return &modifier, nil
 }
@@ -527,7 +524,7 @@ func (s *Service) GetModifier(ctx context.Context, actor Actor, storeID, modifie
 	}
 	modifier, err := s.catalogDetails.GetModifier(ctx, actor.TenantID, modifierID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog modifier")
+		return nil, preserveCode(err, "获取商品加料项")
 	}
 	if modifier == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -544,21 +541,21 @@ func (s *Service) BindProductModifierGroup(ctx context.Context, actor Actor, sto
 	}
 	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.ModifierGroupID) == "" ||
 		(input.MinSelect != nil && input.MaxSelect != nil && *input.MaxSelect < *input.MinSelect) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid product modifier group binding")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "商品加料组绑定关系无效")
 	}
 	binding := model.CatalogProductModifierGroup{
 		TenantID: actor.TenantID, ProductID: input.ProductID, ModifierGroupID: input.ModifierGroupID,
 		MinSelect: input.MinSelect, MaxSelect: input.MaxSelect, SortOrder: input.SortOrder,
 	}
 	if err := s.catalogDetails.BindProductModifierGroup(ctx, binding); err != nil {
-		return nil, preserveCode(err, "bind product modifier group")
+		return nil, preserveCode(err, "绑定商品加料组")
 	}
 	return &binding, nil
 }
 
 func (s *Service) requireCatalogDetails() error {
 	if s.catalogDetails == nil {
-		return gerror.NewCode(consts.CodeInternal, "catalog details repository is unavailable")
+		return gerror.NewCode(consts.CodeInternal, "商品详情存储库不可用")
 	}
 	return nil
 }
@@ -568,17 +565,17 @@ func (s *Service) CreateCombo(ctx context.Context, actor Actor, storeID string, 
 		return nil, err
 	}
 	if s.catalogCombos == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "catalog combo repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
 	}
 	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid combo")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐无效")
 	}
 	combo := model.CatalogCombo{
 		ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
 		Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name), Status: 1,
 	}
 	if err := s.catalogCombos.CreateCombo(ctx, combo); err != nil {
-		return nil, preserveCode(err, "create catalog combo")
+		return nil, preserveCode(err, "创建商品套餐")
 	}
 	return &combo, nil
 }
@@ -588,11 +585,11 @@ func (s *Service) GetCombo(ctx context.Context, actor Actor, storeID, comboID st
 		return nil, err
 	}
 	if s.catalogCombos == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "catalog combo repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
 	}
 	combo, err := s.catalogCombos.GetCombo(ctx, actor.TenantID, comboID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog combo")
+		return nil, preserveCode(err, "获取商品套餐")
 	}
 	if combo == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -605,10 +602,10 @@ func (s *Service) CreateComboGroup(ctx context.Context, actor Actor, storeID str
 		return nil, err
 	}
 	if s.catalogCombos == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "catalog combo repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
 	}
 	if strings.TrimSpace(input.ComboID) == "" || strings.TrimSpace(input.Name) == "" || input.MaxSelect < input.MinSelect {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid combo group")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐组无效")
 	}
 	group := model.CatalogComboGroup{
 		ID: s.newID(), TenantID: actor.TenantID, ComboID: input.ComboID,
@@ -616,7 +613,7 @@ func (s *Service) CreateComboGroup(ctx context.Context, actor Actor, storeID str
 		MaxSelect: input.MaxSelect, SortOrder: input.SortOrder,
 	}
 	if err := s.catalogCombos.CreateComboGroup(ctx, group); err != nil {
-		return nil, preserveCode(err, "create catalog combo group")
+		return nil, preserveCode(err, "创建商品套餐组")
 	}
 	return &group, nil
 }
@@ -626,11 +623,11 @@ func (s *Service) GetComboGroup(ctx context.Context, actor Actor, storeID, group
 		return nil, err
 	}
 	if s.catalogCombos == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "catalog combo repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
 	}
 	group, err := s.catalogCombos.GetComboGroup(ctx, actor.TenantID, groupID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog combo group")
+		return nil, preserveCode(err, "获取商品套餐组")
 	}
 	if group == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -643,10 +640,10 @@ func (s *Service) CreateComboOption(ctx context.Context, actor Actor, storeID st
 		return nil, err
 	}
 	if s.catalogCombos == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "catalog combo repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
 	}
 	if strings.TrimSpace(input.ComboGroupID) == "" || strings.TrimSpace(input.SKUID) == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid combo option")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐选项无效")
 	}
 	option := model.CatalogComboOption{
 		ID: s.newID(), TenantID: actor.TenantID, ComboGroupID: input.ComboGroupID,
@@ -654,7 +651,7 @@ func (s *Service) CreateComboOption(ctx context.Context, actor Actor, storeID st
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.catalogCombos.CreateComboOption(ctx, option); err != nil {
-		return nil, preserveCode(err, "create catalog combo option")
+		return nil, preserveCode(err, "创建商品套餐选项")
 	}
 	return &option, nil
 }
@@ -664,11 +661,11 @@ func (s *Service) GetComboOption(ctx context.Context, actor Actor, storeID, opti
 		return nil, err
 	}
 	if s.catalogCombos == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "catalog combo repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
 	}
 	option, err := s.catalogCombos.GetComboOption(ctx, actor.TenantID, optionID)
 	if err != nil {
-		return nil, preserveCode(err, "get catalog combo option")
+		return nil, preserveCode(err, "获取商品套餐选项")
 	}
 	if option == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -677,17 +674,16 @@ func (s *Service) GetComboOption(ctx context.Context, actor Actor, storeID, opti
 }
 
 func (s *Service) GetStoreSKUOverride(ctx context.Context, actor Actor, storeID, skuID string) (*model.StoreSKUOverride, error) {
-	// The path storeID is deliberately used for authorization rather than any
-	// value supplied by the caller in a body.
+	// 授权按设计使用路径中的 storeID，而不是调用方在请求体中提供的值。
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
 	}
 	if s.storeSKUOverrides == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "store SKU override repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "门店 SKU 覆盖配置存储库不可用")
 	}
 	override, err := s.storeSKUOverrides.GetStoreSKUOverride(ctx, actor.TenantID, storeID, skuID)
 	if err != nil {
-		return nil, preserveCode(err, "get store SKU override")
+		return nil, preserveCode(err, "获取门店 SKU 覆盖配置")
 	}
 	if override == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -700,17 +696,17 @@ func (s *Service) PutStoreSKUOverride(ctx context.Context, actor Actor, storeID,
 		return nil, err
 	}
 	if s.storeSKUOverrides == nil {
-		return nil, gerror.NewCode(consts.CodeInternal, "store SKU override repository is unavailable")
+		return nil, gerror.NewCode(consts.CodeInternal, "门店 SKU 覆盖配置存储库不可用")
 	}
 	if strings.TrimSpace(skuID) == "" || (input.PriceAmount != nil && *input.PriceAmount < 0) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "invalid store SKU override")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "门店 SKU 覆盖配置无效")
 	}
 	override := model.StoreSKUOverride{
 		TenantID: actor.TenantID, StoreID: storeID, SKUID: skuID,
 		PriceAmount: input.PriceAmount, IsAvailable: input.IsAvailable,
 	}
 	if err := s.storeSKUOverrides.PutStoreSKUOverride(ctx, override); err != nil {
-		return nil, preserveCode(err, "put store SKU override")
+		return nil, preserveCode(err, "保存门店 SKU 覆盖配置")
 	}
 	return &override, nil
 }
@@ -721,7 +717,7 @@ func (s *Service) GetDraftMenu(ctx context.Context, actor Actor, storeID string)
 	}
 	menu, err := s.repository.FindDraftMenu(ctx, actor.TenantID, storeID)
 	if err != nil {
-		return model.DraftMenu{}, preserveCode(err, "get store draft menu")
+		return model.DraftMenu{}, preserveCode(err, "获取门店草稿菜单")
 	}
 	normalizeDraftMenu(&menu)
 	return menu, nil
@@ -733,14 +729,13 @@ func (s *Service) PublishMenu(ctx context.Context, actor Actor, storeID, idempot
 	}
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" || len(idempotencyKey) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "idempotency key is required and must not exceed 128 characters")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "幂等键不能为空且不能超过 128 个字符")
 	}
 
 	var result *model.MenuPublication
 	err := s.repository.WithinPublishTransaction(ctx, actor.TenantID, storeID, func(tx MenuPublishTransaction) error {
-		// Lock before reading idempotency. Under MySQL REPEATABLE READ an earlier
-		// consistent read can otherwise pin a snapshot that cannot observe a
-		// concurrent publisher after its state-row lock is released.
+		// 读取幂等记录前先加锁。在 MySQL REPEATABLE READ 下，否则较早的一致性读可能固定某个快照，导致状态行锁
+		// 释放后仍无法观察到并发发布者。
 		currentVersion, err := tx.LockCurrentVersion(ctx)
 		if err != nil {
 			return err
@@ -768,17 +763,22 @@ func (s *Service) PublishMenu(ctx context.Context, actor Actor, storeID, idempot
 		}
 		snapshotJSON, err := json.Marshal(snapshot)
 		if err != nil {
-			return gerror.Wrap(err, "encode menu snapshot")
+			return gerror.Wrap(err, "编码菜单快照")
 		}
 		digest := sha256.Sum256(snapshotJSON)
 		publication := model.MenuPublication{
 			ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID,
 			Version: snapshot.Version, IdempotencyKey: idempotencyKey,
 			Snapshot: snapshotJSON, SnapshotSHA256: hex.EncodeToString(digest[:]),
-			PublishedBy: actor.UserID, PublishedAt: publishedAt,
+			PublishedBy: actor.UserID, PlatformPublishedBy: actor.PlatformAdminID, PublishedAt: publishedAt,
 		}
 		if err = tx.InsertPublication(ctx, publication); err != nil {
 			return err
+		}
+		if actor.PlatformAdminID != "" {
+			if err = tx.InsertPlatformPublishAudit(ctx, publication); err != nil {
+				return err
+			}
 		}
 		if err = tx.SetCurrentVersion(ctx, publication.Version); err != nil {
 			return err
@@ -787,7 +787,7 @@ func (s *Service) PublishMenu(ctx context.Context, actor Actor, storeID, idempot
 		return nil
 	})
 	if err != nil {
-		return nil, preserveCode(err, "publish store menu")
+		return nil, preserveCode(err, "发布门店菜单")
 	}
 	return result, nil
 }
@@ -798,7 +798,7 @@ func (s *Service) GetLatestPublishedMenu(ctx context.Context, actor Actor, store
 	}
 	result, err := s.repository.FindLatestPublication(ctx, actor.TenantID, storeID)
 	if err != nil {
-		return nil, preserveCode(err, "get latest published menu")
+		return nil, preserveCode(err, "获取最新发布菜单")
 	}
 	if result == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -807,12 +807,20 @@ func (s *Service) GetLatestPublishedMenu(ctx context.Context, actor Actor, store
 }
 
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
-	if actor.TenantID == "" || actor.UserID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
+	if actor.TenantID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
 		return gerror.NewCode(consts.CodeForbidden)
+	}
+	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
+	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
+	if !isTenantUser && !isPlatformAdmin {
+		return gerror.NewCode(consts.CodeForbidden)
+	}
+	if isPlatformAdmin {
+		return nil
 	}
 	authorization, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
-		return preserveCode(err, "load fresh authorization")
+		return preserveCode(err, "加载最新授权信息")
 	}
 	var canAccessStore bool
 	for _, store := range authorization.Stores {
@@ -884,11 +892,11 @@ func validatePublishableMenu(menu model.DraftMenu) error {
 				continue
 			}
 			if product.Combo == nil || len(product.Combo.Groups) == 0 {
-				return gerror.NewCodef(consts.CodeConflict, "combo product %s must have an active combo with at least one group", product.Code)
+				return gerror.NewCodef(consts.CodeConflict, "套餐商品 %s 必须关联一个至少包含一个分组的启用套餐", product.Code)
 			}
 			for _, group := range product.Combo.Groups {
 				if uint(len(group.Options)) < group.MinSelect {
-					return gerror.NewCodef(consts.CodeConflict, "combo group %s has fewer active options than minSelect", group.Name)
+					return gerror.NewCodef(consts.CodeConflict, "套餐组 %s 的启用选项数量少于 minSelect", group.Name)
 				}
 				defaults := uint(0)
 				for _, option := range group.Options {
@@ -897,7 +905,7 @@ func validatePublishableMenu(menu model.DraftMenu) error {
 					}
 				}
 				if defaults < group.MinSelect || defaults > group.MaxSelect {
-					return gerror.NewCodef(consts.CodeConflict, "combo group %s default option count is outside its selection range", group.Name)
+					return gerror.NewCodef(consts.CodeConflict, "套餐组 %s 的默认选项数量超出可选范围", group.Name)
 				}
 			}
 		}

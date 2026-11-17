@@ -25,7 +25,11 @@ const (
 
 var managedUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-type ManagementActor struct{ TenantID, UserID string }
+type ManagementActor struct {
+	TenantID string
+	UserID   string
+	Platform bool
+}
 
 type ListManagedUsersInput struct {
 	Keyword        string
@@ -66,7 +70,7 @@ type UserManagementService struct {
 
 func NewUserManagementService(repository ManagementRepository, authorization ManagementAuthorizationProvider) (*UserManagementService, error) {
 	if repository == nil || authorization == nil {
-		return nil, gerror.New("user management repository and authorization are required")
+		return nil, gerror.New("用户管理存储库和授权服务不能为空")
 	}
 	return &UserManagementService{repository: repository, authorization: authorization, newID: func() string { return ulid.Make().String() }}, nil
 }
@@ -144,7 +148,7 @@ func (s *UserManagementService) SetStatus(ctx context.Context, actor ManagementA
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
 	if actor.UserID == userID && status == 2 {
-		return nil, gerror.NewCode(consts.CodeConflict, "cannot disable current user")
+		return nil, gerror.NewCode(consts.CodeConflict, "不能禁用当前用户")
 	}
 	return s.repository.SetManagedUserStatus(ctx, actor.TenantID, actor.UserID, userID, status, requestID)
 }
@@ -202,7 +206,7 @@ func (s *UserManagementService) authorize(ctx context.Context, actor ManagementA
 	}
 	authorization, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
-		return gerror.Wrap(err, "load user management authorization")
+		return gerror.Wrap(err, "加载用户管理授权")
 	}
 	if authorization.DataScope != DataScopeTenant {
 		return gerror.NewCode(consts.CodeForbidden)

@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"api-server/internal/consts"
 	"api-server/internal/dao"
 	"api-server/internal/model"
 	"api-server/internal/model/do"
 
 	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/oklog/ulid/v2"
 )
@@ -52,13 +54,20 @@ func TestMySQLRepositoryLifecycle(t *testing.T) {
 	}
 
 	repository := NewMySQLRepository()
-	missing, err := repository.FindUserByTenantUsername(ctx, "missing-tenant", "missing-user")
-	if err != nil || missing != nil {
-		t.Fatalf("missing login identity: user=%#v err=%v", missing, err)
+	missing, err := repository.FindUsersByUsername(ctx, "missing-user")
+	if err != nil || len(missing) != 0 {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", missing, err)
 	}
-	user, err := repository.FindUserByTenantUsername(ctx, "test-"+tenantID, "cashier")
-	if err != nil || user == nil || user.ID != userID {
-		t.Fatalf("find login user: user=%#v err=%v", user, err)
+	users, err := repository.FindUsersByUsername(ctx, "cashier")
+	var user *model.UserIdentity
+	for i := range users {
+		if users[i].ID == userID {
+			user = &users[i]
+			break
+		}
+	}
+	if err != nil || user == nil {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", users, err)
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	session := model.AuthSession{
@@ -74,52 +83,52 @@ func TestMySQLRepositoryLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if lastLogin.LastLoginAt == nil || !lastLogin.LastLoginAt.Equal(now) {
-		t.Fatalf("last_login_at=%v, want exact login time %s", lastLogin.LastLoginAt, now)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%s", lastLogin.LastLoginAt, now)
 	}
 	loaded, err := repository.FindSessionByRefreshHash(ctx, session.RefreshTokenHash)
 	if err != nil || loaded == nil || loaded.ID != session.ID {
-		t.Fatalf("load session: session=%#v err=%v", loaded, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loaded, err)
 	}
 	var lastUsed struct{ LastUsedAt *time.Time }
 	if err = dao.AuthSessions.Ctx(ctx).Fields("last_used_at").Where(do.AuthSessions{Id: session.ID}).Scan(&lastUsed); err != nil {
 		t.Fatal(err)
 	}
 	if lastUsed.LastUsedAt == nil || !lastUsed.LastUsedAt.Equal(now) {
-		t.Fatalf("last_used_at=%v, want exact login time %s", lastUsed.LastUsedAt, now)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%s", lastUsed.LastUsedAt, now)
 	}
 	stale := session
 	stale.ID = ulid.Make().String()
 	stale.RefreshTokenHash = HashRefreshToken("stale-login")
 	stale.TokenVersion++
 	if err = repository.CreateLoginSession(ctx, stale, now.Add(time.Minute)); !errors.Is(err, ErrInvalidCredentials) {
-		t.Fatalf("stale token version login error=%v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	unchanged := &struct{ LastLoginAt *time.Time }{}
 	if err = dao.Users.Ctx(ctx).Fields("last_login_at").Where(do.Users{Id: userID, TenantId: tenantID}).Scan(unchanged); err != nil {
 		t.Fatal(err)
 	}
 	if unchanged.LastLoginAt == nil || !unchanged.LastLoginAt.Equal(now) {
-		t.Fatalf("stale login changed last_login_at: %v", unchanged.LastLoginAt)
+		t.Fatalf("测试未通过：参数1=%v", unchanged.LastLoginAt)
 	}
 	loadedByID, err := repository.FindSessionByID(ctx, session.ID)
 	if err != nil || loadedByID == nil || loadedByID.RefreshTokenHash != session.RefreshTokenHash {
-		t.Fatalf("load session by id: session=%#v err=%v", loadedByID, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loadedByID, err)
 	}
 	newHash := HashRefreshToken("refresh-two")
 	rotated, err := repository.RotateRefreshToken(ctx, session.ID, session.RefreshTokenHash, newHash, now, now.Add(2*time.Hour))
 	if err != nil || !rotated {
-		t.Fatalf("rotate session: rotated=%v err=%v", rotated, err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", rotated, err)
 	}
 	rotated, err = repository.RotateRefreshToken(ctx, session.ID, session.RefreshTokenHash, HashRefreshToken("replay"), now, now.Add(2*time.Hour))
 	if err != nil || rotated {
-		t.Fatalf("old refresh hash replay accepted: rotated=%v err=%v", rotated, err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", rotated, err)
 	}
 	if err = repository.RevokeSession(ctx, session.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err = repository.FindSessionByRefreshHash(ctx, newHash)
 	if err != nil || loaded == nil || loaded.RevokedAt == nil {
-		t.Fatalf("revoked session not persisted: session=%#v err=%v", loaded, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", loaded, err)
 	}
 }
 
@@ -237,7 +246,7 @@ func TestMySQLAuthorizationRepository(t *testing.T) {
 		{TenantId: tenantID, UserId: assignedUserID, RoleId: assignedRoleOne},
 		{TenantId: tenantID, UserId: assignedUserID, RoleId: assignedRoleTwo},
 		{TenantId: tenantID, UserId: assignedUserID, RoleId: disabledRoleID},
-		{TenantId: tenantID, UserId: assignedUserID, RoleId: foreignRoleID}, // deliberately inconsistent tenant
+		{TenantId: tenantID, UserId: assignedUserID, RoleId: foreignRoleID}, // 按设计使用不一致的租户
 		{TenantId: tenantID, UserId: tenantUserID, RoleId: tenantRoleID},
 		{TenantId: foreignTenantID, UserId: foreignUserID, RoleId: foreignRoleID},
 	} {
@@ -266,7 +275,7 @@ func TestMySQLAuthorizationRepository(t *testing.T) {
 	for _, scope := range []do.UserStoreScopes{
 		{TenantId: tenantID, UserId: assignedUserID, StoreId: storeOneID},
 		{TenantId: tenantID, UserId: assignedUserID, StoreId: disabledStoreID},
-		{TenantId: tenantID, UserId: assignedUserID, StoreId: foreignStoreID}, // deliberately inconsistent tenant
+		{TenantId: tenantID, UserId: assignedUserID, StoreId: foreignStoreID}, // 按设计使用不一致的租户
 	} {
 		_, err = dao.UserStoreScopes.Ctx(ctx).Data(scope).Insert()
 		mustInsert(err)
@@ -282,19 +291,19 @@ func TestMySQLAuthorizationRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	if assigned.DataScope != DataScopeAssignedStores {
-		t.Fatalf("assigned data scope = %s", assigned.DataScope)
+		t.Fatalf("测试未通过：参数1=%s", assigned.DataScope)
 	}
 	if !reflect.DeepEqual(assigned.Permissions, []string{readCode, writeCode}) {
-		t.Fatalf("multi-role permissions not deduplicated: %#v", assigned.Permissions)
+		t.Fatalf("测试未通过：参数1=%#v", assigned.Permissions)
 	}
 	if len(assigned.Stores) != 1 || assigned.Stores[0].StoreID != storeOneID {
-		t.Fatalf("assigned stores leaked disabled/cross-tenant stores: %#v", assigned.Stores)
+		t.Fatalf("测试未通过：参数1=%#v", assigned.Stores)
 	}
 	if len(assigned.Menus) != 1 || assigned.Menus[0].Code != rootCode || len(assigned.Menus[0].Children) != 2 {
-		t.Fatalf("menu ancestor or grants missing: %#v", assigned.Menus)
+		t.Fatalf("测试未通过：参数1=%#v", assigned.Menus)
 	}
 	if reflect.DeepEqual(assigned.Permissions, []string{foreignCode, readCode, writeCode}) {
-		t.Fatalf("cross-tenant/disabled role permission leaked: %#v", assigned.Permissions)
+		t.Fatalf("测试未通过：参数1=%#v", assigned.Permissions)
 	}
 
 	tenantWide, err := authorizationService.GetAuthorization(ctx, tenantID, tenantUserID)
@@ -303,11 +312,11 @@ func TestMySQLAuthorizationRepository(t *testing.T) {
 	}
 	if tenantWide.DataScope != DataScopeTenant || len(tenantWide.Stores) != 2 ||
 		tenantWide.Stores[0].StoreID != storeOneID || tenantWide.Stores[1].StoreID != storeTwoID {
-		t.Fatalf("tenant scope stores = %#v scope=%s", tenantWide.Stores, tenantWide.DataScope)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%s", tenantWide.Stores, tenantWide.DataScope)
 	}
 	allowed, err := authorizationService.CanAccessStore(ctx, tenantID, assignedUserID, foreignStoreID)
 	if err != nil || allowed {
-		t.Fatalf("cross-tenant store visible: allowed=%v err=%v", allowed, err)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", allowed, err)
 	}
 }
 
@@ -385,6 +394,9 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 		_, err = dao.Roles.Ctx(ctx).Data(role).Insert()
 		mustInsert(err)
 	}
+	_, err = dao.UserRoles.Ctx(ctx).Data(do.UserRoles{TenantId: tenantID, UserId: actorID, RoleId: superRoleID}).Insert()
+	mustInsert(err)
+
 	for _, store := range []do.Stores{
 		{Id: storeID, TenantId: tenantID, Code: "S1", Name: "一店", Status: activeStatus},
 		{Id: replacementStoreID, TenantId: tenantID, Code: "S2", Name: "二店", Status: activeStatus},
@@ -403,41 +415,60 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	if created.ID != managedUserID || len(created.Roles) != 1 || created.Roles[0].ID != roleID || len(created.Stores) != 1 || created.Stores[0].ID != storeID {
-		t.Fatalf("created managed user assignments = %#v", created)
+		t.Fatalf("测试未通过：参数1=%#v", created)
 	}
 	got, err := repository.GetManagedUser(ctx, tenantID, managedUserID)
 	if err != nil || got == nil || got.Username != "cashier-one" {
-		t.Fatalf("get managed user: user=%#v err=%v", got, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", got, err)
 	}
 	foreignView, err := repository.GetManagedUser(ctx, foreignTenantID, managedUserID)
 	if err != nil || foreignView != nil {
-		t.Fatalf("foreign tenant got managed user: user=%#v err=%v", foreignView, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreignView, err)
+	}
+	hiddenSuperAdmin, err := repository.GetManagedUser(ctx, tenantID, actorID)
+	if err != nil || hiddenSuperAdmin != nil {
+		t.Fatalf("超级管理员按 ID 读取也必须隐藏：参数1=%#v，参数2=%v", hiddenSuperAdmin, err)
+	}
+	if _, err = repository.UpdateManagedUser(ctx, tenantID, actorID, actorID, "不可修改", "", "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
+		t.Fatalf("超级管理员按 ID 修改必须表现为未找到：参数1=%v", err)
+	}
+	if _, err = repository.SetManagedUserStatus(ctx, tenantID, actorID, actorID, 2, "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
+		t.Fatalf("超级管理员按 ID 启停必须表现为未找到：参数1=%v", err)
+	}
+	if err = repository.ResetManagedUserPassword(ctx, tenantID, actorID, actorID, passwordHash, "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
+		t.Fatalf("超级管理员按 ID 重置密码必须表现为未找到：参数1=%v", err)
+	}
+	if _, err = repository.ReplaceManagedUserRoles(ctx, tenantID, actorID, actorID, []string{superRoleID}, "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
+		t.Fatalf("超级管理员按 ID 替换角色必须表现为未找到：参数1=%v", err)
+	}
+	if _, err = repository.ReplaceManagedUserStores(ctx, tenantID, actorID, actorID, []string{storeID}, "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
+		t.Fatalf("超级管理员按 ID 替换门店必须表现为未找到：参数1=%v", err)
 	}
 	page, err := repository.ListManagedUsers(ctx, tenantID, ListManagedUsersInput{Page: 1, PageSize: 20})
-	if err != nil || page.Total != 2 {
-		t.Fatalf("tenant user page: page=%#v err=%v", page, err)
+	if err != nil || page.Total != 1 {
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", page, err)
 	}
 	for _, item := range page.Items {
-		if item.ID == foreignUserID {
-			t.Fatalf("foreign user leaked into tenant list: %#v", page.Items)
+		if item.ID == foreignUserID || item.ID == actorID {
+			t.Fatalf("测试未通过：参数1=%#v", page.Items)
 		}
 	}
 	roles, err := repository.ListManagedRoles(ctx, tenantID)
 	if err != nil || len(roles) != 2 || roles[0].ID == disabledRoleID || roles[0].ID == superRoleID || roles[0].ID == foreignRoleID || roles[1].ID == disabledRoleID || roles[1].ID == superRoleID || roles[1].ID == foreignRoleID {
-		t.Fatalf("assignable role options=%#v err=%v", roles, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", roles, err)
 	}
 	stores, err := repository.ListManagedStores(ctx, tenantID)
 	if err != nil || len(stores) != 2 || stores[0].ID == disabledStoreID || stores[0].ID == foreignStoreID || stores[1].ID == disabledStoreID || stores[1].ID == foreignStoreID {
-		t.Fatalf("assignable store options=%#v err=%v", stores, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", stores, err)
 	}
 
 	updated, err := repository.UpdateManagedUser(ctx, tenantID, actorID, managedUserID, "收银员甲", "13900000001", "request-update")
 	if err != nil || updated.DisplayName != "收银员甲" || updated.Phone != "13900000001" {
-		t.Fatalf("updated profile: user=%#v err=%v", updated, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", updated, err)
 	}
 	var version struct{ TokenVersion uint }
 	if err = dao.Users.Ctx(ctx).Fields("token_version").Where(do.Users{Id: managedUserID, TenantId: tenantID}).Scan(&version); err != nil || version.TokenVersion != 1 {
-		t.Fatalf("profile update token version=%d err=%v", version.TokenVersion, err)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", version.TokenVersion, err)
 	}
 
 	assertSensitiveMutation := func(name string, mutate func() error) {
@@ -453,21 +484,21 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 		}).Insert()
 		mustInsert(insertErr)
 		if mutationErr := mutate(); mutationErr != nil {
-			t.Fatalf("%s mutation: %v", name, mutationErr)
+			t.Fatalf("测试未通过：参数1=%s，参数2=%v", name, mutationErr)
 		}
 		var after struct{ TokenVersion uint }
 		if scanErr := dao.Users.Ctx(ctx).Fields("token_version").Where(do.Users{Id: managedUserID, TenantId: tenantID}).Scan(&after); scanErr != nil {
 			t.Fatal(scanErr)
 		}
 		if after.TokenVersion != before.TokenVersion+1 {
-			t.Fatalf("%s token version=%d, want %d", name, after.TokenVersion, before.TokenVersion+1)
+			t.Fatalf("测试未通过：参数1=%s，参数2=%d，参数3=%d", name, after.TokenVersion, before.TokenVersion+1)
 		}
 		var session struct{ RevokedAt *time.Time }
 		if scanErr := dao.AuthSessions.Ctx(ctx).Fields("revoked_at").Where(do.AuthSessions{Id: sessionID}).Scan(&session); scanErr != nil {
 			t.Fatal(scanErr)
 		}
 		if session.RevokedAt == nil {
-			t.Fatalf("%s did not revoke active session", name)
+			t.Fatalf("测试未通过：参数1=%s", name)
 		}
 	}
 	assertSensitiveMutation("status", func() error {
@@ -481,7 +512,7 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 	})
 	var passwordRow struct{ PasswordHash string }
 	if err = dao.Users.Ctx(ctx).Fields("password_hash").Where(do.Users{Id: managedUserID, TenantId: tenantID}).Scan(&passwordRow); err != nil || !VerifyPassword(passwordRow.PasswordHash, "new-integration-password") {
-		t.Fatalf("password reset was not persisted: err=%v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	assertSensitiveMutation("roles", func() error {
 		value, mutationErr := repository.ReplaceManagedUserRoles(ctx, tenantID, actorID, managedUserID, []string{replacementRoleID}, "request-roles")
@@ -509,11 +540,11 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 		"user.password.reset": "request-password", "user.roles.replaced": "request-roles", "user.stores.replaced": "request-stores",
 	}
 	if len(audits) != len(wantAudits) {
-		t.Fatalf("audit events=%#v", audits)
+		t.Fatalf("测试未通过：参数1=%#v", audits)
 	}
 	for _, audit := range audits {
 		if wantAudits[audit.Action] != audit.RequestID {
-			t.Fatalf("audit request ID mismatch: %#v", audit)
+			t.Fatalf("测试未通过：参数1=%#v", audit)
 		}
 	}
 }

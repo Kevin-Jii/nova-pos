@@ -23,29 +23,26 @@ func NewMySQLRepository() *MySQLRepository {
 	return &MySQLRepository{}
 }
 
-func (r *MySQLRepository) FindUserByTenantUsername(
-	ctx context.Context,
-	tenantCode, username string,
-) (*model.UserIdentity, error) {
-	var row entity.Users
+func (r *MySQLRepository) FindUsersByUsername(ctx context.Context, username string) ([]model.UserIdentity, error) {
+	var rows []entity.Users
 	usersColumns := dao.Users.Columns()
 	tenantsColumns := dao.Tenants.Columns()
 	err := dao.Users.Ctx(ctx).
 		InnerJoin(dao.Tenants.Table()+" t", "t."+tenantsColumns.Id+"="+dao.Users.Table()+"."+usersColumns.TenantId).
 		Fields(dao.Users.Table()+".*").
 		Where(do.Users{Username: username}).
-		Where("t."+tenantsColumns.Code, tenantCode).
-		Scan(&row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+		Where("t."+tenantsColumns.Status, activeStatus).
+		Order(dao.Users.Table() + "." + usersColumns.Id).
+		Limit(maxLoginCandidates + 1).
+		Scan(&rows)
 	if err != nil {
-		return nil, gerror.Wrap(err, "query login user")
+		return nil, gerror.Wrap(err, "查询登录用户")
 	}
-	if row.Id == "" {
-		return nil, nil
+	users := make([]model.UserIdentity, 0, len(rows))
+	for _, row := range rows {
+		users = append(users, *userIdentityFromEntity(row))
 	}
-	return userIdentityFromEntity(row), nil
+	return users, nil
 }
 
 func (r *MySQLRepository) FindUserByID(ctx context.Context, tenantID, userID string) (*model.UserIdentity, error) {
@@ -57,7 +54,7 @@ func (r *MySQLRepository) FindUserByID(ctx context.Context, tenantID, userID str
 		return nil, nil
 	}
 	if err != nil {
-		return nil, gerror.Wrap(err, "query user by id")
+		return nil, gerror.Wrap(err, "按 ID 查询用户")
 	}
 	if row.Id == "" {
 		return nil, nil
@@ -82,7 +79,7 @@ func (r *MySQLRepository) CreateLoginSession(ctx context.Context, session model.
 			return ErrInvalidCredentials
 		}
 		if err != nil {
-			return gerror.Wrap(err, "lock login user")
+			return gerror.Wrap(err, "锁定登录用户")
 		}
 		if _, err = tx.Ctx(ctx).Exec(
 			"INSERT INTO auth_sessions (id,tenant_id,user_id,refresh_token_hash,token_version,device_id,user_agent,ip_address,expires_at,last_used_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -97,7 +94,7 @@ func (r *MySQLRepository) CreateLoginSession(ctx context.Context, session model.
 			gtime.New(session.ExpiresAt),
 			gtime.New(loginAt),
 		); err != nil {
-			return gerror.Wrap(err, "insert authentication session")
+			return gerror.Wrap(err, "写入认证会话")
 		}
 		if _, err = tx.Ctx(ctx).Exec(
 			"UPDATE users SET last_login_at=? WHERE tenant_id=? AND id=?",
@@ -105,7 +102,7 @@ func (r *MySQLRepository) CreateLoginSession(ctx context.Context, session model.
 			session.TenantID,
 			session.UserID,
 		); err != nil {
-			return gerror.Wrap(err, "update user last login time")
+			return gerror.Wrap(err, "更新用户最后登录时间")
 		}
 		return nil
 	})
@@ -120,7 +117,7 @@ func (r *MySQLRepository) FindSessionByRefreshHash(ctx context.Context, refreshH
 		return nil, nil
 	}
 	if err != nil {
-		return nil, gerror.Wrap(err, "query authentication session")
+		return nil, gerror.Wrap(err, "查询认证会话")
 	}
 	return authSessionFromEntity(row), nil
 }
@@ -134,7 +131,7 @@ func (r *MySQLRepository) FindSessionByID(ctx context.Context, sessionID string)
 		return nil, nil
 	}
 	if err != nil {
-		return nil, gerror.Wrap(err, "query authentication session by id")
+		return nil, gerror.Wrap(err, "按 ID 查询认证会话")
 	}
 	return authSessionFromEntity(row), nil
 }
@@ -155,11 +152,11 @@ func (r *MySQLRepository) RotateRefreshToken(
 			ExpiresAt:        gtime.New(expiresAt),
 		}).Update()
 	if err != nil {
-		return false, gerror.Wrap(err, "update refresh token")
+		return false, gerror.Wrap(err, "更新刷新令牌")
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return false, gerror.Wrap(err, "read refresh token update result")
+		return false, gerror.Wrap(err, "读取刷新令牌更新结果")
 	}
 	return rows == 1, nil
 }
@@ -171,7 +168,7 @@ func (r *MySQLRepository) RevokeSession(ctx context.Context, sessionID string, r
 		Data(do.AuthSessions{RevokedAt: gtime.New(revokedAt)}).
 		Update()
 	if err != nil {
-		return gerror.Wrap(err, "revoke authentication session")
+		return gerror.Wrap(err, "撤销认证会话")
 	}
 	return nil
 }
@@ -204,7 +201,7 @@ func (r *MySQLRepository) FindActiveRoleGrants(
 		Order(dao.Roles.Table() + "." + roleColumns.Id).
 		Scan(&roleRows)
 	if err != nil {
-		return nil, gerror.Wrap(err, "query active roles")
+		return nil, gerror.Wrap(err, "查询有效角色")
 	}
 
 	grants := make([]model.RoleGrant, 0, len(roleRows))
@@ -255,7 +252,7 @@ func (r *MySQLRepository) findRolePermissions(
 		Order(dao.Permissions.Table() + "." + permissionColumns.Code).
 		Scan(rows)
 	if err != nil {
-		return gerror.Wrap(err, "query role permissions")
+		return gerror.Wrap(err, "查询角色权限")
 	}
 	return nil
 }
@@ -285,7 +282,7 @@ func (r *MySQLRepository) findRoleMenus(
 		Order(dao.Menus.Table() + "." + menuColumns.Code).
 		Scan(rows)
 	if err != nil {
-		return gerror.Wrap(err, "query role menus")
+		return gerror.Wrap(err, "查询角色菜单")
 	}
 	return nil
 }
@@ -297,7 +294,7 @@ func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.M
 		Order(columns.SortOrder).
 		Order(columns.Code).
 		Scan(&rows); err != nil {
-		return nil, gerror.Wrap(err, "query menu definitions")
+		return nil, gerror.Wrap(err, "查询菜单定义")
 	}
 	definitions := make([]model.MenuDefinition, 0, len(rows))
 	for _, row := range rows {
@@ -339,7 +336,7 @@ func (r *MySQLRepository) FindAccessibleStores(
 			Where("uss."+scopeColumns.UserId, userID)
 	}
 	if err := query.Order(dao.Stores.Table() + "." + storeColumns.Code).Scan(&rows); err != nil {
-		return nil, gerror.Wrap(err, "query accessible stores")
+		return nil, gerror.Wrap(err, "查询可访问门店")
 	}
 	stores := make([]model.StoreScope, 0, len(rows))
 	for _, row := range rows {

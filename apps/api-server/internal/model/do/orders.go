@@ -31,6 +31,7 @@ type Orders struct {
 	TotalAmount         any         //
 	Note                any         //
 	CreatedBy           any         //
+	PlatformCreatedBy   any         //
 	ConfirmedAt         *gtime.Time //
 	CompletedAt         *gtime.Time //
 	CanceledAt          *gtime.Time //

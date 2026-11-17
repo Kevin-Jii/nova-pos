@@ -122,96 +122,96 @@ func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
 	body := `{"orderType":"takeaway","publicationId":"publication-1","guestCount":1,"note":"counter","items":[{"skuId":"sku-1","quantity":2,"note":"hot","modifiers":[],"combo":[]}]}`
 
 	if status, out := orderHTTPCall(t, base, "", "key-unauth", body); status != http.StatusUnauthorized || out.Code != 10002 {
-		t.Fatalf("unauthenticated=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if status, out := orderHTTPCall(t, base, "unselected", "key-unselected", body); status != http.StatusForbidden || out.Code != 10003 {
-		t.Fatalf("unselected=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if status, out := orderHTTPCallAt(t, base, "store-2", "selected", "key-cross", body); status != http.StatusForbidden || out.Code != 10003 {
-		t.Fatalf("cross-store=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if status, out := orderHTTPCall(t, base, "selected", "", body); status != http.StatusBadRequest || out.Code != 10001 {
-		t.Fatalf("missing idempotency key=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 
 	held := []byte(`{"held":true}`)
 	status, out := orderHTTPPatch(t, base, "store-1", "order-1", "selected", held)
 	if status != http.StatusOK || out.Code != 0 {
-		t.Fatalf("hold order=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var heldResult model.OrderHeldResult
 	if err := json.Unmarshal(out.Data, &heldResult); err != nil || heldResult.OrderID != "order-1" || !heldResult.Held {
-		t.Fatalf("hold response=%s err=%v", out.Data, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
 	}
 	addBody := `{"items":[{"skuId":"sku-1","quantity":1,"note":"extra","modifiers":[],"combo":[]}]}`
 	status, out = orderHTTPAddItems(t, base, "store-1", "order-1", "selected", "add-1", addBody)
 	if status != http.StatusOK || out.Code != 0 {
-		t.Fatalf("add items=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var added model.OrderAddItemsResult
 	if err := json.Unmarshal(out.Data, &added); err != nil || added.OrderID != "order-1" || added.BatchNo != 2 || len(added.AddedItems) != 1 || added.AddedItems[0].TotalAmount != 250 {
-		t.Fatalf("add items response=%s err=%v", out.Data, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
 	}
 	if status, out := orderHTTPAddItems(t, base, "store-1", "order-1", "selected", "", addBody); status != http.StatusBadRequest || out.Code != 10001 {
-		t.Fatalf("missing add idempotency=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	returnBody := `{"quantity":1,"reason":"customer request"}`
 	status, out = orderHTTPReturnItem(t, base, "store-1", "order-1", "item-1", "selected", "return-1", returnBody)
 	if status != http.StatusOK || out.Code != 0 {
-		t.Fatalf("return item=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var returned model.OrderReturnItemResult
 	if err := json.Unmarshal(out.Data, &returned); err != nil || returned.ReturnID != "return-1" || returned.ReturnAmount != 250 || returned.ItemStatus != "returned" {
-		t.Fatalf("return response=%s err=%v", out.Data, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
 	}
 	if status, out := orderHTTPReturnItem(t, base, "store-1", "order-1", "item-1", "selected", "", returnBody); status != http.StatusBadRequest || out.Code != 10001 {
-		t.Fatalf("missing return idempotency=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	authorization.returns = false
 	if status, out := orderHTTPReturnItem(t, base, "store-1", "order-1", "item-1", "selected", "return-denied", returnBody); status != http.StatusForbidden || out.Code != 10003 {
-		t.Fatalf("revoked return permission=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	authorization.modify = false
 	if status, out := orderHTTPPatch(t, base, "store-1", "order-1", "selected", []byte(`{"held":false}`)); status != http.StatusForbidden || out.Code != 10003 {
-		t.Fatalf("revoked modify permission=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	status, out = orderHTTPStatusPatch(t, base, "store-1", "order-1", "selected", []byte(`{"status":"confirmed"}`))
 	if status != http.StatusOK || out.Code != 0 {
-		t.Fatalf("confirm order=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var transitioned model.OrderTransitionResult
 	if err := json.Unmarshal(out.Data, &transitioned); err != nil || transitioned.OrderID != "order-1" || transitioned.FromStatus != model.OrderStatusDraft || transitioned.ToStatus != model.OrderStatusConfirmed {
-		t.Fatalf("transition response=%s err=%v", out.Data, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
 	}
 	authorization.transitions = false
 	if status, out := orderHTTPStatusPatch(t, base, "store-1", "order-1", "selected", []byte(`{"status":"completed"}`)); status != http.StatusForbidden || out.Code != 10003 {
-		t.Fatalf("revoked complete permission=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if status, out := orderHTTPCall(t, base, "selected", "key-empty", `{"orderType":"takeaway","publicationId":"publication-1","guestCount":1,"items":[]}`); status != http.StatusBadRequest || out.Code != 10001 {
-		t.Fatalf("empty items=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 
 	status, out = orderHTTPCall(t, base, "selected", "create-1", body)
 	if status != http.StatusOK || out.Code != 0 {
-		t.Fatalf("create=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var result model.OrderCreateResult
 	if err = json.Unmarshal(out.Data, &result); err != nil {
 		t.Fatal(err)
 	}
 	if result.Order.StoreID != "store-1" || result.Order.OrderType != model.OrderTypeTakeaway || result.Order.FulfillmentType != model.OrderTypeTakeaway || result.Order.TotalAmount != 500 || len(result.Order.Items) != 1 {
-		t.Fatalf("response=%#v", result)
+		t.Fatalf("测试未通过：参数1=%#v", result)
 	}
 	if len(repository.commands) != 1 || repository.commands[0].RequestID != "create-1" || repository.commands[0].Order.Note != "counter" || repository.commands[0].Order.Items[0].Note != "hot" || len(repository.commands[0].RequestSHA256) != 64 {
-		t.Fatalf("command=%#v", repository.commands)
+		t.Fatalf("测试未通过：参数1=%#v", repository.commands)
 	}
 
 	authorization.allowed = false
 	if status, out = orderHTTPCall(t, base, "selected", "key-revoked", body); status != http.StatusForbidden || out.Code != 10003 {
-		t.Fatalf("revoked permission=%d %#v", status, out)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	if len(repository.commands) != 1 {
-		t.Fatalf("revoked request reached repository: %d", len(repository.commands))
+		t.Fatalf("测试未通过：参数1=%d", len(repository.commands))
 	}
 }
 
@@ -237,7 +237,7 @@ func orderHTTPReturnItem(t *testing.T, base, storeID, orderID, itemID, token, ke
 	}
 	var envelope orderHTTPEnvelope
 	if err = json.Unmarshal(encoded, &envelope); err != nil {
-		t.Fatalf("body=%s err=%v", encoded, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", encoded, err)
 	}
 	return response.StatusCode, envelope
 }
@@ -264,7 +264,7 @@ func orderHTTPAddItems(t *testing.T, base, storeID, orderID, token, key, body st
 	}
 	var envelope orderHTTPEnvelope
 	if err = json.Unmarshal(encoded, &envelope); err != nil {
-		t.Fatalf("body=%s err=%v", encoded, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", encoded, err)
 	}
 	return response.StatusCode, envelope
 }
@@ -300,7 +300,7 @@ func orderHTTPPatchAt(t *testing.T, base, storeID, orderID, action, token string
 	}
 	var envelope orderHTTPEnvelope
 	if err = json.Unmarshal(encoded, &envelope); err != nil {
-		t.Fatalf("body=%s err=%v", encoded, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", encoded, err)
 	}
 	return response.StatusCode, envelope
 }
@@ -334,7 +334,7 @@ func orderHTTPCallAt(t *testing.T, base, storeID, token, key, body string) (int,
 	}
 	var envelope orderHTTPEnvelope
 	if err = json.Unmarshal(encoded, &envelope); err != nil {
-		t.Fatalf("body=%s err=%v", encoded, err)
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", encoded, err)
 	}
 	return response.StatusCode, envelope
 }

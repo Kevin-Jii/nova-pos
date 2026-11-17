@@ -21,7 +21,12 @@ const (
 	PermissionSessionClose = "dining.session.close"
 )
 
-type Actor struct{ TenantID, UserID, StoreID string }
+type Actor struct {
+	TenantID        string
+	UserID          string
+	PlatformAdminID string
+	StoreID         string
+}
 type CreateAreaInput struct {
 	Code, Name string
 	SortOrder  int
@@ -36,7 +41,7 @@ type OpenSessionInput struct {
 	Note       string
 }
 
-// Port is the dining application-service boundary used by HTTP adapters.
+// Port 是 HTTP 适配器使用的用餐应用服务边界。
 type Port interface {
 	ListAreas(context.Context, Actor, string) ([]model.DiningArea, error)
 	CreateArea(context.Context, Actor, string, CreateAreaInput) (*model.DiningArea, error)
@@ -51,11 +56,11 @@ type AuthorizationProvider interface {
 }
 type Repository interface {
 	ListAreas(context.Context, string, string) ([]model.DiningArea, error)
-	CreateArea(context.Context, model.DiningArea) error
+	CreateArea(context.Context, model.DiningArea, string) error
 	ListTables(context.Context, string, string, string) ([]model.DiningTable, error)
-	CreateTable(context.Context, model.DiningTable) error
+	CreateTable(context.Context, model.DiningTable, string) error
 	OpenSession(context.Context, model.DiningSession) error
-	CloseSession(context.Context, string, string, string, string, time.Time) (*model.DiningSession, error)
+	CloseSession(context.Context, string, string, string, string, string, time.Time) (*model.DiningSession, error)
 }
 
 type Service struct {
@@ -69,7 +74,7 @@ var _ Port = (*Service)(nil)
 
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
-		return nil, gerror.New("dining repository and authorization provider are required")
+		return nil, gerror.New("餐台存储库和授权提供方不能为空")
 	}
 	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
 }
@@ -80,7 +85,7 @@ func (s *Service) ListAreas(ctx context.Context, actor Actor, storeID string) ([
 	}
 	values, err := s.repository.ListAreas(ctx, actor.TenantID, storeID)
 	if err != nil {
-		return nil, preserveCode(err, "list dining areas")
+		return nil, preserveCode(err, "查询就餐区域")
 	}
 	if values == nil {
 		values = make([]model.DiningArea, 0)
@@ -93,12 +98,12 @@ func (s *Service) CreateArea(ctx context.Context, actor Actor, storeID string, i
 	}
 	in.Code, in.Name = strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
 	if in.Code == "" || in.Name == "" || utf8.RuneCountInString(in.Code) > 64 || utf8.RuneCountInString(in.Name) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "area code and name are required and must fit their length limits")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "区域编码和名称不能为空且不能超过长度限制")
 	}
 	now := s.now()
 	v := model.DiningArea{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, Code: in.Code, Name: in.Name, SortOrder: in.SortOrder, Status: model.DiningStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := s.repository.CreateArea(ctx, v); err != nil {
-		return nil, preserveCode(err, "create dining area")
+	if err := s.repository.CreateArea(ctx, v, actor.PlatformAdminID); err != nil {
+		return nil, preserveCode(err, "创建就餐区域")
 	}
 	return &v, nil
 }
@@ -107,11 +112,11 @@ func (s *Service) ListTables(ctx context.Context, actor Actor, storeID, areaID s
 		return nil, err
 	}
 	if utf8.RuneCountInString(areaID) > 26 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "areaId exceeds its length limit")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "areaId 超出长度限制")
 	}
 	values, err := s.repository.ListTables(ctx, actor.TenantID, storeID, areaID)
 	if err != nil {
-		return nil, preserveCode(err, "list dining tables")
+		return nil, preserveCode(err, "查询餐桌")
 	}
 	if values == nil {
 		values = make([]model.DiningTable, 0)
@@ -124,12 +129,12 @@ func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, 
 	}
 	in.AreaID, in.Code, in.Name = strings.TrimSpace(in.AreaID), strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
 	if in.AreaID == "" || utf8.RuneCountInString(in.AreaID) > 26 || in.Code == "" || utf8.RuneCountInString(in.Code) > 64 || in.Name == "" || utf8.RuneCountInString(in.Name) > 128 || in.Capacity == 0 || in.Capacity > 65535 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "areaId, code, name and positive capacity must fit their length limits")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "areaId、编码、名称和正数容量必须符合长度限制")
 	}
 	now := s.now()
 	v := model.DiningTable{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, AreaID: in.AreaID, Code: in.Code, Name: in.Name, Capacity: in.Capacity, SortOrder: in.SortOrder, Status: model.DiningStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := s.repository.CreateTable(ctx, v); err != nil {
-		return nil, preserveCode(err, "create dining table")
+	if err := s.repository.CreateTable(ctx, v, actor.PlatformAdminID); err != nil {
+		return nil, preserveCode(err, "创建餐桌")
 	}
 	return &v, nil
 }
@@ -138,11 +143,11 @@ func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID
 		return nil, err
 	}
 	if strings.TrimSpace(tableID) == "" || utf8.RuneCountInString(tableID) > 26 || in.GuestCount == 0 || in.GuestCount > 65535 || utf8.RuneCountInString(in.Note) > 500 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "tableId, positive guestCount and valid note are required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "必须提供 tableId、正数 guestCount 和有效备注")
 	}
-	v := model.DiningSession{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, TableID: tableID, GuestCount: in.GuestCount, Status: model.DiningSessionOpen, OpenedBy: actor.UserID, OpenedAt: s.now(), Note: in.Note}
+	v := model.DiningSession{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, TableID: tableID, GuestCount: in.GuestCount, Status: model.DiningSessionOpen, OpenedBy: actor.UserID, PlatformOpenedBy: actor.PlatformAdminID, OpenedAt: s.now(), Note: in.Note}
 	if err := s.repository.OpenSession(ctx, v); err != nil {
-		return nil, preserveCode(err, "open dining session")
+		return nil, preserveCode(err, "开启就餐会话")
 	}
 	return &v, nil
 }
@@ -151,11 +156,11 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 		return nil, err
 	}
 	if strings.TrimSpace(sessionID) == "" || utf8.RuneCountInString(sessionID) > 26 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "a valid sessionId is required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "必须提供有效的 sessionId")
 	}
-	v, err := s.repository.CloseSession(ctx, actor.TenantID, storeID, sessionID, actor.UserID, s.now())
+	v, err := s.repository.CloseSession(ctx, actor.TenantID, storeID, sessionID, actor.UserID, actor.PlatformAdminID, s.now())
 	if err != nil {
-		return nil, preserveCode(err, "close dining session")
+		return nil, preserveCode(err, "关闭就餐会话")
 	}
 	if v == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
@@ -163,15 +168,20 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 	return v, nil
 }
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
-	if actor.TenantID == "" || actor.UserID == "" {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+	if actor.TenantID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
+		return gerror.NewCode(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
 	}
-	if actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
-		return gerror.NewCode(consts.CodeForbidden, "selected store does not match request store")
+	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
+	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
+	if !isTenantUser && !isPlatformAdmin {
+		return gerror.NewCode(consts.CodeForbidden)
+	}
+	if isPlatformAdmin {
+		return nil
 	}
 	a, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
-		return preserveCode(err, "load fresh authorization")
+		return preserveCode(err, "加载最新授权信息")
 	}
 	storeOK, permissionOK := false, false
 	for _, st := range a.Stores {

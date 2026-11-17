@@ -21,32 +21,34 @@ type OrderItemReturnsDao struct {
 
 // OrderItemReturnsColumns defines and stores column names for the table order_item_returns.
 type OrderItemReturnsColumns struct {
-	Id           string //
-	TenantId     string //
-	StoreId      string //
-	OrderId      string //
-	OrderItemId  string //
-	Quantity     string //
-	ReturnAmount string // minimum currency unit; a dish return fact, not a payment refund
-	Reason       string //
-	ReturnedBy   string //
-	ReturnedAt   string //
-	CreatedAt    string //
+	Id                 string //
+	TenantId           string //
+	StoreId            string //
+	OrderId            string //
+	OrderItemId        string //
+	Quantity           string //
+	ReturnAmount       string // minimum currency unit; a dish return fact, not a payment refund
+	Reason             string //
+	ReturnedBy         string //
+	PlatformReturnedBy string //
+	ReturnedAt         string //
+	CreatedAt          string //
 }
 
 // orderItemReturnsColumns holds the columns for the table order_item_returns.
 var orderItemReturnsColumns = OrderItemReturnsColumns{
-	Id:           "id",
-	TenantId:     "tenant_id",
-	StoreId:      "store_id",
-	OrderId:      "order_id",
-	OrderItemId:  "order_item_id",
-	Quantity:     "quantity",
-	ReturnAmount: "return_amount",
-	Reason:       "reason",
-	ReturnedBy:   "returned_by",
-	ReturnedAt:   "returned_at",
-	CreatedAt:    "created_at",
+	Id:                 "id",
+	TenantId:           "tenant_id",
+	StoreId:            "store_id",
+	OrderId:            "order_id",
+	OrderItemId:        "order_item_id",
+	Quantity:           "quantity",
+	ReturnAmount:       "return_amount",
+	Reason:             "reason",
+	ReturnedBy:         "returned_by",
+	PlatformReturnedBy: "platform_returned_by",
+	ReturnedAt:         "returned_at",
+	CreatedAt:          "created_at",
 }
 
 // NewOrderItemReturnsDao creates and returns a new DAO object for table data access.

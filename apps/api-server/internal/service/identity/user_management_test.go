@@ -76,7 +76,7 @@ func TestUserManagementRequiresTenantScopeAndFreshPermission(t *testing.T) {
 	}
 	_, err = service.ListUsers(context.Background(), ManagementActor{TenantID: "tenant", UserID: "actor"}, ListManagedUsersInput{})
 	if gerror.Code(err) != consts.CodeForbidden {
-		t.Fatalf("code=%v, want forbidden", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 
 	service, err = NewUserManagementService(repository, &managementAuthorizationStub{authorization: Authorization{DataScope: DataScopeTenant}})
@@ -85,7 +85,7 @@ func TestUserManagementRequiresTenantScopeAndFreshPermission(t *testing.T) {
 	}
 	_, err = service.ListUsers(context.Background(), ManagementActor{TenantID: "tenant", UserID: "actor"}, ListManagedUsersInput{})
 	if gerror.Code(err) != consts.CodeForbidden {
-		t.Fatalf("code=%v, want forbidden", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 }
 
@@ -98,10 +98,10 @@ func TestUserManagementRejectsSelfDisableBeforeRepository(t *testing.T) {
 	id := "01J00000000000000000000000"
 	_, err = service.SetStatus(context.Background(), ManagementActor{TenantID: "tenant", UserID: id}, id, 2, "request")
 	if gerror.Code(err) != consts.CodeConflict {
-		t.Fatalf("code=%v, want conflict", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	if repository.setStatusCalls != 0 {
-		t.Fatal("repository called for forbidden self-disable")
+		t.Fatal("测试未通过")
 	}
 }
 
@@ -113,13 +113,13 @@ func TestUserManagementCreateRequiresConditionalAssignmentPermissions(t *testing
 		permissions       []string
 		wantAllowed       bool
 	}{
-		{name: "create only", permissions: []string{PermissionUserCreate}, wantAllowed: true},
-		{name: "roles require role assignment", roleIDs: []string{validID}, permissions: []string{PermissionUserCreate}},
-		{name: "roles allowed", roleIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserRoleAssign}, wantAllowed: true},
-		{name: "stores require store assignment", storeIDs: []string{validID}, permissions: []string{PermissionUserCreate}},
-		{name: "stores allowed", storeIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserStoreAssign}, wantAllowed: true},
-		{name: "both require both", roleIDs: []string{validID}, storeIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserRoleAssign}},
-		{name: "both allowed", roleIDs: []string{validID}, storeIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserRoleAssign, PermissionUserStoreAssign}, wantAllowed: true},
+		{name: "仅创建权限", permissions: []string{PermissionUserCreate}, wantAllowed: true},
+		{name: "角色需要角色分配权限", roleIDs: []string{validID}, permissions: []string{PermissionUserCreate}},
+		{name: "允许角色", roleIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserRoleAssign}, wantAllowed: true},
+		{name: "门店需要门店分配权限", storeIDs: []string{validID}, permissions: []string{PermissionUserCreate}},
+		{name: "允许门店", storeIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserStoreAssign}, wantAllowed: true},
+		{name: "两者均需对应权限", roleIDs: []string{validID}, storeIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserRoleAssign}},
+		{name: "允许两者", roleIDs: []string{validID}, storeIDs: []string{validID}, permissions: []string{PermissionUserCreate, PermissionUserRoleAssign, PermissionUserStoreAssign}, wantAllowed: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,16 +135,16 @@ func TestUserManagementCreateRequiresConditionalAssignmentPermissions(t *testing
 				RoleIDs: tc.roleIDs, StoreIDs: tc.storeIDs,
 			})
 			if (err == nil) != tc.wantAllowed {
-				t.Fatalf("err=%v allowed=%v", err, tc.wantAllowed)
+				t.Fatalf("测试未通过：参数1=%v，参数2=%v", err, tc.wantAllowed)
 			}
 			if authorization.calls != 1 {
-				t.Fatalf("authorization snapshots=%d, want one", authorization.calls)
+				t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 			}
 			if (repository.createCalls == 1) != tc.wantAllowed {
-				t.Fatalf("repository create calls=%d", repository.createCalls)
+				t.Fatalf("测试未通过：参数1=%d", repository.createCalls)
 			}
 			if tc.wantAllowed && (len(repository.roleIDs) != len(dedupe(tc.roleIDs)) || len(repository.storeIDs) != len(dedupe(tc.storeIDs))) {
-				t.Fatalf("assignments not passed through: roles=%v stores=%v", repository.roleIDs, repository.storeIDs)
+				t.Fatalf("测试未通过：参数1=%v，参数2=%v", repository.roleIDs, repository.storeIDs)
 			}
 		})
 	}
@@ -158,7 +158,7 @@ func TestManagedUserJSONNeverContainsCredentialFields(t *testing.T) {
 	text := string(encoded)
 	for _, forbidden := range []string{"password", "tokenVersion", "passwordHash"} {
 		if strings.Contains(strings.ToLower(text), strings.ToLower(forbidden)) {
-			t.Fatalf("credential field %q leaked: %s", forbidden, text)
+			t.Fatalf("测试未通过：参数1=%q，参数2=%s", forbidden, text)
 		}
 	}
 }
@@ -176,12 +176,12 @@ func TestUserManagementCreateHashesPasswordAndNormalizesPhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if repository.created.Phone != "" {
-		t.Fatalf("phone=%q, want empty for SQL NULL mapping", repository.created.Phone)
+		t.Fatalf("测试未通过：参数1=%q", repository.created.Phone)
 	}
 	if repository.passwordHash == password || repository.passwordHash == "" {
-		t.Fatal("plaintext password reached repository")
+		t.Fatal("测试未通过")
 	}
 	if !VerifyPassword(repository.passwordHash, password) {
-		t.Fatal("password hash did not verify")
+		t.Fatal("测试未通过")
 	}
 }

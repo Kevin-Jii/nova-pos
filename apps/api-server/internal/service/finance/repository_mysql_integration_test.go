@@ -58,16 +58,20 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	mustFinance(t)(dao.Users.Ctx(ctx).Data(do.Users{Id: userID, TenantId: tenantID, Username: "cashier", DisplayName: "Cashier", PasswordHash: hash, Status: 1, TokenVersion: 1}).Insert())
 	mustFinance(t)(dao.Users.Ctx(ctx).Data(do.Users{Id: otherUserID, TenantId: tenantID, Username: "other-cashier", DisplayName: "Other Cashier", PasswordHash: hash, Status: 1, TokenVersion: 1}).Insert())
 	repository := NewMySQLRepository()
-	drawer := model.CashDrawer{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, Code: "D1", Name: "Counter", Status: model.CashDrawerActive}
-	if err = repository.CreateDrawer(ctx, drawer, userID, "drawer-create"); err != nil {
+	drawer := model.CashDrawer{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, Name: "Counter", Status: model.CashDrawerActive}
+	if err = repository.CreateDrawer(ctx, &drawer, userID, "", "drawer-create"); err != nil {
 		t.Fatal(err)
 	}
-	if err = repository.CreateDrawer(ctx, model.CashDrawer{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, Code: "D1", Name: "Duplicate", Status: 1}, userID, "drawer-duplicate"); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate drawer: %v", err)
+	if drawer.Code != "D01" || !drawer.IsDefault {
+		t.Fatalf("默认钱箱编码应自动生成：%+v", drawer)
+	}
+	second := model.CashDrawer{ID: ulid.Make().String(), TenantID: tenantID, StoreID: storeID, Name: "Backup", Status: 1}
+	if err = repository.CreateDrawer(ctx, &second, userID, "", "drawer-second"); err != nil || second.Code != "D02" || second.IsDefault {
+		t.Fatalf("第二个钱箱应生成 D02：%+v %v", second, err)
 	}
 	foreign, err := repository.ListDrawers(ctx, tenantID, foreignStoreID)
 	if err != nil || len(foreign) != 0 {
-		t.Fatalf("store isolation: %#v %v", foreign, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreign, err)
 	}
 	now := time.Now().UTC()
 	makeShift := func() model.Shift {
@@ -94,11 +98,11 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 		} else if gerror.Code(openErr).Code() == consts.CodeConflict.Code() {
 			conflict++
 		} else {
-			t.Fatalf("concurrent open: %v", openErr)
+			t.Fatalf("测试未通过：参数1=%v", openErr)
 		}
 	}
 	if success != 1 || conflict != 1 {
-		t.Fatalf("open outcomes success=%d conflict=%d", success, conflict)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d", success, conflict)
 	}
 
 	publicationID, orderID := ulid.Make().String(), ulid.Make().String()
@@ -110,25 +114,25 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	wrongCashier := paymentCommand("pay-wrong-cashier", strings.Repeat("0", 64), 1, 1)
 	wrongCashier.ActorID = otherUserID
 	if _, err = repository.CreateCashPayment(ctx, wrongCashier); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("payment on another cashier's shift: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if count, countErr := dao.PaymentIntents.Ctx(ctx).Where(do.PaymentIntents{TenantId: tenantID, StoreId: storeID, Id: wrongCashier.IntentID}).Count(); countErr != nil || count != 0 {
-		t.Fatalf("wrong-cashier payment must roll back intent count=%d err=%v", count, countErr)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", count, countErr)
 	}
 
 	firstCommand := paymentCommand("pay-first", strings.Repeat("1", 64), 600, 1000)
 	first, err := repository.CreateCashPayment(ctx, firstCommand)
 	if err != nil || first.Idempotent || first.Payment.Amount != 600 || first.Payment.ChangeAmount != 400 {
-		t.Fatalf("first payment=%#v err=%v", first, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", first, err)
 	}
 	replayCommand := paymentCommand("pay-first", strings.Repeat("1", 64), 600, 1000)
 	replay, err := repository.CreateCashPayment(ctx, replayCommand)
 	if err != nil || !replay.Idempotent || replay.Payment.ID != first.Payment.ID {
-		t.Fatalf("payment replay=%#v err=%v", replay, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", replay, err)
 	}
 	conflictCommand := paymentCommand("pay-first", strings.Repeat("2", 64), 600, 1000)
 	if _, err = repository.CreateCashPayment(ctx, conflictCommand); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("payment hash conflict: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 
 	paymentErrs := make([]error, 2)
@@ -153,28 +157,28 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 		} else if gerror.Code(paymentErrs[i]).Code() == consts.CodeConflict.Code() {
 			paymentConflict++
 		} else {
-			t.Fatalf("concurrent payment %d: %#v %v", i, payments[i], paymentErrs[i])
+			t.Fatalf("测试未通过：参数1=%d，参数2=%#v，参数3=%v", i, payments[i], paymentErrs[i])
 		}
 	}
 	if paymentSuccess != 1 || paymentConflict != 1 {
-		t.Fatalf("payment outcomes success=%d conflict=%d errors=%v", paymentSuccess, paymentConflict, paymentErrs)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d，参数3=%v", paymentSuccess, paymentConflict, paymentErrs)
 	}
 	var cashSale struct{ Amount int64 }
 	if err = dao.CashMovements.Ctx(ctx).Fields("amount").Where(do.CashMovements{TenantId: tenantID, StoreId: storeID, PaymentTransactionId: first.Payment.ID}).Scan(&cashSale); err != nil || cashSale.Amount != 600 {
-		t.Fatalf("cash sale must use due amount: %#v %v", cashSale, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", cashSale, err)
 	}
 	var firstMovement struct {
 		SequenceNo uint64 `orm:"sequence_no"`
 		RequestID  string `orm:"request_id"`
 	}
 	if err = dao.CashMovements.Ctx(ctx).Fields("sequence_no,request_id").Where(do.CashMovements{TenantId: tenantID, StoreId: storeID, PaymentTransactionId: first.Payment.ID}).Scan(&firstMovement); err != nil || firstMovement.SequenceNo != 2 || firstMovement.RequestID != firstCommand.RequestID {
-		t.Fatalf("cash sale sequence/request=%#v err=%v", firstMovement, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", firstMovement, err)
 	}
 	var paymentAudit struct {
 		Action, ResourceType, ResourceID, RequestID string
 	}
 	if err = dao.AuditEvents.Ctx(ctx).Fields("action,resource_type,resource_id,request_id").Where(do.AuditEvents{TenantId: tenantID, StoreId: storeID, Action: "payment.cash.succeeded", ResourceId: first.Payment.ID}).Scan(&paymentAudit); err != nil || paymentAudit.ResourceType != "payment_transaction" || paymentAudit.RequestID != firstCommand.RequestID {
-		t.Fatalf("payment audit=%#v err=%v", paymentAudit, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", paymentAudit, err)
 	}
 
 	refundRequest := func(requestID, hash string, amount int64) model.CashRefundCommand {
@@ -189,54 +193,54 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	requestCommand := refundRequest("refund-request", strings.Repeat("a", 64), 400)
 	requested, err := repository.RequestCashRefund(ctx, requestCommand)
 	if err != nil || requested.Idempotent || requested.Refund.Status != model.RefundStatusPending || requested.Refund.RequestedAmount != 400 {
-		t.Fatalf("request refund=%#v err=%v", requested, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", requested, err)
 	}
 	replayRequest := requestCommand
 	replayRequest.RefundID = ulid.Make().String()
 	replayedRequest, err := repository.RequestCashRefund(ctx, replayRequest)
 	if err != nil || !replayedRequest.Idempotent || replayedRequest.Refund.ID != requested.Refund.ID {
-		t.Fatalf("request replay=%#v err=%v", replayedRequest, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", replayedRequest, err)
 	}
 	conflictingRequest := refundRequest("refund-request", strings.Repeat("b", 64), 400)
 	if _, err = repository.RequestCashRefund(ctx, conflictingRequest); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("refund request hash conflict: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	approved, err := repository.DecideCashRefund(ctx, decide(requested.Refund.ID, "refund-approve", strings.Repeat("c", 64), true))
 	if err != nil || approved.Refund.Status != model.RefundStatusApproved {
-		t.Fatalf("approve refund=%#v err=%v", approved, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", approved, err)
 	}
 	approveReplay, err := repository.DecideCashRefund(ctx, decide(requested.Refund.ID, "refund-approve", strings.Repeat("c", 64), true))
 	if err != nil || !approveReplay.Idempotent || approveReplay.Refund.Status != model.RefundStatusApproved {
-		t.Fatalf("approve replay=%#v err=%v", approveReplay, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", approveReplay, err)
 	}
 	if _, err = repository.DecideCashRefund(ctx, decide(requested.Refund.ID, "refund-approve", strings.Repeat("b", 64), true)); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("approve hash conflict: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	completedCommand := complete(requested.Refund.ID, "refund-complete", strings.Repeat("d", 64), userID)
 	completed, err := repository.CompleteCashRefund(ctx, completedCommand)
 	if err != nil || completed.Idempotent || completed.Refund.Status != model.RefundStatusCompleted || completed.Transaction.Amount != 400 {
-		t.Fatalf("complete refund=%#v err=%v", completed, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", completed, err)
 	}
 	completedReplayCommand := complete(requested.Refund.ID, "refund-complete", strings.Repeat("d", 64), userID)
 	completedReplay, err := repository.CompleteCashRefund(ctx, completedReplayCommand)
 	if err != nil || !completedReplay.Idempotent || completedReplay.Transaction.ID != completed.Transaction.ID {
-		t.Fatalf("complete replay=%#v err=%v", completedReplay, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", completedReplay, err)
 	}
 	completeConflict := complete(requested.Refund.ID, "refund-complete", strings.Repeat("c", 64), userID)
 	if _, err = repository.CompleteCashRefund(ctx, completeConflict); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("complete hash conflict: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	var refundMovement struct {
 		Amount              int64
 		RefundTransactionID string `orm:"refund_transaction_id"`
 	}
 	if err = dao.CashMovements.Ctx(ctx).Fields("amount,refund_transaction_id").Where(do.CashMovements{TenantId: tenantID, StoreId: storeID, RefundTransactionId: completed.Transaction.ID}).Scan(&refundMovement); err != nil || refundMovement.Amount != -400 || refundMovement.RefundTransactionID != completed.Transaction.ID {
-		t.Fatalf("refund movement=%#v err=%v", refundMovement, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", refundMovement, err)
 	}
 	for _, action := range []string{"refund.cash.requested", "refund.cash.approved", "refund.cash.completed"} {
 		count, countErr := dao.AuditEvents.Ctx(ctx).Where(do.AuditEvents{TenantId: tenantID, StoreId: storeID, Action: action, ResourceId: requested.Refund.ID}).Count()
 		if countErr != nil || count != 1 {
-			t.Fatalf("refund audit action=%s count=%d err=%v", action, count, countErr)
+			t.Fatalf("测试未通过：参数1=%s，参数2=%d，参数3=%v", action, count, countErr)
 		}
 	}
 
@@ -247,14 +251,14 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	rejectCommand := decide(rejectedRequest.Refund.ID, "refund-reject", strings.Repeat("f", 64), false)
 	rejected, err := repository.DecideCashRefund(ctx, rejectCommand)
 	if err != nil || rejected.Refund.Status != model.RefundStatusRejected || rejected.Refund.RejectionReason != "declined" {
-		t.Fatalf("reject refund=%#v err=%v", rejected, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", rejected, err)
 	}
 	if count, countErr := dao.AuditEvents.Ctx(ctx).Where(do.AuditEvents{TenantId: tenantID, StoreId: storeID, Action: "refund.cash.rejected", ResourceId: rejectedRequest.Refund.ID}).Count(); countErr != nil || count != 1 {
-		t.Fatalf("refund rejected audit count=%d err=%v", count, countErr)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", count, countErr)
 	}
 	releaseRequest, err := repository.RequestCashRefund(ctx, refundRequest("refund-after-reject", strings.Repeat("6", 64), 200))
 	if err != nil {
-		t.Fatalf("rejected amount must be released: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if _, err = repository.DecideCashRefund(ctx, decide(releaseRequest.Refund.ID, "refund-after-reject-decision", strings.Repeat("7", 64), false)); err != nil {
 		t.Fatal(err)
@@ -281,11 +285,11 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 		} else if gerror.Code(refundErrs[i]).Code() == consts.CodeConflict.Code() {
 			refundConflict++
 		} else {
-			t.Fatalf("concurrent refund %d: %v", i, refundErrs[i])
+			t.Fatalf("测试未通过：参数1=%d，参数2=%v", i, refundErrs[i])
 		}
 	}
 	if refundSuccess != 1 || refundConflict != 1 {
-		t.Fatalf("refund outcomes success=%d conflict=%d errors=%v", refundSuccess, refundConflict, refundErrs)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d，参数3=%v", refundSuccess, refundConflict, refundErrs)
 	}
 	if _, err = repository.DecideCashRefund(ctx, decide(reservedRefund.ID, "refund-concurrent-release", strings.Repeat("0", 64), false)); err != nil {
 		t.Fatal(err)
@@ -300,32 +304,32 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	}
 	wrongComplete := complete(closedCandidate.Refund.ID, "refund-wrong-cashier", strings.Repeat("3", 64), otherUserID)
 	if _, err = repository.CompleteCashRefund(ctx, wrongComplete); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("refund on another cashier shift: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if count, countErr := dao.RefundTransactions.Ctx(ctx).Where(do.RefundTransactions{TenantId: tenantID, Id: wrongComplete.TransactionID}).Count(); countErr != nil || count != 0 {
-		t.Fatalf("wrong-cashier refund must roll back count=%d err=%v", count, countErr)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", count, countErr)
 	}
 
-	closed, err := repository.CloseShift(ctx, tenantID, storeID, opened.ID, userID, 1550, "short", "close-1", now.Add(time.Hour))
+	closed, err := repository.CloseShift(ctx, tenantID, storeID, opened.ID, userID, "", 1550, "short", "close-1", now.Add(time.Hour))
 	if err != nil || closed.ExpectedCashAmount == nil || *closed.ExpectedCashAmount != 1600 || closed.ActualCashAmount == nil || *closed.ActualCashAmount != 1550 || closed.VarianceAmount == nil || *closed.VarianceAmount != -50 {
-		t.Fatalf("close: %#v %v", closed, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", closed, err)
 	}
 	closedComplete := complete(closedCandidate.Refund.ID, "refund-closed-shift", strings.Repeat("4", 64), userID)
 	if _, err = repository.CompleteCashRefund(ctx, closedComplete); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("refund on closed shift: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if count, countErr := dao.RefundTransactions.Ctx(ctx).Where(do.RefundTransactions{TenantId: tenantID, Id: closedComplete.TransactionID}).Count(); countErr != nil || count != 0 {
-		t.Fatalf("closed-shift refund must roll back count=%d err=%v", count, countErr)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", count, countErr)
 	}
-	if _, err = repository.CloseShift(ctx, tenantID, storeID, opened.ID, userID, 1950, "again", "close-2", now.Add(2*time.Hour)); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate close: %v", err)
+	if _, err = repository.CloseShift(ctx, tenantID, storeID, opened.ID, userID, "", 1950, "again", "close-2", now.Add(2*time.Hour)); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	closedPayment := paymentCommand("pay-closed", strings.Repeat("5", 64), 1, 1)
 	if _, err = repository.CreateCashPayment(ctx, closedPayment); gerror.Code(err).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("payment on closed shift: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if count, countErr := dao.PaymentIntents.Ctx(ctx).Where(do.PaymentIntents{TenantId: tenantID, StoreId: storeID, Id: closedPayment.IntentID}).Count(); countErr != nil || count != 0 {
-		t.Fatalf("closed-shift payment must roll back intent count=%d err=%v", count, countErr)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", count, countErr)
 	}
 	for name, query := range map[string]*gdb.Model{
 		"payment intents":      dao.PaymentIntents.Ctx(ctx).Where(do.PaymentIntents{TenantId: tenantID, StoreId: storeID}),
@@ -334,36 +338,36 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	} {
 		count, countErr := query.Count()
 		if countErr != nil || count != 2 {
-			t.Fatalf("%s count=%d err=%v", name, count, countErr)
+			t.Fatalf("测试未通过：参数1=%s，参数2=%d，参数3=%v", name, count, countErr)
 		}
 	}
 	refundFacts, err := dao.Refunds.Ctx(ctx).Where(do.Refunds{TenantId: tenantID, StoreId: storeID}).Count()
 	if err != nil || refundFacts != 5 {
-		t.Fatalf("refund count=%d err=%v", refundFacts, err)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", refundFacts, err)
 	}
 	refundTransactions, err := dao.RefundTransactions.Ctx(ctx).Where(do.RefundTransactions{TenantId: tenantID, StoreId: storeID}).Count()
 	if err != nil || refundTransactions != 1 {
-		t.Fatalf("refund transaction count=%d err=%v", refundTransactions, err)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", refundTransactions, err)
 	}
 	audits, err := dao.AuditEvents.Ctx(ctx).Where(do.AuditEvents{TenantId: tenantID, StoreId: storeID}).Count()
 	if err != nil || audits != 16 {
-		t.Fatalf("audit count=%d err=%v", audits, err)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", audits, err)
 	}
 	auditPage, err := repository.ListAuditEvents(ctx, tenantID, storeID, ListAuditEventsInput{Action: "refund.cash.completed", ResourceType: "refund", ResourceID: requested.Refund.ID, RequestID: completedCommand.RequestID, Page: 1, PageSize: 10})
 	if err != nil || auditPage.Total != 1 || len(auditPage.Items) != 1 || auditPage.Items[0].StoreID != storeID || auditPage.Items[0].ActorUserID != userID || auditPage.Items[0].AfterData == nil {
-		t.Fatalf("audit query=%#v err=%v", auditPage, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", auditPage, err)
 	}
 	foreignAudits, err := repository.ListAuditEvents(ctx, tenantID, foreignStoreID, ListAuditEventsInput{Page: 1, PageSize: 10})
 	if err != nil || foreignAudits.Total != 0 || len(foreignAudits.Items) != 0 {
-		t.Fatalf("foreign audit query=%#v err=%v", foreignAudits, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreignAudits, err)
 	}
 	pagedAudits, err := repository.ListAuditEvents(ctx, tenantID, storeID, ListAuditEventsInput{Page: 2, PageSize: 5})
 	if err != nil || pagedAudits.Total != 16 || len(pagedAudits.Items) != 5 {
-		t.Fatalf("paged audit query=%#v err=%v", pagedAudits, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", pagedAudits, err)
 	}
 	movements, err := dao.CashMovements.Ctx(ctx).Where(do.CashMovements{TenantId: tenantID, StoreId: storeID, ShiftId: opened.ID}).Count()
 	if err != nil || movements != 4 {
-		t.Fatalf("movement count=%d err=%v", movements, err)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%v", movements, err)
 	}
 }
 func mustFinance(t *testing.T) func(sql.Result, error) {

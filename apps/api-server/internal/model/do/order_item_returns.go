@@ -11,16 +11,17 @@ import (
 
 // OrderItemReturns is the golang structure of table order_item_returns for DAO operations like Where/Data.
 type OrderItemReturns struct {
-	g.Meta       `orm:"table:order_item_returns, do:true"`
-	Id           any         //
-	TenantId     any         //
-	StoreId      any         //
-	OrderId      any         //
-	OrderItemId  any         //
-	Quantity     any         //
-	ReturnAmount any         // minimum currency unit; a dish return fact, not a payment refund
-	Reason       any         //
-	ReturnedBy   any         //
-	ReturnedAt   *gtime.Time //
-	CreatedAt    *gtime.Time //
+	g.Meta             `orm:"table:order_item_returns, do:true"`
+	Id                 any         //
+	TenantId           any         //
+	StoreId            any         //
+	OrderId            any         //
+	OrderItemId        any         //
+	Quantity           any         //
+	ReturnAmount       any         // minimum currency unit; a dish return fact, not a payment refund
+	Reason             any         //
+	ReturnedBy         any         //
+	PlatformReturnedBy any         //
+	ReturnedAt         *gtime.Time //
+	CreatedAt          *gtime.Time //
 }

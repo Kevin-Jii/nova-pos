@@ -86,7 +86,7 @@ func selectedActor(ctx context.Context) (diningService.Actor, error) {
 		return diningService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return diningService.Actor{}, gerror.NewCode(consts.CodeForbidden, "selected store is required")
+		return diningService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
 	}
 	return diningService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

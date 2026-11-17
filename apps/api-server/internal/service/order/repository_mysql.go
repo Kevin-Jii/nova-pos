@@ -48,7 +48,7 @@ func (r *MySQLRepository) LoadOrderModificationContext(ctx context.Context, tena
 		return nil, nil
 	}
 	if err != nil {
-		return nil, gerror.Wrap(err, "query order modification context")
+		return nil, gerror.Wrap(err, "查询订单修改上下文")
 	}
 	return &model.OrderModificationContext{OrderID: row.ID, MenuPublicationID: row.MenuPublicationID, Status: row.Status, Held: row.Held}, nil
 }
@@ -60,7 +60,7 @@ func (r *MySQLRepository) LoadPublication(ctx context.Context, tenantID, storeID
 		return nil, nil
 	}
 	if err != nil {
-		return nil, gerror.Wrap(err, "query menu publication")
+		return nil, gerror.Wrap(err, "查询菜单发布记录")
 	}
 	out := &model.MenuPublication{ID: row.Id, TenantID: row.TenantId, StoreID: row.StoreId, Version: row.Version, IdempotencyKey: row.IdempotencyKey, Snapshot: []byte(row.Snapshot), SnapshotSHA256: row.SnapshotSha256, PublishedBy: row.PublishedBy}
 	if row.PublishedAt != nil {
@@ -92,25 +92,25 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		idemID := ulid.Make().String()
 		_, e := tx.Ctx(ctx).Exec("INSERT INTO idempotency_requests (id,tenant_id,store_id,operation,request_id,request_sha256,status,lease_owner,lease_expires_at,expires_at) VALUES (?,?,?,?,?,?,'processing',?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND),DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR)) ON DUPLICATE KEY UPDATE id=id", idemID, command.TenantID, command.StoreID, returnOrderItemOperation, command.RequestID, command.RequestSHA256, owner, idempotencyLeaseSeconds, idempotencyTTLHours)
 		if e != nil {
-			return orderWriteError(e, "claim return-item request")
+			return orderWriteError(e, "占用退菜请求")
 		}
 		var idem idempotencyRow
 		e = tx.Ctx(ctx).GetScan(&idem, "SELECT id,store_id,request_sha256,status,lease_owner,response_body FROM idempotency_requests WHERE tenant_id=? AND operation=? AND request_id=? FOR UPDATE", command.TenantID, returnOrderItemOperation, command.RequestID)
 		if e != nil {
-			return gerror.Wrap(e, "lock return-item request")
+			return gerror.Wrap(e, "锁定退菜请求")
 		}
 		if idem.StoreID != command.StoreID || idem.RequestSHA256 != command.RequestSHA256 {
-			return gerror.NewCode(consts.CodeConflict, "idempotency key was already used for another request")
+			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
-				return gerror.WrapCode(consts.CodeInternal, e, "decode return-item replay")
+				return gerror.WrapCode(consts.CodeInternal, e, "解码退菜重放响应")
 			}
 			out.Idempotent = true
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != owner {
-			return gerror.NewCode(consts.CodeConflict, "return-item request is still processing")
+			return gerror.NewCode(consts.CodeConflict, "退菜请求仍在处理中")
 		}
 		var orderRow struct {
 			ID             string `orm:"id"`
@@ -121,13 +121,13 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "order not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock order for item return")
+			return gerror.Wrap(e, "锁定退菜订单")
 		}
 		if orderRow.Held || (orderRow.Status != model.OrderStatusConfirmed && orderRow.Status != model.OrderStatusPreparing && orderRow.Status != model.OrderStatusReady) {
-			return gerror.NewCode(consts.CodeConflict, "order does not allow item returns")
+			return gerror.NewCode(consts.CodeConflict, "订单当前不允许退菜")
 		}
 		var item struct {
 			ID          string `orm:"id"`
@@ -137,13 +137,13 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		e = tx.Ctx(ctx).GetScan(&item, "SELECT id,quantity,total_amount,status FROM order_items WHERE tenant_id=? AND store_id=? AND order_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID, command.OrderItemID)
 		if errors.Is(e, sql.ErrNoRows) || item.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "order item not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到订单项")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock returned order item")
+			return gerror.Wrap(e, "锁定退菜订单项")
 		}
 		if item.Status != model.OrderItemStatusActive && item.Status != "partially_returned" {
-			return gerror.NewCode(consts.CodeConflict, "order item does not allow returns")
+			return gerror.NewCode(consts.CodeConflict, "订单项当前不允许退菜")
 		}
 		var returned struct {
 			Quantity uint  `orm:"quantity"`
@@ -151,11 +151,11 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		e = tx.Ctx(ctx).GetScan(&returned, "SELECT COALESCE(SUM(quantity),0) quantity,COALESCE(SUM(return_amount),0) amount FROM order_item_returns WHERE tenant_id=? AND store_id=? AND order_id=? AND order_item_id=?", command.TenantID, command.StoreID, command.OrderID, command.OrderItemID)
 		if e != nil {
-			return gerror.Wrap(e, "sum prior order item returns")
+			return gerror.Wrap(e, "汇总历史退菜记录")
 		}
 		cumulative := uint64(returned.Quantity) + uint64(command.Quantity)
 		if cumulative > uint64(item.Quantity) {
-			return gerror.NewCode(consts.CodeConflict, "returned quantity exceeds ordered quantity")
+			return gerror.NewCode(consts.CodeConflict, "退菜数量超过已点数量")
 		}
 		targetAmount, e := proportionalAmount(item.TotalAmount, cumulative, uint64(item.Quantity))
 		if e != nil {
@@ -163,22 +163,22 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		returnAmount := targetAmount - returned.Amount
 		if returnAmount < 0 || returnAmount > orderRow.SubtotalAmount || returnAmount > orderRow.TotalAmount {
-			return gerror.NewCode(consts.CodeConflict, "return amount exceeds remaining order amount")
+			return gerror.NewCode(consts.CodeConflict, "退菜金额超过订单剩余金额")
 		}
 		itemStatus := "partially_returned"
 		if cumulative == uint64(item.Quantity) {
 			itemStatus = "returned"
 		}
 		returnID := ulid.Make().String()
-		_, e = tx.Model(dao.OrderItemReturns.Table()).Safe().Ctx(ctx).Data(do.OrderItemReturns{Id: returnID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, OrderItemId: command.OrderItemID, Quantity: command.Quantity, ReturnAmount: returnAmount, Reason: command.Reason, ReturnedBy: command.ActorID, ReturnedAt: gtime.New(command.ReturnedAt)}).Insert()
+		_, e = tx.Model(dao.OrderItemReturns.Table()).Safe().Ctx(ctx).Data(do.OrderItemReturns{Id: returnID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, OrderItemId: command.OrderItemID, Quantity: command.Quantity, ReturnAmount: returnAmount, Reason: command.Reason, ReturnedBy: nullableOrderActor(command.ActorID), PlatformReturnedBy: nullableOrderActor(command.PlatformActorID), ReturnedAt: gtime.New(command.ReturnedAt)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "insert order item return")
+			return orderWriteError(e, "写入退菜记录")
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE order_items SET status=? WHERE tenant_id=? AND store_id=? AND order_id=? AND id=?", itemStatus, command.TenantID, command.StoreID, command.OrderID, command.OrderItemID); e != nil {
-			return orderWriteError(e, "update returned order item status")
+			return orderWriteError(e, "更新退菜订单项状态")
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", orderRow.SubtotalAmount-returnAmount, orderRow.TotalAmount-returnAmount, command.TenantID, command.StoreID, command.OrderID); e != nil {
-			return orderWriteError(e, "update order totals for item return")
+			return orderWriteError(e, "更新退菜后的订单金额")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
 		if e != nil {
@@ -187,22 +187,25 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		out = model.OrderReturnItemResult{ReturnID: returnID, OrderID: command.OrderID, OrderItemID: command.OrderItemID, Quantity: command.Quantity, CumulativeQuantity: uint(cumulative), ReturnAmount: returnAmount, ItemStatus: itemStatus}
 		payload, e := json.Marshal(out)
 		if e != nil {
-			return gerror.Wrap(e, "encode returned item event")
+			return gerror.Wrap(e, "编码退菜事件")
 		}
-		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.item_returned", FromStatus: orderRow.Status, ToStatus: orderRow.Status, ActorUserId: command.ActorID, RequestId: command.RequestID, Payload: string(payload)}).Insert()
+		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.item_returned", FromStatus: orderRow.Status, ToStatus: orderRow.Status, ActorUserId: nullableOrderActor(command.ActorID), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "append returned item event")
+			return orderWriteError(e, "追加退菜事件")
+		}
+		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, "order.item.return", "order_item_return", returnID, command.RequestID, command.StoreID); e != nil {
+			return e
 		}
 		body, e := json.Marshal(out)
 		if e != nil {
-			return gerror.Wrap(e, "encode return-item response")
+			return gerror.Wrap(e, "编码退菜响应")
 		}
 		res, e := tx.Ctx(ctx).Exec("UPDATE idempotency_requests SET status='completed',lease_owner=NULL,lease_expires_at=NULL,resource_type='order_item_return',resource_id=?,response_code=200,response_body=? WHERE id=? AND status='processing' AND lease_owner=?", returnID, string(body), idem.ID, owner)
 		if e != nil {
-			return orderWriteError(e, "complete return-item request")
+			return orderWriteError(e, "完成退菜请求")
 		}
 		if n, rowsErr := res.RowsAffected(); rowsErr != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "return-item request completion was lost")
+			return gerror.NewCode(consts.CodeConflict, "退菜请求完成状态丢失")
 		}
 		return nil
 	})
@@ -211,7 +214,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 
 func proportionalAmount(total int64, cumulative, quantity uint64) (int64, error) {
 	if total < 0 || quantity == 0 || cumulative > quantity {
-		return 0, gerror.NewCode(consts.CodeConflict, "invalid return amount basis")
+		return 0, gerror.NewCode(consts.CodeConflict, "退菜金额计算基数无效")
 	}
 	value := new(big.Int).Mul(big.NewInt(total), new(big.Int).SetUint64(cumulative))
 	value.Quo(value, new(big.Int).SetUint64(quantity))
@@ -227,25 +230,25 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 		idemID := ulid.Make().String()
 		_, e := tx.Ctx(ctx).Exec("INSERT INTO idempotency_requests (id,tenant_id,store_id,operation,request_id,request_sha256,status,lease_owner,lease_expires_at,expires_at) VALUES (?,?,?,?,?,?,'processing',?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND),DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR)) ON DUPLICATE KEY UPDATE id=id", idemID, command.TenantID, command.StoreID, addOrderItemsOperation, command.RequestID, command.RequestSHA256, owner, idempotencyLeaseSeconds, idempotencyTTLHours)
 		if e != nil {
-			return orderWriteError(e, "claim add-items request")
+			return orderWriteError(e, "占用加菜请求")
 		}
 		var idem idempotencyRow
 		e = tx.Ctx(ctx).GetScan(&idem, "SELECT id,store_id,request_sha256,status,lease_owner,response_body FROM idempotency_requests WHERE tenant_id=? AND operation=? AND request_id=? FOR UPDATE", command.TenantID, addOrderItemsOperation, command.RequestID)
 		if e != nil {
-			return gerror.Wrap(e, "lock add-items request")
+			return gerror.Wrap(e, "锁定加菜请求")
 		}
 		if idem.StoreID != command.StoreID || idem.RequestSHA256 != command.RequestSHA256 {
-			return gerror.NewCode(consts.CodeConflict, "idempotency key was already used for another request")
+			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
-				return gerror.WrapCode(consts.CodeInternal, e, "decode add-items replay")
+				return gerror.WrapCode(consts.CodeInternal, e, "解码加菜重放响应")
 			}
 			out.Idempotent = true
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != owner {
-			return gerror.NewCode(consts.CodeConflict, "add-items request is still processing")
+			return gerror.NewCode(consts.CodeConflict, "加菜请求仍在处理中")
 		}
 		var orderRow struct {
 			ID             string `orm:"id"`
@@ -256,20 +259,20 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 		}
 		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "order not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock order for added items")
+			return gerror.Wrap(e, "锁定加菜订单")
 		}
 		if orderRow.Held || (orderRow.Status != model.OrderStatusDraft && orderRow.Status != model.OrderStatusConfirmed) {
-			return gerror.NewCode(consts.CodeConflict, "order does not allow added items")
+			return gerror.NewCode(consts.CodeConflict, "订单当前不允许加菜")
 		}
 		var numbering struct {
 			BatchNo uint `orm:"batch_no"`
 			LineNo  uint `orm:"line_no"`
 		}
 		if e = tx.Ctx(ctx).GetScan(&numbering, "SELECT COALESCE(MAX(batch_no),0)+1 batch_no,COALESCE(MAX(line_no),0) line_no FROM order_items WHERE tenant_id=? AND store_id=? AND order_id=?", command.TenantID, command.StoreID, command.OrderID); e != nil {
-			return gerror.Wrap(e, "allocate added item numbering")
+			return gerror.Wrap(e, "分配新增订单项编号")
 		}
 		var addedAmount int64
 		items := make([]model.OrderItem, len(command.Items))
@@ -294,7 +297,7 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 			return amountOverflow()
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", subtotal, total, command.TenantID, command.StoreID, command.OrderID); e != nil {
-			return orderWriteError(e, "update order totals for added items")
+			return orderWriteError(e, "更新加菜后的订单金额")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
 		if e != nil {
@@ -305,23 +308,26 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 			Items   []model.OrderItem `json:"items"`
 		}{numbering.BatchNo, items})
 		if e != nil {
-			return gerror.Wrap(e, "encode added items event")
+			return gerror.Wrap(e, "编码加菜事件")
 		}
-		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.items_added", FromStatus: orderRow.Status, ToStatus: orderRow.Status, ActorUserId: command.ActorID, RequestId: command.RequestID, Payload: string(payload)}).Insert()
+		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.items_added", FromStatus: orderRow.Status, ToStatus: orderRow.Status, ActorUserId: nullableOrderActor(command.ActorID), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "append added items event")
+			return orderWriteError(e, "追加加菜事件")
+		}
+		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, "order.items.add", "order", command.OrderID, command.RequestID, command.StoreID); e != nil {
+			return e
 		}
 		out = model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: numbering.BatchNo, AddedItems: items, SubtotalAmount: subtotal, TotalAmount: total}
 		body, e := json.Marshal(out)
 		if e != nil {
-			return gerror.Wrap(e, "encode add-items response")
+			return gerror.Wrap(e, "编码加菜响应")
 		}
 		res, e := tx.Ctx(ctx).Exec("UPDATE idempotency_requests SET status='completed',lease_owner=NULL,lease_expires_at=NULL,resource_type='order',resource_id=?,response_code=200,response_body=? WHERE id=? AND status='processing' AND lease_owner=?", command.OrderID, string(body), idem.ID, owner)
 		if e != nil {
-			return orderWriteError(e, "complete add-items request")
+			return orderWriteError(e, "完成加菜请求")
 		}
 		if n, rowsErr := res.RowsAffected(); rowsErr != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "add-items request completion was lost")
+			return gerror.NewCode(consts.CodeConflict, "加菜请求完成状态丢失")
 		}
 		return nil
 	})
@@ -331,18 +337,18 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID string, batchNo uint, item model.OrderItem) error {
 	spec, err := json.Marshal(item.SpecSnapshot)
 	if err != nil {
-		return gerror.Wrap(err, "encode order item specification snapshot")
+		return gerror.Wrap(err, "编码订单项规格快照")
 	}
 	modifiers, err := json.Marshal(item.ModifierSnapshot)
 	if err != nil {
-		return gerror.Wrap(err, "encode order item modifier snapshot")
+		return gerror.Wrap(err, "编码订单项加料快照")
 	}
 	combo, err := json.Marshal(item.ComboSnapshot)
 	if err != nil {
-		return gerror.Wrap(err, "encode order item combo snapshot")
+		return gerror.Wrap(err, "编码订单项套餐快照")
 	}
-	_, err = tx.Model(dao.OrderItems.Table()).Safe().Ctx(ctx).Data(do.OrderItems{Id: item.ID, TenantId: tenantID, StoreId: storeID, OrderId: orderID, BatchNo: batchNo, LineNo: item.LineNo, SkuId: item.SKUID, ProductCode: item.ProductCode, ProductName: item.ProductName, SkuCode: item.SKUCode, SkuName: item.SKUName, SpecSnapshot: string(spec), ModifierSnapshot: string(modifiers), ComboSnapshot: string(combo), Quantity: item.Quantity, UnitPriceAmount: item.UnitPriceAmount, ModifierAmount: item.ModifierAmount, ComboDeltaAmount: item.ComboDeltaAmount, DiscountAmount: item.DiscountAmount, TotalAmount: item.TotalAmount, Status: item.Status, Note: item.Note, CreatedBy: item.CreatedBy}).Insert()
-	return orderWriteError(err, "insert order item")
+	_, err = tx.Model(dao.OrderItems.Table()).Safe().Ctx(ctx).Data(do.OrderItems{Id: item.ID, TenantId: tenantID, StoreId: storeID, OrderId: orderID, BatchNo: batchNo, LineNo: item.LineNo, SkuId: item.SKUID, ProductCode: item.ProductCode, ProductName: item.ProductName, SkuCode: item.SKUCode, SkuName: item.SKUName, SpecSnapshot: string(spec), ModifierSnapshot: string(modifiers), ComboSnapshot: string(combo), Quantity: item.Quantity, UnitPriceAmount: item.UnitPriceAmount, ModifierAmount: item.ModifierAmount, ComboDeltaAmount: item.ComboDeltaAmount, DiscountAmount: item.DiscountAmount, TotalAmount: item.TotalAmount, Status: item.Status, Note: item.Note, CreatedBy: nullableOrderActor(item.CreatedBy), PlatformCreatedBy: nullableOrderActor(item.PlatformCreatedBy)}).Insert()
+	return orderWriteError(err, "写入订单项")
 }
 
 func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.OrderTransitionCommand) (out model.OrderTransitionResult, err error) {
@@ -354,16 +360,16 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 		}
 		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "order not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock order")
+			return gerror.Wrap(e, "锁定订单")
 		}
 		if row.Held {
-			return gerror.NewCode(consts.CodeConflict, "held order must be resumed before transition")
+			return gerror.NewCode(consts.CodeConflict, "挂起订单必须恢复后才能流转状态")
 		}
 		if !validOrderTransition(row.Status, command.ToStatus) {
-			return gerror.NewCode(consts.CodeConflict, "invalid order status transition")
+			return gerror.NewCode(consts.CodeConflict, "订单状态流转无效")
 		}
 		query := "UPDATE orders SET status=?"
 		args := []any{command.ToStatus}
@@ -381,7 +387,7 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 		query += " WHERE tenant_id=? AND store_id=? AND id=?"
 		args = append(args, command.TenantID, command.StoreID, command.OrderID)
 		if _, e = tx.Ctx(ctx).Exec(query, args...); e != nil {
-			return orderWriteError(e, "update order status")
+			return orderWriteError(e, "更新订单状态")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
 		if e != nil {
@@ -392,11 +398,14 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 			ToStatus   string `json:"toStatus"`
 		}{row.Status, command.ToStatus})
 		if e != nil {
-			return gerror.Wrap(e, "encode order transition event")
+			return gerror.Wrap(e, "编码订单状态流转事件")
 		}
-		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.status_changed", FromStatus: row.Status, ToStatus: command.ToStatus, ActorUserId: command.ActorID, RequestId: command.RequestID, Payload: string(payload), CreatedAt: gtime.New(command.ChangedAt)}).Insert()
+		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.status_changed", FromStatus: row.Status, ToStatus: command.ToStatus, ActorUserId: nullableOrderActor(command.ActorID), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload), CreatedAt: gtime.New(command.ChangedAt)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "append order transition event")
+			return orderWriteError(e, "追加订单状态流转事件")
+		}
+		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, "order.status.transition", "order", command.OrderID, command.RequestID, command.StoreID); e != nil {
+			return e
 		}
 		out = model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: row.Status, ToStatus: command.ToStatus}
 		return nil
@@ -424,7 +433,7 @@ func nextOrderEventSequence(ctx context.Context, tx gdb.TX, tenantID, storeID, o
 		Sequence uint64 `orm:"next_sequence"`
 	}
 	if err := tx.Ctx(ctx).GetScan(&next, "SELECT COALESCE(MAX(sequence_no),0)+1 next_sequence FROM order_events WHERE tenant_id=? AND store_id=? AND order_id=?", tenantID, storeID, orderID); err != nil {
-		return 0, gerror.Wrap(err, "allocate order event sequence")
+		return 0, gerror.Wrap(err, "分配订单事件序号")
 	}
 	return next.Sequence, nil
 }
@@ -438,20 +447,20 @@ func (r *MySQLRepository) SetOrderHeld(ctx context.Context, command model.OrderH
 		}
 		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "order not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock order")
+			return gerror.Wrap(e, "锁定订单")
 		}
 		if row.Status != model.OrderStatusDraft {
-			return gerror.NewCode(consts.CodeConflict, "only draft orders may be held or resumed")
+			return gerror.NewCode(consts.CodeConflict, "只有草稿订单可以挂起或恢复")
 		}
 		if row.Held == command.Held {
-			return gerror.NewCode(consts.CodeConflict, "order already has the requested held state")
+			return gerror.NewCode(consts.CodeConflict, "订单已经处于请求的挂起状态")
 		}
 		_, e = tx.Ctx(ctx).Exec("UPDATE orders SET held=? WHERE tenant_id=? AND store_id=? AND id=?", command.Held, command.TenantID, command.StoreID, command.OrderID)
 		if e != nil {
-			return orderWriteError(e, "update order held state")
+			return orderWriteError(e, "更新订单挂起状态")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
 		if e != nil {
@@ -461,15 +470,22 @@ func (r *MySQLRepository) SetOrderHeld(ctx context.Context, command model.OrderH
 			Held bool `json:"held"`
 		}{command.Held})
 		if marshalErr != nil {
-			return gerror.Wrap(marshalErr, "encode order held event")
+			return gerror.Wrap(marshalErr, "编码订单挂起事件")
 		}
 		eventType := "order.held"
 		if !command.Held {
 			eventType = "order.resumed"
 		}
-		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: eventType, FromStatus: row.Status, ToStatus: row.Status, ActorUserId: command.ActorID, RequestId: command.RequestID, Payload: string(payload)}).Insert()
+		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: eventType, FromStatus: row.Status, ToStatus: row.Status, ActorUserId: nullableOrderActor(command.ActorID), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "append order held event")
+			return orderWriteError(e, "追加订单挂起事件")
+		}
+		action := "order.hold"
+		if !command.Held {
+			action = "order.resume"
+		}
+		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, action, "order", command.OrderID, command.RequestID, command.StoreID); e != nil {
+			return e
 		}
 		out = model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}
 		return nil
@@ -492,8 +508,7 @@ func (r *MySQLRepository) CreateOrder(ctx context.Context, command model.OrderCr
 		return result, nil
 	}
 	if isPersistentBusinessError(err) {
-		// Best effort only: a lost connection/deadlock while recording the failure
-		// leaves the processing lease available for safe takeover after expiry.
+		// 仅尽力记录：记录失败时若连接丢失或发生死锁，处理租约到期后仍可被安全接管。
 		_ = r.markFailed(ctx, command, owner, err)
 	}
 	return model.OrderCreateResult{}, err
@@ -506,20 +521,20 @@ func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCo
 			"INSERT INTO idempotency_requests (id,tenant_id,store_id,operation,request_id,request_sha256,status,lease_owner,lease_expires_at,expires_at) VALUES (?,?,?,?,?,?,'processing',?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND),DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR)) ON DUPLICATE KEY UPDATE id=id",
 			id, command.Order.TenantID, command.Order.StoreID, createOrderOperation, command.RequestID, command.RequestSHA256, owner, idempotencyLeaseSeconds, idempotencyTTLHours)
 		if e != nil {
-			return orderWriteError(e, "claim idempotent order request")
+			return orderWriteError(e, "占用幂等订单请求")
 		}
 		var row idempotencyRow
 		e = tx.Ctx(ctx).GetScan(&row, "SELECT id,store_id,request_sha256,status,lease_owner,lease_expires_at,response_code,response_body,(lease_expires_at<=UTC_TIMESTAMP(3)) lease_expired FROM idempotency_requests WHERE tenant_id=? AND operation=? AND request_id=? FOR UPDATE", command.Order.TenantID, createOrderOperation, command.RequestID)
 		if e != nil {
-			return gerror.Wrap(e, "lock idempotent order request")
+			return gerror.Wrap(e, "锁定幂等订单请求")
 		}
 		if row.RequestSHA256 != command.RequestSHA256 || row.StoreID != command.Order.StoreID {
-			return gerror.NewCode(consts.CodeConflict, "idempotency key was already used for another request")
+			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		switch row.Status {
 		case "completed":
 			if e = json.Unmarshal([]byte(row.ResponseBody), &replay); e != nil {
-				return gerror.WrapCode(consts.CodeInternal, e, "decode idempotent order response")
+				return gerror.WrapCode(consts.CodeInternal, e, "解码幂等订单响应")
 			}
 			replay.Order.TenantID = command.Order.TenantID
 			replay.Idempotent = true
@@ -532,20 +547,20 @@ func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCo
 				return nil
 			}
 			if row.LeaseExpired == 0 {
-				return gerror.NewCode(consts.CodeConflict, "idempotent order request is still processing")
+				return gerror.NewCode(consts.CodeConflict, "幂等订单请求仍在处理中")
 			}
 			res, updateErr := tx.Ctx(ctx).Exec("UPDATE idempotency_requests SET lease_owner=?,lease_expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND),expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR) WHERE id=? AND status='processing'", owner, idempotencyLeaseSeconds, idempotencyTTLHours, row.ID)
 			if updateErr != nil {
-				return gerror.Wrap(updateErr, "take over expired idempotent order request")
+				return gerror.Wrap(updateErr, "接管已过期的幂等订单请求")
 			}
 			n, updateErr := res.RowsAffected()
 			if updateErr != nil || n != 1 {
-				return gerror.NewCode(consts.CodeConflict, "idempotent order request lease could not be acquired")
+				return gerror.NewCode(consts.CodeConflict, "幂等订单请求租约获取失败")
 			}
 			claimed = true
 			return nil
 		default:
-			return gerror.NewCode(consts.CodeInternal, "invalid idempotency request state")
+			return gerror.NewCode(consts.CodeInternal, "幂等请求状态无效")
 		}
 	})
 	return
@@ -556,24 +571,24 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 		var idem idempotencyRow
 		e := tx.Ctx(ctx).GetScan(&idem, "SELECT id,store_id,request_sha256,status,lease_owner,response_body FROM idempotency_requests WHERE tenant_id=? AND operation=? AND request_id=? FOR UPDATE", command.Order.TenantID, createOrderOperation, command.RequestID)
 		if errors.Is(e, sql.ErrNoRows) || idem.ID == "" {
-			return gerror.NewCode(consts.CodeConflict, "idempotent order request was lost")
+			return gerror.NewCode(consts.CodeConflict, "幂等订单请求记录丢失")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock claimed order request")
+			return gerror.Wrap(e, "锁定已占用订单请求")
 		}
 		if idem.RequestSHA256 != command.RequestSHA256 || idem.StoreID != command.Order.StoreID {
-			return gerror.NewCode(consts.CodeConflict, "idempotent order request changed")
+			return gerror.NewCode(consts.CodeConflict, "幂等订单请求已发生变化")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
-				return gerror.WrapCode(consts.CodeInternal, e, "decode completed order response")
+				return gerror.WrapCode(consts.CodeInternal, e, "解码已完成订单响应")
 			}
 			out.Order.TenantID = command.Order.TenantID
 			out.Idempotent = true
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != owner {
-			return gerror.NewCode(consts.CodeConflict, "idempotent order request lease is not owned")
+			return gerror.NewCode(consts.CodeConflict, "幂等订单请求租约不属于当前处理方")
 		}
 
 		orderValue := command.Order
@@ -583,34 +598,34 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			var session struct{ ID, Status string }
 			e = tx.Ctx(ctx).GetScan(&session, "SELECT id,status FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", orderValue.TenantID, orderValue.StoreID, orderValue.DiningSessionID)
 			if errors.Is(e, sql.ErrNoRows) || session.ID == "" {
-				return gerror.NewCode(consts.CodeNotFound, "dining session not found")
+				return gerror.NewCode(consts.CodeNotFound, "未找到就餐会话")
 			}
 			if e != nil {
-				return gerror.Wrap(e, "lock dining session")
+				return gerror.Wrap(e, "锁定就餐会话")
 			}
 			if session.Status != model.DiningSessionOpen {
-				return gerror.NewCode(consts.CodeConflict, "dining session is not open")
+				return gerror.NewCode(consts.CodeConflict, "就餐会话未处于开启状态")
 			}
 			sessionID = orderValue.DiningSessionID
 		}
 		var publication struct{ ID string }
 		e = tx.Ctx(ctx).GetScan(&publication, "SELECT id FROM store_menu_publications WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", orderValue.TenantID, orderValue.StoreID, orderValue.MenuPublicationID)
 		if errors.Is(e, sql.ErrNoRows) || publication.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "menu publication not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到菜单发布记录")
 		}
 		if e != nil {
-			return gerror.Wrap(e, "lock menu publication")
+			return gerror.Wrap(e, "锁定菜单发布记录")
 		}
 
-		_, e = tx.Model(dao.Orders.Table()).Safe().Ctx(ctx).Data(do.Orders{Id: orderValue.ID, TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderNo: orderValue.OrderNo, OrderType: orderValue.OrderType, FulfillmentType: orderValue.FulfillmentType, DiningSessionId: sessionID, MenuPublicationId: orderValue.MenuPublicationID, Status: orderValue.Status, Held: orderValue.Held, GuestCount: orderValue.GuestCount, SubtotalAmount: orderValue.SubtotalAmount, DiscountAmount: orderValue.DiscountAmount, ServiceChargeAmount: orderValue.ServiceChargeAmount, TaxAmount: orderValue.TaxAmount, RoundingAmount: orderValue.RoundingAmount, TotalAmount: orderValue.TotalAmount, Note: orderValue.Note, CreatedBy: orderValue.CreatedBy}).Insert()
+		_, e = tx.Model(dao.Orders.Table()).Safe().Ctx(ctx).Data(do.Orders{Id: orderValue.ID, TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderNo: orderValue.OrderNo, OrderType: orderValue.OrderType, FulfillmentType: orderValue.FulfillmentType, DiningSessionId: sessionID, MenuPublicationId: orderValue.MenuPublicationID, Status: orderValue.Status, Held: orderValue.Held, GuestCount: orderValue.GuestCount, SubtotalAmount: orderValue.SubtotalAmount, DiscountAmount: orderValue.DiscountAmount, ServiceChargeAmount: orderValue.ServiceChargeAmount, TaxAmount: orderValue.TaxAmount, RoundingAmount: orderValue.RoundingAmount, TotalAmount: orderValue.TotalAmount, Note: orderValue.Note, CreatedBy: nullableOrderActor(orderValue.CreatedBy), PlatformCreatedBy: nullableOrderActor(orderValue.PlatformCreatedBy)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "insert order")
+			return orderWriteError(e, "写入订单")
 		}
 		var created struct {
 			CreatedAt *gtime.Time `orm:"created_at"`
 		}
 		if e = tx.Ctx(ctx).GetScan(&created, "SELECT created_at FROM orders WHERE tenant_id=? AND store_id=? AND id=?", orderValue.TenantID, orderValue.StoreID, orderValue.ID); e != nil {
-			return gerror.Wrap(e, "read created order timestamp")
+			return gerror.Wrap(e, "读取已创建订单时间")
 		}
 		if created.CreatedAt != nil {
 			orderValue.CreatedAt = created.CreatedAt.Time
@@ -618,19 +633,19 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 		for _, item := range orderValue.Items {
 			spec, marshalErr := json.Marshal(item.SpecSnapshot)
 			if marshalErr != nil {
-				return gerror.Wrap(marshalErr, "encode order item specification snapshot")
+				return gerror.Wrap(marshalErr, "编码订单项规格快照")
 			}
 			modifiers, marshalErr := json.Marshal(item.ModifierSnapshot)
 			if marshalErr != nil {
-				return gerror.Wrap(marshalErr, "encode order item modifier snapshot")
+				return gerror.Wrap(marshalErr, "编码订单项加料快照")
 			}
 			combo, marshalErr := json.Marshal(item.ComboSnapshot)
 			if marshalErr != nil {
-				return gerror.Wrap(marshalErr, "encode order item combo snapshot")
+				return gerror.Wrap(marshalErr, "编码订单项套餐快照")
 			}
-			_, e = tx.Model(dao.OrderItems.Table()).Safe().Ctx(ctx).Data(do.OrderItems{Id: item.ID, TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderId: orderValue.ID, BatchNo: 1, LineNo: item.LineNo, SkuId: item.SKUID, ProductCode: item.ProductCode, ProductName: item.ProductName, SkuCode: item.SKUCode, SkuName: item.SKUName, SpecSnapshot: string(spec), ModifierSnapshot: string(modifiers), ComboSnapshot: string(combo), Quantity: item.Quantity, UnitPriceAmount: item.UnitPriceAmount, ModifierAmount: item.ModifierAmount, ComboDeltaAmount: item.ComboDeltaAmount, DiscountAmount: item.DiscountAmount, TotalAmount: item.TotalAmount, Status: item.Status, Note: item.Note, CreatedBy: item.CreatedBy}).Insert()
+			_, e = tx.Model(dao.OrderItems.Table()).Safe().Ctx(ctx).Data(do.OrderItems{Id: item.ID, TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderId: orderValue.ID, BatchNo: 1, LineNo: item.LineNo, SkuId: item.SKUID, ProductCode: item.ProductCode, ProductName: item.ProductName, SkuCode: item.SKUCode, SkuName: item.SKUName, SpecSnapshot: string(spec), ModifierSnapshot: string(modifiers), ComboSnapshot: string(combo), Quantity: item.Quantity, UnitPriceAmount: item.UnitPriceAmount, ModifierAmount: item.ModifierAmount, ComboDeltaAmount: item.ComboDeltaAmount, DiscountAmount: item.DiscountAmount, TotalAmount: item.TotalAmount, Status: item.Status, Note: item.Note, CreatedBy: nullableOrderActor(item.CreatedBy), PlatformCreatedBy: nullableOrderActor(item.PlatformCreatedBy)}).Insert()
 			if e != nil {
-				return orderWriteError(e, "insert order item")
+				return orderWriteError(e, "写入订单项")
 			}
 		}
 		out = model.OrderCreateResult{Order: orderValue, Idempotent: false}
@@ -638,23 +653,26 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			Order model.Order `json:"order"`
 		}{orderValue})
 		if e != nil {
-			return gerror.Wrap(e, "encode order created event")
+			return gerror.Wrap(e, "编码订单创建事件")
 		}
-		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderId: orderValue.ID, SequenceNo: 1, EventType: "order.created", FromStatus: nil, ToStatus: orderValue.Status, ActorUserId: orderValue.CreatedBy, RequestId: command.RequestID, Payload: string(payload)}).Insert()
+		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderId: orderValue.ID, SequenceNo: 1, EventType: "order.created", FromStatus: nil, ToStatus: orderValue.Status, ActorUserId: nullableOrderActor(orderValue.CreatedBy), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload)}).Insert()
 		if e != nil {
-			return orderWriteError(e, "insert order created event")
+			return orderWriteError(e, "写入订单创建事件")
+		}
+		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, orderValue.TenantID, "order.create", "order", orderValue.ID, command.RequestID, orderValue.StoreID); e != nil {
+			return e
 		}
 		body, e := json.Marshal(out)
 		if e != nil {
-			return gerror.Wrap(e, "encode idempotent order response")
+			return gerror.Wrap(e, "编码幂等订单响应")
 		}
 		res, e := tx.Ctx(ctx).Exec("UPDATE idempotency_requests SET status='completed',lease_owner=NULL,lease_expires_at=NULL,resource_type='order',resource_id=?,response_code=?,response_body=?,expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR) WHERE id=? AND status='processing' AND lease_owner=?", orderValue.ID, createOrderResponseCode, string(body), idempotencyTTLHours, idem.ID, owner)
 		if e != nil {
-			return orderWriteError(e, "complete idempotent order request")
+			return orderWriteError(e, "完成幂等订单请求")
 		}
 		n, e := res.RowsAffected()
 		if e != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "idempotent order request completion was lost")
+			return gerror.NewCode(consts.CodeConflict, "幂等订单请求完成状态丢失")
 		}
 		return nil
 	})
@@ -676,14 +694,14 @@ func (r *MySQLRepository) markFailed(ctx context.Context, command model.OrderCre
 	}
 	result, err := dao.IdempotencyRequests.DB().Exec(ctx, "UPDATE idempotency_requests SET status='failed',lease_owner=NULL,lease_expires_at=NULL,response_code=?,response_body=? WHERE tenant_id=? AND operation=? AND request_id=? AND status='processing' AND lease_owner=?", responseCode, string(body), command.Order.TenantID, createOrderOperation, command.RequestID, owner)
 	if err != nil {
-		return orderWriteError(err, "persist failed idempotent order request")
+		return orderWriteError(err, "持久化失败的幂等订单请求")
 	}
 	updated, err := result.RowsAffected()
 	if err != nil {
-		return gerror.Wrap(err, "inspect failed idempotent order request update")
+		return gerror.Wrap(err, "检查失败幂等订单请求更新结果")
 	}
 	if updated != 1 {
-		return gerror.NewCode(consts.CodeConflict, "idempotent order request lease was lost before failure could be recorded")
+		return gerror.NewCode(consts.CodeConflict, "幂等订单请求租约在记录失败结果前丢失")
 	}
 	return nil
 }
@@ -691,7 +709,7 @@ func (r *MySQLRepository) markFailed(ctx context.Context, command model.OrderCre
 func decodePersistedFailure(body string) error {
 	var failure persistedFailure
 	if err := json.Unmarshal([]byte(body), &failure); err != nil {
-		return gerror.WrapCode(consts.CodeInternal, err, "decode failed idempotent order response")
+		return gerror.WrapCode(consts.CodeInternal, err, "解码失败的幂等订单响应")
 	}
 	code := consts.CodeInternal
 	switch failure.Code {
@@ -706,14 +724,31 @@ func decodePersistedFailure(body string) error {
 }
 
 func isPersistentBusinessError(err error) bool {
-	// Lock timeouts, deadlocks, and duplicate generated identifiers are safe to
-	// retry after lease expiry rather than poisoning the idempotency key.
+	// 锁超时、死锁和生成标识符重复均可在租约到期后安全重试，无需使幂等键失效。
 	var my *mysqlDriver.MySQLError
 	if errors.As(err, &my) && (my.Number == 1062 || my.Number == 1205 || my.Number == 1213) {
 		return false
 	}
 	code := gerror.Code(err).Code()
 	return code == consts.CodeInvalidRequest.Code() || code == consts.CodeNotFound.Code() || code == consts.CodeConflict.Code()
+}
+
+func nullableOrderActor(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+func insertPlatformOrderAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenantID, action, resourceType, resourceID, requestID, storeID string) error {
+	if platformAdminID == "" {
+		return nil
+	}
+	_, err := tx.Ctx(ctx).Exec(
+		"INSERT INTO platform_audit_events (id,platform_admin_id,target_tenant_id,action,resource_type,resource_id,request_id,details) VALUES (?,?,?,?,?,?,?,JSON_OBJECT('storeId',?))",
+		ulid.Make().String(), platformAdminID, tenantID, action, resourceType, resourceID, requestID, storeID,
+	)
+	return orderWriteError(err, "写入平台订单审计")
 }
 
 func orderWriteError(err error, message string) error {

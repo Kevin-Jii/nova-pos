@@ -11,12 +11,16 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
-const activeStatus = 1
+const (
+	activeStatus           = 1
+	maxLoginCandidates     = 32
+	dummyLoginPasswordHash = "$2a$12$fpmItMvkDkSkiDIO525PZ.eleLePdz7pJs8ABpd4e1MzdFpgXjRSi"
+)
 
 var ErrInvalidCredentials = gerror.NewCode(consts.CodeUnauthenticated)
 
 type IdentityRepository interface {
-	FindUserByTenantUsername(ctx context.Context, tenantCode, username string) (*model.UserIdentity, error)
+	FindUsersByUsername(ctx context.Context, username string) ([]model.UserIdentity, error)
 	FindUserByID(ctx context.Context, tenantID, userID string) (*model.UserIdentity, error)
 	CreateLoginSession(ctx context.Context, session model.AuthSession, loginAt time.Time) error
 	FindSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.AuthSession, error)
@@ -26,12 +30,11 @@ type IdentityRepository interface {
 }
 
 type LoginInput struct {
-	TenantCode string
-	Username   string
-	Password   string
-	DeviceID   string
-	UserAgent  string
-	IPAddress  string
+	Username  string
+	Password  string
+	DeviceID  string
+	UserAgent string
+	IPAddress string
 }
 
 type TokenPair struct {
@@ -60,13 +63,13 @@ func NewAuthenticationService(
 	authorizationRepositories ...AuthorizationRepository,
 ) (*AuthenticationService, error) {
 	if repository == nil || tokens == nil {
-		return nil, gerror.New("identity repository and token manager are required")
+		return nil, gerror.New("身份存储库和令牌管理器不能为空")
 	}
 	if refreshTTL < time.Hour || refreshTTL > 90*24*time.Hour {
-		return nil, gerror.New("refresh token TTL must be between 1h and 90d")
+		return nil, gerror.New("刷新令牌 TTL 必须在 1h 到 90d 之间")
 	}
 	if len(authorizationRepositories) > 1 {
-		return nil, gerror.New("at most one authorization repository is allowed")
+		return nil, gerror.New("最多只能提供一个授权存储库")
 	}
 	service := &AuthenticationService{
 		repository: repository,
@@ -85,11 +88,31 @@ func NewAuthenticationService(
 }
 
 func (s *AuthenticationService) Login(ctx context.Context, input LoginInput) (*model.UserIdentity, TokenPair, error) {
-	user, err := s.repository.FindUserByTenantUsername(ctx, input.TenantCode, input.Username)
+	candidates, err := s.repository.FindUsersByUsername(ctx, input.Username)
 	if err != nil {
-		return nil, TokenPair{}, gerror.Wrap(err, "find login user")
+		return nil, TokenPair{}, gerror.Wrap(err, "查找登录用户")
 	}
-	if user == nil || user.Status != activeStatus || !VerifyPassword(user.PasswordHash, input.Password) {
+	// 租户上下文只能来自服务端已验证的账号记录。用户名允许跨租户重复，因此逐一校验密码；
+	// 只有恰好一个账号匹配时才登录，避免客户端指定或伪造租户，也避免相同凭据产生歧义。
+	var user *model.UserIdentity
+	matches := 0
+	if len(candidates) > maxLoginCandidates {
+		// 限制恶意跨租户同名账号造成的 bcrypt 工作量；此类异常需要运维排查。
+		VerifyPassword(dummyLoginPasswordHash, input.Password)
+		return nil, TokenPair{}, ErrInvalidCredentials
+	}
+	if len(candidates) == 0 {
+		// 未知用户名也执行一次同成本校验，降低通过响应时间枚举账号的风险。
+		VerifyPassword(dummyLoginPasswordHash, input.Password)
+	}
+	for i := range candidates {
+		candidate := &candidates[i]
+		if candidate.Status == activeStatus && VerifyPassword(candidate.PasswordHash, input.Password) {
+			matches++
+			user = candidate
+		}
+	}
+	if matches != 1 {
 		return nil, TokenPair{}, ErrInvalidCredentials
 	}
 
@@ -110,7 +133,7 @@ func (s *AuthenticationService) Login(ctx context.Context, input LoginInput) (*m
 		return nil, TokenPair{}, err
 	}
 	if err = s.repository.CreateLoginSession(ctx, session, now); err != nil {
-		return nil, TokenPair{}, gerror.Wrap(err, "create authentication session")
+		return nil, TokenPair{}, gerror.Wrap(err, "创建认证会话")
 	}
 	return user, pair, nil
 }
@@ -120,14 +143,14 @@ func (s *AuthenticationService) Refresh(ctx context.Context, refreshToken string
 	oldHash := HashRefreshToken(refreshToken)
 	session, err := s.repository.FindSessionByRefreshHash(ctx, oldHash)
 	if err != nil {
-		return TokenPair{}, gerror.Wrap(err, "find authentication session")
+		return TokenPair{}, gerror.Wrap(err, "查找认证会话")
 	}
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(now) {
 		return TokenPair{}, ErrInvalidCredentials
 	}
 	user, err := s.repository.FindUserByID(ctx, session.TenantID, session.UserID)
 	if err != nil {
-		return TokenPair{}, gerror.Wrap(err, "find session user")
+		return TokenPair{}, gerror.Wrap(err, "查找会话用户")
 	}
 	if user == nil || user.Status != activeStatus || user.TokenVersion != session.TokenVersion {
 		return TokenPair{}, ErrInvalidCredentials
@@ -138,20 +161,18 @@ func (s *AuthenticationService) Refresh(ctx context.Context, refreshToken string
 	}
 	rotated, err := s.repository.RotateRefreshToken(ctx, session.ID, oldHash, newHash, now, now.Add(s.refreshTTL))
 	if err != nil {
-		return TokenPair{}, gerror.Wrap(err, "rotate refresh token")
+		return TokenPair{}, gerror.Wrap(err, "轮换刷新令牌")
 	}
 	if !rotated {
-		// A concurrent or replayed refresh token is rejected. The repository may
-		// additionally revoke the entire token family when family tracking is added.
+		// 并发使用或重放的刷新令牌会被拒绝。增加令牌族追踪后，仓储还可以撤销整个令牌族。
 		return TokenPair{}, ErrInvalidCredentials
 	}
-	// Store scope is selected and verified separately. A refresh token alone must
-	// never let the caller inject a store into trusted access claims.
+	// 门店作用域需要单独选择和验证。仅凭刷新令牌绝不能让调用方将门店注入可信访问声明。
 	return s.issuePair(now, user, session.ID, "", newRefresh)
 }
 
-// Authenticate verifies both the JWT and its current server-side identity state.
-// Parsed claims are not trusted until the user and session checks below succeed.
+// Authenticate 同时验证 JWT 及其当前服务端身份状态。在以下用户和会话检查成功之前，解析出的声明
+// 均不可信。
 func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken string) (*AccessClaims, error) {
 	now := s.now()
 	claims, err := s.tokens.ParseAccessToken(accessToken, now)
@@ -160,7 +181,7 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 	}
 	session, err := s.repository.FindSessionByID(ctx, claims.SessionID)
 	if err != nil {
-		return nil, gerror.Wrap(err, "find access token session")
+		return nil, gerror.Wrap(err, "查找访问令牌会话")
 	}
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(now) ||
 		session.TenantID != claims.TenantID || session.UserID != claims.UserID ||
@@ -169,7 +190,7 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 	}
 	user, err := s.repository.FindUserByID(ctx, claims.TenantID, claims.UserID)
 	if err != nil {
-		return nil, gerror.Wrap(err, "find access token user")
+		return nil, gerror.Wrap(err, "查找访问令牌用户")
 	}
 	if user == nil || user.Status != activeStatus || user.TokenVersion != claims.TokenVersion {
 		return nil, ErrInvalidCredentials
@@ -194,20 +215,20 @@ func (s *AuthenticationService) Logout(ctx context.Context, sessionID string) er
 		return ErrInvalidCredentials
 	}
 	if err := s.repository.RevokeSession(ctx, sessionID, s.now()); err != nil {
-		return gerror.Wrap(err, "revoke authentication session")
+		return gerror.Wrap(err, "撤销认证会话")
 	}
 	return nil
 }
 
-// CurrentUser reloads the user under the tenant identity already verified by
-// middleware. Both IDs must come from verified claims, never request input.
+// CurrentUser 根据中间件已验证的租户身份重新加载用户。两个 ID 都必须来自已验证的声明，绝不能来自
+// 请求输入。
 func (s *AuthenticationService) CurrentUser(ctx context.Context, claims *AccessClaims) (*model.UserIdentity, error) {
 	if claims == nil || claims.TenantID == "" || claims.UserID == "" {
 		return nil, ErrInvalidCredentials
 	}
 	user, err := s.repository.FindUserByID(ctx, claims.TenantID, claims.UserID)
 	if err != nil {
-		return nil, gerror.Wrap(err, "find current user")
+		return nil, gerror.Wrap(err, "查找当前用户")
 	}
 	if user == nil || user.Status != activeStatus || user.TokenVersion != claims.TokenVersion {
 		return nil, ErrInvalidCredentials
@@ -215,9 +236,8 @@ func (s *AuthenticationService) CurrentUser(ctx context.Context, claims *AccessC
 	return user, nil
 }
 
-// IssueStoreAccessToken validates the requested store against fresh database
-// authorization, then issues an access token for the already authenticated
-// session. It deliberately does not create or rotate a refresh token.
+// IssueStoreAccessToken 根据数据库中的最新授权校验请求的门店，然后为已认证会话签发访问令牌。
+// 按设计，此过程不会创建或轮换刷新令牌。
 func (s *AuthenticationService) IssueStoreAccessToken(
 	ctx context.Context,
 	claims *AccessClaims,
@@ -232,7 +252,7 @@ func (s *AuthenticationService) IssueStoreAccessToken(
 	}
 	session, err := s.repository.FindSessionByID(ctx, claims.SessionID)
 	if err != nil {
-		return StoreAccessToken{}, gerror.Wrap(err, "find current session")
+		return StoreAccessToken{}, gerror.Wrap(err, "查找当前会话")
 	}
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(s.now()) ||
 		session.TenantID != claims.TenantID || session.UserID != claims.UserID ||
@@ -251,7 +271,7 @@ func (s *AuthenticationService) IssueStoreAccessToken(
 		now, user.TenantID, user.ID, claims.SessionID, storeID, user.TokenVersion,
 	)
 	if err != nil {
-		return StoreAccessToken{}, gerror.Wrap(err, "issue store access token")
+		return StoreAccessToken{}, gerror.Wrap(err, "签发门店访问令牌")
 	}
 	return StoreAccessToken{AccessToken: accessToken, AccessExpiry: now.Add(s.tokens.accessTTL)}, nil
 }
@@ -263,7 +283,7 @@ func (s *AuthenticationService) issuePair(
 ) (TokenPair, error) {
 	access, err := s.tokens.IssueAccessToken(now, user.TenantID, user.ID, sessionID, storeID, user.TokenVersion)
 	if err != nil {
-		return TokenPair{}, gerror.Wrap(err, "issue access token")
+		return TokenPair{}, gerror.Wrap(err, "签发访问令牌")
 	}
 	return TokenPair{
 		AccessToken: access, RefreshToken: refreshToken,

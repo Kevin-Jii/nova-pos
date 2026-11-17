@@ -29,24 +29,24 @@ type managedUserRow struct {
 }
 
 func (r *MySQLRepository) ListManagedUsers(ctx context.Context, tenantID string, in ListManagedUsersInput) (out model.ManagedUserPage, err error) {
-	where, args := " WHERE tenant_id=?", []any{tenantID}
+	where, args := " WHERE u.tenant_id=?", []any{tenantID}
 	if in.Keyword != "" {
-		where += " AND (username LIKE ? OR display_name LIKE ? OR phone LIKE ?)"
+		where += " AND (u.username LIKE ? OR u.display_name LIKE ? OR u.phone LIKE ?)"
 		keyword := "%" + escapeLike(in.Keyword) + "%"
 		args = append(args, keyword, keyword, keyword)
 	}
 	if in.Status != 0 {
-		where += " AND status=?"
+		where += " AND u.status=?"
 		args = append(args, in.Status)
 	}
 	var count struct{ Total int }
-	if err = g.DB().GetScan(ctx, &count, "SELECT COUNT(*) total FROM users"+where, args...); err != nil {
-		return out, gerror.Wrap(err, "count managed users")
+	if err = g.DB().GetScan(ctx, &count, "SELECT COUNT(*) total FROM users u"+where, args...); err != nil {
+		return out, gerror.Wrap(err, "统计受管用户")
 	}
 	args = append(args, in.PageSize, (in.Page-1)*in.PageSize)
 	var rows []managedUserRow
-	if err = g.DB().GetScan(ctx, &rows, "SELECT id,username,display_name,COALESCE(phone,'') phone,status,last_login_at,created_at,updated_at FROM users"+where+" ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", args...); err != nil {
-		return out, gerror.Wrap(err, "list managed users")
+	if err = g.DB().GetScan(ctx, &rows, "SELECT u.id,u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,u.last_login_at,u.created_at,u.updated_at FROM users u"+where+" ORDER BY u.created_at DESC,u.id DESC LIMIT ? OFFSET ?", args...); err != nil {
+		return out, gerror.Wrap(err, "查询受管用户")
 	}
 	out = model.ManagedUserPage{Items: make([]model.ManagedUser, 0, len(rows)), Page: in.Page, PageSize: in.PageSize, Total: count.Total}
 	for _, row := range rows {
@@ -54,7 +54,9 @@ func (r *MySQLRepository) ListManagedUsers(ctx context.Context, tenantID string,
 		if loadErr != nil {
 			return model.ManagedUserPage{}, loadErr
 		}
-		out.Items = append(out.Items, *user)
+		if user != nil {
+			out.Items = append(out.Items, *user)
+		}
 	}
 	return out, nil
 }
@@ -65,20 +67,20 @@ func (r *MySQLRepository) GetManagedUser(ctx context.Context, tenantID, userID s
 
 func (r *MySQLRepository) loadManagedUser(ctx context.Context, tenantID, userID string) (*model.ManagedUser, error) {
 	var row managedUserRow
-	err := g.DB().GetScan(ctx, &row, "SELECT id,username,display_name,COALESCE(phone,'') phone,status,last_login_at,created_at,updated_at FROM users WHERE tenant_id=? AND id=?", tenantID, userID)
+	err := g.DB().GetScan(ctx, &row, "SELECT u.id,u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,u.last_login_at,u.created_at,u.updated_at FROM users u WHERE u.tenant_id=? AND u.id=?", tenantID, userID)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, gerror.Wrap(err, "get managed user")
+		return nil, gerror.Wrap(err, "获取受管用户")
 	}
 	var roles []model.ManagedRole
 	if err = g.DB().GetScan(ctx, &roles, "SELECT r.id,r.code,r.name,r.data_scope,r.built_in,r.status FROM roles r JOIN user_roles ur ON ur.tenant_id=r.tenant_id AND ur.role_id=r.id WHERE ur.tenant_id=? AND ur.user_id=? ORDER BY r.name,r.id", tenantID, userID); err != nil {
-		return nil, gerror.Wrap(err, "list managed user roles")
+		return nil, gerror.Wrap(err, "查询受管用户角色")
 	}
 	var stores []model.ManagedStore
 	if err = g.DB().GetScan(ctx, &stores, "SELECT s.id,s.code,s.name,s.status FROM stores s JOIN user_store_scopes us ON us.tenant_id=s.tenant_id AND us.store_id=s.id WHERE us.tenant_id=? AND us.user_id=? ORDER BY s.name,s.id", tenantID, userID); err != nil {
-		return nil, gerror.Wrap(err, "list managed user stores")
+		return nil, gerror.Wrap(err, "查询受管用户门店")
 	}
 	return &model.ManagedUser{ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Phone: row.Phone, Status: row.Status, Roles: nonNilRoles(roles), Stores: nonNilStores(stores), LastLoginAt: row.LastLoginAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
 }
@@ -100,16 +102,16 @@ func (r *MySQLRepository) CreateManagedUser(ctx context.Context, tenantID, actor
 		}
 		_, e := tx.Ctx(ctx).Exec("INSERT INTO users (id,tenant_id,username,display_name,phone,password_hash,status,token_version) VALUES (?,?,?,?,?,?,?,1)", value.ID, tenantID, value.Username, value.DisplayName, phone, passwordHash, value.Status)
 		if e != nil {
-			return managementWriteError(e, "create managed user")
+			return managementWriteError(e, "创建受管用户")
 		}
 		for _, id := range roleIDs {
 			if _, e = tx.Ctx(ctx).Exec("INSERT INTO user_roles (tenant_id,user_id,role_id) VALUES (?,?,?)", tenantID, value.ID, id); e != nil {
-				return managementWriteError(e, "assign initial user role")
+				return managementWriteError(e, "分配初始用户角色")
 			}
 		}
 		for _, id := range storeIDs {
 			if _, e = tx.Ctx(ctx).Exec("INSERT INTO user_store_scopes (tenant_id,user_id,store_id) VALUES (?,?,?)", tenantID, value.ID, id); e != nil {
-				return managementWriteError(e, "assign initial user store")
+				return managementWriteError(e, "分配初始用户门店")
 			}
 		}
 		return insertManagementAudit(ctx, tx, tenantID, actorID, "user.created", value.ID, requestID, nil, userAuditData{Username: value.Username, DisplayName: value.DisplayName, Phone: value.Phone, Status: value.Status, RoleIDs: roleIDs, StoreIDs: storeIDs})
@@ -131,7 +133,7 @@ func (r *MySQLRepository) UpdateManagedUser(ctx context.Context, tenantID, actor
 			phoneValue = phone
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE users SET display_name=?,phone=? WHERE tenant_id=? AND id=?", displayName, phoneValue, tenantID, userID); e != nil {
-			return managementWriteError(e, "update managed user")
+			return managementWriteError(e, "更新受管用户")
 		}
 		after := before
 		after.DisplayName, after.Phone = displayName, phone
@@ -158,11 +160,11 @@ func (r *MySQLRepository) SetManagedUserStatus(ctx context.Context, tenantID, ac
 				return e
 			}
 			if protected {
-				return gerror.NewCode(consts.CodeForbidden, "built-in super administrator cannot be disabled")
+				return gerror.NewCode(consts.CodeForbidden, "不能禁用内置超级管理员")
 			}
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE users SET status=?,token_version=token_version+1 WHERE tenant_id=? AND id=?", status, tenantID, userID); e != nil {
-			return managementWriteError(e, "change managed user status")
+			return managementWriteError(e, "变更受管用户状态")
 		}
 		if e = revokeManagedUserSessions(ctx, tx, tenantID, userID); e != nil {
 			return e
@@ -184,7 +186,7 @@ func (r *MySQLRepository) ResetManagedUserPassword(ctx context.Context, tenantID
 			return e
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE users SET password_hash=?,token_version=token_version+1 WHERE tenant_id=? AND id=?", passwordHash, tenantID, userID); e != nil {
-			return managementWriteError(e, "reset managed user password")
+			return managementWriteError(e, "重置受管用户密码")
 		}
 		if e = revokeManagedUserSessions(ctx, tx, tenantID, userID); e != nil {
 			return e
@@ -219,23 +221,23 @@ func (r *MySQLRepository) ReplaceManagedUserRoles(ctx context.Context, tenantID,
 			for _, id := range roleIDs {
 				var row struct{ ID string }
 				if e = tx.Ctx(ctx).GetScan(&row, "SELECT id FROM roles WHERE tenant_id=? AND id=? AND code='super_admin' AND built_in=1", tenantID, id); e != nil && !errors.Is(e, sql.ErrNoRows) {
-					return gerror.Wrap(e, "verify protected role")
+					return gerror.Wrap(e, "校验受保护角色")
 				}
 				keeps = keeps || row.ID != ""
 			}
 			if !keeps {
-				return gerror.NewCode(consts.CodeForbidden, "built-in super administrator role cannot be removed")
+				return gerror.NewCode(consts.CodeForbidden, "不能移除内置超级管理员角色")
 			}
 		}
 		if sameIDs(before, roleIDs) {
 			return insertManagementAudit(ctx, tx, tenantID, actorID, "user.roles.replaced", userID, requestID, map[string]any{"roleIds": before}, map[string]any{"roleIds": before})
 		}
 		if _, e = tx.Ctx(ctx).Exec("DELETE FROM user_roles WHERE tenant_id=? AND user_id=?", tenantID, userID); e != nil {
-			return managementWriteError(e, "clear managed user roles")
+			return managementWriteError(e, "清除受管用户角色")
 		}
 		for _, id := range roleIDs {
 			if _, e = tx.Ctx(ctx).Exec("INSERT INTO user_roles (tenant_id,user_id,role_id) VALUES (?,?,?)", tenantID, userID, id); e != nil {
-				return managementWriteError(e, "assign managed user role")
+				return managementWriteError(e, "分配受管用户角色")
 			}
 		}
 		if e = bumpAndRevoke(ctx, tx, tenantID, userID); e != nil {
@@ -265,11 +267,11 @@ func (r *MySQLRepository) ReplaceManagedUserStores(ctx context.Context, tenantID
 			return insertManagementAudit(ctx, tx, tenantID, actorID, "user.stores.replaced", userID, requestID, map[string]any{"storeIds": before}, map[string]any{"storeIds": before})
 		}
 		if _, e = tx.Ctx(ctx).Exec("DELETE FROM user_store_scopes WHERE tenant_id=? AND user_id=?", tenantID, userID); e != nil {
-			return managementWriteError(e, "clear managed user stores")
+			return managementWriteError(e, "清除受管用户门店")
 		}
 		for _, id := range storeIDs {
 			if _, e = tx.Ctx(ctx).Exec("INSERT INTO user_store_scopes (tenant_id,user_id,store_id) VALUES (?,?,?)", tenantID, userID, id); e != nil {
-				return managementWriteError(e, "assign managed user store")
+				return managementWriteError(e, "分配受管用户门店")
 			}
 		}
 		if e = bumpAndRevoke(ctx, tx, tenantID, userID); e != nil {
@@ -286,14 +288,14 @@ func (r *MySQLRepository) ReplaceManagedUserStores(ctx context.Context, tenantID
 func (r *MySQLRepository) ListManagedRoles(ctx context.Context, tenantID string) (out []model.ManagedRole, err error) {
 	err = g.DB().GetScan(ctx, &out, "SELECT id,code,name,data_scope,built_in,status FROM roles WHERE tenant_id=? AND status=1 AND NOT (code='super_admin' AND built_in=1) ORDER BY name,id", tenantID)
 	if err != nil {
-		return nil, gerror.Wrap(err, "list assignable roles")
+		return nil, gerror.Wrap(err, "查询可分配角色")
 	}
 	return nonNilRoles(out), nil
 }
 func (r *MySQLRepository) ListManagedStores(ctx context.Context, tenantID string) (out []model.ManagedStore, err error) {
 	err = g.DB().GetScan(ctx, &out, "SELECT id,code,name,status FROM stores WHERE tenant_id=? AND status=1 ORDER BY name,id", tenantID)
 	if err != nil {
-		return nil, gerror.Wrap(err, "list assignable stores")
+		return nil, gerror.Wrap(err, "查询可分配门店")
 	}
 	return nonNilStores(out), nil
 }
@@ -312,12 +314,12 @@ func lockManagedUser(ctx context.Context, tx gdb.TX, tenantID, userID string) (u
 		Username, DisplayName, Phone string
 		Status                       uint
 	}
-	err := tx.Ctx(ctx).GetScan(&row, "SELECT username,display_name,COALESCE(phone,'') phone,status FROM users WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, userID)
+	err := tx.Ctx(ctx).GetScan(&row, "SELECT u.username,u.display_name,COALESCE(u.phone,'') phone,u.status FROM users u WHERE u.tenant_id=? AND u.id=? FOR UPDATE", tenantID, userID)
 	if errors.Is(err, sql.ErrNoRows) || row.Username == "" {
 		return userAuditData{}, gerror.NewCode(consts.CodeNotFound)
 	}
 	if err != nil {
-		return userAuditData{}, gerror.Wrap(err, "lock managed user")
+		return userAuditData{}, gerror.Wrap(err, "锁定受管用户")
 	}
 	return userAuditData{Username: row.Username, DisplayName: row.DisplayName, Phone: row.Phone, Status: row.Status}, nil
 }
@@ -326,10 +328,10 @@ func rejectSuperAdminAssignment(ctx context.Context, tx gdb.TX, tenantID string,
 		var row struct{ ID string }
 		err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM roles WHERE tenant_id=? AND id=? AND code='super_admin' AND built_in=1", tenantID, id)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return gerror.Wrap(err, "check protected role assignment")
+			return gerror.Wrap(err, "检查受保护角色分配")
 		}
 		if row.ID != "" {
-			return gerror.NewCode(consts.CodeForbidden, "built-in super administrator role cannot be assigned")
+			return gerror.NewCode(consts.CodeForbidden, "不能分配内置超级管理员角色")
 		}
 	}
 	return nil
@@ -339,10 +341,10 @@ func validateRoleIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []stri
 		var row struct{ ID string }
 		err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM roles WHERE tenant_id=? AND id=? AND status=1 FOR UPDATE", tenantID, id)
 		if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "role not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到角色")
 		}
 		if err != nil {
-			return gerror.Wrap(err, "validate managed user role")
+			return gerror.Wrap(err, "校验受管用户角色")
 		}
 	}
 	return nil
@@ -352,10 +354,10 @@ func validateStoreIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []str
 		var row struct{ ID string }
 		err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM stores WHERE tenant_id=? AND id=? AND status=1 FOR UPDATE", tenantID, id)
 		if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "store not found")
+			return gerror.NewCode(consts.CodeNotFound, "未找到门店")
 		}
 		if err != nil {
-			return gerror.Wrap(err, "validate managed user store")
+			return gerror.Wrap(err, "校验受管用户门店")
 		}
 	}
 	return nil
@@ -363,7 +365,7 @@ func validateStoreIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []str
 func currentIDs(ctx context.Context, tx gdb.TX, query string, args ...any) ([]string, error) {
 	var rows []struct{ ID string }
 	if err := tx.Ctx(ctx).GetScan(&rows, query, args...); err != nil {
-		return nil, gerror.Wrap(err, "load current assignments")
+		return nil, gerror.Wrap(err, "加载当前分配关系")
 	}
 	out := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -393,19 +395,19 @@ func hasBuiltInSuperAdmin(ctx context.Context, tx gdb.TX, tenantID, userID strin
 		return false, nil
 	}
 	if err != nil {
-		return false, gerror.Wrap(err, "check protected administrator")
+		return false, gerror.Wrap(err, "检查受保护管理员")
 	}
 	return row.ID != "", nil
 }
 func revokeManagedUserSessions(ctx context.Context, tx gdb.TX, tenantID, userID string) error {
 	if _, err := tx.Ctx(ctx).Exec("UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP(3)) WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL", tenantID, userID); err != nil {
-		return managementWriteError(err, "revoke managed user sessions")
+		return managementWriteError(err, "撤销受管用户会话")
 	}
 	return nil
 }
 func bumpAndRevoke(ctx context.Context, tx gdb.TX, tenantID, userID string) error {
 	if _, err := tx.Ctx(ctx).Exec("UPDATE users SET token_version=token_version+1 WHERE tenant_id=? AND id=?", tenantID, userID); err != nil {
-		return managementWriteError(err, "increment managed user token version")
+		return managementWriteError(err, "递增受管用户令牌版本")
 	}
 	return revokeManagedUserSessions(ctx, tx, tenantID, userID)
 }
@@ -422,14 +424,14 @@ func insertManagementAudit(ctx context.Context, tx gdb.TX, tenantID, actorID, ac
 	}
 	beforeJSON, err := encode(before)
 	if err != nil {
-		return gerror.Wrap(err, "encode user audit before")
+		return gerror.Wrap(err, "编码用户审计变更前数据")
 	}
 	afterJSON, err := encode(after)
 	if err != nil {
-		return gerror.Wrap(err, "encode user audit after")
+		return gerror.Wrap(err, "编码用户审计变更后数据")
 	}
 	_, err = tx.Ctx(ctx).Exec("INSERT INTO audit_events (id,tenant_id,store_id,actor_user_id,action,resource_type,resource_id,request_id,before_data,after_data) VALUES (?,?,NULL,?,?,?,?,?,?,?)", ulid.Make().String(), tenantID, actorID, action, "user", userID, requestID, beforeJSON, afterJSON)
-	return managementWriteError(err, "insert user audit")
+	return managementWriteError(err, "写入用户审计记录")
 }
 func managementWriteError(err error, message string) error {
 	if err == nil {

@@ -42,6 +42,7 @@ type fakeRepository struct {
 	draft                 model.DraftMenu
 	version               uint64
 	publications          []model.MenuPublication
+	platformAudits        []model.MenuPublication
 }
 
 func newFakeRepository() *fakeRepository {
@@ -229,6 +230,10 @@ func (f *fakePublishTransaction) InsertPublication(_ context.Context, value mode
 	f.publications = append(f.publications, value)
 	return nil
 }
+func (f *fakePublishTransaction) InsertPlatformPublishAudit(_ context.Context, value model.MenuPublication) error {
+	f.platformAudits = append(f.platformAudits, value)
+	return nil
+}
 func (f *fakePublishTransaction) SetCurrentVersion(_ context.Context, version uint64) error {
 	f.version = version
 	return nil
@@ -259,17 +264,17 @@ func TestCatalogCreateReadUsesTenantAndFreshAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	if category.TenantID != actor.TenantID || category.Status != 1 {
-		t.Fatalf("unexpected category: %+v", category)
+		t.Fatalf("测试未通过：参数1=%+v", category)
 	}
 	read, err := service.GetCategory(context.Background(), actor, "store-1", category.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if read.ID != category.ID {
-		t.Fatalf("read category %q, want %q", read.ID, category.ID)
+		t.Fatalf("测试未通过：参数1=%q，参数2=%q", read.ID, category.ID)
 	}
 	if authorization.calls != 2 {
-		t.Fatalf("fresh authorization calls = %d, want 2", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -278,11 +283,61 @@ func TestCatalogRejectsStoreClaimMismatchAndMissingPermission(t *testing.T) {
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 	_, err := service.GetDraftMenu(context.Background(), actor, "store-2")
 	if gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("store mismatch code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	_, err = service.CreateCategory(context.Background(), actor, "store-1", CreateCategoryInput{Code: "x", Name: "X"})
 	if gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("missing permission code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
+	}
+}
+
+func TestPlatformActorUsesTrustedTenantStoreWithoutTenantAuthorization(t *testing.T) {
+	service, _, authorization := newAuthorizedService(t)
+	actor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
+	category, err := service.CreateCategory(context.Background(), actor, "store-1", CreateCategoryInput{Code: "food", Name: "食品"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if category.TenantID != "tenant-1" || authorization.calls != 0 {
+		t.Fatalf("平台目录授权边界错误：category=%+v authorizationCalls=%d", category, authorization.calls)
+	}
+}
+
+func TestPlatformActorPublishesWithExplicitActorAndAudit(t *testing.T) {
+	service, repository, authorization := newAuthorizedService(t)
+	repository.draft = model.DraftMenu{}
+	actor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
+	publication, err := service.PublishMenu(context.Background(), actor, "store-1", "request-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if publication.PublishedBy != "" || publication.PlatformPublishedBy != actor.PlatformAdminID {
+		t.Fatalf("平台发布者身份错误：%+v", publication)
+	}
+	if len(repository.platformAudits) != 1 || repository.platformAudits[0].ID != publication.ID {
+		t.Fatalf("平台发布和审计必须在同一事务路径：%+v", repository.platformAudits)
+	}
+	if authorization.calls != 0 {
+		t.Fatalf("平台发布不得伪装租户授权：calls=%d", authorization.calls)
+	}
+}
+
+func TestCatalogActorIdentityBranchesAreStrictlyExclusive(t *testing.T) {
+	service, _, authorization := newAuthorizedService(t, PermissionRead)
+	tests := []Actor{
+		{TenantID: "tenant-1", StoreID: "store-1"},
+		{TenantID: "tenant-1", UserID: "user-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"},
+		{TenantID: "tenant-1", PlatformAdminID: "short", StoreID: "store-1"},
+		{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-2"},
+	}
+	for _, actor := range tests {
+		_, err := service.GetDraftMenu(context.Background(), actor, "store-1")
+		if gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+			t.Fatalf("非法 actor 应被拒绝：actor=%+v err=%v", actor, err)
+		}
+	}
+	if authorization.calls != 0 {
+		t.Fatalf("非法平台 actor 不应进入租户授权：calls=%d", authorization.calls)
 	}
 }
 
@@ -300,7 +355,7 @@ func TestProductAndSKUCreateReadUseInt64Money(t *testing.T) {
 		t.Fatal(err)
 	}
 	if readProduct.ID != product.ID || readProduct.ProductType != "standard" {
-		t.Fatalf("unexpected product: %+v", readProduct)
+		t.Fatalf("测试未通过：参数1=%+v", readProduct)
 	}
 
 	sku, err := service.CreateSKU(context.Background(), actor, "store-1", CreateSKUInput{
@@ -314,14 +369,14 @@ func TestProductAndSKUCreateReadUseInt64Money(t *testing.T) {
 		t.Fatal(err)
 	}
 	if readSKU.PriceAmount != 9_007_199_254_740_991 {
-		t.Fatalf("money lost precision: %d", readSKU.PriceAmount)
+		t.Fatalf("测试未通过：参数1=%d", readSKU.PriceAmount)
 	}
 	_, err = service.CreateSKU(context.Background(), actor, "store-1", CreateSKUInput{ProductID: "p", Code: "bad", Name: "Bad", PriceAmount: -1})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("negative amount code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	if authorization.calls != 5 {
-		t.Fatalf("fresh authorization calls = %d, want 5", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -333,7 +388,7 @@ func TestSpecificationCreateReadBindAndValidation(t *testing.T) {
 		Code: "bad", Name: "Bad", SelectionMode: "single", MinSelect: 0, MaxSelect: 2,
 	})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("single range code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	group, err := service.CreateSpecGroup(context.Background(), actor, "store-1", CreateSpecGroupInput{
 		Code: "size", Name: "Size", SelectionMode: "single", MinSelect: 1, MaxSelect: 1,
@@ -343,7 +398,7 @@ func TestSpecificationCreateReadBindAndValidation(t *testing.T) {
 	}
 	readGroup, err := service.GetSpecGroup(context.Background(), actor, "store-1", group.ID)
 	if err != nil || readGroup.ID != group.ID || readGroup.TenantID != actor.TenantID {
-		t.Fatalf("read group=%+v err=%v", readGroup, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readGroup, err)
 	}
 	value, err := service.CreateSpecValue(context.Background(), actor, "store-1", CreateSpecValueInput{
 		SpecGroupID: group.ID, Code: "large", Name: "Large",
@@ -353,7 +408,7 @@ func TestSpecificationCreateReadBindAndValidation(t *testing.T) {
 	}
 	readValue, err := service.GetSpecValue(context.Background(), actor, "store-1", value.ID)
 	if err != nil || readValue.ID != value.ID {
-		t.Fatalf("read value=%+v err=%v", readValue, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readValue, err)
 	}
 	if _, err = service.BindProductSpecGroup(context.Background(), actor, "store-1", BindProductSpecGroupInput{ProductID: "product-1", SpecGroupID: group.ID}); err != nil {
 		t.Fatal(err)
@@ -363,10 +418,10 @@ func TestSpecificationCreateReadBindAndValidation(t *testing.T) {
 	}
 	if len(repository.productSpecGroups) != 1 || repository.productSpecGroups[0].TenantID != actor.TenantID ||
 		len(repository.skuSpecValues) != 1 || repository.skuSpecValues[0].SpecValueID != value.ID {
-		t.Fatalf("unexpected bindings: product=%+v sku=%+v", repository.productSpecGroups, repository.skuSpecValues)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%+v", repository.productSpecGroups, repository.skuSpecValues)
 	}
 	if authorization.calls != 7 {
-		t.Fatalf("fresh authorization calls = %d, want 7", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -378,14 +433,14 @@ func TestModifierCreateReadBindAndValidation(t *testing.T) {
 		ModifierGroupID: "group-1", Code: "bad", Name: "Bad", PriceAmount: -1,
 	})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("negative modifier price code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	min, max := uint(2), uint(1)
 	_, err = service.BindProductModifierGroup(context.Background(), actor, "store-1", BindProductModifierGroupInput{
 		ProductID: "product-1", ModifierGroupID: "group-1", MinSelect: &min, MaxSelect: &max,
 	})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("override range code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	group, err := service.CreateModifierGroup(context.Background(), actor, "store-1", CreateModifierGroupInput{
 		Code: "topping", Name: "Topping", MinSelect: 0, MaxSelect: 2,
@@ -395,7 +450,7 @@ func TestModifierCreateReadBindAndValidation(t *testing.T) {
 	}
 	readGroup, err := service.GetModifierGroup(context.Background(), actor, "store-1", group.ID)
 	if err != nil || readGroup.ID != group.ID {
-		t.Fatalf("read modifier group=%+v err=%v", readGroup, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readGroup, err)
 	}
 	modifier, err := service.CreateModifier(context.Background(), actor, "store-1", CreateModifierInput{
 		ModifierGroupID: group.ID, Code: "pearl", Name: "Pearl", PriceAmount: 200,
@@ -405,7 +460,7 @@ func TestModifierCreateReadBindAndValidation(t *testing.T) {
 	}
 	readModifier, err := service.GetModifier(context.Background(), actor, "store-1", modifier.ID)
 	if err != nil || readModifier.PriceAmount != 200 {
-		t.Fatalf("read modifier=%+v err=%v", readModifier, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readModifier, err)
 	}
 	min, max = 0, 1
 	binding, err := service.BindProductModifierGroup(context.Background(), actor, "store-1", BindProductModifierGroupInput{
@@ -415,10 +470,10 @@ func TestModifierCreateReadBindAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(repository.productModifierGroups) != 1 || binding.TenantID != actor.TenantID || *binding.MaxSelect != 1 {
-		t.Fatalf("unexpected modifier binding: %+v stored=%+v", binding, repository.productModifierGroups)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%+v", binding, repository.productModifierGroups)
 	}
 	if authorization.calls != 7 {
-		t.Fatalf("fresh authorization calls = %d, want 7", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -434,14 +489,14 @@ func TestComboCreateReadValidationAndFreshAuthorization(t *testing.T) {
 	}
 	readCombo, err := service.GetCombo(context.Background(), actor, "store-1", combo.ID)
 	if err != nil || readCombo.Code != "lunch" || readCombo.Status != 1 {
-		t.Fatalf("read combo=%+v err=%v", readCombo, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readCombo, err)
 	}
 
 	_, err = service.CreateComboGroup(context.Background(), actor, "store-1", CreateComboGroupInput{
 		ComboID: combo.ID, Name: "Invalid", MinSelect: 2, MaxSelect: 1,
 	})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() || len(repository.comboGroups) != 0 {
-		t.Fatalf("invalid group err=%v stored=%d", err, len(repository.comboGroups))
+		t.Fatalf("测试未通过：参数1=%v，参数2=%d", err, len(repository.comboGroups))
 	}
 	group, err := service.CreateComboGroup(context.Background(), actor, "store-1", CreateComboGroupInput{
 		ComboID: combo.ID, Name: "Main", MinSelect: 1, MaxSelect: 1, SortOrder: 2,
@@ -451,7 +506,7 @@ func TestComboCreateReadValidationAndFreshAuthorization(t *testing.T) {
 	}
 	readGroup, err := service.GetComboGroup(context.Background(), actor, "store-1", group.ID)
 	if err != nil || readGroup.ComboID != combo.ID || readGroup.SortOrder != 2 {
-		t.Fatalf("read group=%+v err=%v", readGroup, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readGroup, err)
 	}
 
 	option, err := service.CreateComboOption(context.Background(), actor, "store-1", CreateComboOptionInput{
@@ -462,10 +517,10 @@ func TestComboCreateReadValidationAndFreshAuthorization(t *testing.T) {
 	}
 	readOption, err := service.GetComboOption(context.Background(), actor, "store-1", option.ID)
 	if err != nil || readOption.PriceDeltaAmount != -250 || !readOption.IsDefault {
-		t.Fatalf("read option=%+v err=%v", readOption, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", readOption, err)
 	}
 	if authorization.calls != 7 {
-		t.Fatalf("fresh authorization calls = %d, want 7", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -475,7 +530,7 @@ func TestStoreSKUOverrideNullableValuesValidationAndStoreAuthorization(t *testin
 
 	inherited, err := service.PutStoreSKUOverride(context.Background(), actor, "store-1", "sku-1", PutStoreSKUOverrideInput{})
 	if err != nil || inherited.PriceAmount != nil || inherited.IsAvailable != nil {
-		t.Fatalf("nil override=%+v err=%v", inherited, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", inherited, err)
 	}
 	zero := int64(0)
 	unavailable := false
@@ -483,25 +538,25 @@ func TestStoreSKUOverrideNullableValuesValidationAndStoreAuthorization(t *testin
 		PriceAmount: &zero, IsAvailable: &unavailable,
 	})
 	if err != nil || override.PriceAmount == nil || *override.PriceAmount != 0 || override.IsAvailable == nil || *override.IsAvailable {
-		t.Fatalf("zero/false override=%+v err=%v", override, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", override, err)
 	}
 	read, err := service.GetStoreSKUOverride(context.Background(), actor, "store-1", "sku-1")
 	if err != nil || read.PriceAmount == nil || *read.PriceAmount != 0 || read.IsAvailable == nil || *read.IsAvailable {
-		t.Fatalf("read override=%+v err=%v", read, err)
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%v", read, err)
 	}
 
 	negative := int64(-1)
 	_, err = service.PutStoreSKUOverride(context.Background(), actor, "store-1", "sku-1", PutStoreSKUOverrideInput{PriceAmount: &negative})
 	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("negative price code=%v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 	writesBeforeMismatch := repository.overrideWrites
 	_, err = service.PutStoreSKUOverride(context.Background(), actor, "store-2", "sku-1", PutStoreSKUOverrideInput{PriceAmount: &zero})
 	if gerror.Code(err).Code() != consts.CodeForbidden.Code() || repository.overrideWrites != writesBeforeMismatch {
-		t.Fatalf("store mismatch err=%v writes=%d want=%d", err, repository.overrideWrites, writesBeforeMismatch)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%d，参数3=%d", err, repository.overrideWrites, writesBeforeMismatch)
 	}
 	if authorization.calls != 4 {
-		t.Fatalf("fresh authorization calls = %d, want 4", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -531,15 +586,18 @@ func TestPublishMenuCreatesImmutableV2SnapshotAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// An existing idempotency key must return the immutable publication before
-	// revalidating a draft that has since become invalid.
+	// 已有幂等键必须先返回不可变的发布记录，
+	// 而不是重新校验之后已变为无效的草稿。
 	repository.draft.Categories[0].Products[1].Combo = nil
 	second, err := service.PublishMenu(context.Background(), actor, "store-1", "request-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.ID != second.ID || first.Version != 1 || repository.version != 1 || len(repository.publications) != 1 {
-		t.Fatalf("publish not idempotent: first=%+v second=%+v version=%d count=%d", first, second, repository.version, len(repository.publications))
+		t.Fatalf("测试未通过：参数1=%+v，参数2=%+v，参数3=%d，参数4=%d", first, second, repository.version, len(repository.publications))
+	}
+	if first.PublishedBy != actor.UserID || first.PlatformPublishedBy != "" || len(repository.platformAudits) != 0 {
+		t.Fatalf("租户发布不得产生平台身份或平台审计：publication=%+v audits=%+v", first, repository.platformAudits)
 	}
 	var snapshot model.MenuSnapshot
 	if err = json.Unmarshal(first.Snapshot, &snapshot); err != nil {
@@ -551,10 +609,10 @@ func TestPublishMenuCreatesImmutableV2SnapshotAndIsIdempotent(t *testing.T) {
 		standard.SKUs[0].FinalPriceAmount != 1288 || standard.SKUs[0].SpecValueIDs[0] != "value-large" ||
 		standard.SpecGroups[0].Values[0].ID != "value-large" || standard.ModifierGroups[0].Modifiers[0].ID != "modifier-pearl" ||
 		combo.Combo == nil || combo.Combo.Groups[0].Options[0].ID != "combo-option-1" {
-		t.Fatalf("unexpected v2 snapshot: %+v", snapshot)
+		t.Fatalf("测试未通过：参数1=%+v", snapshot)
 	}
 	if len(first.SnapshotSHA256) != 64 {
-		t.Fatalf("snapshot hash length = %d", len(first.SnapshotSHA256))
+		t.Fatalf("测试未通过：参数1=%d", len(first.SnapshotSHA256))
 	}
 	repository.draft.Categories[0].Products[0].SKUs[0].FinalPriceAmount = 9999
 	var stored model.MenuSnapshot
@@ -562,10 +620,10 @@ func TestPublishMenuCreatesImmutableV2SnapshotAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if stored.Categories[0].Products[0].SKUs[0].FinalPriceAmount != 1288 {
-		t.Fatal("stored snapshot changed with draft")
+		t.Fatal("测试未通过")
 	}
 	if authorization.calls != 2 {
-		t.Fatalf("fresh authorization calls = %d, want 2", authorization.calls)
+		t.Fatalf("测试未通过：参数1=%d", authorization.calls)
 	}
 }
 
@@ -574,11 +632,11 @@ func TestPublishMenuRejectsIncompleteCombos(t *testing.T) {
 		name   string
 		mutate func(*model.DraftMenuProduct)
 	}{
-		{name: "combo has no definition", mutate: func(product *model.DraftMenuProduct) { product.Combo = nil }},
-		{name: "combo has no groups", mutate: func(product *model.DraftMenuProduct) { product.Combo.Groups = nil }},
-		{name: "active options fewer than minimum", mutate: func(product *model.DraftMenuProduct) { product.Combo.Groups[0].MinSelect = 2 }},
-		{name: "defaults fewer than minimum", mutate: func(product *model.DraftMenuProduct) { product.Combo.Groups[0].Options[0].IsDefault = false }},
-		{name: "defaults greater than maximum", mutate: func(product *model.DraftMenuProduct) {
+		{name: "套餐没有定义", mutate: func(product *model.DraftMenuProduct) { product.Combo = nil }},
+		{name: "套餐没有分组", mutate: func(product *model.DraftMenuProduct) { product.Combo.Groups = nil }},
+		{name: "有效选项少于最小值", mutate: func(product *model.DraftMenuProduct) { product.Combo.Groups[0].MinSelect = 2 }},
+		{name: "默认选项少于最小值", mutate: func(product *model.DraftMenuProduct) { product.Combo.Groups[0].Options[0].IsDefault = false }},
+		{name: "默认选项多于最大值", mutate: func(product *model.DraftMenuProduct) {
 			group := &product.Combo.Groups[0]
 			group.Options = append(group.Options, model.DraftMenuComboOption{ID: "combo-option-2", Available: true, IsDefault: true})
 		}},
@@ -591,10 +649,10 @@ func TestPublishMenuRejectsIncompleteCombos(t *testing.T) {
 			actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 			_, err := service.PublishMenu(context.Background(), actor, "store-1", "request-invalid")
 			if gerror.Code(err).Code() != consts.CodeConflict.Code() {
-				t.Fatalf("code=%v err=%v", gerror.Code(err), err)
+				t.Fatalf("测试未通过：参数1=%v，参数2=%v", gerror.Code(err), err)
 			}
 			if repository.version != 0 || len(repository.publications) != 0 {
-				t.Fatalf("invalid draft was published: version=%d publications=%d", repository.version, len(repository.publications))
+				t.Fatalf("测试未通过：参数1=%d，参数2=%d", repository.version, len(repository.publications))
 			}
 		})
 	}
@@ -605,6 +663,6 @@ func TestLatestPublicationNotFound(t *testing.T) {
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 	_, err := service.GetLatestPublishedMenu(context.Background(), actor, "store-1")
 	if gerror.Code(err).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("code = %v", gerror.Code(err))
+		t.Fatalf("测试未通过：参数1=%v", gerror.Code(err))
 	}
 }

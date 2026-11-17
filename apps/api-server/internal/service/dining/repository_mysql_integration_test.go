@@ -42,10 +42,10 @@ func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 		_, _ = dao.Stores.Ctx(ctx).WhereIn(dao.Stores.Columns().TenantId, ids).Delete()
 		_, _ = dao.Tenants.Ctx(ctx).WhereIn(dao.Tenants.Columns().Id, ids).Delete()
 	})
-	must(t)(dao.Tenants.Ctx(ctx).Data(do.Tenants{Id: tenant, Code: "din-" + tenant, Name: "Dining", Status: 1}).Insert())
-	must(t)(dao.Tenants.Ctx(ctx).Data(do.Tenants{Id: foreignTenant, Code: "fdin-" + foreignTenant, Name: "Foreign", Status: 1}).Insert())
-	must(t)(dao.Stores.Ctx(ctx).Data(do.Stores{Id: store, TenantId: tenant, Code: "S1", Name: "Store", Status: 1}).Insert())
-	must(t)(dao.Stores.Ctx(ctx).Data(do.Stores{Id: foreignStore, TenantId: foreignTenant, Code: "F1", Name: "Foreign", Status: 1}).Insert())
+	must(t)(dao.Tenants.Ctx(ctx).Data(do.Tenants{Id: tenant, Code: "din-" + tenant, Name: "Dining", Status: 1}, "").Insert())
+	must(t)(dao.Tenants.Ctx(ctx).Data(do.Tenants{Id: foreignTenant, Code: "fdin-" + foreignTenant, Name: "Foreign", Status: 1}, "").Insert())
+	must(t)(dao.Stores.Ctx(ctx).Data(do.Stores{Id: store, TenantId: tenant, Code: "S1", Name: "Store", Status: 1}, "").Insert())
+	must(t)(dao.Stores.Ctx(ctx).Data(do.Stores{Id: foreignStore, TenantId: foreignTenant, Code: "F1", Name: "Foreign", Status: 1}, "").Insert())
 	hash, e := identity.HashPassword("integration-password")
 	if e != nil {
 		t.Fatal(e)
@@ -53,22 +53,22 @@ func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 	must(t)(dao.Users.Ctx(ctx).Data(do.Users{Id: user, TenantId: tenant, Username: "diner", DisplayName: "Diner", PasswordHash: hash, Status: 1, TokenVersion: 1}).Insert())
 	r := NewMySQLRepository()
 	area := model.DiningArea{ID: ulid.Make().String(), TenantID: tenant, StoreID: store, Code: "main", Name: "Main", Status: 1}
-	if e = r.CreateArea(ctx, area); e != nil {
+	if e = r.CreateArea(ctx, area, ""); e != nil {
 		t.Fatal(e)
 	}
-	if e = r.CreateArea(ctx, model.DiningArea{ID: ulid.Make().String(), TenantID: tenant, StoreID: store, Code: "main", Name: "Dup", Status: 1}); gerror.Code(e).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate area=%v", e)
+	if e = r.CreateArea(ctx, model.DiningArea{ID: ulid.Make().String(), TenantID: tenant, StoreID: store, Code: "main", Name: "Dup", Status: 1}, ""); gerror.Code(e).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	foreignAreas, e := r.ListAreas(ctx, foreignTenant, foreignStore)
 	if e != nil || len(foreignAreas) != 0 {
-		t.Fatalf("tenant isolation=%#v %v", foreignAreas, e)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", foreignAreas, e)
 	}
 	table := model.DiningTable{ID: ulid.Make().String(), TenantID: tenant, StoreID: store, AreaID: area.ID, Code: "T1", Name: "Table 1", Capacity: 4, Status: 1}
-	if e = r.CreateTable(ctx, table); e != nil {
+	if e = r.CreateTable(ctx, table, ""); e != nil {
 		t.Fatal(e)
 	}
-	if e = r.CreateTable(ctx, model.DiningTable{ID: ulid.Make().String(), TenantID: tenant, StoreID: foreignStore, AreaID: area.ID, Code: "bad", Name: "Bad", Capacity: 1, Status: 1}); gerror.Code(e).Code() != consts.CodeNotFound.Code() {
-		t.Fatalf("cross-store FK=%v", e)
+	if e = r.CreateTable(ctx, model.DiningTable{ID: ulid.Make().String(), TenantID: tenant, StoreID: foreignStore, AreaID: area.ID, Code: "bad", Name: "Bad", Capacity: 1, Status: 1}, ""); gerror.Code(e).Code() != consts.CodeNotFound.Code() {
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	now := time.Now()
 	makeSession := func() model.DiningSession {
@@ -88,15 +88,15 @@ func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 		} else if gerror.Code(e).Code() == consts.CodeConflict.Code() {
 			conflict++
 		} else {
-			t.Fatalf("concurrent open=%v", e)
+			t.Fatalf("测试未通过：参数1=%v", e)
 		}
 	}
 	if success != 1 || conflict != 1 {
-		t.Fatalf("open results success=%d conflict=%d", success, conflict)
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d", success, conflict)
 	}
 	tables, e := r.ListTables(ctx, tenant, store, area.ID)
 	if e != nil || len(tables) != 1 || !tables[0].Occupied || tables[0].OpenSession == nil {
-		t.Fatalf("occupancy=%#v %v", tables, e)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", tables, e)
 	}
 	sessionID := tables[0].OpenSession.ID
 	publicationID := ulid.Make().String()
@@ -110,19 +110,19 @@ func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 		OrderType: "dine_in", FulfillmentType: "dine_in", DiningSessionId: sessionID,
 		MenuPublicationId: publicationID, Status: "draft", GuestCount: 2, CreatedBy: user,
 	}).Insert())
-	if _, e = r.CloseSession(ctx, tenant, store, sessionID, user, time.Now()); gerror.Code(e).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("active order must block close=%v", e)
+	if _, e = r.CloseSession(ctx, tenant, store, sessionID, user, "", time.Now()); gerror.Code(e).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	must(t)(dao.Orders.Ctx(ctx).Where(do.Orders{TenantId: tenant, StoreId: store, Id: orderID}).Data(do.Orders{Status: "completed", CompletedAt: gtime.Now()}).Update())
-	closed, e := r.CloseSession(ctx, tenant, store, sessionID, user, time.Now())
+	closed, e := r.CloseSession(ctx, tenant, store, sessionID, user, "", time.Now())
 	if e != nil || closed.Status != "closed" {
-		t.Fatalf("close=%#v %v", closed, e)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", closed, e)
 	}
-	if _, e = r.CloseSession(ctx, tenant, store, sessionID, user, time.Now()); gerror.Code(e).Code() != consts.CodeConflict.Code() {
-		t.Fatalf("duplicate close=%v", e)
+	if _, e = r.CloseSession(ctx, tenant, store, sessionID, user, "", time.Now()); gerror.Code(e).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 	if e = r.OpenSession(ctx, makeSession()); e != nil {
-		t.Fatalf("reopen=%v", e)
+		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 }
 func must(t *testing.T) func(sql.Result, error) {

@@ -38,15 +38,17 @@ type DiningTable struct {
 }
 
 type DiningSession struct {
-	ID         string     `json:"id"`
-	TenantID   string     `json:"-"`
-	StoreID    string     `json:"storeId"`
-	TableID    string     `json:"tableId"`
-	GuestCount uint       `json:"guestCount"`
-	Status     string     `json:"status"`
-	OpenedBy   string     `json:"openedBy"`
-	OpenedAt   time.Time  `json:"openedAt"`
-	ClosedBy   string     `json:"closedBy,omitempty"`
-	ClosedAt   *time.Time `json:"closedAt,omitempty"`
-	Note       string     `json:"note"`
+	ID               string     `json:"id"`
+	TenantID         string     `json:"-"`
+	StoreID          string     `json:"storeId"`
+	TableID          string     `json:"tableId"`
+	GuestCount       uint       `json:"guestCount"`
+	Status           string     `json:"status"`
+	OpenedBy         string     `json:"openedBy,omitempty"`
+	PlatformOpenedBy string     `json:"platformOpenedBy,omitempty"`
+	OpenedAt         time.Time  `json:"openedAt"`
+	ClosedBy         string     `json:"closedBy,omitempty"`
+	PlatformClosedBy string     `json:"platformClosedBy,omitempty"`
+	ClosedAt         *time.Time `json:"closedAt,omitempty"`
+	Note             string     `json:"note"`
 }

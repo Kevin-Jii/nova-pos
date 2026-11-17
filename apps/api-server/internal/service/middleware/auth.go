@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"api-server/internal/consts"
+	"api-server/internal/model"
 	"api-server/internal/service/identity"
 
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -12,13 +13,23 @@ import (
 )
 
 type claimsContextKey struct{}
+type platformClaimsContextKey struct{}
+type targetTenantContextKey struct{}
 
 type AccessAuthenticator interface {
 	Authenticate(ctx context.Context, accessToken string) (*identity.AccessClaims, error)
 }
 
-// Authenticator returns middleware that accepts only a Bearer access token,
-// revalidates its user/session state, and writes only verified claims to context.
+type PlatformAccessAuthenticator interface {
+	Authenticate(ctx context.Context, accessToken string) (*identity.PlatformAccessClaims, error)
+}
+
+type TenantResolver interface {
+	GetTenant(ctx context.Context, tenantID string) (*model.ManagedTenant, error)
+}
+
+// Authenticator 返回仅接受 Bearer 访问令牌的中间件，重新校验用户和会话状态，并且只将
+// 已验证的声明写入上下文。
 func Authenticator(authenticator AccessAuthenticator) ghttp.HandlerFunc {
 	return func(r *ghttp.Request) {
 		parts := strings.Fields(r.Header.Get("Authorization"))
@@ -32,7 +43,7 @@ func Authenticator(authenticator AccessAuthenticator) ghttp.HandlerFunc {
 			case consts.CodeUnauthenticated.Code(), consts.CodeForbidden.Code():
 				r.SetError(err)
 			default:
-				r.SetError(gerror.WrapCode(consts.CodeInternal, err, "authenticate request"))
+				r.SetError(gerror.WrapCode(consts.CodeInternal, err, "认证请求"))
 			}
 			return
 		}
@@ -44,4 +55,62 @@ func Authenticator(authenticator AccessAuthenticator) ghttp.HandlerFunc {
 func ClaimsFromContext(ctx context.Context) (*identity.AccessClaims, bool) {
 	claims, ok := ctx.Value(claimsContextKey{}).(*identity.AccessClaims)
 	return claims, ok && claims != nil
+}
+
+// PlatformAuthenticator 只接受经平台认证服务重新校验的 platform_admin 令牌。它使用独立
+// context key，平台控制器无法意外读取普通租户声明。
+func PlatformAuthenticator(authenticator PlatformAccessAuthenticator) ghttp.HandlerFunc {
+	return func(r *ghttp.Request) {
+		parts := strings.Fields(r.Header.Get("Authorization"))
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
+			r.SetError(gerror.NewCode(consts.CodeUnauthenticated))
+			return
+		}
+		claims, err := authenticator.Authenticate(r.Context(), parts[1])
+		if err != nil {
+			switch gerror.Code(err).Code() {
+			case consts.CodeUnauthenticated.Code(), consts.CodeForbidden.Code():
+				r.SetError(err)
+			default:
+				r.SetError(gerror.WrapCode(consts.CodeInternal, err, "认证平台请求"))
+			}
+			return
+		}
+		r.SetCtx(context.WithValue(r.Context(), platformClaimsContextKey{}, claims))
+		r.Middleware.Next()
+	}
+}
+
+func PlatformClaimsFromContext(ctx context.Context) (*identity.PlatformAccessClaims, bool) {
+	claims, ok := ctx.Value(platformClaimsContextKey{}).(*identity.PlatformAccessClaims)
+	return claims, ok && claims != nil
+}
+
+// TargetTenant 从路由 tenantId 解析启用租户，并把数据库返回的可信租户放入上下文。
+// 后续控制器不得再次从 body、query 或 header 读取 tenantId。
+func TargetTenant(resolver TenantResolver) ghttp.HandlerFunc {
+	return func(r *ghttp.Request) {
+		tenantID := strings.TrimSpace(r.GetRouter("tenantId").String())
+		if tenantID == "" {
+			r.Middleware.Next()
+			return
+		}
+		tenant, err := resolver.GetTenant(r.Context(), tenantID)
+		if err != nil {
+			switch gerror.Code(err).Code() {
+			case consts.CodeInvalidRequest.Code(), consts.CodeNotFound.Code(), consts.CodeForbidden.Code():
+				r.SetError(err)
+			default:
+				r.SetError(gerror.WrapCode(consts.CodeInternal, err, "解析平台目标租户"))
+			}
+			return
+		}
+		r.SetCtx(context.WithValue(r.Context(), targetTenantContextKey{}, tenant))
+		r.Middleware.Next()
+	}
+}
+
+func TargetTenantFromContext(ctx context.Context) (*model.ManagedTenant, bool) {
+	tenant, ok := ctx.Value(targetTenantContextKey{}).(*model.ManagedTenant)
+	return tenant, ok && tenant != nil
 }

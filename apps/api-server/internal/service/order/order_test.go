@@ -25,8 +25,12 @@ func (f *fakeAuth) GetAuthorization(context.Context, string, string) (identity.A
 }
 
 type fakeRepo struct {
-	publication *model.MenuPublication
-	commands    []model.OrderCreateCommand
+	publication        *model.MenuPublication
+	commands           []model.OrderCreateCommand
+	heldCommands       []model.OrderHeldCommand
+	transitionCommands []model.OrderTransitionCommand
+	addCommands        []model.OrderAddItemsCommand
+	returnCommands     []model.OrderReturnItemCommand
 }
 
 func (f *fakeRepo) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
@@ -37,18 +41,22 @@ func (f *fakeRepo) CreateOrder(_ context.Context, command model.OrderCreateComma
 	return model.OrderCreateResult{Order: command.Order}, nil
 }
 func (f *fakeRepo) SetOrderHeld(_ context.Context, command model.OrderHeldCommand) (model.OrderHeldResult, error) {
+	f.heldCommands = append(f.heldCommands, command)
 	return model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}, nil
 }
 func (f *fakeRepo) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
+	f.transitionCommands = append(f.transitionCommands, command)
 	return model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: model.OrderStatusDraft, ToStatus: command.ToStatus}, nil
 }
 func (f *fakeRepo) LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error) {
 	return &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft}, nil
 }
 func (f *fakeRepo) AddOrderItems(_ context.Context, command model.OrderAddItemsCommand) (model.OrderAddItemsResult, error) {
+	f.addCommands = append(f.addCommands, command)
 	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items}, nil
 }
 func (f *fakeRepo) ReturnOrderItem(_ context.Context, command model.OrderReturnItemCommand) (model.OrderReturnItemResult, error) {
+	f.returnCommands = append(f.returnCommands, command)
 	return model.OrderReturnItemResult{OrderID: command.OrderID, OrderItemID: command.OrderItemID, Quantity: command.Quantity, ReturnAmount: 100}, nil
 }
 
@@ -68,7 +76,7 @@ func testSnapshot(t *testing.T) *model.MenuPublication {
 	return &model.MenuPublication{ID: "publication-1", TenantID: "tenant-1", StoreID: "store-1", Snapshot: encoded}
 }
 
-// Kept behind a tiny helper so fixtures read as domain data rather than JSON mechanics.
+// 封装在这个小型辅助函数中，使夹具体现为领域数据，而不是 JSON 操作细节。
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
 
 func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
@@ -95,14 +103,14 @@ func TestReturnOrderItemRequiresPermissionAndValidReason(t *testing.T) {
 	auth.result.Permissions = []string{PermissionReturn}
 	result, err := service.ReturnOrderItem(context.Background(), testActor(), "store-1", "order-1", "item-1", 1, "wrong dish", "return-1")
 	if err != nil || result.Quantity != 1 || result.ReturnAmount != 100 {
-		t.Fatalf("return item: %#v %v", result, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", result, err)
 	}
 	if _, err = service.ReturnOrderItem(context.Background(), testActor(), "store-1", "order-1", "item-1", 1, " ", "return-2"); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("empty reason: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	auth.result.Permissions = []string{PermissionModify}
 	if _, err = service.ReturnOrderItem(context.Background(), testActor(), "store-1", "order-1", "item-1", 1, "wrong dish", "return-3"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("missing return permission: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 }
 
@@ -111,11 +119,11 @@ func TestAddOrderItemsPricesFromOriginalPublicationAndRequiresModify(t *testing.
 	auth.result.Permissions = []string{PermissionModify}
 	result, err := service.AddOrderItems(context.Background(), testActor(), "store-1", "order-1", "add-1", validInput().Items)
 	if err != nil || result.BatchNo != 2 || len(result.AddedItems) != 1 || result.AddedItems[0].TotalAmount != 2400 {
-		t.Fatalf("add items: %#v %v", result, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", result, err)
 	}
 	auth.result.Permissions = []string{PermissionCreate}
 	if _, err = service.AddOrderItems(context.Background(), testActor(), "store-1", "order-1", "add-2", validInput().Items); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("missing modify: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 }
 
@@ -135,16 +143,16 @@ func TestTransitionOrderSelectsPermissionAndRejectsInvalidTarget(t *testing.T) {
 			auth.result.Permissions = []string{tc.permission}
 			result, err := service.TransitionOrder(context.Background(), testActor(), "store-1", "order-1", tc.status)
 			if err != nil || result.ToStatus != tc.status {
-				t.Fatalf("transition %#v %v", result, err)
+				t.Fatalf("测试未通过：参数1=%#v，参数2=%v", result, err)
 			}
 		})
 	}
 	auth.result.Permissions = []string{PermissionConfirm}
 	if _, err := service.TransitionOrder(context.Background(), testActor(), "store-1", "order-1", model.OrderStatusCompleted); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("wrong permission: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if _, err := service.TransitionOrder(context.Background(), testActor(), "store-1", "order-1", "draft"); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("invalid target: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 }
 
@@ -153,14 +161,14 @@ func TestSetOrderHeldRequiresModifyPermissionAndSelectedStore(t *testing.T) {
 	auth.result.Permissions = []string{PermissionModify}
 	result, err := service.SetOrderHeld(context.Background(), testActor(), "store-1", "order-1", true)
 	if err != nil || result.OrderID != "order-1" || !result.Held {
-		t.Fatalf("set held: %#v %v", result, err)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", result, err)
 	}
 	if _, err = service.SetOrderHeld(context.Background(), testActor(), "store-other", "order-1", false); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("store mismatch: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	auth.result.Permissions = []string{PermissionCreate}
 	if _, err = service.SetOrderHeld(context.Background(), testActor(), "store-1", "order-1", false); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("missing modify permission: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 }
 
@@ -171,15 +179,15 @@ func TestCreateOrderPricesAndSnapshotsFromPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	item := result.Order.Items[0]
-	// Per ordered unit: 1000 + 2*50 + 100; line quantity is two.
+	// 每个订购单位：1000 + 2*50 + 100；行项目数量为 2。
 	if item.UnitPriceAmount != 1000 || item.ModifierAmount != 200 || item.ComboDeltaAmount != 200 || item.TotalAmount != 2400 || result.Order.SubtotalAmount != 2400 || result.Order.TotalAmount != 2400 {
-		t.Fatalf("unexpected prices: %#v / %#v", item, result.Order)
+		t.Fatalf("测试未通过：参数1=%#v，参数2=%#v", item, result.Order)
 	}
 	if len(item.SpecSnapshot) != 1 || item.SpecSnapshot[0].ValueID != "value-1" || item.DiscountAmount != 0 || result.Order.DiscountAmount != 0 {
-		t.Fatalf("unexpected immutable snapshot: %#v", item)
+		t.Fatalf("测试未通过：参数1=%#v", item)
 	}
 	if len(repo.commands) != 1 || len(repo.commands[0].RequestSHA256) != 64 || repo.commands[0].RequestID != "request-1" {
-		t.Fatalf("bad repository command: %#v", repo.commands)
+		t.Fatalf("测试未通过：参数1=%#v", repo.commands)
 	}
 }
 
@@ -205,33 +213,91 @@ func TestCreateOrderRejectsIllegalSelections(t *testing.T) {
 			tc.mutate(&in)
 			_, err := service.CreateOrder(context.Background(), testActor(), "store-1", "request-1", in)
 			if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-				t.Fatalf("error=%v", err)
+				t.Fatalf("测试未通过：参数1=%v", err)
 			}
 			repo.publication = testSnapshot(t)
 		})
 	}
 }
 
+func TestPlatformActorBypassesTenantAuthorizationAndPropagatesToEveryMutation(t *testing.T) {
+	service, auth, repo := newTestService(t)
+	actor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
+	if _, err := service.CreateOrder(context.Background(), actor, "store-1", "platform-create", validInput()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetOrderHeld(context.Background(), actor, "store-1", "order-1", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.TransitionOrder(context.Background(), actor, "store-1", "order-1", model.OrderStatusConfirmed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AddOrderItems(context.Background(), actor, "store-1", "order-1", "platform-add", validInput().Items); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ReturnOrderItem(context.Background(), actor, "store-1", "order-1", "item-1", 1, "平台退菜", "platform-return"); err != nil {
+		t.Fatal(err)
+	}
+	if auth.calls != 0 {
+		t.Fatalf("平台 actor 不得查询租户授权：%d", auth.calls)
+	}
+	created := repo.commands[0]
+	if created.PlatformActorID != actor.PlatformAdminID || created.Order.CreatedBy != "" || created.Order.PlatformCreatedBy != actor.PlatformAdminID || created.Order.Items[0].CreatedBy != "" || created.Order.Items[0].PlatformCreatedBy != actor.PlatformAdminID {
+		t.Fatalf("平台创建身份传播错误：%+v", created)
+	}
+	for name, got := range map[string]struct{ tenant, platform string }{
+		"hold":       {repo.heldCommands[0].ActorID, repo.heldCommands[0].PlatformActorID},
+		"transition": {repo.transitionCommands[0].ActorID, repo.transitionCommands[0].PlatformActorID},
+		"add":        {repo.addCommands[0].ActorID, repo.addCommands[0].PlatformActorID},
+		"return":     {repo.returnCommands[0].ActorID, repo.returnCommands[0].PlatformActorID},
+	} {
+		if got.tenant != "" || got.platform != actor.PlatformAdminID {
+			t.Fatalf("%s 平台身份传播错误：%+v", name, got)
+		}
+	}
+	if repo.addCommands[0].Items[0].CreatedBy != "" || repo.addCommands[0].Items[0].PlatformCreatedBy != actor.PlatformAdminID {
+		t.Fatalf("平台加菜 creator 错误：%+v", repo.addCommands[0].Items[0])
+	}
+}
+
+func TestOrderRejectsMissingMixedMalformedAndMismatchedPlatformActors(t *testing.T) {
+	service, auth, repo := newTestService(t)
+	actors := []Actor{
+		{TenantID: "tenant-1", StoreID: "store-1"},
+		{TenantID: "tenant-1", UserID: "user-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"},
+		{TenantID: "tenant-1", PlatformAdminID: "short", StoreID: "store-1"},
+		{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-2"},
+	}
+	for _, actor := range actors {
+		if _, err := service.CreateOrder(context.Background(), actor, "store-1", "rejected", validInput()); err == nil {
+			t.Fatalf("非法 actor 应拒绝：%+v", actor)
+		}
+	}
+	if auth.calls != 0 || len(repo.commands) != 0 {
+		t.Fatalf("非法 actor 不得进入授权或仓储：auth=%d commands=%d", auth.calls, len(repo.commands))
+	}
+}
+
 func TestCreateOrderAuthorizationIsFreshAndSelectedStoreBound(t *testing.T) {
 	service, auth, repo := newTestService(t)
 	if _, err := service.CreateOrder(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1"}, "store-1", "r1", validInput()); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("missing selected store: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if _, err := service.CreateOrder(context.Background(), testActor(), "store-2", "r2", validInput()); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("cross-store: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if len(repo.commands) != 0 || auth.calls != 0 {
-		t.Fatalf("store mismatch must fail before authorization/repository")
+		t.Fatalf("测试未通过")
 	}
 	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "r3", validInput()); err != nil {
 		t.Fatal(err)
 	}
 	auth.result.Permissions = nil
 	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "r4", validInput()); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
-		t.Fatalf("revoked permission: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 	if auth.calls != 2 {
-		t.Fatalf("fresh authorization calls=%d", auth.calls)
+		t.Fatalf("测试未通过：参数1=%d", auth.calls)
 	}
 }
 
@@ -251,11 +317,11 @@ func TestCreateOrderNormalizesHashAndUsesRuneLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	if repo.commands[1].RequestSHA256 != first {
-		t.Fatalf("normalized equivalent requests hash differently")
+		t.Fatalf("测试未通过")
 	}
 	in = validInput()
 	in.Note = strings.Repeat("中", 1001)
 	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "r3", in); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-		t.Fatalf("note rune limit: %v", err)
+		t.Fatalf("测试未通过：参数1=%v", err)
 	}
 }

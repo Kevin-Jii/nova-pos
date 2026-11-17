@@ -19,11 +19,11 @@ func TestIdentityMigrationContainsRequiredTables(t *testing.T) {
 		"user_roles", "role_permissions", "role_menus", "user_store_scopes", "audit_events",
 	} {
 		if !strings.Contains(sqlText, "CREATE TABLE "+table+" (") {
-			t.Errorf("missing table %s", table)
+			t.Errorf("测试未通过：参数1=%s", table)
 		}
 	}
 	if !strings.Contains(sqlText, "-- +goose Down") {
-		t.Error("migration has no rollback section")
+		t.Error("测试未通过")
 	}
 }
 
@@ -42,12 +42,12 @@ func TestCatalogMigrationContainsCompleteMenuSchema(t *testing.T) {
 	}
 	for _, table := range tables {
 		if !strings.Contains(sqlText, "CREATE TABLE "+table+" (") {
-			t.Errorf("missing catalog table %s", table)
+			t.Errorf("测试未通过：参数1=%s", table)
 		}
 	}
 	for _, moneyColumn := range []string{"price_amount BIGINT", "cost_amount BIGINT", "price_delta_amount BIGINT"} {
 		if !strings.Contains(sqlText, moneyColumn) {
-			t.Errorf("money column must use BIGINT: %s", moneyColumn)
+			t.Errorf("测试未通过：参数1=%s", moneyColumn)
 		}
 	}
 	for _, required := range []string{
@@ -59,23 +59,23 @@ func TestCatalogMigrationContainsCompleteMenuSchema(t *testing.T) {
 		"append-only by repository contract", "deny UPDATE/DELETE",
 	} {
 		if !strings.Contains(sqlText, required) {
-			t.Errorf("missing catalog invariant %q", required)
+			t.Errorf("测试未通过：参数1=%q", required)
 		}
 	}
 
 	upAndDown := strings.Split(sqlText, "-- +goose Down")
 	if len(upAndDown) != 2 {
-		t.Fatal("catalog migration must have one down section")
+		t.Fatal("测试未通过")
 	}
 	dropPattern := regexp.MustCompile(`DROP TABLE IF EXISTS ([a-z_]+);`)
 	matches := dropPattern.FindAllStringSubmatch(upAndDown[1], -1)
 	if len(matches) != len(tables) {
-		t.Fatalf("down section drops %d catalog tables, want %d", len(matches), len(tables))
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d", len(matches), len(tables))
 	}
 	for index, match := range matches {
 		want := tables[len(tables)-1-index]
 		if match[1] != want {
-			t.Errorf("down drop %d = %s, want dependency-reverse %s", index, match[1], want)
+			t.Errorf("测试未通过：参数1=%d，参数2=%s，参数3=%s", index, match[1], want)
 		}
 	}
 }
@@ -92,7 +92,7 @@ func TestDiningOrderingMigrationContainsRequiredInvariants(t *testing.T) {
 	}
 	for _, table := range tables {
 		if !strings.Contains(sqlText, "CREATE TABLE "+table+" (") {
-			t.Errorf("missing dining/ordering table %s", table)
+			t.Errorf("测试未通过：参数1=%s", table)
 		}
 	}
 	for _, required := range []string{
@@ -109,23 +109,23 @@ func TestDiningOrderingMigrationContainsRequiredInvariants(t *testing.T) {
 		"Order events are append-only by repository contract", "deny UPDATE/DELETE",
 	} {
 		if !strings.Contains(sqlText, required) {
-			t.Errorf("missing dining/ordering invariant %q", required)
+			t.Errorf("测试未通过：参数1=%q", required)
 		}
 	}
 
 	upAndDown := strings.Split(sqlText, "-- +goose Down")
 	if len(upAndDown) != 2 {
-		t.Fatal("dining/ordering migration must have one down section")
+		t.Fatal("测试未通过")
 	}
 	dropPattern := regexp.MustCompile(`DROP TABLE IF EXISTS ([a-z_]+);`)
 	matches := dropPattern.FindAllStringSubmatch(upAndDown[1], -1)
 	if len(matches) != len(tables) {
-		t.Fatalf("down section drops %d dining/ordering tables, want %d", len(matches), len(tables))
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d", len(matches), len(tables))
 	}
 	for index, match := range matches {
 		want := tables[len(tables)-1-index]
 		if match[1] != want {
-			t.Errorf("down drop %d = %s, want dependency-reverse %s", index, match[1], want)
+			t.Errorf("测试未通过：参数1=%d，参数2=%s，参数3=%s", index, match[1], want)
 		}
 	}
 }
@@ -139,7 +139,7 @@ func TestCashFinanceMigrationContainsRequiredInvariants(t *testing.T) {
 	tables := []string{"cash_drawers", "shifts", "payment_intents", "payment_attempts", "payment_transactions", "refunds", "refund_transactions", "cash_movements"}
 	for _, table := range tables {
 		if !strings.Contains(sqlText, "CREATE TABLE "+table+" (") {
-			t.Errorf("missing cash finance table %s", table)
+			t.Errorf("测试未通过：参数1=%s", table)
 		}
 	}
 	for _, required := range []string{
@@ -154,22 +154,22 @@ func TestCashFinanceMigrationContainsRequiredInvariants(t *testing.T) {
 		"append-only", "deny UPDATE/DELETE", "cross-row sums",
 	} {
 		if !strings.Contains(sqlText, required) {
-			t.Errorf("missing cash finance invariant %q", required)
+			t.Errorf("测试未通过：参数1=%q", required)
 		}
 	}
 	upAndDown := strings.Split(sqlText, "-- +goose Down")
 	if len(upAndDown) != 2 {
-		t.Fatal("cash finance migration must have one down section")
+		t.Fatal("测试未通过")
 	}
 	dropPattern := regexp.MustCompile(`DROP TABLE IF EXISTS ([a-z_]+);`)
 	matches := dropPattern.FindAllStringSubmatch(upAndDown[1], -1)
 	if len(matches) != len(tables) {
-		t.Fatalf("down section drops %d cash finance tables, want %d", len(matches), len(tables))
+		t.Fatalf("测试未通过：参数1=%d，参数2=%d", len(matches), len(tables))
 	}
 	for index, match := range matches {
 		want := tables[len(tables)-1-index]
 		if match[1] != want {
-			t.Errorf("down drop %d = %s, want dependency-reverse %s", index, match[1], want)
+			t.Errorf("测试未通过：参数1=%d，参数2=%s，参数3=%s", index, match[1], want)
 		}
 	}
 }
@@ -187,8 +187,186 @@ func TestUserManagementMigrationContainsRequiredGrants(t *testing.T) {
 		"-- +goose Down", "DELETE rp FROM role_permissions", "DELETE FROM permissions",
 	} {
 		if !strings.Contains(sqlText, required) {
-			t.Errorf("missing user management migration invariant %q", required)
+			t.Errorf("测试未通过：参数1=%q", required)
 		}
+	}
+}
+
+func TestRoleManagementMigrationContainsRequiredGrants(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00013_role_management.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"'role.read'", "'role.create'", "'role.update'", "'role.disable'",
+		"'role.permission.assign'", "'role.member.assign'",
+		"r.code = 'super_admin'", "r.built_in = 1", "r.data_scope = 'tenant'",
+		"-- +goose Down", "DELETE rp FROM role_permissions", "DELETE FROM permissions",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("测试未通过：参数1=%q", required)
+		}
+	}
+}
+
+func TestLoginUsernameLookupMigrationContainsRequiredIndex(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00007_login_username_lookup.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"CREATE INDEX idx_users_username_status ON users (username, status)",
+		"-- +goose Down", "DROP INDEX idx_users_username_status ON users",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("测试未通过：参数1=%q", required)
+		}
+	}
+}
+
+func TestDiningPlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00010_dining_platform_actor.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"ADD COLUMN platform_opened_by CHAR(26) NULL",
+		"ADD COLUMN platform_closed_by CHAR(26) NULL",
+		"FOREIGN KEY (platform_opened_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_closed_by) REFERENCES platform_admins (id)",
+		"(opened_by IS NOT NULL AND platform_opened_by IS NULL)",
+		"(opened_by IS NULL AND platform_opened_by IS NOT NULL)",
+		"closed_by IS NOT NULL AND platform_closed_by IS NULL",
+		"closed_by IS NULL AND platform_closed_by IS NOT NULL",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("平台堂食 actor 迁移缺少约束：%q", required)
+		}
+	}
+}
+
+func TestOrderPlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00011_order_platform_actor.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"ADD COLUMN platform_created_by CHAR(26) NULL",
+		"ADD COLUMN platform_actor_id CHAR(26) NULL",
+		"ADD COLUMN platform_returned_by CHAR(26) NULL",
+		"FOREIGN KEY (platform_created_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_actor_id) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_returned_by) REFERENCES platform_admins (id)",
+		"created_by IS NOT NULL AND platform_created_by IS NULL",
+		"actor_user_id IS NULL AND platform_actor_id IS NOT NULL",
+		"returned_by IS NULL AND platform_returned_by IS NOT NULL",
+		"MODIFY COLUMN request_id VARCHAR(128) NOT NULL DEFAULT ''",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("平台订单 actor 迁移缺少约束：%q", required)
+		}
+	}
+	if strings.Count(sqlText, "ADD COLUMN platform_created_by CHAR(26) NULL") != 2 {
+		t.Fatal("orders 与 order_items 必须分别保存平台创建者")
+	}
+}
+
+func TestFinancePlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00012_finance_platform_actor.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"ADD COLUMN platform_opened_by CHAR(26) NULL",
+		"ADD COLUMN platform_closed_by CHAR(26) NULL",
+		"ADD COLUMN platform_created_by CHAR(26) NULL",
+		"ADD COLUMN platform_cashier_id CHAR(26) NULL",
+		"ADD COLUMN platform_requested_by CHAR(26) NULL",
+		"ADD COLUMN platform_approved_by CHAR(26) NULL",
+		"ADD COLUMN platform_rejected_by CHAR(26) NULL",
+		"ADD COLUMN platform_handled_by CHAR(26) NULL",
+		"FOREIGN KEY (platform_actor_id) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_opened_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_closed_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_created_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_cashier_id) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_requested_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_approved_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_rejected_by) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (platform_handled_by) REFERENCES platform_admins (id)",
+		"CONSTRAINT chk_shifts_open_actor CHECK",
+		"closed_by IS NULL AND platform_closed_by IS NOT NULL",
+		"variance_amount = actual_cash_amount - expected_cash_amount",
+		"CONSTRAINT chk_refunds_request_actor CHECK",
+		"approved_by IS NULL AND platform_approved_by IS NOT NULL",
+		"rejected_by IS NULL AND platform_rejected_by IS NOT NULL",
+		"CONSTRAINT chk_payment_transactions_cashier_actor CHECK",
+		"CONSTRAINT chk_cash_movements_actor CHECK",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("平台资金 actor 迁移缺少约束：%q", required)
+		}
+	}
+	if strings.Count(sqlText, "ADD COLUMN platform_actor_id CHAR(26) NULL") != 2 {
+		t.Fatal("域审计与现金流水必须分别保存平台 actor")
+	}
+	if !strings.Contains(strings.Split(sqlText, "-- +goose Down")[1], "MODIFY COLUMN actor_user_id CHAR(26) NULL") {
+		t.Fatal("回滚必须恢复 audit_events 原有的可空 tenant actor")
+	}
+}
+
+func TestCatalogPlatformPublisherMigrationKeepsActorsExclusive(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00009_catalog_platform_publisher.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"MODIFY COLUMN published_by CHAR(26) NULL",
+		"ADD COLUMN platform_published_by CHAR(26) NULL",
+		"FOREIGN KEY (tenant_id, published_by) REFERENCES users (tenant_id, id)",
+		"FOREIGN KEY (platform_published_by) REFERENCES platform_admins (id)",
+		"(published_by IS NOT NULL AND platform_published_by IS NULL)",
+		"(published_by IS NULL AND platform_published_by IS NOT NULL)",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("平台发布者迁移缺少约束：%q", required)
+		}
+	}
+}
+
+func TestPlatformAdminMigrationContainsIndependentIdentityAndAudit(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00008_platform_admin_identity.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"CREATE TABLE platform_admins (",
+		"CREATE TABLE platform_auth_sessions (",
+		"CREATE TABLE platform_audit_events (",
+		"platform_admin_id CHAR(26) NOT NULL",
+		"target_tenant_id CHAR(26) NULL",
+		"FOREIGN KEY (platform_admin_id) REFERENCES platform_admins (id)",
+		"FOREIGN KEY (target_tenant_id) REFERENCES tenants (id)",
+		"DROP TABLE IF EXISTS platform_audit_events",
+		"DROP TABLE IF EXISTS platform_auth_sessions",
+		"DROP TABLE IF EXISTS platform_admins",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("测试未通过：参数1=%q", required)
+		}
+	}
+	if strings.Contains(sqlText, "platform_admins (\n    id CHAR(26) NOT NULL,\n    tenant_id") {
+		t.Fatal("平台管理员不得绑定租户")
 	}
 }
 
@@ -197,20 +375,113 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
-		t.Fatalf("embedded migrations = %v, want %v", entries, want)
+		t.Fatalf("测试未通过：参数1=%v，参数2=%v", entries, want)
+	}
+}
+
+func TestCatalogPlatformPublisherMigrationDoesNotReuseDroppedFKName(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00009_catalog_platform_publisher.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := strings.Split(string(content), "-- +goose Down")[0]
+	if strings.Contains(up, "ADD CONSTRAINT fk_store_menu_publications_publisher ") {
+		t.Fatal("同一条 ALTER 中不得重新添加刚删除的同名外键，MySQL 会报重复约束")
+	}
+	if !strings.Contains(up, "ADD CONSTRAINT fk_store_menu_publications_tenant_publisher ") {
+		t.Fatal("租户发布者外键应使用新的约束名，避免与 DROP 的旧名冲突")
+	}
+}
+
+func TestBuiltInCashierRoleMigrationSeedsPOSGrantsWithoutUserAdmin(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00014_cashier_role.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"'cashier'", "'收银员'", "'assigned_stores'",
+		"'catalog.read'", "'order.create'", "'order.confirm'",
+		"'payment.cash.create'", "'shift.open'", "'shift.read'",
+		"'dining.read'", "'dining.session.open'",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("内置收银员角色迁移缺少：%q", required)
+		}
+	}
+	for _, forbidden := range []string{"'user.create'", "'user.read'", "'role.read'", "'catalog.write'", "'catalog.publish'"} {
+		if strings.Contains(sqlText, forbidden) {
+			t.Errorf("收银员角色不得授予管理权限：%q", forbidden)
+		}
+	}
+}
+
+func TestBuiltInStoreAdminRoleMigrationSeedsPOSGrantsWithoutAdmin(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00015_store_admin_role.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"'store_admin'", "'门店管理员'", "'assigned_stores'",
+		"'catalog.read'", "'order.create'", "'order.confirm'",
+		"'payment.cash.create'", "'shift.open'", "'shift.read'",
+		"'dining.read'", "'dining.session.open'",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("内置门店管理员角色迁移缺少：%q", required)
+		}
+	}
+	for _, forbidden := range []string{"'user.create'", "'user.read'", "'role.read'", "'role.create'", "'role.permission.assign'", "'catalog.write'", "'catalog.publish'"} {
+		if strings.Contains(sqlText, forbidden) {
+			t.Errorf("门店管理员角色默认不得授予管理权限：%q", forbidden)
+		}
+	}
+}
+
+func TestStoreSettingsMigrationAddsHoursDefaultDrawerAndPermissions(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00016_store_settings.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"business_hours_start", "business_hours_end", "is_default",
+		"'store.read'", "'store.update'", "'store.disable'",
+		"'cash_drawer.create'", "'cash_drawer.update'", "'cash_drawer.disable'",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("门店设置迁移缺少：%q", required)
+		}
+	}
+}
+
+func TestDefaultCashDrawerMigrationBackfillsStoresWithoutDrawers(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00017_default_cash_drawer.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{"默认钱箱", "'D01'", "is_default", "FROM stores s", "-- +goose Down"} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("默认钱箱迁移缺少：%q", required)
+		}
 	}
 }
 
 func TestOpenRequiresDSN(t *testing.T) {
 	if _, err := Open(context.Background(), ""); err == nil {
-		t.Fatal("empty DSN must be rejected")
+		t.Fatal("测试未通过")
 	}
 }
 
 func TestRunRejectsUnknownCommand(t *testing.T) {
 	if err := Run(context.Background(), nil, "drop-everything"); err == nil {
-		t.Fatal("unknown command must be rejected")
+		t.Fatal("测试未通过")
 	}
 }

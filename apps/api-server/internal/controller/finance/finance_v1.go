@@ -28,11 +28,63 @@ func (c *ControllerV1) CreateCashDrawer(ctx context.Context, req *v1.CreateCashD
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.CreateDrawer(ctx, actor, req.StoreID, financeService.CreateDrawerInput{Code: req.Code, Name: req.Name, DeviceID: req.DeviceID, RequestID: requestID(ctx)})
+	value, err := c.service.CreateDrawer(ctx, actor, req.StoreID, financeService.CreateDrawerInput{Name: req.Name, DeviceID: req.DeviceID, RequestID: requestID(ctx)})
 	if err != nil {
 		return nil, err
 	}
 	response := v1.CreateCashDrawerRes(*value)
+	return &response, nil
+}
+func (c *ControllerV1) UpdateCashDrawer(ctx context.Context, req *v1.UpdateCashDrawerReq) (*v1.UpdateCashDrawerRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateDrawer(ctx, actor, req.StoreID, req.DrawerID, financeService.UpdateDrawerInput{Name: req.Name, DeviceID: req.DeviceID, RequestID: requestID(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.UpdateCashDrawerRes(*value)
+	return &response, nil
+}
+func (c *ControllerV1) SetCashDrawerStatus(ctx context.Context, req *v1.SetCashDrawerStatusReq) (*v1.SetCashDrawerStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetDrawerStatus(ctx, actor, req.StoreID, req.DrawerID, req.Status, requestID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	response := v1.SetCashDrawerStatusRes(*value)
+	return &response, nil
+}
+func (c *ControllerV1) SetDefaultCashDrawer(ctx context.Context, req *v1.SetDefaultCashDrawerReq) (*v1.SetDefaultCashDrawerRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetDefaultDrawer(ctx, actor, req.StoreID, req.DrawerID, requestID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	response := v1.SetDefaultCashDrawerRes(*value)
+	return &response, nil
+}
+
+func (c *ControllerV1) GetCurrentShift(ctx context.Context, req *v1.GetCurrentShiftReq) (*v1.GetCurrentShiftRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetCurrentShift(ctx, actor, req.StoreID)
+	if err != nil {
+		return nil, err
+	}
+	if value == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound, "当前没有开放班次")
+	}
+	response := v1.GetCurrentShiftRes(*value)
 	return &response, nil
 }
 func (c *ControllerV1) OpenShift(ctx context.Context, req *v1.OpenShiftReq) (*v1.OpenShiftRes, error) {
@@ -106,7 +158,7 @@ func (c *ControllerV1) DecideCashRefund(ctx context.Context, req *v1.DecideCashR
 		return nil, err
 	}
 	if req.Approve == nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "approve is required")
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "approve 不能为空")
 	}
 	result, err := c.service.DecideCashRefund(ctx, actor, req.StoreID, req.RefundID, financeService.DecideCashRefundInput{
 		Approve: *req.Approve, RejectionReason: req.RejectionReason, RequestID: req.IdempotencyKey,
@@ -137,7 +189,7 @@ func selectedActor(ctx context.Context) (financeService.Actor, error) {
 		return financeService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return financeService.Actor{}, gerror.NewCode(consts.CodeForbidden, "selected store is required")
+		return financeService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
 	}
 	return financeService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

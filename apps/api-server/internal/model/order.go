@@ -15,8 +15,7 @@ const (
 	OrderItemStatusActive = "active"
 )
 
-// Order is the aggregate persisted for an initial order creation. Money is in
-// the currency's minimum unit and is never represented as floating point.
+// Order 是首次创建订单时持久化的聚合。金额使用最小货币单位，绝不以浮点数表示。
 type Order struct {
 	ID                  string      `json:"id"`
 	TenantID            string      `json:"-"`
@@ -36,31 +35,33 @@ type Order struct {
 	RoundingAmount      int64       `json:"roundingAmount"`
 	TotalAmount         int64       `json:"totalAmount"`
 	Note                string      `json:"note"`
-	CreatedBy           string      `json:"createdBy"`
+	CreatedBy           string      `json:"createdBy,omitempty"`
+	PlatformCreatedBy   string      `json:"platformCreatedBy,omitempty"`
 	CreatedAt           time.Time   `json:"createdAt"`
 	Items               []OrderItem `json:"items"`
 }
 
 type OrderItem struct {
-	ID               string                   `json:"id"`
-	LineNo           uint                     `json:"lineNo"`
-	SKUID            string                   `json:"skuId"`
-	ProductCode      string                   `json:"productCode"`
-	ProductName      string                   `json:"productName"`
-	SKUCode          string                   `json:"skuCode"`
-	SKUName          string                   `json:"skuName"`
-	SpecSnapshot     []OrderItemSpec          `json:"specSnapshot"`
-	ModifierSnapshot []OrderItemModifierGroup `json:"modifierSnapshot"`
-	ComboSnapshot    []OrderItemComboGroup    `json:"comboSnapshot"`
-	Quantity         uint                     `json:"quantity"`
-	UnitPriceAmount  int64                    `json:"unitPriceAmount"`
-	ModifierAmount   int64                    `json:"modifierAmount"`
-	ComboDeltaAmount int64                    `json:"comboDeltaAmount"`
-	DiscountAmount   int64                    `json:"discountAmount"`
-	TotalAmount      int64                    `json:"totalAmount"`
-	Status           string                   `json:"status"`
-	Note             string                   `json:"note"`
-	CreatedBy        string                   `json:"createdBy"`
+	ID                string                   `json:"id"`
+	LineNo            uint                     `json:"lineNo"`
+	SKUID             string                   `json:"skuId"`
+	ProductCode       string                   `json:"productCode"`
+	ProductName       string                   `json:"productName"`
+	SKUCode           string                   `json:"skuCode"`
+	SKUName           string                   `json:"skuName"`
+	SpecSnapshot      []OrderItemSpec          `json:"specSnapshot"`
+	ModifierSnapshot  []OrderItemModifierGroup `json:"modifierSnapshot"`
+	ComboSnapshot     []OrderItemComboGroup    `json:"comboSnapshot"`
+	Quantity          uint                     `json:"quantity"`
+	UnitPriceAmount   int64                    `json:"unitPriceAmount"`
+	ModifierAmount    int64                    `json:"modifierAmount"`
+	ComboDeltaAmount  int64                    `json:"comboDeltaAmount"`
+	DiscountAmount    int64                    `json:"discountAmount"`
+	TotalAmount       int64                    `json:"totalAmount"`
+	Status            string                   `json:"status"`
+	Note              string                   `json:"note"`
+	CreatedBy         string                   `json:"createdBy,omitempty"`
+	PlatformCreatedBy string                   `json:"platformCreatedBy,omitempty"`
 }
 
 type OrderItemSpec struct {
@@ -104,13 +105,13 @@ type OrderItemComboOption struct {
 	PriceDeltaAmount int64  `json:"priceDeltaAmount"`
 }
 
-// OrderCreateCommand is the repository transaction boundary. The repository
-// owns idempotency, dining-session locking/validation, order-number allocation,
-// and all writes. RequestSHA256 is over the service's normalized request.
+// OrderCreateCommand 是仓储事务边界。仓储负责幂等性、用餐会话锁定与校验、订单号分配及
+// 所有写入。RequestSHA256 根据服务层规范化后的请求计算。
 type OrderCreateCommand struct {
-	RequestID     string `json:"requestId"`
-	RequestSHA256 string `json:"requestSha256"`
-	Order         Order  `json:"order"`
+	RequestID       string `json:"requestId"`
+	RequestSHA256   string `json:"requestSha256"`
+	PlatformActorID string `json:"platformActorId,omitempty"`
+	Order           Order  `json:"order"`
 }
 
 type OrderCreateResult struct {
@@ -119,12 +120,13 @@ type OrderCreateResult struct {
 }
 
 type OrderHeldCommand struct {
-	TenantID  string
-	StoreID   string
-	OrderID   string
-	Held      bool
-	ActorID   string
-	RequestID string
+	TenantID        string
+	StoreID         string
+	OrderID         string
+	Held            bool
+	ActorID         string
+	PlatformActorID string
+	RequestID       string
 }
 
 type OrderHeldResult struct {
@@ -133,13 +135,14 @@ type OrderHeldResult struct {
 }
 
 type OrderTransitionCommand struct {
-	TenantID  string
-	StoreID   string
-	OrderID   string
-	ToStatus  string
-	ActorID   string
-	RequestID string
-	ChangedAt time.Time
+	TenantID        string
+	StoreID         string
+	OrderID         string
+	ToStatus        string
+	ActorID         string
+	PlatformActorID string
+	RequestID       string
+	ChangedAt       time.Time
 }
 
 type OrderTransitionResult struct {
@@ -156,13 +159,14 @@ type OrderModificationContext struct {
 }
 
 type OrderAddItemsCommand struct {
-	TenantID      string
-	StoreID       string
-	OrderID       string
-	ActorID       string
-	RequestID     string
-	RequestSHA256 string
-	Items         []OrderItem
+	TenantID        string
+	StoreID         string
+	OrderID         string
+	ActorID         string
+	PlatformActorID string
+	RequestID       string
+	RequestSHA256   string
+	Items           []OrderItem
 }
 
 type OrderAddItemsResult struct {
@@ -175,16 +179,17 @@ type OrderAddItemsResult struct {
 }
 
 type OrderReturnItemCommand struct {
-	TenantID      string
-	StoreID       string
-	OrderID       string
-	OrderItemID   string
-	Quantity      uint
-	Reason        string
-	ActorID       string
-	RequestID     string
-	RequestSHA256 string
-	ReturnedAt    time.Time
+	TenantID        string
+	StoreID         string
+	OrderID         string
+	OrderItemID     string
+	Quantity        uint
+	Reason          string
+	ActorID         string
+	PlatformActorID string
+	RequestID       string
+	RequestSHA256   string
+	ReturnedAt      time.Time
 }
 
 type OrderReturnItemResult struct {

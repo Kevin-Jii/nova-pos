@@ -1,0 +1,214 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"api-server/internal/consts"
+	"api-server/internal/model"
+	"api-server/internal/service/identity"
+
+	"github.com/gogf/gf/v2/errors/gerror"
+)
+
+const (
+	PermissionStoreRead       = "store.read"
+	PermissionStoreUpdate     = "store.update"
+	PermissionStoreDisable    = "store.disable"
+	defaultStoreTimezone      = "Asia/Shanghai"
+	defaultBusinessHoursOpen  = "10:00:00"
+	defaultBusinessHoursClose = "22:00:00"
+	defaultBusinessDayCutoff  = "04:00:00"
+)
+
+type Actor struct {
+	TenantID string
+	UserID   string
+	StoreID  string
+}
+
+type UpdateStoreSettingsInput struct {
+	Name               string
+	Timezone           string
+	BusinessDayCutoff  string
+	BusinessHoursStart string
+	BusinessHoursEnd   string
+	RequestID          string
+}
+
+type AuthorizationProvider interface {
+	GetAuthorization(context.Context, string, string) (identity.Authorization, error)
+}
+
+type Repository interface {
+	GetStore(context.Context, string, string) (*model.StoreSettings, error)
+	UpdateStore(context.Context, string, string, string, model.StoreSettings, string) (*model.StoreSettings, error)
+	SetStoreStatus(context.Context, string, string, string, uint, string) (*model.StoreSettings, error)
+}
+
+type Service struct {
+	repository    Repository
+	authorization AuthorizationProvider
+}
+
+func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
+	if repository == nil || authorization == nil {
+		return nil, gerror.New("门店设置存储库和授权提供方不能为空")
+	}
+	return &Service{repository: repository, authorization: authorization}, nil
+}
+
+func (s *Service) GetStoreSettings(ctx context.Context, actor Actor, storeID string) (*model.StoreSettings, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionStoreRead); err != nil {
+		return nil, err
+	}
+	store, err := s.repository.GetStore(ctx, actor.TenantID, storeID)
+	if err != nil {
+		return nil, preserveCode(err, "查询门店设置")
+	}
+	if store == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound, "未找到门店")
+	}
+	return store, nil
+}
+
+func (s *Service) UpdateStoreSettings(ctx context.Context, actor Actor, storeID string, in UpdateStoreSettingsInput) (*model.StoreSettings, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionStoreUpdate); err != nil {
+		return nil, err
+	}
+	name, timezone, cutoff, start, end, requestID, err := normalizeStoreSettings(in)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repository.UpdateStore(ctx, actor.TenantID, storeID, actor.UserID, model.StoreSettings{
+		Name:               name,
+		Timezone:           timezone,
+		BusinessDayCutoff:  cutoff,
+		BusinessHoursStart: start,
+		BusinessHoursEnd:   end,
+	}, requestID)
+	if err != nil {
+		return nil, preserveCode(err, "更新门店设置")
+	}
+	if updated == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound, "未找到门店")
+	}
+	return updated, nil
+}
+
+func (s *Service) SetStoreStatus(ctx context.Context, actor Actor, storeID string, status uint, requestID string) (*model.StoreSettings, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionStoreDisable); err != nil {
+		return nil, err
+	}
+	requestID = strings.TrimSpace(requestID)
+	if (status != model.StoreActive && status != model.StoreDisabled) || !validRequestID(requestID) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+	}
+	updated, err := s.repository.SetStoreStatus(ctx, actor.TenantID, storeID, actor.UserID, status, requestID)
+	if err != nil {
+		return nil, preserveCode(err, "更新门店状态")
+	}
+	if updated == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound, "未找到门店")
+	}
+	return updated, nil
+}
+
+func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
+	if actor.TenantID == "" || actor.UserID == "" {
+		return gerror.NewCode(consts.CodeUnauthenticated)
+	}
+	if actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
+		return gerror.NewCode(consts.CodeForbidden, "必须先选择要维护的门店")
+	}
+	a, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
+	if err != nil {
+		return preserveCode(err, "加载最新授权信息")
+	}
+	storeOK, permissionOK := false, false
+	for _, st := range a.Stores {
+		if st.StoreID == storeID {
+			storeOK = true
+			break
+		}
+	}
+	for _, p := range a.Permissions {
+		if p == permission {
+			permissionOK = true
+			break
+		}
+	}
+	if !storeOK || !permissionOK {
+		return gerror.NewCode(consts.CodeForbidden)
+	}
+	return nil
+}
+
+func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff, start, end, requestID string, err error) {
+	name, requestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.RequestID)
+	if !validText(name, 1, 128) || !validRequestID(requestID) {
+		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest)
+	}
+	timezone, err = normalizeTimezone(in.Timezone)
+	if err != nil {
+		return "", "", "", "", "", "", err
+	}
+	cutoff, err = normalizeClock(in.BusinessDayCutoff, defaultBusinessDayCutoff)
+	if err != nil {
+		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业日切换时间无效")
+	}
+	start, err = normalizeClock(in.BusinessHoursStart, defaultBusinessHoursOpen)
+	if err != nil {
+		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业开始时间无效")
+	}
+	end, err = normalizeClock(in.BusinessHoursEnd, defaultBusinessHoursClose)
+	if err != nil {
+		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业结束时间无效")
+	}
+	return name, timezone, cutoff, start, end, requestID, nil
+}
+
+func normalizeTimezone(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		value = defaultStoreTimezone
+	}
+	if _, err := time.LoadLocation(value); err != nil {
+		return "", gerror.NewCode(consts.CodeInvalidRequest, "时区无效")
+	}
+	return value, nil
+}
+
+func normalizeClock(value, fallback string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		value = fallback
+	}
+	for _, layout := range []string{"15:04:05", "15:04"} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed.Format("15:04:05"), nil
+		}
+	}
+	return "", gerror.NewCode(consts.CodeInvalidRequest, "时间格式无效")
+}
+
+func validText(value string, min, max int) bool {
+	n := utf8.RuneCountInString(value)
+	return n >= min && n <= max
+}
+
+func validRequestID(value string) bool { return value != "" && utf8.RuneCountInString(value) <= 128 }
+
+func preserveCode(err error, message string) error {
+	if err == nil {
+		return nil
+	}
+	code := gerror.Code(err)
+	switch code.Code() {
+	case consts.CodeInvalidRequest.Code(), consts.CodeUnauthenticated.Code(), consts.CodeForbidden.Code(), consts.CodeNotFound.Code(), consts.CodeConflict.Code():
+		return gerror.WrapCode(code, err, message)
+	}
+	return gerror.WrapCode(consts.CodeInternal, err, message)
+}
