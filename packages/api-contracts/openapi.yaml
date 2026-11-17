@@ -1364,6 +1364,169 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles:
+    get:
+      operationId: listAdminRoles
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Tenant-scoped role page, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRolePageEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      operationId: createAdminRole
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestIdHeader' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateAdminRoleRequest' } } }
+      responses:
+        '200': { description: Created role, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles/{roleId}:
+    parameters: [{ name: roleId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }]
+    get:
+      operationId: getAdminRole
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Role details with grants, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateAdminRole
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestIdHeader' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateAdminRoleRequest' } } }
+      responses:
+        '200': { description: Updated role, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles/{roleId}/status:
+    put:
+      operationId: setAdminRoleStatus
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: integer, enum: [1, 2] } } } } } }
+      responses:
+        '200': { description: Updated status and revoked member sessions, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles/{roleId}/permissions:
+    put:
+      operationId: replaceAdminRolePermissions
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReplaceAdminRoleGrantsRequest' } } } }
+      responses:
+        '200': { description: Replaced grants and revoked member sessions when changed, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles/{roleId}/members:
+    parameters: [{ name: roleId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }]
+    get:
+      operationId: listAdminRoleMembers
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Role members, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleMemberPageEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      operationId: addAdminRoleMember
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequestIdHeader' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [userId], properties: { userId: { type: string, minLength: 26, maxLength: 26 } } } } } }
+      responses:
+        '200': { description: Member added and sessions revoked, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles/{roleId}/members/{userId}:
+    delete:
+      operationId: removeAdminRoleMember
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { $ref: '#/components/parameters/RequestIdHeader' }
+      responses:
+        '200': { description: Member removed and sessions revoked, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleDetailEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/roles/{roleId}/member-candidates:
+    get:
+      operationId: listAdminRoleMemberCandidates
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: string, minLength: 26, maxLength: 26 } }
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Active users not already in the role, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRoleMemberPageEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/admin/role-options/permissions:
+    get:
+      operationId: getAdminPermissionTree
+      tags: [Admin roles]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Permission tree grouped by module, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPermissionTreeEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/stores/{storeId}/dining/sessions/{sessionId}/close:
     parameters:
       - $ref: '#/components/parameters/StoreId'
@@ -1572,7 +1735,109 @@ components:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminRoleOptions' } } }]
     AdminStoreOptionsEnvelope:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminStoreOptions' } } }]
-    ResetAdminUserPasswordEnvelope:
+    AdminPermission:
+      type: object
+      required: [id, code, name, module, description]
+      properties:
+        id: { type: string, minLength: 26, maxLength: 26 }
+        code: { type: string }
+        name: { type: string }
+        module: { type: string }
+        description: { type: string }
+    AdminMenu:
+      type: object
+      required: [id, code, name, type, sortOrder, visible]
+      properties:
+        id: { type: string, minLength: 26, maxLength: 26 }
+        parentId: { type: string }
+        code: { type: string }
+        name: { type: string }
+        route: { type: string }
+        icon: { type: string }
+        permissionCode: { type: string }
+        type: { type: string }
+        sortOrder: { type: integer }
+        visible: { type: boolean }
+    AdminRoleDetail:
+      allOf:
+        - { $ref: '#/components/schemas/AdminRole' }
+        - type: object
+          required: [permissions, menus, memberCount, createdAt, updatedAt]
+          properties:
+            permissions: { type: array, items: { $ref: '#/components/schemas/AdminPermission' } }
+            menus: { type: array, items: { $ref: '#/components/schemas/AdminMenu' } }
+            memberCount: { type: integer }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    AdminRolePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminRoleDetail' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    AdminRoleMember:
+      type: object
+      required: [id, username, displayName, status, createdAt]
+      properties:
+        id: { type: string, minLength: 26, maxLength: 26 }
+        username: { type: string }
+        displayName: { type: string }
+        phone: { type: string }
+        status: { type: integer, enum: [1, 2] }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    AdminRoleMemberPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminRoleMember' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    AdminPermissionModule:
+      type: object
+      required: [module, name, permissions]
+      properties:
+        module: { type: string }
+        name: { type: string }
+        permissions: { type: array, items: { $ref: '#/components/schemas/AdminPermission' } }
+    AdminPermissionTree:
+      type: object
+      required: [modules, menus]
+      properties:
+        modules: { type: array, items: { $ref: '#/components/schemas/AdminPermissionModule' } }
+        menus: { type: array, items: { $ref: '#/components/schemas/AdminMenu' } }
+    CreateAdminRoleRequest:
+      type: object
+      required: [code, name, dataScope]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]+$' }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        dataScope: { type: string, enum: [self, assigned_stores, tenant] }
+        permissionIds: { type: array, maxItems: 200, items: { type: string, minLength: 26, maxLength: 26 } }
+        menuIds: { type: array, maxItems: 200, items: { type: string, minLength: 26, maxLength: 26 } }
+    UpdateAdminRoleRequest:
+      type: object
+      required: [name, dataScope]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        dataScope: { type: string, enum: [self, assigned_stores, tenant] }
+    ReplaceAdminRoleGrantsRequest:
+      type: object
+      properties:
+        permissionIds: { type: array, maxItems: 200, items: { type: string, minLength: 26, maxLength: 26 } }
+        menuIds: { type: array, maxItems: 200, items: { type: string, minLength: 26, maxLength: 26 } }
+    AdminRoleDetailEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminRoleDetail' } } }]
+    AdminRolePageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminRolePage' } } }]
+    AdminRoleMemberPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminRoleMemberPage' } } }]
+    AdminPermissionTreeEnvelope:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminPermissionTree' } } }]
+        ResetAdminUserPasswordEnvelope:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { type: object, required: [revokedSessions], properties: { revokedSessions: { type: boolean } } } } }]
     CreateDiningAreaRequest:
       type: object
@@ -2119,9 +2384,8 @@ components:
             data: { $ref: '#/components/schemas/OrderCreateResult' }
     LoginRequest:
       type: object
-      required: [tenantCode, username, password]
+      required: [username, password]
       properties:
-        tenantCode: { type: string, minLength: 1, maxLength: 64 }
         username: { type: string, minLength: 1, maxLength: 64 }
         password: { type: string, minLength: 1, maxLength: 128, format: password }
         deviceId: { type: string, maxLength: 128 }
