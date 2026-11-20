@@ -4,7 +4,8 @@ const openedAt = new Date(Date.now() - 8 * 60 * 1000).toISOString()
 const tables: DiningTableDTO[] = [
   { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0 } },
   { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed' } },
-  { id: 't3', areaId: 'a2', code: 'B01', name: '包间', capacity: 8, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
+  { id: 't3', areaId: 'a2', code: 'B01', name: '包厢1', capacity: 8, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
+  { id: 't4', areaId: 'a3', code: '打包-1', name: '打包-1', capacity: 1, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
 ]
 
 function ok(data: unknown) {
@@ -26,7 +27,7 @@ export function installFloorPreview() {
       cashDrawers: [{ id: 'd1', storeId: 'store-1', code: 'D01', name: '默认钱箱', deviceId: '', isDefault: true, status: 1 }],
       currentShift: { id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 },
     }),
-    ListDiningAreas: () => ok({ items: [{ id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 }, { id: 'a2', code: 'room', name: '包间', sortOrder: 2, status: 1 }] }),
+    ListDiningAreas: () => ok({ items: [{ id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 }, { id: 'a2', code: 'room', name: '包厢', sortOrder: 2, status: 1 }, { id: 'a3', code: 'pack', name: '打包', sortOrder: 3, status: 1 }] }),
     ListDiningTables: () => ok({ items: tables.map((table) => ({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })) }),
     OpenDiningSession: (tableID: string, input: { guestCount: number; serviceMode: 'dine_in' | 'takeaway'; note?: string }) => {
       const table = tables.find((item) => item.id === tableID)

@@ -29,8 +29,20 @@ const canManage = computed(() => props.permissions.includes('dining.manage'))
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
+function areaOf(id: string) {
+  return areas.value.find((area) => area.id === id)
+}
 function areaNameOf(id: string) {
-  return areas.value.find((area) => area.id === id)?.name || '未分区'
+  return areaOf(id)?.name || '未分区'
+}
+function areaKind(id: string) {
+  const area = areaOf(id)
+  const code = (area?.code || '').toLowerCase()
+  const name = area?.name || ''
+  if (code === 'hall' || name === '大厅') return 'hall'
+  if (code === 'room' || name === '包厢' || name === '包间') return 'room'
+  if (code === 'pack' || name === '打包') return 'pack'
+  return ''
 }
 function payload(token: string) {
   return `nova-pos:table:${token}`
@@ -174,7 +186,7 @@ onUnmounted(() => stopQRProgress?.())
                 <div><strong>{{ table.name }}</strong><small>{{ table.code }}</small></div>
               </div>
             </td>
-            <td>{{ areaNameOf(table.areaId) }}</td>
+            <td><span class="kind-chip" :class="areaKind(table.areaId)">{{ areaNameOf(table.areaId) }}</span></td>
             <td>{{ table.capacity }} 人</td>
             <td><span class="status-pill" :class="{ off: table.status !== 1 }">{{ table.status === 1 ? '使用中' : '已停用' }}</span></td>
             <td>
@@ -215,9 +227,9 @@ onUnmounted(() => stopQRProgress?.())
         <template v-else>
           <p class="muted">选择类型后，名称和编码自动生成，例如大厅-1、包厢1、打包-1。</p>
           <div class="mode-switch kinds">
-            <button type="button" :class="{ active: tableKind === 'hall' }" @click="chooseKind('hall')">大厅</button>
-            <button type="button" :class="{ active: tableKind === 'room' }" @click="chooseKind('room')">包厢</button>
-            <button type="button" :class="{ active: tableKind === 'pack' }" @click="chooseKind('pack')">打包</button>
+            <button type="button" class="hall" :class="{ active: tableKind === 'hall' }" @click="chooseKind('hall')">大厅</button>
+            <button type="button" class="room" :class="{ active: tableKind === 'room' }" @click="chooseKind('room')">包厢</button>
+            <button type="button" class="pack" :class="{ active: tableKind === 'pack' }" @click="chooseKind('pack')">打包</button>
           </div>
           <label>容纳人数<input v-model="tableCapacity" inputmode="numeric" required></label>
         </template>

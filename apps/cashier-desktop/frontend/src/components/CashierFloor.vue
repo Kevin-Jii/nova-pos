@@ -25,8 +25,20 @@ const stats = computed(() => ({
 onMounted(() => { timer = window.setInterval(() => { now.value = Date.now() }, 1000) })
 onUnmounted(() => window.clearInterval(timer))
 
+function areaOf(id: string) {
+  return cashier.areas.find((area) => area.id === id)
+}
 function areaNameOf(id: string) {
-  return cashier.areas.find((area) => area.id === id)?.name || '未分区'
+  return areaOf(id)?.name || '未分区'
+}
+function areaKind(id: string) {
+  const area = areaOf(id)
+  const code = (area?.code || '').toLowerCase()
+  const name = area?.name || ''
+  if (code === 'hall' || name === '大厅') return 'hall'
+  if (code === 'room' || name === '包厢' || name === '包间') return 'room'
+  if (code === 'pack' || name === '打包') return 'pack'
+  return ''
 }
 function statusLabel(status: string) {
   return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', disabled: '已停用' }[status] || status
@@ -102,11 +114,11 @@ function enterTable(table: DiningTableDTO) {
 
     <div class="category-tabs">
       <button :class="{ active: areaId === 'all' }" @click="areaId = 'all'">全部</button>
-      <button v-for="area in activeAreas" :key="area.id" :class="{ active: areaId === area.id }" @click="areaId = area.id">{{ area.name }}</button>
+      <button v-for="area in activeAreas" :key="area.id" :class="[areaKind(area.id), { active: areaId === area.id }]" @click="areaId = area.id">{{ area.name }}</button>
     </div>
 
     <div v-if="visibleTables.length" class="table-grid">
-      <article v-for="table in visibleTables" :key="table.id" class="table-card" :class="[table.floorStatus, { clickable: table.floorStatus !== 'disabled' }]" @click="enterTable(table)">
+      <article v-for="table in visibleTables" :key="table.id" class="table-card" :class="[table.floorStatus, areaKind(table.areaId), { clickable: table.floorStatus !== 'disabled' }]" @click="enterTable(table)">
         <header>
           <strong>{{ table.code }}</strong>
           <span>{{ statusLabel(table.floorStatus) }}</span>
