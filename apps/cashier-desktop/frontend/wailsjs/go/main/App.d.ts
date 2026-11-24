@@ -56,6 +56,8 @@ export function CreateRestaurantStore(arg1:string,arg2:main.CreateRestaurantStor
 
 export function CreateShiftCashMovement(arg1:string,arg2:main.CreateShiftCashMovementInput):Promise<main.CashMovementDTO>;
 
+export function DeleteCatalogProduct(arg1:string):Promise<main.CatalogProductDTO>;
+
 export function GetAdminPermissionTree():Promise<main.AdminPermissionTreeDTO>;
 
 export function GetAdminRole(arg1:string):Promise<main.AdminRoleDetailDTO>;

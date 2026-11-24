@@ -444,6 +444,15 @@ func (c *CloudClient) SetCatalogProductStatus(ctx context.Context, productID str
 	return out, err
 }
 
+func (c *CloudClient) DeleteCatalogProduct(ctx context.Context, productID string) (CatalogProductDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogProductDTO{}, err
+	}
+	var out CatalogProductDTO
+	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID)), nil, "", &out)
+	return out, err
+}
+
 func (c *CloudClient) CreateCatalogSKU(ctx context.Context, in CatalogSKUInput) (CatalogSKUDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSKUDTO{}, err

@@ -208,6 +208,8 @@ type CatalogManagementRepository interface {
 	ListCategories(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error)
 	UpdateProduct(ctx context.Context, product model.CatalogProduct) error
 	SetProductStatus(ctx context.Context, tenantID, productID string, status uint8) error
+	CountOrderItemsBySKUs(ctx context.Context, tenantID string, skuIDs []string) (int, error)
+	DeleteProduct(ctx context.Context, tenantID, productID string) error
 	ListProducts(ctx context.Context, tenantID, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error)
 	GetProductDetail(ctx context.Context, tenantID, storeID, productID string) (*model.CatalogProductDetail, error)
 	UpdateSKU(ctx context.Context, sku model.CatalogSKU) error

@@ -103,6 +103,19 @@ func (c *ControllerV1) SetProductStatus(ctx context.Context, req *v1.SetProductS
 	return &result, nil
 }
 
+func (c *ControllerV1) DeleteProduct(ctx context.Context, req *v1.DeleteProductReq) (*v1.DeleteProductRes, error) {
+	actor, err := c.selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.DeleteProduct(ctx, actor, actor.StoreID, req.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.DeleteProductRes(*value)
+	return &result, nil
+}
+
 func (c *ControllerV1) UpdateSKU(ctx context.Context, req *v1.UpdateSKUReq) (*v1.UpdateSKURes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {

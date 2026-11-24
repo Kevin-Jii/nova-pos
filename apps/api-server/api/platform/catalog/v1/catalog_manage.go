@@ -83,6 +83,14 @@ type SetProductStatusReq struct {
 }
 type SetProductStatusRes model.CatalogProduct
 
+type DeleteProductReq struct {
+	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
+	StoreID  string `json:"storeId" in:"path" v:"required|length:26,26"`
+	g.Meta    `path:"/api/v1/platform/tenants/{tenantId}/stores/{storeId}/catalog/products/{productId}" tags:"商品目录" method:"delete" summary:"删除商品" security:"Bearer"`
+	ProductID string `json:"productId" in:"path" v:"required|length:1,26"`
+}
+type DeleteProductRes model.CatalogProduct
+
 type UpdateSKUReq struct {
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	StoreID  string `json:"storeId" in:"path" v:"required|length:26,26"`

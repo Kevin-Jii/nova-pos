@@ -93,6 +93,7 @@ interface DesktopApp {
   CreateCatalogProduct(input: CatalogProductInput): Promise<CatalogProductDTO>
   UpdateCatalogProduct(productID: string, input: CatalogProductInput): Promise<CatalogProductDTO>
   SetCatalogProductStatus(productID: string, status: number): Promise<CatalogProductDTO>
+  DeleteCatalogProduct(productID: string): Promise<CatalogProductDTO>
   CreateCatalogSKU(input: CatalogSKUInput): Promise<CatalogSKUDTO>
   UpdateCatalogSKU(skuID: string, input: CatalogSKUInput): Promise<CatalogSKUDTO>
   SetCatalogSKUStatus(skuID: string, status: number): Promise<CatalogSKUDTO>
@@ -211,6 +212,7 @@ export const desktop = {
   createCatalogProduct: (input: CatalogProductInput) => app().CreateCatalogProduct(input),
   updateCatalogProduct: (id: string, input: CatalogProductInput) => app().UpdateCatalogProduct(id, input),
   setCatalogProductStatus: (id: string, status: number) => app().SetCatalogProductStatus(id, status),
+  deleteCatalogProduct: (id: string) => app().DeleteCatalogProduct(id),
   createCatalogSKU: (input: CatalogSKUInput) => app().CreateCatalogSKU(input),
   updateCatalogSKU: (id: string, input: CatalogSKUInput) => app().UpdateCatalogSKU(id, input),
   setCatalogSKUStatus: (id: string, status: number) => app().SetCatalogSKUStatus(id, status),

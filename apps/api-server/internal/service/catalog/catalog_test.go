@@ -43,6 +43,7 @@ type fakeRepository struct {
 	version               uint64
 	publications          []model.MenuPublication
 	platformAudits        []model.MenuPublication
+	orderItemSKUs        map[string]int
 }
 
 func newFakeRepository() *fakeRepository {
@@ -58,6 +59,7 @@ func newFakeRepository() *fakeRepository {
 		comboGroups:       make(map[string]model.CatalogComboGroup),
 		comboOptions:      make(map[string]model.CatalogComboOption),
 		storeSKUOverrides: make(map[string]model.StoreSKUOverride),
+		orderItemSKUs:     make(map[string]int),
 	}
 }
 

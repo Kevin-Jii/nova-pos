@@ -73,6 +73,32 @@ func (f *catalogHTTPRepository) SetProductStatus(_ context.Context, tenantID, pr
 	f.products[key] = value
 	return nil
 }
+
+func (f *catalogHTTPRepository) CountOrderItemsBySKUs(_ context.Context, tenantID string, skuIDs []string) (int, error) {
+	total := 0
+	for _, skuID := range skuIDs {
+		total += f.orderItemSKUs[tenantID+skuID]
+	}
+	return total, nil
+}
+func (f *catalogHTTPRepository) DeleteProduct(_ context.Context, tenantID, productID string) error {
+	key := tenantID + productID
+	if _, ok := f.products[key]; !ok {
+		return gerror.NewCode(consts.CodeNotFound)
+	}
+	delete(f.products, key)
+	for skuKey, sku := range f.skus {
+		if sku.TenantID == tenantID && sku.ProductID == productID {
+			delete(f.skus, skuKey)
+		}
+	}
+	for comboKey, combo := range f.combos {
+		if combo.TenantID == tenantID && combo.ProductID == productID {
+			delete(f.combos, comboKey)
+		}
+	}
+	return nil
+}
 func (f *catalogHTTPRepository) ListProducts(_ context.Context, tenantID, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error) {
 	items := make([]model.CatalogProductListItem, 0)
 	for _, product := range f.products {

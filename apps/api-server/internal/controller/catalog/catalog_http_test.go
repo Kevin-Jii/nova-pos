@@ -54,6 +54,7 @@ type catalogHTTPRepository struct {
 	draft                 model.DraftMenu
 	version               uint64
 	publications          []model.MenuPublication
+	orderItemSKUs        map[string]int
 }
 
 func newCatalogHTTPRepository() *catalogHTTPRepository {
@@ -69,6 +70,7 @@ func newCatalogHTTPRepository() *catalogHTTPRepository {
 		comboGroups:       map[string]model.CatalogComboGroup{},
 		comboOptions:      map[string]model.CatalogComboOption{},
 		storeSKUOverrides: map[string]model.StoreSKUOverride{},
+		orderItemSKUs:     map[string]int{},
 		draft:             model.DraftMenu{StoreID: "store-1", Categories: []model.DraftMenuCategory{}},
 	}
 }

@@ -231,6 +231,9 @@ func (a *App) UpdateCatalogProduct(productID string, in CatalogProductInput) (Ca
 func (a *App) SetCatalogProductStatus(productID string, status uint8) (CatalogProductDTO, error) {
 	return a.cloud.SetCatalogProductStatus(a.ctx, productID, status)
 }
+func (a *App) DeleteCatalogProduct(productID string) (CatalogProductDTO, error) {
+	return a.cloud.DeleteCatalogProduct(a.ctx, productID)
+}
 func (a *App) CreateCatalogSKU(in CatalogSKUInput) (CatalogSKUDTO, error) {
 	return a.cloud.CreateCatalogSKU(a.ctx, in)
 }

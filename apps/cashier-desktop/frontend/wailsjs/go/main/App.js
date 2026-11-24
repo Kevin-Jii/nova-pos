@@ -110,6 +110,10 @@ export function CreateShiftCashMovement(arg1, arg2) {
   return window['go']['main']['App']['CreateShiftCashMovement'](arg1, arg2);
 }
 
+export function DeleteCatalogProduct(arg1) {
+  return window['go']['main']['App']['DeleteCatalogProduct'](arg1);
+}
+
 export function GetAdminPermissionTree() {
   return window['go']['main']['App']['GetAdminPermissionTree']();
 }

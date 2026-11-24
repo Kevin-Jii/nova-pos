@@ -45,6 +45,7 @@ type ICatalogV1 interface {
 	GetProductDetail(context.Context, *v1.GetProductDetailReq) (*v1.GetProductDetailRes, error)
 	UpdateProduct(context.Context, *v1.UpdateProductReq) (*v1.UpdateProductRes, error)
 	SetProductStatus(context.Context, *v1.SetProductStatusReq) (*v1.SetProductStatusRes, error)
+	DeleteProduct(context.Context, *v1.DeleteProductReq) (*v1.DeleteProductRes, error)
 	UpdateSKU(context.Context, *v1.UpdateSKUReq) (*v1.UpdateSKURes, error)
 	SetSKUStatus(context.Context, *v1.SetSKUStatusReq) (*v1.SetSKUStatusRes, error)
 	ListSpecGroups(context.Context, *v1.ListSpecGroupsReq) (*v1.ListSpecGroupsRes, error)

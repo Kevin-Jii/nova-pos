@@ -69,6 +69,12 @@ type SetProductStatusReq struct {
 }
 type SetProductStatusRes model.CatalogProduct
 
+type DeleteProductReq struct {
+	g.Meta    `path:"/api/v1/catalog/products/{productId}" tags:"商品目录" method:"delete" summary:"删除商品" security:"Bearer"`
+	ProductID string `json:"productId" in:"path" v:"required|length:1,26"`
+}
+type DeleteProductRes model.CatalogProduct
+
 type UpdateSKUReq struct {
 	g.Meta      `path:"/api/v1/catalog/skus/{skuId}" tags:"商品目录" method:"put" summary:"更新 SKU" security:"Bearer"`
 	SKUID       string `json:"skuId" in:"path" v:"required|length:1,26"`

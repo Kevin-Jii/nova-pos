@@ -6,12 +6,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { AlertTriangle, LoaderCircle, Package, Plus, RefreshCw, Search } from '@lucide/vue'
+import { AlertTriangle, LoaderCircle, MoreHorizontal, Package, Plus, RefreshCw, Search } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import type {
   CatalogCategoryDTO, CatalogComboDTO, CatalogListInput, CatalogModifierGroupDTO,
@@ -50,6 +51,8 @@ const publicationTotal = ref(0)
 const publicationPage = ref(1)
 const historical = ref<{ version: number; snapshot: unknown } | null>(null)
 const bindProduct = ref<CatalogProductDetailDTO | null>(null)
+const pendingCreateProduct = ref(false)
+const deletingProduct = ref<CatalogProductListItemDTO | null>(null)
 
 const dialog = ref<'category' | 'product' | 'sku' | 'override' | 'spec' | 'specValue' | 'modifierGroup' | 'modifier' | 'combo' | 'comboGroup' | 'comboOption' | 'bind' | null>(null)
 const editingId = ref('')
@@ -241,6 +244,18 @@ function openProduct(item?: CatalogProductListItemDTO | CatalogProductDetailDTO)
   productForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'product'
 }
+
+function requestCreateProduct() {
+  if (!canWrite.value) return
+  if (!categories.value.length) {
+    pendingCreateProduct.value = true
+    notice.value = '请先创建一个分类，再添加商品。'
+    openCategory()
+    return
+  }
+  pendingCreateProduct.value = false
+  openProduct()
+}
 function openSKU(productId: string, item?: CatalogSKUDTO) {
   editingId.value = item?.id || ''
   skuForm.productId = productId
@@ -346,17 +361,38 @@ async function run(action: () => Promise<void>, success: string, changed = false
 function saveCategory() {
   const sortOrder = Number(categoryForm.sortOrder || 0)
   const input = { parentId: categoryForm.parentId || undefined, code: categoryForm.code.trim(), name: categoryForm.name.trim(), description: categoryForm.description, sortOrder }
+  const creating = !editingId.value
+  const continueToProduct = creating && pendingCreateProduct.value
   return run(async () => {
     if (editingId.value) await desktop.updateCatalogCategory(editingId.value, input)
     else await desktop.createCatalogCategory(input)
-  }, editingId.value ? '分类已更新' : '分类已创建')
+  }, creating ? '分类已创建' : '分类已更新').then(() => {
+    if (continueToProduct && !error.value) {
+      pendingCreateProduct.value = false
+      openProduct()
+    }
+  })
 }
-function saveProduct() {
+async function saveProduct() {
   const input = { categoryId: productForm.categoryId, code: productForm.code.trim(), name: productForm.name.trim(), description: productForm.description, productType: productForm.productType, sortOrder: Number(productForm.sortOrder || 0) }
-  return run(async () => {
-    if (editingId.value) await desktop.updateCatalogProduct(editingId.value, input)
-    else await desktop.createCatalogProduct(input)
-  }, editingId.value ? '商品已更新' : '商品已创建')
+  if (editingId.value) {
+    return run(async () => {
+      await desktop.updateCatalogProduct(editingId.value, input)
+    }, '商品已更新')
+  }
+  saving.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const created = await desktop.createCatalogProduct(input)
+    await load()
+    notice.value = '商品已创建，请继续添加 SKU 和售价'
+    openSKU(created.id)
+  } catch (err) {
+    error.value = messageOf(err)
+  } finally {
+    saving.value = false
+  }
 }
 function saveSKU() {
   const priceAmount = parseYuan(skuForm.price)
@@ -446,6 +482,31 @@ function saveComboOption() {
   }, '套餐选项已保存')
 }
 
+function askDeleteProduct(product: CatalogProductListItemDTO) {
+  error.value = ''
+  deletingProduct.value = product
+}
+function closeDeleteProduct() {
+  deletingProduct.value = null
+}
+async function confirmDeleteProduct() {
+  if (!deletingProduct.value) return
+  const target = deletingProduct.value
+  saving.value = true
+  error.value = ''
+  try {
+    await desktop.deleteCatalogProduct(target.id)
+    deletingProduct.value = null
+    notice.value = `商品「${target.name}」已删除`
+    await load()
+    emit('catalog-changed')
+  } catch (err) {
+    error.value = messageOf(err)
+  } finally {
+    saving.value = false
+  }
+}
+
 function toggleStatus(kind: 'category' | 'product' | 'sku' | 'spec' | 'specValue' | 'modifierGroup' | 'modifier' | 'combo' | 'comboOption', id: string, status: number) {
   const next = status === 1 ? 2 : 1
   const label = next === 2 ? '已停用' : '已启用'
@@ -487,16 +548,9 @@ async function viewVersion(version: number) {
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-wrap items-start justify-between gap-4">
+    <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="m-0 text-2xl font-semibold tracking-tight">商品</h1>
-      <div class="flex flex-wrap gap-2">
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</Button>
-        <Button v-if="tab==='products' && canWrite" :disabled="saving || !categories.length" @click="openProduct()"><Plus :size="16" />新建商品</Button>
-        <Button v-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
-        <Button v-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
-        <Button v-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
-        <Button v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</Button>
-      </div>
+      <Button v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</Button>
     </header>
     <Tabs :model-value="tab" @update:model-value="(v) => (tab = String(v) as typeof tab)">
       <TabsList>
@@ -509,28 +563,38 @@ async function viewVersion(version: number) {
     </Tabs>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-    <p v-if="!canWrite" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录。新建、编辑、停用、门店覆盖和沽清需要商品维护权限。</p>
+    <p v-if="tab!=='products' && !canWrite" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录。新建、编辑、停用、门店覆盖和沽清需要商品维护权限。</p>
     <p v-else-if="tab==='menu' && !canPublish" class="m-0 text-sm text-fg-muted">预览草稿和查看版本不需要发布权限。发布菜单需要 catalog.publish。</p>
     <div v-if="tab!=='menu'" class="flex flex-wrap items-center gap-2">
-      <div class="relative min-w-[240px] flex-1">
+      <div class="relative w-64 max-w-full shrink-0">
         <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
         <Input v-model="keyword" class="pl-9" :placeholder="tab==='products' ? '搜索名称、编码或条码' : '搜索名称或编码'" @keydown.enter.prevent="page=1; load()" />
       </div>
       <Select v-if="tab==='products'" :model-value="categoryFilter || 'all'" @update:model-value="(v) => (categoryFilter = v === 'all' ? '' : String(v ?? ''))">
-        <SelectTrigger class="w-[180px]"><SelectValue placeholder="全部分类" /></SelectTrigger>
+        <SelectTrigger class="w-[160px]"><SelectValue placeholder="全部分类" /></SelectTrigger>
         <SelectContent>
           <SelectItem value="all">全部分类</SelectItem>
           <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
         </SelectContent>
       </Select>
       <Select :model-value="String(statusFilter)" @update:model-value="(v) => (statusFilter = Number(v))">
-        <SelectTrigger class="w-[140px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-[128px]"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="0">全部状态</SelectItem>
           <SelectItem value="1">已启用</SelectItem>
           <SelectItem value="2">已停用</SelectItem>
         </SelectContent>
       </Select>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</Button>
+        <div v-if="tab==='products'" class="flex flex-col items-end gap-1">
+          <Button :disabled="saving || !canWrite" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
+          <p v-if="!canWrite" class="m-0 max-w-[18rem] text-right text-xs text-fg-muted">当前账号只有查看权限。新建、编辑和删除需要店长或管理员账号。</p>
+        </div>
+        <Button v-else-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
+        <Button v-else-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
+        <Button v-else-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
+      </div>
     </div>
 
     <div v-if="tab==='products'" class="grid gap-4 xl:grid-cols-[minmax(280px,0.4fr)_minmax(0,1fr)]">
@@ -554,7 +618,7 @@ async function viewVersion(version: number) {
               <TableCell>{{ item.code }}</TableCell>
               <TableCell><DsStatusTag :tone="item.status===1 ? 'success' : 'neutral'">{{ statusLabel(item.status) }}</DsStatusTag></TableCell>
               <TableCell v-if="canWrite">
-                <div class="flex flex-wrap gap-1">
+                <div class="flex flex-nowrap items-center gap-1 whitespace-nowrap">
                   <Button variant="ghost" size="sm" @click="openCategory(item)">编辑</Button>
                   <Button variant="ghost" size="sm" @click="toggleStatus('category', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</Button>
                 </div>
@@ -598,38 +662,58 @@ async function viewVersion(version: number) {
               <TableCell>
                 <div v-if="product.skus?.length" class="grid gap-2">
                   <div v-for="sku in product.skus" :key="sku.id" class="rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div>
+                    <div class="flex flex-nowrap items-center gap-2">
+                      <div class="min-w-0 flex-1">
                         <strong class="text-sm text-fg">{{ sku.name }}</strong>
-                        <small class="block text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.barcode"> · {{ sku.barcode }}</template></small>
+                        <small class="block truncate text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.barcode"> · {{ sku.barcode }}</template></small>
                       </div>
-                      <span class="text-sm font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku)) }}</span>
-                      <DsStatusTag :tone="skuAvailable(sku) ? 'success' : 'warning'">{{ skuAvailable(sku) ? '可售' : '沽清' }}</DsStatusTag>
-                    </div>
-                    <div v-if="canWrite" class="mt-2 flex flex-wrap gap-1">
-                      <Button variant="ghost" size="sm" @click="openSKU(product.id, sku)">编辑</Button>
-                      <Button variant="ghost" size="sm" @click="openOverride(sku)">门店价</Button>
-                      <Button variant="ghost" size="sm" @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</Button>
-                      <Button variant="ghost" size="sm" @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</Button>
+                      <span class="shrink-0 text-sm font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku)) }}</span>
+                      <DsStatusTag class="shrink-0" :tone="skuAvailable(sku) ? 'success' : 'warning'">{{ skuAvailable(sku) ? '可售' : '沽清' }}</DsStatusTag>
+                      <DropdownMenu v-if="canWrite">
+                        <DropdownMenuTrigger as-child>
+                          <Button variant="ghost" size="icon" class="h-8 w-8 shrink-0" aria-label="SKU 操作"><MoreHorizontal :size="16" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem @click="openSKU(product.id, sku)">编辑</DropdownMenuItem>
+                          <DropdownMenuItem @click="openOverride(sku)">门店价</DropdownMenuItem>
+                          <DropdownMenuItem @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 </div>
                 <span v-else class="text-xs text-fg-muted">尚未添加 SKU</span>
               </TableCell>
               <TableCell><DsStatusTag :tone="product.status===1 ? 'success' : 'neutral'">{{ statusLabel(product.status) }}</DsStatusTag></TableCell>
-              <TableCell v-if="canWrite">
-                <div class="flex flex-wrap gap-1">
+              <TableCell v-if="canWrite" class="text-right">
+                <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
                   <Button variant="ghost" size="sm" @click="openProduct(product)">编辑</Button>
-                  <Button variant="ghost" size="sm" @click="openSKU(product.id)">添加 SKU</Button>
-                  <Button variant="ghost" size="sm" @click="openBind(product.id)">规格/加料</Button>
-                  <Button variant="ghost" size="sm" @click="toggleStatus('product', product.id, product.status)">{{ product.status===1 ? '停用' : '启用' }}</Button>
+                  <Button variant="ghost" size="sm" class="text-danger hover:text-danger" @click="askDeleteProduct(product)">删除</Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger as-child>
+                      <Button variant="ghost" size="icon" class="h-8 w-8" aria-label="更多操作"><MoreHorizontal :size="16" /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem @click="openSKU(product.id)">添加 SKU</DropdownMenuItem>
+                      <DropdownMenuItem @click="openBind(product.id)">规格/加料</DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem @click="toggleStatus('product', product.id, product.status)">{{ product.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </TableCell>
             </TableRow>
           </TableBody>
         </Table>
         <div v-if="loading && !products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入商品…</div>
-        <div v-else-if="!products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Package :size="18" />还没有商品。先创建分类，再添加商品和 SKU。</div>
+        <div v-else-if="!products.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
+          <Package :size="18" />
+          <span>还没有商品。创建后请继续添加 SKU 和售价。</span>
+          <Button :disabled="saving || !canWrite" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
+          <p v-if="!canWrite" class="m-0 text-xs">店长或管理员账号才有商品维护权限。</p>
+        </div>
         <footer v-if="productTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
           <span>共 {{ productTotal }} 个商品 · 第 {{ page }}/{{ productPages }} 页</span>
           <div class="flex gap-2">
@@ -829,6 +913,20 @@ async function viewVersion(version: number) {
         </footer>
       </section>
     </div>
+
+    <Dialog :open="Boolean(deletingProduct)" @update:open="(v: boolean) => { if (!v) closeDeleteProduct() }">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>删除商品</DialogTitle>
+          <DialogDescription>确认删除「{{ deletingProduct?.name }}」？删除后不可恢复。若该商品已被订单引用，系统将拒绝删除，请改为停用。</DialogDescription>
+        </DialogHeader>
+        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <DialogFooter>
+          <Button type="button" variant="outline" :disabled="saving" @click="closeDeleteProduct()">取消</Button>
+          <Button type="button" variant="destructive" :disabled="saving" @click="confirmDeleteProduct()">确认删除</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Dialog :open="Boolean(historical)" @update:open="(v: boolean) => { if (!v) historical=null }">
       <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">

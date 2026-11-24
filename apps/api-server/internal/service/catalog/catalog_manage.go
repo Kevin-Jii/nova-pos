@@ -346,6 +346,48 @@ func (s *Service) SetProductStatus(ctx context.Context, actor Actor, storeID, pr
 	return product, nil
 }
 
+func (s *Service) DeleteProduct(ctx context.Context, actor Actor, storeID, productID string) (*model.CatalogProduct, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	product, err := s.repository.GetProduct(ctx, actor.TenantID, productID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品")
+	}
+	if product == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	skuIDs, err := s.management.ListSKUIDsByProduct(ctx, actor.TenantID, productID)
+	if err != nil {
+		return nil, preserveCode(err, "检查商品 SKU")
+	}
+	orderCount, err := s.management.CountOrderItemsBySKUs(ctx, actor.TenantID, skuIDs)
+	if err != nil {
+		return nil, preserveCode(err, "检查订单引用")
+	}
+	if orderCount > 0 {
+		return nil, gerror.NewCode(consts.CodeConflict, "该商品已被订单引用，无法删除。如需下架，请改为停用。")
+	}
+	for _, skuID := range skuIDs {
+		usages, err := s.management.ListComboOptionUsagesBySKU(ctx, actor.TenantID, skuID)
+		if err != nil {
+			return nil, preserveCode(err, "检查套餐选项引用")
+		}
+		for _, usage := range usages {
+			if usage.Product.ID != productID {
+				return nil, gerror.NewCode(consts.CodeConflict, "该商品的规格已被其他套餐引用，无法删除。请先从套餐中移除相关选项，或改为停用商品。")
+			}
+		}
+	}
+	if err = s.management.DeleteProduct(ctx, actor.TenantID, productID); err != nil {
+		return nil, preserveCode(err, "删除商品")
+	}
+	return product, nil
+}
+
 func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID string, input UpdateSKUInput) (*model.CatalogSKU, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err

@@ -12,6 +12,7 @@ import (
 	"api-server/internal/model/do"
 	"api-server/internal/model/entity"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 )
@@ -736,6 +737,73 @@ func (r *MySQLRepository) loadProductModifierDetails(ctx context.Context, tenant
 
 type rowsAffectedResult interface {
 	RowsAffected() (int64, error)
+}
+
+
+func (r *MySQLRepository) CountOrderItemsBySKUs(ctx context.Context, tenantID string, skuIDs []string) (int, error) {
+	if len(skuIDs) == 0 {
+		return 0, nil
+	}
+	count, err := dao.OrderItems.Ctx(ctx).Where(do.OrderItems{TenantId: tenantID}).WhereIn(dao.OrderItems.Columns().SkuId, skuIDs).Count()
+	if err != nil {
+		return 0, gerror.Wrap(err, "检查订单是否引用商品 SKU")
+	}
+	return count, nil
+}
+
+func (r *MySQLRepository) DeleteProduct(ctx context.Context, tenantID, productID string) error {
+	return dao.CatalogProducts.Transaction(ctx, func(ctx context.Context, _ gdb.TX) error {
+		skuIDs, err := r.ListSKUIDsByProduct(ctx, tenantID, productID)
+		if err != nil {
+			return err
+		}
+		combo, err := r.GetComboByProductID(ctx, tenantID, productID)
+		if err != nil {
+			return err
+		}
+		var groupIDs []string
+		if combo != nil {
+			var groups []entity.CatalogComboGroups
+			if err = dao.CatalogComboGroups.Ctx(ctx).Fields(dao.CatalogComboGroups.Columns().Id).Where(do.CatalogComboGroups{TenantId: tenantID, ComboId: combo.ID}).Scan(&groups); err != nil {
+				return gerror.Wrap(err, "查询商品套餐分组")
+			}
+			for _, group := range groups {
+				groupIDs = append(groupIDs, group.Id)
+			}
+		}
+		if len(skuIDs) > 0 {
+			if _, err = dao.StoreSkuOverrides.Ctx(ctx).Where(do.StoreSkuOverrides{TenantId: tenantID}).WhereIn(dao.StoreSkuOverrides.Columns().SkuId, skuIDs).Delete(); err != nil {
+				return gerror.Wrap(err, "删除门店 SKU 覆盖")
+			}
+			if _, err = dao.CatalogSkuSpecValues.Ctx(ctx).Where(do.CatalogSkuSpecValues{TenantId: tenantID}).WhereIn(dao.CatalogSkuSpecValues.Columns().SkuId, skuIDs).Delete(); err != nil {
+				return gerror.Wrap(err, "删除 SKU 规格绑定")
+			}
+		}
+		if len(groupIDs) > 0 {
+			if _, err = dao.CatalogComboOptions.Ctx(ctx).Where(do.CatalogComboOptions{TenantId: tenantID}).WhereIn(dao.CatalogComboOptions.Columns().ComboGroupId, groupIDs).Delete(); err != nil {
+				return gerror.Wrap(err, "删除套餐选项")
+			}
+			if _, err = dao.CatalogComboGroups.Ctx(ctx).Where(do.CatalogComboGroups{TenantId: tenantID}).WhereIn(dao.CatalogComboGroups.Columns().Id, groupIDs).Delete(); err != nil {
+				return gerror.Wrap(err, "删除套餐分组")
+			}
+		}
+		if combo != nil {
+			if _, err = dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: tenantID, Id: combo.ID}).Delete(); err != nil {
+				return gerror.Wrap(err, "删除套餐")
+			}
+		}
+		if _, err = dao.CatalogProductSpecGroups.Ctx(ctx).Where(do.CatalogProductSpecGroups{TenantId: tenantID, ProductId: productID}).Delete(); err != nil {
+			return gerror.Wrap(err, "删除商品规格绑定")
+		}
+		if _, err = dao.CatalogProductModifierGroups.Ctx(ctx).Where(do.CatalogProductModifierGroups{TenantId: tenantID, ProductId: productID}).Delete(); err != nil {
+			return gerror.Wrap(err, "删除商品加料绑定")
+		}
+		if _, err = dao.CatalogSkus.Ctx(ctx).Where(do.CatalogSkus{TenantId: tenantID, ProductId: productID}).Delete(); err != nil {
+			return gerror.Wrap(err, "删除商品 SKU")
+		}
+		result, err := dao.CatalogProducts.Ctx(ctx).Where(do.CatalogProducts{TenantId: tenantID, Id: productID}).Delete()
+		return catalogUpdateError(result, err, "删除商品")
+	})
 }
 
 func catalogUpdateError(result rowsAffectedResult, err error, operation string) error {
