@@ -1,4 +1,15 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, Package, Plus, RefreshCw, Search } from '@lucide/vue'
 import { desktop } from '../api/desktop'
@@ -475,400 +486,553 @@ async function viewVersion(version: number) {
 </script>
 
 <template>
-  <section class="admin-page catalog-page">
-    <header class="admin-heading">
-      <div>
-        <div class="eyebrow">{{ storeName || '当前门店' }}</div>
-        <h1>商品</h1>
-      </div>
-      <div class="heading-actions">
-        <button class="admin-secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</button>
-        <button v-if="tab==='products' && canWrite" class="admin-primary" :disabled="saving || !categories.length" @click="openProduct()"><Plus :size="16" />新建商品</button>
-        <button v-if="tab==='specs' && canWrite" class="admin-primary" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</button>
-        <button v-if="tab==='modifiers' && canWrite" class="admin-primary" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</button>
-        <button v-if="tab==='combos' && canWrite" class="admin-primary" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</button>
-        <button v-if="tab==='menu' && canPublish" class="admin-primary" :disabled="saving" @click="publish">发布菜单</button>
+  <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <h1 class="m-0 text-2xl font-semibold tracking-tight">商品</h1>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</Button>
+        <Button v-if="tab==='products' && canWrite" :disabled="saving || !categories.length" @click="openProduct()"><Plus :size="16" />新建商品</Button>
+        <Button v-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
+        <Button v-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
+        <Button v-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
+        <Button v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</Button>
       </div>
     </header>
-
-    <div class="admin-tabs">
-      <button :class="{ active: tab==='products' }" @click="tab='products'">商品</button>
-      <button :class="{ active: tab==='specs' }" @click="tab='specs'">规格</button>
-      <button :class="{ active: tab==='modifiers' }" @click="tab='modifiers'">加料</button>
-      <button :class="{ active: tab==='combos' }" @click="tab='combos'">套餐</button>
-      <button :class="{ active: tab==='menu' }" @click="tab='menu'">菜单发布</button>
+    <Tabs :model-value="tab" @update:model-value="(v) => (tab = String(v) as typeof tab)">
+      <TabsList>
+        <TabsTrigger value="products">商品</TabsTrigger>
+        <TabsTrigger value="specs">规格</TabsTrigger>
+        <TabsTrigger value="modifiers">加料</TabsTrigger>
+        <TabsTrigger value="combos">套餐</TabsTrigger>
+        <TabsTrigger value="menu">菜单发布</TabsTrigger>
+      </TabsList>
+    </Tabs>
+    <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
+    <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+    <p v-if="!canWrite" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录。新建、编辑、停用、门店覆盖和沽清需要商品维护权限。</p>
+    <p v-else-if="tab==='menu' && !canPublish" class="m-0 text-sm text-fg-muted">预览草稿和查看版本不需要发布权限。发布菜单需要 catalog.publish。</p>
+    <div v-if="tab!=='menu'" class="flex flex-wrap items-center gap-2">
+      <div class="relative min-w-[240px] flex-1">
+        <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
+        <Input v-model="keyword" class="pl-9" :placeholder="tab==='products' ? '搜索名称、编码或条码' : '搜索名称或编码'" @keydown.enter.prevent="page=1; load()" />
+      </div>
+      <Select v-if="tab==='products'" :model-value="categoryFilter || 'all'" @update:model-value="(v) => (categoryFilter = v === 'all' ? '' : String(v ?? ''))">
+        <SelectTrigger class="w-[180px]"><SelectValue placeholder="全部分类" /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">全部分类</SelectItem>
+          <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select :model-value="String(statusFilter)" @update:model-value="(v) => (statusFilter = Number(v))">
+        <SelectTrigger class="w-[140px]"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="0">全部状态</SelectItem>
+          <SelectItem value="1">已启用</SelectItem>
+          <SelectItem value="2">已停用</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
 
-    <div v-if="notice" class="admin-notice">{{ notice }}</div>
-    <div v-if="error" class="error-box"><AlertTriangle :size="17" />{{ error }}</div>
-    <p v-if="!canWrite" class="muted">当前账号可以查看商品目录。新建、编辑、停用、门店覆盖和沽清需要商品维护权限。</p>
-    <p v-else-if="tab==='menu' && !canPublish" class="muted">预览草稿和查看版本不需要发布权限。发布菜单需要 catalog.publish。</p>
-
-    <div v-if="tab!=='menu'" class="admin-toolbar catalog-toolbar">
-      <div class="search-box"><Search :size="18" /><input v-model="keyword" :placeholder="tab==='products' ? '搜索名称、编码或条码' : '搜索名称或编码'" @keydown.enter.prevent="page=1; load()"></div>
-      <select v-if="tab==='products'" v-model="categoryFilter">
-        <option value="">全部分类</option>
-        <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-      </select>
-      <select v-model.number="statusFilter">
-        <option :value="0">全部状态</option>
-        <option :value="1">已启用</option>
-        <option :value="2">已停用</option>
-      </select>
-    </div>
-
-    <div v-if="tab==='products'" class="category-board">
-      <div class="admin-table-wrap">
-        <header class="subhead">
-          <h2>分类</h2>
-          <button v-if="canWrite" class="admin-secondary" :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</button>
+    <div v-if="tab==='products'" class="grid gap-4 xl:grid-cols-[minmax(280px,0.4fr)_minmax(0,1fr)]">
+      <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+        <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <h2 class="m-0 text-base font-semibold">分类</h2>
+          <Button v-if="canWrite" variant="outline" size="sm" :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</Button>
         </header>
-        <table class="admin-table">
-          <thead><tr><th>分类</th><th>编码</th><th>状态</th><th v-if="canWrite">操作</th></tr></thead>
-          <tbody>
-            <tr v-for="item in categories" :key="item.id">
-              <td><strong>{{ item.name }}</strong></td>
-              <td>{{ item.code }}</td>
-              <td><span class="status-pill" :class="{ off: item.status!==1 }">{{ statusLabel(item.status) }}</span></td>
-              <td v-if="canWrite"><div class="row-actions"><button class="admin-secondary" @click="openCategory(item)">编辑</button><button class="admin-secondary" @click="toggleStatus('category', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</button></div></td>
-            </tr>
-          </tbody>
-        </table>
-        <div v-if="!categories.length && !loading" class="admin-empty">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>分类</TableHead>
+              <TableHead>编码</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead v-if="canWrite">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="item in categories" :key="item.id">
+              <TableCell><strong>{{ item.name }}</strong></TableCell>
+              <TableCell>{{ item.code }}</TableCell>
+              <TableCell><DsStatusTag :tone="item.status===1 ? 'success' : 'neutral'">{{ statusLabel(item.status) }}</DsStatusTag></TableCell>
+              <TableCell v-if="canWrite">
+                <div class="flex flex-wrap gap-1">
+                  <Button variant="ghost" size="sm" @click="openCategory(item)">编辑</Button>
+                  <Button variant="ghost" size="sm" @click="toggleStatus('category', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <div v-if="!categories.length && !loading" class="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-fg-muted">
           <template v-if="canWrite">
             <span>还没有分类，先创建一个分类再添加商品。</span>
-            <button class="admin-primary" :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</button>
+            <Button :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</Button>
           </template>
           <span v-else>还没有分类。当前账号没有商品维护权限，请使用店长或管理员账号添加。</span>
         </div>
       </div>
-    <div class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>商品</th><th>分类</th><th>类型</th><th>SKU / 售价</th><th>状态</th><th v-if="canWrite">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="product in products" :key="product.id">
-            <td>
-              <div class="user-cell">
-                <span><Package :size="16" /></span>
-                <div><strong>{{ product.name }}</strong><small>{{ product.code }}</small></div>
-              </div>
-            </td>
-            <td>{{ categoryName(product.categoryId) }}</td>
-            <td>{{ typeLabel(product.productType) }}</td>
-            <td>
-              <div v-if="product.skus?.length" class="sku-list">
-                <div v-for="sku in product.skus" :key="sku.id" class="sku-row">
+      <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>商品</TableHead>
+              <TableHead>分类</TableHead>
+              <TableHead>类型</TableHead>
+              <TableHead>SKU / 售价</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead v-if="canWrite">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="product in products" :key="product.id">
+              <TableCell>
+                <div class="flex items-center gap-2.5">
+                  <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Package :size="16" /></span>
                   <div>
-                    <strong>{{ sku.name }}</strong>
-                    <small>{{ sku.code }}<template v-if="sku.barcode"> · {{ sku.barcode }}</template></small>
-                  </div>
-                  <span>{{ money(skuFinalPrice(sku)) }}</span>
-                  <span class="status-pill" :class="{ off: !skuAvailable(sku) }">{{ skuAvailable(sku) ? '可售' : '沽清' }}</span>
-                  <div v-if="canWrite" class="row-actions">
-                    <button class="admin-secondary" @click="openSKU(product.id, sku)">编辑</button>
-                    <button class="admin-secondary" @click="openOverride(sku)">门店价</button>
-                    <button class="admin-secondary" @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</button>
-                    <button class="admin-secondary" @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</button>
+                    <strong class="block text-sm text-fg">{{ product.name }}</strong>
+                    <small class="text-xs text-fg-muted">{{ product.code }}</small>
                   </div>
                 </div>
-              </div>
-              <span v-else class="muted">尚未添加 SKU</span>
-            </td>
-            <td><span class="status-pill" :class="{ off: product.status!==1 }">{{ statusLabel(product.status) }}</span></td>
-            <td v-if="canWrite">
-              <div class="row-actions">
-                <button class="admin-secondary" @click="openProduct(product)">编辑</button>
-                <button class="admin-secondary" @click="openSKU(product.id)">添加 SKU</button>
-                <button class="admin-secondary" @click="openBind(product.id)">规格/加料</button>
-                <button class="admin-secondary" @click="toggleStatus('product', product.id, product.status)">{{ product.status===1 ? '停用' : '启用' }}</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="loading && !products.length" class="admin-empty"><LoaderCircle class="spin" />正在载入商品…</div>
-      <div v-else-if="!products.length" class="admin-empty"><Package :size="18" />还没有商品。先创建分类，再添加商品和 SKU。</div>
-      <footer v-if="productTotal" class="pagination"><span>共 {{ productTotal }} 个商品 · 第 {{ page }}/{{ productPages }} 页</span><div><button :disabled="loading||page<=1" @click="page--; load()">上一页</button><button :disabled="loading||page>=productPages" @click="page++; load()">下一页</button></div></footer>
-    </div>
+              </TableCell>
+              <TableCell>{{ categoryName(product.categoryId) }}</TableCell>
+              <TableCell>{{ typeLabel(product.productType) }}</TableCell>
+              <TableCell>
+                <div v-if="product.skus?.length" class="grid gap-2">
+                  <div v-for="sku in product.skus" :key="sku.id" class="rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong class="text-sm text-fg">{{ sku.name }}</strong>
+                        <small class="block text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.barcode"> · {{ sku.barcode }}</template></small>
+                      </div>
+                      <span class="text-sm font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku)) }}</span>
+                      <DsStatusTag :tone="skuAvailable(sku) ? 'success' : 'warning'">{{ skuAvailable(sku) ? '可售' : '沽清' }}</DsStatusTag>
+                    </div>
+                    <div v-if="canWrite" class="mt-2 flex flex-wrap gap-1">
+                      <Button variant="ghost" size="sm" @click="openSKU(product.id, sku)">编辑</Button>
+                      <Button variant="ghost" size="sm" @click="openOverride(sku)">门店价</Button>
+                      <Button variant="ghost" size="sm" @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</Button>
+                      <Button variant="ghost" size="sm" @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</Button>
+                    </div>
+                  </div>
+                </div>
+                <span v-else class="text-xs text-fg-muted">尚未添加 SKU</span>
+              </TableCell>
+              <TableCell><DsStatusTag :tone="product.status===1 ? 'success' : 'neutral'">{{ statusLabel(product.status) }}</DsStatusTag></TableCell>
+              <TableCell v-if="canWrite">
+                <div class="flex flex-wrap gap-1">
+                  <Button variant="ghost" size="sm" @click="openProduct(product)">编辑</Button>
+                  <Button variant="ghost" size="sm" @click="openSKU(product.id)">添加 SKU</Button>
+                  <Button variant="ghost" size="sm" @click="openBind(product.id)">规格/加料</Button>
+                  <Button variant="ghost" size="sm" @click="toggleStatus('product', product.id, product.status)">{{ product.status===1 ? '停用' : '启用' }}</Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <div v-if="loading && !products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入商品…</div>
+        <div v-else-if="!products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Package :size="18" />还没有商品。先创建分类，再添加商品和 SKU。</div>
+        <footer v-if="productTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
+          <span>共 {{ productTotal }} 个商品 · 第 {{ page }}/{{ productPages }} 页</span>
+          <div class="flex gap-2">
+            <Button variant="outline" size="sm" :disabled="loading||page<=1" @click="page--; load()">上一页</Button>
+            <Button variant="outline" size="sm" :disabled="loading||page>=productPages" @click="page++; load()">下一页</Button>
+          </div>
+        </footer>
+      </div>
     </div>
 
-    <div v-else-if="tab==='specs'" class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>规格组</th><th>选择方式</th><th>规格值</th><th>状态</th><th v-if="canWrite">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="group in specGroups" :key="group.id">
-            <td><strong>{{ group.name }}</strong><div class="muted">{{ group.code }}</div></td>
-            <td>{{ group.selectionMode === 'multiple' ? '多选' : '单选' }} · {{ group.minSelect }}-{{ group.maxSelect }}</td>
-            <td>
-              <div class="tag-list">
-                <span v-for="value in group.values || []" :key="value.id">{{ value.name }}<template v-if="value.status!==1">（停用）</template></span>
+    <div v-else-if="tab==='specs'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>规格组</TableHead>
+            <TableHead>选择方式</TableHead>
+            <TableHead>规格值</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead v-if="canWrite">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="group in specGroups" :key="group.id">
+            <TableCell>
+              <strong class="block text-sm">{{ group.name }}</strong>
+              <div class="text-xs text-fg-muted">{{ group.code }}</div>
+            </TableCell>
+            <TableCell>{{ group.selectionMode === 'multiple' ? '多选' : '单选' }} · {{ group.minSelect }}-{{ group.maxSelect }}</TableCell>
+            <TableCell>
+              <div class="flex flex-wrap gap-1">
+                <Badge v-for="value in group.values || []" :key="value.id" variant="secondary">{{ value.name }}<template v-if="value.status!==1">（停用）</template></Badge>
               </div>
-              <button v-if="canWrite" class="admin-secondary" @click="openSpecValue(group.id)">添加规格值</button>
-            </td>
-            <td><span class="status-pill" :class="{ off: group.status!==1 }">{{ statusLabel(group.status) }}</span></td>
-            <td v-if="canWrite"><div class="row-actions"><button class="admin-secondary" @click="openSpec(group)">编辑</button><button class="admin-secondary" @click="toggleStatus('spec', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</button></div></td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="loading && !specGroups.length" class="admin-empty"><LoaderCircle class="spin" />正在载入规格…</div>
-      <div v-else-if="!specGroups.length" class="admin-empty">还没有规格组。</div>
+              <Button v-if="canWrite" variant="ghost" size="sm" class="mt-1" @click="openSpecValue(group.id)">添加规格值</Button>
+            </TableCell>
+            <TableCell><DsStatusTag :tone="group.status===1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}</DsStatusTag></TableCell>
+            <TableCell v-if="canWrite">
+              <div class="flex flex-wrap gap-1">
+                <Button variant="ghost" size="sm" @click="openSpec(group)">编辑</Button>
+                <Button variant="ghost" size="sm" @click="toggleStatus('spec', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <div v-if="loading && !specGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入规格…</div>
+      <div v-else-if="!specGroups.length" class="px-4 py-12 text-center text-sm text-fg-muted">还没有规格组。</div>
     </div>
 
-    <div v-else-if="tab==='modifiers'" class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>加料组</th><th>可选范围</th><th>加料项</th><th>状态</th><th v-if="canWrite">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="group in modifierGroups" :key="group.id">
-            <td><strong>{{ group.name }}</strong><div class="muted">{{ group.code }}</div></td>
-            <td>{{ group.minSelect }}-{{ group.maxSelect }}{{ group.allowRepeat ? ' · 可重复' : '' }}</td>
-            <td>
-              <div class="sku-list">
-                <div v-for="item in group.modifiers || []" :key="item.id" class="sku-row">
-                  <div><strong>{{ item.name }}</strong><small>{{ item.code }}</small></div>
-                  <span>{{ money(item.priceAmount) }}</span>
-                  <button v-if="canWrite" class="admin-secondary" @click="openModifier(group.id, item)">编辑</button>
-                  <button v-if="canWrite" class="admin-secondary" @click="toggleStatus('modifier', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</button>
+    <div v-else-if="tab==='modifiers'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>加料组</TableHead>
+            <TableHead>可选范围</TableHead>
+            <TableHead>加料项</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead v-if="canWrite">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="group in modifierGroups" :key="group.id">
+            <TableCell>
+              <strong class="block text-sm">{{ group.name }}</strong>
+              <div class="text-xs text-fg-muted">{{ group.code }}</div>
+            </TableCell>
+            <TableCell>{{ group.minSelect }}-{{ group.maxSelect }}{{ group.allowRepeat ? ' · 可重复' : '' }}</TableCell>
+            <TableCell>
+              <div class="grid gap-2">
+                <div v-for="item in group.modifiers || []" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
+                  <div>
+                    <strong class="text-sm">{{ item.name }}</strong>
+                    <small class="block text-xs text-fg-muted">{{ item.code }}</small>
+                  </div>
+                  <span class="text-sm tabular-nums">{{ money(item.priceAmount) }}</span>
+                  <Button v-if="canWrite" variant="ghost" size="sm" @click="openModifier(group.id, item)">编辑</Button>
+                  <Button v-if="canWrite" variant="ghost" size="sm" @click="toggleStatus('modifier', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</Button>
                 </div>
               </div>
-              <button v-if="canWrite" class="admin-secondary" @click="openModifier(group.id)">添加加料</button>
-            </td>
-            <td><span class="status-pill" :class="{ off: group.status!==1 }">{{ statusLabel(group.status) }}</span></td>
-            <td v-if="canWrite"><div class="row-actions"><button class="admin-secondary" @click="openModifierGroup(group)">编辑</button><button class="admin-secondary" @click="toggleStatus('modifierGroup', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</button></div></td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="loading && !modifierGroups.length" class="admin-empty"><LoaderCircle class="spin" />正在载入加料…</div>
-      <div v-else-if="!modifierGroups.length" class="admin-empty">还没有加料组。</div>
-    </div>
-
-    <div v-else-if="tab==='combos'" class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>套餐</th><th>分组与选项</th><th>状态</th><th v-if="canWrite">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="combo in combos" :key="combo.id">
-            <td><strong>{{ combo.name }}</strong><div class="muted">{{ combo.code }}</div></td>
-            <td>
-              <div v-for="group in combo.groups || []" :key="group.id" class="combo-group">
-                <strong>{{ group.name }}</strong><small> {{ group.minSelect }}-{{ group.maxSelect }}</small>
-                <div class="tag-list">
-                  <span v-for="option in group.options || []" :key="option.id">{{ option.skuId }} · {{ money(option.priceDeltaAmount) }}<template v-if="option.isDefault"> · 默认</template></span>
-                </div>
-                <button v-if="canWrite" class="admin-secondary" @click="openComboOption(group.id)">添加选项</button>
-                <button v-if="canWrite" class="admin-secondary" @click="openComboGroup(combo.id, group)">编辑分组</button>
+              <Button v-if="canWrite" variant="ghost" size="sm" class="mt-1" @click="openModifier(group.id)">添加加料</Button>
+            </TableCell>
+            <TableCell><DsStatusTag :tone="group.status===1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}</DsStatusTag></TableCell>
+            <TableCell v-if="canWrite">
+              <div class="flex flex-wrap gap-1">
+                <Button variant="ghost" size="sm" @click="openModifierGroup(group)">编辑</Button>
+                <Button variant="ghost" size="sm" @click="toggleStatus('modifierGroup', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</Button>
               </div>
-              <button v-if="canWrite" class="admin-secondary" @click="openComboGroup(combo.id)">添加分组</button>
-            </td>
-            <td><span class="status-pill" :class="{ off: combo.status!==1 }">{{ statusLabel(combo.status) }}</span></td>
-            <td v-if="canWrite"><div class="row-actions"><button class="admin-secondary" @click="openCombo(combo)">编辑</button><button class="admin-secondary" @click="toggleStatus('combo', combo.id, combo.status)">{{ combo.status===1 ? '停用' : '启用' }}</button></div></td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="loading && !combos.length" class="admin-empty"><LoaderCircle class="spin" />正在载入套餐…</div>
-      <div v-else-if="!combos.length" class="admin-empty">还没有套餐。请先创建类型为套餐的商品，再在这里关联分组和选项。</div>
-      <footer v-if="comboTotal" class="pagination"><span>共 {{ comboTotal }} 个套餐 · 第 {{ page }}/{{ comboPages }} 页</span><div><button :disabled="loading||page<=1" @click="page--; load()">上一页</button><button :disabled="loading||page>=comboPages" @click="page++; load()">下一页</button></div></footer>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <div v-if="loading && !modifierGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入加料…</div>
+      <div v-else-if="!modifierGroups.length" class="px-4 py-12 text-center text-sm text-fg-muted">还没有加料组。</div>
     </div>
 
-    <div v-else class="menu-board">
-      <section class="admin-table-wrap">
-        <header class="subhead"><h2>草稿预览</h2><p class="muted">以下是当前草稿菜单，发布前不会出现在收银台。</p></header>
-        <div v-if="loading && !draft" class="admin-empty"><LoaderCircle class="spin" />正在载入草稿…</div>
-        <div v-else-if="!draftCategories.length" class="admin-empty">草稿中还没有可发布的分类或商品。</div>
-        <div v-else class="draft-tree">
+    <div v-else-if="tab==='combos'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>套餐</TableHead>
+            <TableHead>分组与选项</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead v-if="canWrite">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="combo in combos" :key="combo.id">
+            <TableCell>
+              <strong class="block text-sm">{{ combo.name }}</strong>
+              <div class="text-xs text-fg-muted">{{ combo.code }}</div>
+            </TableCell>
+            <TableCell>
+              <div v-for="group in combo.groups || []" :key="group.id" class="mb-3 last:mb-0">
+                <strong class="text-sm">{{ group.name }}</strong>
+                <small class="text-xs text-fg-muted"> {{ group.minSelect }}-{{ group.maxSelect }}</small>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  <Badge v-for="option in group.options || []" :key="option.id" variant="outline">{{ option.skuId }} · {{ money(option.priceDeltaAmount) }}<template v-if="option.isDefault"> · 默认</template></Badge>
+                </div>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  <Button v-if="canWrite" variant="ghost" size="sm" @click="openComboOption(group.id)">添加选项</Button>
+                  <Button v-if="canWrite" variant="ghost" size="sm" @click="openComboGroup(combo.id, group)">编辑分组</Button>
+                </div>
+              </div>
+              <Button v-if="canWrite" variant="ghost" size="sm" @click="openComboGroup(combo.id)">添加分组</Button>
+            </TableCell>
+            <TableCell><DsStatusTag :tone="combo.status===1 ? 'success' : 'neutral'">{{ statusLabel(combo.status) }}</DsStatusTag></TableCell>
+            <TableCell v-if="canWrite">
+              <div class="flex flex-wrap gap-1">
+                <Button variant="ghost" size="sm" @click="openCombo(combo)">编辑</Button>
+                <Button variant="ghost" size="sm" @click="toggleStatus('combo', combo.id, combo.status)">{{ combo.status===1 ? '停用' : '启用' }}</Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <div v-if="loading && !combos.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入套餐…</div>
+      <div v-else-if="!combos.length" class="px-4 py-12 text-center text-sm text-fg-muted">还没有套餐。请先创建类型为套餐的商品，再在这里关联分组和选项。</div>
+      <footer v-if="comboTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
+        <span>共 {{ comboTotal }} 个套餐 · 第 {{ page }}/{{ comboPages }} 页</span>
+        <div class="flex gap-2">
+          <Button variant="outline" size="sm" :disabled="loading||page<=1" @click="page--; load()">上一页</Button>
+          <Button variant="outline" size="sm" :disabled="loading||page>=comboPages" @click="page++; load()">下一页</Button>
+        </div>
+      </footer>
+    </div>
+
+    <div v-else class="grid gap-4 lg:grid-cols-2">
+      <section class="rounded-ds-lg border border-border bg-surface p-4 shadow-card">
+        <header class="mb-3">
+          <h2 class="m-0 text-base font-semibold">草稿预览</h2>
+          <p class="m-0 mt-1 text-sm text-fg-muted">以下是当前草稿菜单，发布前不会出现在收银台。</p>
+        </header>
+        <div v-if="loading && !draft" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入草稿…</div>
+        <div v-else-if="!draftCategories.length" class="py-10 text-center text-sm text-fg-muted">草稿中还没有可发布的分类或商品。</div>
+        <div v-else class="grid gap-4">
           <article v-for="category in draftCategories" :key="category.id">
-            <strong>{{ category.name }}</strong>
-            <div v-for="product in category.products || []" :key="product.id" class="draft-product">
-              <div>{{ product.name }} · {{ typeLabel(product.productType || 'standard') }}</div>
-              <div class="tag-list">
-                <span v-for="sku in product.skus || []" :key="sku.id">{{ sku.name }} {{ money(sku.finalPriceAmount) }} · {{ sku.available ? '可售' : '沽清' }}</span>
+            <strong class="text-sm">{{ category.name }}</strong>
+            <div v-for="product in category.products || []" :key="product.id" class="mt-2 rounded-ds-md bg-surface-secondary px-3 py-2">
+              <div class="text-sm">{{ product.name }} · {{ typeLabel(product.productType || 'standard') }}</div>
+              <div class="mt-1 flex flex-wrap gap-1">
+                <Badge v-for="sku in product.skus || []" :key="sku.id" variant="secondary">{{ sku.name }} {{ money(sku.finalPriceAmount) }} · {{ sku.available ? '可售' : '沽清' }}</Badge>
               </div>
             </div>
           </article>
         </div>
       </section>
-      <section class="admin-table-wrap">
-        <header class="subhead"><h2>发布记录</h2></header>
-        <table class="admin-table">
-          <thead><tr><th>版本</th><th>发布时间</th><th>发布人</th><th>快照校验</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="item in publications" :key="item.id">
-              <td>第 {{ item.version }} 版</td>
-              <td>{{ formatTime(item.publishedAt) }}</td>
-              <td>{{ item.publishedBy || item.platformPublishedBy || '—' }}</td>
-              <td><small>{{ item.snapshotSha256 }}</small></td>
-              <td><button class="admin-secondary" @click="viewVersion(item.version)">查看</button></td>
-            </tr>
-          </tbody>
-        </table>
-        <div v-if="!publications.length && !loading" class="admin-empty">还没有发布记录。</div>
-        <footer v-if="publicationTotal" class="pagination"><span>共 {{ publicationTotal }} 个版本 · 第 {{ publicationPage }}/{{ publicationPages }} 页</span><div><button :disabled="loading||publicationPage<=1" @click="publicationPage--; load()">上一页</button><button :disabled="loading||publicationPage>=publicationPages" @click="publicationPage++; load()">下一页</button></div></footer>
+      <section class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+        <header class="border-b border-border px-4 py-3">
+          <h2 class="m-0 text-base font-semibold">发布记录</h2>
+        </header>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>版本</TableHead>
+              <TableHead>发布时间</TableHead>
+              <TableHead>发布人</TableHead>
+              <TableHead>快照校验</TableHead>
+              <TableHead class="w-[1%]" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="item in publications" :key="item.id">
+              <TableCell>第 {{ item.version }} 版</TableCell>
+              <TableCell>{{ formatTime(item.publishedAt) }}</TableCell>
+              <TableCell>{{ item.publishedBy || item.platformPublishedBy || '—' }}</TableCell>
+              <TableCell><small class="break-all text-xs text-fg-muted">{{ item.snapshotSha256 }}</small></TableCell>
+              <TableCell><Button variant="ghost" size="sm" @click="viewVersion(item.version)">查看</Button></TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <div v-if="!publications.length && !loading" class="px-4 py-10 text-center text-sm text-fg-muted">还没有发布记录。</div>
+        <footer v-if="publicationTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
+          <span>共 {{ publicationTotal }} 个版本 · 第 {{ publicationPage }}/{{ publicationPages }} 页</span>
+          <div class="flex gap-2">
+            <Button variant="outline" size="sm" :disabled="loading||publicationPage<=1" @click="publicationPage--; load()">上一页</Button>
+            <Button variant="outline" size="sm" :disabled="loading||publicationPage>=publicationPages" @click="publicationPage++; load()">下一页</Button>
+          </div>
+        </footer>
       </section>
     </div>
 
-    <div v-if="historical" class="modal-backdrop" @click.self="historical=null">
-      <div class="modal catalog-modal">
-        <button class="modal-close" type="button" @click="historical=null">×</button>
-        <div class="eyebrow">历史菜单</div>
-        <h2>第 {{ historical.version }} 版（只读）</h2>
-        <p class="muted">这是发布时冻结的快照，不会叠加之后的临时沽清。</p>
-        <pre class="snapshot-view">{{ JSON.stringify(historical.snapshot, null, 2) }}</pre>
-      </div>
-    </div>
+    <Dialog :open="Boolean(historical)" @update:open="(v: boolean) => { if (!v) historical=null }">
+      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>第 {{ historical?.version }} 版（只读）</DialogTitle>
+          <DialogDescription>这是发布时冻结的快照，不会叠加之后的临时沽清。</DialogDescription>
+        </DialogHeader>
+        <pre class="max-h-[60vh] overflow-auto rounded-ds-md bg-surface-secondary p-3 text-xs text-fg">{{ historical ? JSON.stringify(historical.snapshot, null, 2) : '' }}</pre>
+      </DialogContent>
+    </Dialog>
 
-    <div v-if="dialog==='bind' && bindProduct" class="modal-backdrop" @click.self="dialog=null">
-      <div class="modal catalog-modal">
-        <button class="modal-close" type="button" @click="dialog=null">×</button>
-        <div class="eyebrow">商品维护</div>
-        <h2>{{ bindProduct.name }} · 规格与加料</h2>
-        <p class="muted">绑定后需要重新发布菜单，收银台才会看到最新规格和加料。</p>
-        <h3>规格组</h3>
-        <div class="sku-list">
-          <div v-for="group in specGroups.filter((item) => item.status===1)" :key="group.id" class="sku-row">
-            <div><strong>{{ group.name }}</strong><small>{{ group.code }}</small></div>
-            <span v-if="bindProduct.specGroups?.some((item) => item.specGroupId===group.id)" class="status-pill">已绑定</span>
-            <button v-else class="admin-secondary" :disabled="saving" @click="bindSpec(group.id)">绑定</button>
+    <Dialog :open="dialog==='bind' && Boolean(bindProduct)" @update:open="(v: boolean) => { if (!v) dialog=null }">
+      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{{ bindProduct?.name }} · 规格与加料</DialogTitle>
+          <DialogDescription>绑定后需要重新发布菜单，收银台才会看到最新规格和加料。</DialogDescription>
+        </DialogHeader>
+        <h3 class="m-0 text-sm font-semibold">规格组</h3>
+        <div class="grid gap-2">
+          <div v-for="group in specGroups.filter((item) => item.status===1)" :key="group.id" class="flex items-center justify-between gap-2 rounded-ds-md border border-border px-3 py-2">
+            <div>
+              <strong class="text-sm">{{ group.name }}</strong>
+              <small class="block text-xs text-fg-muted">{{ group.code }}</small>
+            </div>
+            <DsStatusTag v-if="bindProduct?.specGroups?.some((item) => item.specGroupId===group.id)" tone="success">已绑定</DsStatusTag>
+            <Button v-else variant="outline" size="sm" :disabled="saving" @click="bindSpec(group.id)">绑定</Button>
           </div>
         </div>
-        <h3>加料组</h3>
-        <div class="sku-list">
-          <div v-for="group in modifierGroups.filter((item) => item.status===1)" :key="group.id" class="sku-row">
-            <div><strong>{{ group.name }}</strong><small>{{ group.code }}</small></div>
-            <span v-if="bindProduct.modifierGroups?.some((item) => item.modifierGroupId===group.id)" class="status-pill">已绑定</span>
-            <button v-else class="admin-secondary" :disabled="saving" @click="bindModifier(group.id)">绑定</button>
+        <h3 class="m-0 text-sm font-semibold">加料组</h3>
+        <div class="grid gap-2">
+          <div v-for="group in modifierGroups.filter((item) => item.status===1)" :key="group.id" class="flex items-center justify-between gap-2 rounded-ds-md border border-border px-3 py-2">
+            <div>
+              <strong class="text-sm">{{ group.name }}</strong>
+              <small class="block text-xs text-fg-muted">{{ group.code }}</small>
+            </div>
+            <DsStatusTag v-if="bindProduct?.modifierGroups?.some((item) => item.modifierGroupId===group.id)" tone="success">已绑定</DsStatusTag>
+            <Button v-else variant="outline" size="sm" :disabled="saving" @click="bindModifier(group.id)">绑定</Button>
           </div>
         </div>
-        <div v-if="error" class="error-box"><AlertTriangle :size="17" />{{ error }}</div>
-        <div class="modal-actions"><button type="button" @click="dialog=null">关闭</button></div>
-      </div>
-    </div>
+        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <DialogFooter>
+          <Button type="button" variant="outline" @click="dialog=null">关闭</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
-    <div v-if="dialog && dialog!=='bind'" class="modal-backdrop">
-      <form class="modal catalog-modal" @submit.prevent="dialog==='category'?saveCategory():dialog==='product'?saveProduct():dialog==='sku'?saveSKU():dialog==='override'?saveOverride():dialog==='spec'?saveSpec():dialog==='specValue'?saveSpecValue():dialog==='modifierGroup'?saveModifierGroup():dialog==='modifier'?saveModifier():dialog==='combo'?saveCombo():dialog==='comboGroup'?saveComboGroup():saveComboOption()">
-        <button class="modal-close" type="button" @click="dialog=null">×</button>
-        <div class="eyebrow">商品维护</div>
-        <h2>
-          <template v-if="dialog==='category'">{{ editingId ? '编辑分类' : '新建分类' }}</template>
-          <template v-else-if="dialog==='product'">{{ editingId ? '编辑商品' : '新建商品' }}</template>
-          <template v-else-if="dialog==='sku'">{{ editingId ? '编辑 SKU' : '新建 SKU' }}</template>
-          <template v-else-if="dialog==='override'">门店售价覆盖</template>
-          <template v-else-if="dialog==='spec'">{{ editingId ? '编辑规格组' : '新建规格组' }}</template>
-          <template v-else-if="dialog==='specValue'">{{ editingId ? '编辑规格值' : '新建规格值' }}</template>
-          <template v-else-if="dialog==='modifierGroup'">{{ editingId ? '编辑加料组' : '新建加料组' }}</template>
-          <template v-else-if="dialog==='modifier'">{{ editingId ? '编辑加料项' : '新建加料项' }}</template>
-          <template v-else-if="dialog==='combo'">{{ editingId ? '编辑套餐' : '新建套餐' }}</template>
-          <template v-else-if="dialog==='comboGroup'">{{ editingId ? '编辑套餐分组' : '新建套餐分组' }}</template>
-          <template v-else>套餐选项</template>
-        </h2>
-
-        <template v-if="dialog==='category'">
-          <label>上级分类
-            <select v-model="categoryForm.parentId">
-              <option value="">无（顶级分类）</option>
-              <option v-for="item in categories.filter((category) => category.id !== editingId)" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
-          </label>
-          <label>编码<input v-model="categoryForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="categoryForm.name" maxlength="128" required></label>
-          <label>说明<input v-model="categoryForm.description" maxlength="500"></label>
-          <label>排序<input v-model="categoryForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='product'">
-          <label>分类
-            <select v-model="productForm.categoryId" required>
-              <option disabled value="">请选择分类</option>
-              <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
-          </label>
-          <label>编码<input v-model="productForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="productForm.name" maxlength="128" required></label>
-          <label>类型
-            <select v-model="productForm.productType">
-              <option value="standard">普通商品</option>
-              <option value="combo">套餐</option>
-            </select>
-          </label>
-          <label>说明<input v-model="productForm.description" maxlength="1000"></label>
-          <label>排序<input v-model="productForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='sku'">
-          <label>编码<input v-model="skuForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="skuForm.name" maxlength="128" required></label>
-          <label>条码<input v-model="skuForm.barcode" maxlength="64"></label>
-          <label>售价（元）<input v-model="skuForm.price" inputmode="decimal" required></label>
-          <label>成本（元，可空）<input v-model="skuForm.cost" inputmode="decimal"></label>
-          <label class="check"><input v-model="skuForm.isDefault" type="checkbox">默认 SKU</label>
-          <label>排序<input v-model="skuForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='override'">
-          <p class="muted">留空并勾选“沿用目录售价”即清除门店售价覆盖。临时沽清请在商品列表中操作，不必重新发布菜单。</p>
-          <label class="check"><input v-model="overrideForm.inheritPrice" type="checkbox">沿用目录售价</label>
-          <label>门店售价（元）<input v-model="overrideForm.price" inputmode="decimal" :disabled="overrideForm.inheritPrice"></label>
-        </template>
-        <template v-else-if="dialog==='spec'">
-          <label>编码<input v-model="specForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="specForm.name" maxlength="128" required></label>
-          <label>选择方式
-            <select v-model="specForm.selectionMode">
-              <option value="single">单选</option>
-              <option value="multiple">多选</option>
-            </select>
-          </label>
-          <label>最少选择<input v-model="specForm.minSelect" inputmode="numeric"></label>
-          <label>最多选择<input v-model="specForm.maxSelect" inputmode="numeric"></label>
-          <label>排序<input v-model="specForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='specValue'">
-          <label>编码<input v-model="specValueForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="specValueForm.name" maxlength="128" required></label>
-          <label>排序<input v-model="specValueForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='modifierGroup'">
-          <label>编码<input v-model="modifierGroupForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="modifierGroupForm.name" maxlength="128" required></label>
-          <label>最少选择<input v-model="modifierGroupForm.minSelect" inputmode="numeric"></label>
-          <label>最多选择<input v-model="modifierGroupForm.maxSelect" inputmode="numeric"></label>
-          <label class="check"><input v-model="modifierGroupForm.allowRepeat" type="checkbox">允许重复选择</label>
-          <label>排序<input v-model="modifierGroupForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='modifier'">
-          <label>编码<input v-model="modifierForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="modifierForm.name" maxlength="128" required></label>
-          <label>加价（元）<input v-model="modifierForm.price" inputmode="decimal" required></label>
-          <label>排序<input v-model="modifierForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else-if="dialog==='combo'">
-          <label>套餐商品
-            <select v-model="comboForm.productId" :disabled="Boolean(editingId)" required>
-              <option disabled value="">请选择类型为套餐的商品</option>
-              <option v-for="item in products.filter((product) => product.productType==='combo')" :key="item.id" :value="item.id">{{ item.name }} · {{ item.code }}</option>
-            </select>
-          </label>
-          <label>编码<input v-model="comboForm.code" maxlength="64" required></label>
-          <label>名称<input v-model="comboForm.name" maxlength="128" required></label>
-        </template>
-        <template v-else-if="dialog==='comboGroup'">
-          <label>名称<input v-model="comboGroupForm.name" maxlength="128" required></label>
-          <label>最少选择<input v-model="comboGroupForm.minSelect" inputmode="numeric"></label>
-          <label>最多选择<input v-model="comboGroupForm.maxSelect" inputmode="numeric"></label>
-          <label>排序<input v-model="comboGroupForm.sortOrder" inputmode="numeric"></label>
-        </template>
-        <template v-else>
-                    <label>选项 SKU
-            <select v-model="comboOptionForm.skuId" required>
-              <option disabled value="">请选择可加入套餐的 SKU</option>
-              <option v-for="sku in products.flatMap((product) => (product.skus || []).map((item) => ({ ...item, productName: product.name })))" :key="sku.id" :value="sku.id">{{ sku.productName }} · {{ sku.name }} · {{ sku.code }}</option>
-            </select>
-          </label>
-          <label>加价（元）<input v-model="comboOptionForm.priceDelta" inputmode="decimal" required></label>
-          <label class="check"><input v-model="comboOptionForm.isDefault" type="checkbox">默认选项</label>
-          <label>排序<input v-model="comboOptionForm.sortOrder" inputmode="numeric"></label>
-        </template>
-
-        <div v-if="error" class="error-box"><AlertTriangle :size="17" />{{ error }}</div>
-        <div class="modal-actions">
-          <button type="button" @click="dialog=null">取消</button>
-          <button class="admin-primary" :disabled="saving">保存</button>
-        </div>
-      </form>
-    </div>
+    <Dialog :open="Boolean(dialog && dialog!=='bind')" @update:open="(v: boolean) => { if (!v) dialog=null }">
+      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <form class="grid gap-4" @submit.prevent="dialog==='category'?saveCategory():dialog==='product'?saveProduct():dialog==='sku'?saveSKU():dialog==='override'?saveOverride():dialog==='spec'?saveSpec():dialog==='specValue'?saveSpecValue():dialog==='modifierGroup'?saveModifierGroup():dialog==='modifier'?saveModifier():dialog==='combo'?saveCombo():dialog==='comboGroup'?saveComboGroup():saveComboOption()">
+          <DialogHeader>
+            <DialogTitle>
+              <template v-if="dialog==='category'">{{ editingId ? '编辑分类' : '新建分类' }}</template>
+              <template v-else-if="dialog==='product'">{{ editingId ? '编辑商品' : '新建商品' }}</template>
+              <template v-else-if="dialog==='sku'">{{ editingId ? '编辑 SKU' : '新建 SKU' }}</template>
+              <template v-else-if="dialog==='override'">门店售价覆盖</template>
+              <template v-else-if="dialog==='spec'">{{ editingId ? '编辑规格组' : '新建规格组' }}</template>
+              <template v-else-if="dialog==='specValue'">{{ editingId ? '编辑规格值' : '新建规格值' }}</template>
+              <template v-else-if="dialog==='modifierGroup'">{{ editingId ? '编辑加料组' : '新建加料组' }}</template>
+              <template v-else-if="dialog==='modifier'">{{ editingId ? '编辑加料项' : '新建加料项' }}</template>
+              <template v-else-if="dialog==='combo'">{{ editingId ? '编辑套餐' : '新建套餐' }}</template>
+              <template v-else-if="dialog==='comboGroup'">{{ editingId ? '编辑套餐分组' : '新建套餐分组' }}</template>
+              <template v-else>套餐选项</template>
+            </DialogTitle>
+          </DialogHeader>
+          <template v-if="dialog==='category'">
+            <div class="grid gap-2">
+              <Label>上级分类</Label>
+              <Select :model-value="categoryForm.parentId || 'none'" @update:model-value="(v) => (categoryForm.parentId = v === 'none' ? '' : String(v ?? ''))">
+                <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">无（顶级分类）</SelectItem>
+                  <SelectItem v-for="item in categories.filter((category) => category.id !== editingId)" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="categoryForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="categoryForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2"><Label>说明</Label><Input v-model="categoryForm.description" maxlength="500" /></div>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="categoryForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='product'">
+            <div class="grid gap-2">
+              <Label>分类</Label>
+              <Select :model-value="productForm.categoryId || undefined" required @update:model-value="(v) => (productForm.categoryId = String(v ?? ''))">
+                <SelectTrigger class="w-full"><SelectValue placeholder="请选择分类" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="productForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="productForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2">
+              <Label>类型</Label>
+              <Select :model-value="productForm.productType" @update:model-value="(v) => (productForm.productType = String(v) as typeof productForm.productType)">
+                <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="standard">普通商品</SelectItem>
+                  <SelectItem value="combo">套餐</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-2"><Label>说明</Label><Input v-model="productForm.description" maxlength="1000" /></div>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="productForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='sku'">
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="skuForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="skuForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2"><Label>条码</Label><Input v-model="skuForm.barcode" maxlength="64" /></div>
+            <div class="grid gap-2"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal" required /></div>
+            <div class="grid gap-2"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" /></div>
+            <label class="flex items-center gap-2 text-sm">
+              <Checkbox :checked="skuForm.isDefault" @update:checked="(v) => (skuForm.isDefault = v === true)" />默认 SKU
+            </label>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="skuForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='override'">
+            <DialogDescription class="p-0">留空并勾选“沿用目录售价”即清除门店售价覆盖。临时沽清请在商品列表中操作，不必重新发布菜单。</DialogDescription>
+            <label class="flex items-center gap-2 text-sm">
+              <Checkbox :checked="overrideForm.inheritPrice" @update:checked="(v) => (overrideForm.inheritPrice = v === true)" />沿用目录售价
+            </label>
+            <div class="grid gap-2"><Label>门店售价（元）</Label><Input v-model="overrideForm.price" inputmode="decimal" :disabled="overrideForm.inheritPrice" /></div>
+          </template>
+          <template v-else-if="dialog==='spec'">
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="specForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="specForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2">
+              <Label>选择方式</Label>
+              <Select :model-value="specForm.selectionMode" @update:model-value="(v) => (specForm.selectionMode = String(v) as typeof specForm.selectionMode)">
+                <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="single">单选</SelectItem>
+                  <SelectItem value="multiple">多选</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-2"><Label>最少选择</Label><Input v-model="specForm.minSelect" inputmode="numeric" /></div>
+            <div class="grid gap-2"><Label>最多选择</Label><Input v-model="specForm.maxSelect" inputmode="numeric" /></div>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="specForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='specValue'">
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="specValueForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="specValueForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="specValueForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='modifierGroup'">
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="modifierGroupForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierGroupForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2"><Label>最少选择</Label><Input v-model="modifierGroupForm.minSelect" inputmode="numeric" /></div>
+            <div class="grid gap-2"><Label>最多选择</Label><Input v-model="modifierGroupForm.maxSelect" inputmode="numeric" /></div>
+            <label class="flex items-center gap-2 text-sm">
+              <Checkbox :checked="modifierGroupForm.allowRepeat" @update:checked="(v) => (modifierGroupForm.allowRepeat = v === true)" />允许重复选择
+            </label>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="modifierGroupForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='modifier'">
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="modifierForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2"><Label>加价（元）</Label><Input v-model="modifierForm.price" inputmode="decimal" required /></div>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="modifierForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else-if="dialog==='combo'">
+            <div class="grid gap-2">
+              <Label>套餐商品</Label>
+              <Select :model-value="comboForm.productId || undefined" :disabled="Boolean(editingId)" required @update:model-value="(v) => (comboForm.productId = String(v ?? ''))">
+                <SelectTrigger class="w-full"><SelectValue placeholder="请选择类型为套餐的商品" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="item in products.filter((product) => product.productType==='combo')" :key="item.id" :value="item.id">{{ item.name }} · {{ item.code }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-2"><Label>编码</Label><Input v-model="comboForm.code" maxlength="64" required /></div>
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="comboForm.name" maxlength="128" required /></div>
+          </template>
+          <template v-else-if="dialog==='comboGroup'">
+            <div class="grid gap-2"><Label>名称</Label><Input v-model="comboGroupForm.name" maxlength="128" required /></div>
+            <div class="grid gap-2"><Label>最少选择</Label><Input v-model="comboGroupForm.minSelect" inputmode="numeric" /></div>
+            <div class="grid gap-2"><Label>最多选择</Label><Input v-model="comboGroupForm.maxSelect" inputmode="numeric" /></div>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="comboGroupForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <template v-else>
+            <div class="grid gap-2">
+              <Label>选项 SKU</Label>
+              <Select :model-value="comboOptionForm.skuId || undefined" required @update:model-value="(v) => (comboOptionForm.skuId = String(v ?? ''))">
+                <SelectTrigger class="w-full"><SelectValue placeholder="请选择可加入套餐的 SKU" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="sku in products.flatMap((product) => (product.skus || []).map((item) => ({ ...item, productName: product.name })))" :key="sku.id" :value="sku.id">{{ sku.productName }} · {{ sku.name }} · {{ sku.code }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-2"><Label>加价（元）</Label><Input v-model="comboOptionForm.priceDelta" inputmode="decimal" required /></div>
+            <label class="flex items-center gap-2 text-sm">
+              <Checkbox :checked="comboOptionForm.isDefault" @update:checked="(v) => (comboOptionForm.isDefault = v === true)" />默认选项
+            </label>
+            <div class="grid gap-2"><Label>排序</Label><Input v-model="comboOptionForm.sortOrder" inputmode="numeric" /></div>
+          </template>
+          <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+          <DialogFooter>
+            <Button type="button" variant="outline" @click="dialog=null">取消</Button>
+            <Button type="submit" :disabled="saving">保存</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   </section>
 </template>
+

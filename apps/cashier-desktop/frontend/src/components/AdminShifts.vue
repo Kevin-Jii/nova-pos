@@ -232,10 +232,10 @@ onMounted(() => { void load(1) })
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="grid gap-2">
           <Label>状态</Label>
-          <Select :model-value="statusFilter" :disabled="loading" @update:model-value="(v) => { statusFilter = String(v ?? ''); load(1) }">
+          <Select :model-value="statusFilter || 'all'" :disabled="loading" @update:model-value="(v) => { statusFilter = v === 'all' ? '' : String(v ?? ''); load(1) }">
             <SelectTrigger class="w-[160px]"><SelectValue placeholder="全部班次" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="">全部班次</SelectItem>
+              <SelectItem value="all">全部班次</SelectItem>
               <SelectItem value="open">开放中</SelectItem>
               <SelectItem value="closed">已关班</SelectItem>
             </SelectContent>
