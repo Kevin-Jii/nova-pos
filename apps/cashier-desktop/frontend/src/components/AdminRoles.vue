@@ -110,8 +110,11 @@ async function saveProfile() {
   notice.value = ''
   await save(async () => {
     selected.value = await desktop.updateAdminRole(selected.value!.id, { name: form.name.trim(), dataScope: form.dataScope })
-    await load(); notice.value = '角色资料已更新'
-    if (maybeInvalidate(selected.value)) { closeDialog(); emit('session-invalidated') }
+    const invalidate = maybeInvalidate(selected.value)
+    closeDialog()
+    await load()
+    notice.value = '角色资料已更新'
+    if (invalidate) emit('session-invalidated')
   })
 }
 async function savePermissions() {
@@ -120,8 +123,11 @@ async function savePermissions() {
   notice.value = ''
   await save(async () => {
     selected.value = await desktop.replaceAdminRolePermissions(targetID, form.permissionIds)
-    await load(); await loadMembers(targetID, members.value.page); notice.value = '权限已更新，相关会话已失效'
-    if (maybeInvalidate(selected.value)) { closeDialog(); emit('session-invalidated') }
+    const invalidate = maybeInvalidate(selected.value)
+    closeDialog()
+    await load()
+    notice.value = '权限已更新，相关会话已失效'
+    if (invalidate) emit('session-invalidated')
   })
 }
 async function toggleStatus(role: AdminRoleDetailDTO) {
