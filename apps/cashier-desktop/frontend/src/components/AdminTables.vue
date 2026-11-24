@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { AlertTriangle, Armchair, LoaderCircle, Plus, QrCode, RefreshCw } from '@lucide/vue'
 import QRCode from 'qrcode'
@@ -157,88 +166,109 @@ onUnmounted(() => stopQRProgress?.())
 </script>
 
 <template>
-  <section class="admin-page">
-    <header class="admin-heading">
+  <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
+    <header class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <div class="eyebrow">{{ storeName || '当前门店' }}</div>
-        <h1>桌台</h1>
-        <p>这里维护区域和桌台。每张桌对应一张桌码，扫码菜单和收银台用的是同一套已发布菜单。</p>
+        <h1 class="m-0 text-2xl font-semibold tracking-tight">桌台</h1>
+        <p class="mt-1 mb-0 text-sm text-fg-secondary">这里维护区域和桌台。每张桌对应一张桌码，扫码菜单和收银台用的是同一套已发布菜单。</p>
       </div>
-      <div class="row-actions">
-        <button class="admin-secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</button>
-        <button v-if="canManage" class="admin-secondary" :disabled="saving" @click="openArea"><Plus :size="16" />新建区域</button>
-        <button v-if="canManage" class="admin-primary" :disabled="saving" @click="openTable"><Plus :size="16" />新建桌台</button>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</Button>
+        <Button v-if="canManage" variant="outline" :disabled="saving" @click="openArea"><Plus :size="16" />新建区域</Button>
+        <Button v-if="canManage" :disabled="saving" @click="openTable"><Plus :size="16" />新建桌台</Button>
       </div>
     </header>
-
-    <div v-if="notice" class="admin-notice">{{ notice }}</div>
-    <div v-if="error" class="error-box"><AlertTriangle :size="17" />{{ error }}</div>
-    <p v-if="!canManage" class="muted">当前账号可以查看桌台和桌码。新建区域或桌台需要桌台维护权限。</p>
-
-    <div class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>桌台</th><th>区域</th><th>人数</th><th>状态</th><th>桌码</th></tr></thead>
-        <tbody>
-          <tr v-for="table in tables" :key="table.id">
-            <td>
-              <div class="user-cell">
-                <span><Armchair :size="16" /></span>
-                <div><strong>{{ table.name }}</strong><small>{{ table.code }}</small></div>
+    <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
+    <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+    <p v-if="!canManage" class="m-0 text-sm text-fg-muted">当前账号可以查看桌台和桌码。新建区域或桌台需要桌台维护权限。</p>
+    <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>桌台</TableHead>
+            <TableHead>区域</TableHead>
+            <TableHead>人数</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead>桌码</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="table in tables" :key="table.id">
+            <TableCell>
+              <div class="flex items-center gap-2.5">
+                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Armchair :size="16" /></span>
+                <div>
+                  <strong class="block text-sm text-fg">{{ table.name }}</strong>
+                  <small class="text-xs text-fg-muted">{{ table.code }}</small>
+                </div>
               </div>
-            </td>
-            <td><span class="kind-chip" :class="areaKind(table.areaId)">{{ areaNameOf(table.areaId) }}</span></td>
-            <td>{{ table.capacity }} 人</td>
-            <td><span class="status-pill" :class="{ off: table.status !== 1 }">{{ table.status === 1 ? '使用中' : '已停用' }}</span></td>
-            <td>
-              <div v-if="codes[table.id]" class="table-qr">
-                <img :src="codes[table.id]" :alt="`${table.code} 桌码`" />
-                <button :disabled="Boolean(qrSave)" @click="download(table)">{{ qrSave?.name === (table.name || table.code) ? '保存中' : '下载' }}</button>
+            </TableCell>
+            <TableCell><Badge variant="secondary">{{ areaNameOf(table.areaId) }}</Badge></TableCell>
+            <TableCell>{{ table.capacity }} 人</TableCell>
+            <TableCell>
+              <DsStatusTag :tone="table.status === 1 ? 'success' : 'neutral'">{{ table.status === 1 ? '使用中' : '已停用' }}</DsStatusTag>
+            </TableCell>
+            <TableCell>
+              <div v-if="codes[table.id]" class="flex items-center gap-3">
+                <img :src="codes[table.id]" :alt="`${table.code} 桌码`" class="h-14 w-14 rounded-ds-sm border border-border bg-white object-contain" />
+                <Button variant="outline" size="sm" :disabled="Boolean(qrSave)" @click="download(table)">{{ qrSave?.name === (table.name || table.code) ? '保存中' : '下载' }}</Button>
               </div>
-              <span v-else class="muted">尚未生成</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="loading && !tables.length" class="admin-empty"><LoaderCircle class="spin" />正在载入桌台…</div>
-      <div v-else-if="!tables.length" class="admin-empty"><QrCode :size="18" />还没有桌台。选择大厅、包厢或打包后，系统会按顺序生成名称和桌码。</div>
+              <span v-else class="text-xs text-fg-muted">尚未生成</span>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <div v-if="loading && !tables.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入桌台…</div>
+      <div v-else-if="!tables.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><QrCode :size="18" />还没有桌台。选择大厅、包厢或打包后，系统会按顺序生成名称和桌码。</div>
     </div>
-
-    <div v-if="qrSave" class="modal-backdrop">
-      <div class="modal qr-save-modal">
-        <div class="eyebrow">保存桌码</div>
-        <h2>{{ qrSave.name }}</h2>
-        <p class="muted">{{ qrSave.label }}</p>
-        <div class="qr-progress" role="progressbar" :aria-valuenow="qrSave.percent" aria-valuemin="0" aria-valuemax="100">
-          <span :style="{ width: `${qrSave.percent}%` }"></span>
+    <Dialog :open="Boolean(qrSave)" @update:open="() => {}">
+      <DialogContent class="sm:max-w-sm [&>button]:hidden">
+        <DialogHeader>
+          <DialogTitle>保存桌码 · {{ qrSave?.name }}</DialogTitle>
+          <DialogDescription>{{ qrSave?.label }}</DialogDescription>
+        </DialogHeader>
+        <div class="h-2 overflow-hidden rounded-full bg-surface-secondary" role="progressbar" :aria-valuenow="qrSave?.percent" aria-valuemin="0" aria-valuemax="100">
+          <div class="h-full bg-primary transition-[width]" :style="{ width: `${qrSave?.percent ?? 0}%` }" />
         </div>
-        <strong>{{ qrSave.percent }}%</strong>
-      </div>
-    </div>
-
-    <div v-if="dialog" class="modal-backdrop">
-      <form class="modal" @submit.prevent="dialog === 'area' ? saveArea() : saveTable()">
-        <button class="modal-close" type="button" @click="dialog = null">×</button>
-        <div class="eyebrow">桌台维护</div>
-        <h2>{{ dialog === 'area' ? '新建区域' : '新建桌台' }}</h2>
-        <template v-if="dialog === 'area'">
-          <label>编码<input v-model="areaCode" maxlength="64" required placeholder="例如 hall"></label>
-          <label>名称<input v-model="areaName" maxlength="128" required placeholder="例如 大厅"></label>
-        </template>
-        <template v-else>
-          <p class="muted">选择类型后，名称和编码自动生成，例如大厅-1、包厢1、打包-1。</p>
-          <div class="mode-switch kinds">
-            <button type="button" class="hall" :class="{ active: tableKind === 'hall' }" @click="chooseKind('hall')">大厅</button>
-            <button type="button" class="room" :class="{ active: tableKind === 'room' }" @click="chooseKind('room')">包厢</button>
-            <button type="button" class="pack" :class="{ active: tableKind === 'pack' }" @click="chooseKind('pack')">打包</button>
-          </div>
-          <label>容纳人数<input v-model="tableCapacity" inputmode="numeric" required></label>
-        </template>
-        <div v-if="error" class="error-box"><AlertTriangle :size="17" />{{ error }}</div>
-        <div class="modal-actions">
-          <button type="button" @click="dialog = null">取消</button>
-          <button class="admin-primary" :disabled="saving">保存</button>
-        </div>
-      </form>
-    </div>
+        <strong class="text-sm tabular-nums text-fg">{{ qrSave?.percent }}%</strong>
+      </DialogContent>
+    </Dialog>
+    <Dialog :open="Boolean(dialog)" @update:open="(v: boolean) => { if (!v) dialog = null }">
+      <DialogContent class="sm:max-w-md">
+        <form class="grid gap-4" @submit.prevent="dialog === 'area' ? saveArea() : saveTable()">
+          <DialogHeader>
+            <DialogTitle>{{ dialog === 'area' ? '新建区域' : '新建桌台' }}</DialogTitle>
+            <DialogDescription v-if="dialog !== 'area'">选择类型后，名称和编码自动生成，例如大厅-1、包厢1、打包-1。</DialogDescription>
+          </DialogHeader>
+          <template v-if="dialog === 'area'">
+            <div class="grid gap-2">
+              <Label>编码</Label>
+              <Input v-model="areaCode" maxlength="64" required placeholder="例如 hall" />
+            </div>
+            <div class="grid gap-2">
+              <Label>名称</Label>
+              <Input v-model="areaName" maxlength="128" required placeholder="例如 大厅" />
+            </div>
+          </template>
+          <template v-else>
+            <div class="flex gap-2">
+              <Button type="button" class="flex-1" :variant="tableKind === 'hall' ? 'default' : 'outline'" @click="chooseKind('hall')">大厅</Button>
+              <Button type="button" class="flex-1" :variant="tableKind === 'room' ? 'default' : 'outline'" @click="chooseKind('room')">包厢</Button>
+              <Button type="button" class="flex-1" :variant="tableKind === 'pack' ? 'default' : 'outline'" @click="chooseKind('pack')">打包</Button>
+            </div>
+            <div class="grid gap-2">
+              <Label>容纳人数</Label>
+              <Input v-model="tableCapacity" inputmode="numeric" required />
+            </div>
+          </template>
+          <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+          <DialogFooter>
+            <Button type="button" variant="outline" @click="dialog = null">取消</Button>
+            <Button type="submit" :disabled="saving">保存</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   </section>
 </template>
+

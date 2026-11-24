@@ -1,0 +1,16 @@
+:root {
+  /* =========================
+     Nova POS - Brand (shared across themes)
+     Visual mix (guidance, not pixel math):
+     white 60% / light gray 25% / blue 10% / status 5%
+     Semantic colors live in src/design-system/themes/*.ts
+  ========================= */
+  --nova-brand-950: #0B1730;
+  --nova-brand-900: #102347;
+  --nova-brand-800: #173B70;
+  --nova-brand-700: #1D4ED8;
+  --nova-brand-600: #2563EB;
+  --nova-brand-500: #3B82F6;
+  --nova-brand-400: #60A5FA;
+  --nova-brand-100: #DBEAFE;
+}

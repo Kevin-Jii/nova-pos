@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DsStatusTag } from '@/design-system/components'
+import { Textarea } from '@/components/ui/textarea'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ArrowRightLeft, Clock3, LoaderCircle, RefreshCw, WalletCards, X } from '@lucide/vue'
 import ShiftHandover from './ShiftHandover.vue'
@@ -155,121 +165,170 @@ onMounted(() => { void load(1) })
 </script>
 
 <template>
-  <section class="admin-page shift-page">
-    <div class="admin-heading">
+  <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <div class="eyebrow">门店管理 / 班次</div>
-        <h1>班次与交接班</h1>
-        <p v-if="storeName">正在查看 {{ storeName }} 的当前班次、历史记录和现金核对。</p>
-        <p v-else>查询当前开放班次与历史，登记支出和缴款，并在关班时核对预期现金与实盘差异。</p>
+        <h1 class="m-0 text-2xl font-semibold tracking-tight">班次与交接班</h1>
+        <p v-if="storeName" class="mt-1 mb-0 text-sm text-fg-secondary">正在查看 {{ storeName }} 的当前班次、历史记录和现金核对。</p>
+        <p v-else class="mt-1 mb-0 text-sm text-fg-secondary">查询当前开放班次与历史，登记支出和缴款，并在关班时核对预期现金与实盘差异。</p>
       </div>
-      <button class="admin-primary ghost" :disabled="loading || isPlatform || !storeReady" @click="load(page.page)"><RefreshCw :size="16" :class="{ spin: loading }"/>刷新</button>
+      <Button variant="outline" :disabled="loading || isPlatform || !storeReady" @click="load(page.page)">
+        <RefreshCw :size="16" :class="{ 'animate-spin': loading }"/>刷新
+      </Button>
     </div>
-
-    <div v-if="isPlatform" class="error-box"><AlertTriangle :size="17"/>{{ platformMessage }}</div>
-    <div v-else-if="!storeReady" class="error-box"><AlertTriangle :size="17"/>请先选择门店后再查看班次。</div>
-    <div v-else-if="error" class="error-box"><AlertTriangle :size="17"/>{{ error }}</div>
-    <div v-if="notice" class="notice-box">{{ notice }}</div>
-
+    <Alert v-if="isPlatform" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ platformMessage }}</AlertDescription></Alert>
+    <Alert v-else-if="!storeReady" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>请先选择门店后再查看班次。</AlertDescription></Alert>
+    <Alert v-else-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+    <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <template v-if="!isPlatform && storeReady">
-      <div v-if="currentOpen" class="shift-hero">
+      <div v-if="currentOpen" class="flex flex-wrap items-center justify-between gap-4 rounded-ds-lg border border-primary/20 bg-primary-subtle p-5">
         <div>
-          <div class="eyebrow">{{ currentOpen.id === currentShiftId ? '我的当前班次' : '开放班次' }}</div>
-          <h2>{{ currentOpen.shiftNo }}</h2>
-          <p>开班时间 {{ formatTime(currentOpen.openedAt) }} · 备用金 {{ money(currentOpen.openingFloatAmount) }}</p>
+          <p class="m-0 text-xs font-medium text-primary">{{ currentOpen.id === currentShiftId ? '我的当前班次' : '开放班次' }}</p>
+          <h2 class="m-0 mt-1 text-xl font-semibold text-fg">{{ currentOpen.shiftNo }}</h2>
+          <p class="m-0 mt-1 text-sm text-fg-secondary">开班时间 {{ formatTime(currentOpen.openedAt) }} · 备用金 {{ money(currentOpen.openingFloatAmount) }}</p>
         </div>
-        <strong>{{ money(detail && detail.id === currentOpen.id ? expectedCents : (currentOpen.expectedCashAmount ?? currentOpen.openingFloatAmount)) }}<small>预期现金</small></strong>
+        <div class="text-right">
+          <p class="m-0 text-amount-lg text-fg tabular-nums">{{ money(detail && detail.id === currentOpen.id ? expectedCents : (currentOpen.expectedCashAmount ?? currentOpen.openingFloatAmount)) }}</p>
+          <p class="m-0 mt-1 text-xs text-fg-muted">预期现金</p>
+        </div>
       </div>
-      <div v-else class="shift-hero empty">
+      <div v-else class="flex items-center gap-3 rounded-ds-lg border border-dashed border-border bg-surface p-5 text-fg-secondary">
         <WalletCards :size="22"/>
-        <div><strong>当前没有开放班次</strong><p>可在收银台开班。开班后即可在此登记支出、缴款并关班核对。</p></div>
+        <div>
+          <strong class="block text-fg">当前没有开放班次</strong>
+          <p class="m-0 mt-1 text-sm">可在收银台开班。开班后即可在此登记支出、缴款并关班核对。</p>
+        </div>
       </div>
-
-      <div v-if="detail" class="shift-summary">
-        <article><span>备用金</span><strong>{{ money(detail.summary.openingFloatAmount) }}</strong></article>
-        <article><span>现金收入</span><strong>{{ money(detail.summary.cashSalesAmount + detail.summary.cashInAmount) }}</strong></article>
-        <article><span>现金退款</span><strong>{{ money(detail.summary.cashRefundAmount) }}</strong></article>
-        <article><span>支出</span><strong>{{ money(detail.summary.cashOutAmount) }}</strong></article>
-        <article><span>缴款</span><strong>{{ money(detail.summary.cashDropAmount) }}</strong></article>
-        <article><span>预期现金</span><strong>{{ money(detail.summary.expectedCashAmount) }}</strong></article>
-        <article v-if="detail.status === 'closed'">
-          <span>实盘 / 差异</span>
-          <strong :class="{ over: (detail.varianceAmount ?? 0) > 0, short: (detail.varianceAmount ?? 0) < 0 }">{{ money(detail.actualCashAmount) }} · {{ varianceText(detail.varianceAmount ?? 0) }}</strong>
+      <div v-if="detail" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
+          <span class="text-xs text-fg-muted">备用金</span>
+          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.openingFloatAmount) }}</strong>
+        </article>
+        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
+          <span class="text-xs text-fg-muted">现金收入</span>
+          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashSalesAmount + detail.summary.cashInAmount) }}</strong>
+        </article>
+        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
+          <span class="text-xs text-fg-muted">现金退款</span>
+          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashRefundAmount) }}</strong>
+        </article>
+        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
+          <span class="text-xs text-fg-muted">支出</span>
+          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashOutAmount) }}</strong>
+        </article>
+        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
+          <span class="text-xs text-fg-muted">缴款</span>
+          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashDropAmount) }}</strong>
+        </article>
+        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
+          <span class="text-xs text-fg-muted">预期现金</span>
+          <strong class="mt-1 block text-amount text-fg">{{ money(detail.summary.expectedCashAmount) }}</strong>
+        </article>
+        <article v-if="detail.status === 'closed'" class="rounded-ds-md border border-border bg-surface p-3 shadow-card sm:col-span-2">
+          <span class="text-xs text-fg-muted">实盘 / 差异</span>
+          <strong class="mt-1 block text-sm tabular-nums" :class="(detail.varianceAmount ?? 0) > 0 ? 'text-warning' : (detail.varianceAmount ?? 0) < 0 ? 'text-danger' : 'text-fg'">{{ money(detail.actualCashAmount) }} · {{ varianceText(detail.varianceAmount ?? 0) }}</strong>
         </article>
       </div>
-
-      <div class="admin-toolbar compact">
-        <label>状态
-          <select v-model="statusFilter" :disabled="loading" @change="load(1)">
-            <option value="">全部班次</option>
-            <option value="open">开放中</option>
-            <option value="closed">已关班</option>
-          </select>
-        </label>
-        <div class="row-actions" v-if="detail?.status === 'open'">
-          <button v-if="canManageCash" :disabled="saving" @click="openMovement('payout')">登记支出</button>
-          <button v-if="canManageCash" :disabled="saving" @click="openMovement('drop')">登记缴款</button>
-          <button v-if="canClose" class="admin-primary" :disabled="saving" @click="openHandover">关班核对</button>
-          <button v-if="canClose" :disabled="saving" @click="openHandover"><ArrowRightLeft :size="15"/>交班给同事</button>
-          <span v-else-if="!canClose" class="muted">当前账号没有关班权限。</span>
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="grid gap-2">
+          <Label>状态</Label>
+          <Select :model-value="statusFilter" :disabled="loading" @update:model-value="(v) => { statusFilter = String(v ?? ''); load(1) }">
+            <SelectTrigger class="w-[160px]"><SelectValue placeholder="全部班次" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">全部班次</SelectItem>
+              <SelectItem value="open">开放中</SelectItem>
+              <SelectItem value="closed">已关班</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div v-if="detail?.status === 'open'" class="flex flex-wrap items-center gap-2">
+          <Button v-if="canManageCash" variant="outline" :disabled="saving" @click="openMovement('payout')">登记支出</Button>
+          <Button v-if="canManageCash" variant="outline" :disabled="saving" @click="openMovement('drop')">登记缴款</Button>
+          <Button v-if="canClose" :disabled="saving" @click="openHandover">关班核对</Button>
+          <Button v-if="canClose" variant="outline" :disabled="saving" @click="openHandover"><ArrowRightLeft :size="15"/>交班给同事</Button>
+          <span v-else-if="!canClose" class="text-sm text-fg-muted">当前账号没有关班权限。</span>
         </div>
       </div>
-
-      <div class="shift-columns">
-        <div class="admin-table-wrap compact">
-          <table class="admin-table">
-            <thead><tr><th>班次</th><th>状态</th><th>开班时间</th><th>备用金</th><th>预期现金</th><th>差异</th></tr></thead>
-            <tbody>
-              <tr v-for="item in page.items" :key="item.id" :class="{ active: detail?.id === item.id }" @click="openDetail(item.id)">
-                <td><strong>{{ item.shiftNo }}</strong></td>
-                <td><span class="status-pill" :class="{ off: item.status !== 'open' }">{{ statusLabel(item.status) }}</span></td>
-                <td>{{ formatTime(item.openedAt) }}</td>
-                <td>{{ money(item.openingFloatAmount) }}</td>
-                <td>{{ money(item.expectedCashAmount ?? item.openingFloatAmount) }}</td>
-                <td>{{ item.status === 'closed' ? varianceText(item.varianceAmount ?? 0) : '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="loading && !page.items.length" class="admin-empty"><LoaderCircle class="spin"/>正在载入班次…</div>
-          <div v-else-if="!page.items.length" class="admin-empty"><Clock3/>暂无班次记录</div>
-          <div v-if="page.total > page.pageSize" class="pager">
-            <button :disabled="page.page <= 1 || loading" @click="load(page.page - 1)">上一页</button>
-            <span>{{ page.page }} / {{ totalPages }}</span>
-            <button :disabled="page.page >= totalPages || loading" @click="load(page.page + 1)">下一页</button>
+      <div class="grid gap-4 lg:grid-cols-2">
+        <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>班次</TableHead>
+                <TableHead>状态</TableHead>
+                <TableHead>开班时间</TableHead>
+                <TableHead>备用金</TableHead>
+                <TableHead>预期现金</TableHead>
+                <TableHead>差异</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="item in page.items" :key="item.id" class="cursor-pointer" :class="detail?.id === item.id ? 'bg-primary-subtle' : ''" @click="openDetail(item.id)">
+                <TableCell><strong>{{ item.shiftNo }}</strong></TableCell>
+                <TableCell><DsStatusTag :tone="item.status === 'open' ? 'success' : 'neutral'">{{ statusLabel(item.status) }}</DsStatusTag></TableCell>
+                <TableCell>{{ formatTime(item.openedAt) }}</TableCell>
+                <TableCell class="tabular-nums">{{ money(item.openingFloatAmount) }}</TableCell>
+                <TableCell class="tabular-nums">{{ money(item.expectedCashAmount ?? item.openingFloatAmount) }}</TableCell>
+                <TableCell class="tabular-nums">{{ item.status === 'closed' ? varianceText(item.varianceAmount ?? 0) : '—' }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+          <div v-if="loading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入班次…</div>
+          <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted"><Clock3/>暂无班次记录</div>
+          <div v-if="page.total > page.pageSize" class="flex items-center justify-between border-t border-border px-3 py-2 text-sm">
+            <Button variant="outline" size="sm" :disabled="page.page <= 1 || loading" @click="load(page.page - 1)">上一页</Button>
+            <span class="text-fg-muted">{{ page.page }} / {{ totalPages }}</span>
+            <Button variant="outline" size="sm" :disabled="page.page >= totalPages || loading" @click="load(page.page + 1)">下一页</Button>
           </div>
         </div>
-
-        <div class="admin-table-wrap compact">
-          <table class="admin-table">
-            <thead><tr><th>时间</th><th>类型</th><th>金额</th><th>说明</th></tr></thead>
-            <tbody>
-              <tr v-for="movement in detail?.movements || []" :key="movement.id">
-                <td>{{ formatTime(movement.occurredAt) }}</td>
-                <td>{{ movementLabel(movement.movementType) }}</td>
-                <td :class="{ short: movement.amount < 0 }">{{ money(movement.amount) }}</td>
-                <td>{{ movement.reason || '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="!detail" class="admin-empty"><Clock3/>请选择一个班次查看流水</div>
-          <div v-else-if="!detail.movements.length" class="admin-empty">该班次还没有现金流水</div>
+        <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>时间</TableHead>
+                <TableHead>类型</TableHead>
+                <TableHead>金额</TableHead>
+                <TableHead>说明</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="movement in detail?.movements || []" :key="movement.id">
+                <TableCell>{{ formatTime(movement.occurredAt) }}</TableCell>
+                <TableCell>{{ movementLabel(movement.movementType) }}</TableCell>
+                <TableCell class="tabular-nums" :class="movement.amount < 0 ? 'text-danger' : 'text-fg'">{{ money(movement.amount) }}</TableCell>
+                <TableCell>{{ movement.reason || '—' }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+          <div v-if="!detail" class="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted"><Clock3/>请选择一个班次查看流水</div>
+          <div v-else-if="!detail.movements.length" class="px-4 py-10 text-center text-sm text-fg-muted">该班次还没有现金流水</div>
         </div>
       </div>
     </template>
-
-    <div v-if="dialog === 'payout' || dialog === 'drop'" class="modal-backdrop">
-      <form class="modal admin-modal" @submit.prevent="submitMovement">
-        <button type="button" class="modal-close" @click="closeDialog"><X :size="20"/></button>
-        <div class="eyebrow">当班现金</div>
-        <h2>{{ dialog === 'drop' ? '登记缴款' : '登记支出' }}</h2>
-        <p class="muted">金额以元录入，保存为分，并计入关班时的预期现金。</p>
-        <label>金额（元）<input v-model="movementForm.amount" inputmode="decimal" required placeholder="0.00"></label>
-        <div v-if="movementForm.amount && movementAmount === null" class="field-error">请输入最多两位小数的有效金额</div>
-        <label>原因<textarea v-model="movementForm.reason" required maxlength="500" rows="3" placeholder="请填写原因，便于交接核对"></textarea></label>
-        <div class="modal-actions"><button type="button" @click="closeDialog">取消</button><button class="admin-primary" :disabled="saving || movementAmount === null || movementAmount <= 0 || !movementForm.reason.trim()">保存</button></div>
-      </form>
-    </div>
-
+    <Dialog :open="dialog === 'payout' || dialog === 'drop'" @update:open="(v: boolean) => { if (!v) closeDialog() }">
+      <DialogContent class="sm:max-w-md">
+        <form class="grid gap-4" @submit.prevent="submitMovement">
+          <DialogHeader>
+            <DialogTitle>{{ dialog === 'drop' ? '登记缴款' : '登记支出' }}</DialogTitle>
+            <DialogDescription>金额以元录入，保存为分，并计入关班时的预期现金。</DialogDescription>
+          </DialogHeader>
+          <div class="grid gap-2">
+            <Label>金额（元）</Label>
+            <Input v-model="movementForm.amount" inputmode="decimal" required placeholder="0.00" />
+            <p v-if="movementForm.amount && movementAmount === null" class="text-sm text-danger">请输入最多两位小数的有效金额</p>
+          </div>
+          <div class="grid gap-2">
+            <Label>原因</Label>
+            <Textarea v-model="movementForm.reason" required maxlength="500" rows="3" placeholder="请填写原因，便于交接核对" />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" @click="closeDialog">取消</Button>
+            <Button type="submit" :disabled="saving || movementAmount === null || movementAmount <= 0 || !movementForm.reason.trim()">保存</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
     <ShiftHandover :open="showHandover" :shift="detail" @close="showHandover = false" @completed="onHandoverCompleted" />
   </section>
 </template>
+

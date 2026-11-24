@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DsStatusTag } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, UserRoundCog, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
@@ -60,20 +69,167 @@ onMounted(() => { void load(1); void loadOptions() })
 </script>
 
 <template>
-  <section class="admin-page">
-    <div class="admin-heading"><div><div class="eyebrow">组织管理 / 员工</div><h1>员工管理</h1><p>{{ tenantName ? `正在管理 ${tenantName} 的员工账号、角色与门店。` : '维护租户员工账号、访问角色与可用门店。' }}</p></div><button v-if="can('user.create')" class="admin-primary" :disabled="saving || optionsLoading || tenantReady!==true || tenantDisabled" @click="createUser"><Plus :size="17"/>创建员工</button></div>
-    <div class="admin-toolbar"><div class="search-box"><Search :size="18"/><input v-model="keyword" placeholder="搜索用户名、姓名或手机号"></div><select v-model.number="status"><option :value="0">全部状态</option><option :value="1">已启用</option><option :value="2">已停用</option></select><button class="icon-button" title="刷新" :disabled="listLoading" @click="load()"><RefreshCw :size="18" :class="{spin:listLoading}"/></button></div>
-    <div v-if="tenantReady!==true" class="admin-alert error-box"><AlertTriangle :size="17"/>请先在右上角选择要管理的租户，然后即可查看和创建员工。</div>
-    <div v-else-if="tenantDisabled" class="admin-alert error-box"><AlertTriangle :size="17"/>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理员工。</div>
-    <div v-if="error" class="admin-alert error-box"><AlertTriangle :size="17"/>{{ error }}<button @click="error=''">×</button></div><div v-if="notice" class="admin-notice">{{ notice }}</div>
-    <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>员工</th><th>状态</th><th>角色</th><th>门店</th><th>最近登录</th><th></th></tr></thead><tbody><tr v-for="user in page.items" :key="user.id"><td><div class="user-cell"><span>{{ user.displayName.slice(0,2).toUpperCase() }}</span><div><strong>{{ user.displayName }}</strong><small>@{{ user.username }}<template v-if="user.phone"> · {{ user.phone }}</template></small></div></div></td><td><span class="status-pill" :class="{off:user.status!==1}">{{ user.status===1?'已启用':'已停用' }}</span></td><td><div class="tag-list"><span v-for="role in user.roles" :key="role.id">{{ role.name }}</span><em v-if="!user.roles.length">未分配</em></div></td><td><div class="tag-list"><span v-for="store in user.stores.slice(0,2)" :key="store.id">{{ store.name }}</span><em v-if="user.stores.length>2">+{{ user.stores.length-2 }}</em><em v-if="!user.stores.length">未分配</em></div></td><td>{{ user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : '尚未登录' }}</td><td><div class="row-actions"><button v-if="can('user.update') || can('user.role.assign') || can('user.store.assign')" @click="editUser(user)"><UserRoundCog :size="15"/>管理</button><button v-if="can('user.password.reset')" @click="passwordUser(user)"><KeyRound :size="15"/>密码</button><button v-if="can('user.disable')" :disabled="user.id===currentUserId && user.status===1" @click="toggleStatus(user)">{{ user.status===1?'停用':'启用' }}</button></div></td></tr></tbody></table><div v-if="listLoading && !page.items.length" class="admin-empty"><LoaderCircle class="spin"/>正在载入员工…</div><div v-else-if="!page.items.length" class="admin-empty"><UserRoundCog/>没有符合条件的员工</div></div>
-    <footer class="pagination"><span>共 {{ page.total }} 位员工 · 第 {{ page.page }}/{{ pages }} 页</span><div><button :disabled="listLoading||page.page<=1" @click="load(page.page-1)"><ChevronLeft :size="16"/></button><button :disabled="listLoading||page.page>=pages" @click="load(page.page+1)"><ChevronRight :size="16"/></button></div></footer>
-
-    <div v-if="dialog" class="modal-backdrop"><form class="modal admin-modal" @submit.prevent="dialog==='create'?saveCreate():dialog==='password'?savePassword():saveProfile()"><button type="button" class="modal-close" @click="closeDialog"><X :size="20"/></button><div class="eyebrow">{{ dialog==='create'?'新建员工':dialog==='password'?'安全设置':'员工资料' }}</div><h2>{{ dialog==='create'?'创建员工':dialog==='password'?'重置密码':'管理员工' }}</h2><p v-if="dialog==='create'" class="muted">请为收银员分配「收银员」角色和可用门店，否则登录后无法操作收银台。不要把员工管理权限交给普通收银账号。</p><p v-if="dialog==='create'" class="muted">请为收银员分配「收银员」角色和可用门店，否则登录后无法操作收银台。不要把员工管理权限交给普通收银账号。</p><p v-if="selected" class="muted">{{ selected.displayName }} · @{{ selected.username }}</p>
-      <template v-if="dialog!=='password'"><label v-if="dialog==='create'">用户名<input v-model="form.username" required maxlength="64" pattern="[A-Za-z0-9._-]+" autocomplete="off"></label><div class="form-grid"><label>显示名称<input v-model="form.displayName" required maxlength="128"></label><label>手机号<input v-model="form.phone" maxlength="32"></label></div><label v-if="dialog==='create'">初始密码<input v-model="form.password" type="password" required minlength="10" maxlength="72" autocomplete="new-password"></label>
-      <div v-if="optionsLoading" class="admin-empty"><LoaderCircle class="spin"/>正在载入分配选项…</div><div v-else class="assignment-grid"><fieldset v-if="can('user.role.assign')"><legend>角色</legend><label v-for="role in roles" :key="role.id"><input v-model="form.roleIds" type="checkbox" :value="role.id"><span>{{ role.name }}<small>{{ role.code }}</small></span></label><em v-if="!roles.length">暂无可分配角色</em></fieldset><fieldset v-if="can('user.store.assign')"><legend>门店</legend><label v-for="store in stores" :key="store.id"><input v-model="form.storeIds" type="checkbox" :value="store.id"><span>{{ store.name }}<small>{{ store.code }}</small></span></label><em v-if="!stores.length">暂无可分配门店</em></fieldset></div></template>
-      <template v-else><label>新密码<input v-model="form.password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="至少 10 个字符"></label><p class="security-note">重置后，该员工已有登录会话将失效。</p></template>
-      <div v-if="error" class="error-box"><AlertTriangle :size="17"/>{{ error }}</div><div class="modal-actions"><button type="button" class="secondary-button" @click="closeDialog">取消</button><button v-if="dialog==='create'" class="primary-button" :disabled="saving || optionsLoading">创建账号</button><button v-else-if="dialog==='password'" class="primary-button" :disabled="saving">确认重置</button><button v-else class="primary-button" :disabled="saving||!can('user.update')">保存资料</button></div><div v-if="dialog==='edit'" class="split-actions"><button v-if="can('user.role.assign')" type="button" :disabled="saving || optionsLoading" @click="saveRoles">单独保存角色</button><button v-if="can('user.store.assign')" type="button" :disabled="saving || optionsLoading" @click="saveStores">单独保存门店</button></div>
-    </form></div>
+  <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="m-0 text-2xl font-semibold tracking-tight">员工管理</h1>
+        <p class="mt-1 mb-0 text-sm text-fg-secondary">{{ tenantName ? `正在管理 ${tenantName} 的员工账号、角色与门店。` : '维护租户员工账号、访问角色与可用门店。' }}</p>
+      </div>
+      <Button v-if="can('user.create')" :disabled="saving || optionsLoading || tenantReady!==true || tenantDisabled" @click="createUser">
+        <Plus :size="16"/>创建员工
+      </Button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="relative min-w-[240px] flex-1">
+        <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
+        <Input v-model="keyword" class="pl-9" placeholder="搜索用户名、姓名或手机号" />
+      </div>
+      <Select :model-value="String(status)" @update:model-value="(v) => (status = Number(v))">
+        <SelectTrigger class="w-[140px]"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="0">全部状态</SelectItem>
+          <SelectItem value="1">已启用</SelectItem>
+          <SelectItem value="2">已停用</SelectItem>
+        </SelectContent>
+      </Select>
+      <Button variant="outline" size="icon" class="h-10 w-10" title="刷新" :disabled="listLoading" @click="load()">
+        <RefreshCw :size="16" :class="{'animate-spin': listLoading}"/>
+      </Button>
+    </div>
+    <Alert v-if="tenantReady!==true" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和创建员工。</AlertDescription></Alert>
+    <Alert v-else-if="tenantDisabled" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理员工。</AlertDescription></Alert>
+    <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+    <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
+    <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>员工</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead>角色</TableHead>
+            <TableHead>门店</TableHead>
+            <TableHead>最近登录</TableHead>
+            <TableHead class="w-[1%]" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="user in page.items" :key="user.id">
+            <TableCell>
+              <div class="flex items-center gap-2.5">
+                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ user.displayName.slice(0,2).toUpperCase() }}</span>
+                <div>
+                  <strong class="block text-sm text-fg">{{ user.displayName }}</strong>
+                  <small class="text-xs text-fg-muted">@{{ user.username }}<template v-if="user.phone"> · {{ user.phone }}</template></small>
+                </div>
+              </div>
+            </TableCell>
+            <TableCell>
+              <DsStatusTag :tone="user.status===1 ? 'success' : 'neutral'">{{ user.status===1?'已启用':'已停用' }}</DsStatusTag>
+            </TableCell>
+            <TableCell>
+              <div class="flex flex-wrap gap-1">
+                <Badge v-for="role in user.roles" :key="role.id" variant="secondary">{{ role.name }}</Badge>
+                <span v-if="!user.roles.length" class="text-xs text-fg-muted">未分配</span>
+              </div>
+            </TableCell>
+            <TableCell>
+              <div class="flex flex-wrap gap-1">
+                <Badge v-for="store in user.stores.slice(0,2)" :key="store.id" variant="outline">{{ store.name }}</Badge>
+                <span v-if="user.stores.length>2" class="text-xs text-fg-muted">+{{ user.stores.length-2 }}</span>
+                <span v-if="!user.stores.length" class="text-xs text-fg-muted">未分配</span>
+              </div>
+            </TableCell>
+            <TableCell class="text-sm text-fg-secondary">{{ user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : '尚未登录' }}</TableCell>
+            <TableCell>
+              <div class="flex flex-wrap justify-end gap-1">
+                <Button v-if="can('user.update') || can('user.role.assign') || can('user.store.assign')" variant="ghost" size="sm" @click="editUser(user)"><UserRoundCog :size="15"/>管理</Button>
+                <Button v-if="can('user.password.reset')" variant="ghost" size="sm" @click="passwordUser(user)"><KeyRound :size="15"/>密码</Button>
+                <Button v-if="can('user.disable')" variant="ghost" size="sm" :disabled="user.id===currentUserId && user.status===1" @click="toggleStatus(user)">{{ user.status===1?'停用':'启用' }}</Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入员工…</div>
+      <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><UserRoundCog/>没有符合条件的员工</div>
+    </div>
+    <footer class="flex items-center justify-between text-sm text-fg-muted">
+      <span>共 {{ page.total }} 位员工 · 第 {{ page.page }}/{{ pages }} 页</span>
+      <div class="flex gap-1">
+        <Button variant="outline" size="icon" class="h-8 w-8" :disabled="listLoading||page.page<=1" @click="load(page.page-1)"><ChevronLeft :size="16"/></Button>
+        <Button variant="outline" size="icon" class="h-8 w-8" :disabled="listLoading||page.page>=pages" @click="load(page.page+1)"><ChevronRight :size="16"/></Button>
+      </div>
+    </footer>
+    <Dialog :open="Boolean(dialog)" @update:open="(v: boolean) => { if (!v) closeDialog() }">
+      <DialogContent class="sm:max-w-lg">
+        <form class="grid gap-4" @submit.prevent="dialog==='create'?saveCreate():dialog==='password'?savePassword():saveProfile()">
+          <DialogHeader>
+            <DialogTitle>{{ dialog==='create'?'创建员工':dialog==='password'?'重置密码':'管理员工' }}</DialogTitle>
+            <DialogDescription v-if="dialog==='create'">请为收银员分配「收银员」角色和可用门店，否则登录后无法操作收银台。不要把员工管理权限交给普通收银账号。</DialogDescription>
+            <DialogDescription v-else-if="selected">{{ selected.displayName }} · @{{ selected.username }}</DialogDescription>
+          </DialogHeader>
+          <template v-if="dialog!=='password'">
+            <div v-if="dialog==='create'" class="grid gap-2">
+              <Label>用户名</Label>
+              <Input v-model="form.username" required maxlength="64" pattern="[A-Za-z0-9._-]+" autocomplete="off" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="grid gap-2">
+                <Label>显示名称</Label>
+                <Input v-model="form.displayName" required maxlength="128" />
+              </div>
+              <div class="grid gap-2">
+                <Label>手机号</Label>
+                <Input v-model="form.phone" maxlength="32" />
+              </div>
+            </div>
+            <div v-if="dialog==='create'" class="grid gap-2">
+              <Label>初始密码</Label>
+              <Input v-model="form.password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" />
+            </div>
+            <div v-if="optionsLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入分配选项…</div>
+            <div v-else class="grid gap-4 sm:grid-cols-2">
+              <fieldset v-if="can('user.role.assign')" class="rounded-ds-md border border-border p-3">
+                <legend class="px-1 text-sm font-medium">角色</legend>
+                <label v-for="role in roles" :key="role.id" class="flex items-center gap-2 py-1 text-sm">
+                  <input v-model="form.roleIds" type="checkbox" class="h-4 w-4 accent-primary" :value="role.id">
+                  <span>{{ role.name }} <small class="text-fg-muted">{{ role.code }}</small></span>
+                </label>
+                <em v-if="!roles.length" class="text-xs text-fg-muted">暂无可分配角色</em>
+              </fieldset>
+              <fieldset v-if="can('user.store.assign')" class="rounded-ds-md border border-border p-3">
+                <legend class="px-1 text-sm font-medium">门店</legend>
+                <label v-for="store in stores" :key="store.id" class="flex items-center gap-2 py-1 text-sm">
+                  <input v-model="form.storeIds" type="checkbox" class="h-4 w-4 accent-primary" :value="store.id">
+                  <span>{{ store.name }} <small class="text-fg-muted">{{ store.code }}</small></span>
+                </label>
+                <em v-if="!stores.length" class="text-xs text-fg-muted">暂无可分配门店</em>
+              </fieldset>
+            </div>
+          </template>
+          <template v-else>
+            <div class="grid gap-2">
+              <Label>新密码</Label>
+              <Input v-model="form.password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="至少 10 个字符" />
+            </div>
+            <p class="text-xs text-fg-muted">重置后，该员工已有登录会话将失效。</p>
+          </template>
+          <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+          <DialogFooter class="flex-col sm:flex-col">
+            <div class="flex w-full justify-end gap-2">
+              <Button type="button" variant="outline" @click="closeDialog">取消</Button>
+              <Button v-if="dialog==='create'" type="submit" :disabled="saving || optionsLoading">创建账号</Button>
+              <Button v-else-if="dialog==='password'" type="submit" :disabled="saving">确认重置</Button>
+              <Button v-else type="submit" :disabled="saving||!can('user.update')">保存资料</Button>
+            </div>
+            <div v-if="dialog==='edit'" class="flex w-full flex-wrap justify-end gap-2">
+              <Button v-if="can('user.role.assign')" type="button" variant="ghost" size="sm" :disabled="saving || optionsLoading" @click="saveRoles">单独保存角色</Button>
+              <Button v-if="can('user.store.assign')" type="button" variant="ghost" size="sm" :disabled="saving || optionsLoading" @click="saveStores">单独保存门店</Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   </section>
 </template>
+

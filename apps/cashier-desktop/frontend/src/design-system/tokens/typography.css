@@ -1,0 +1,47 @@
+:root {
+  /* Latin / numbers: Inter. CJK: HarmonyOS Sans SC, then system CJK fallbacks. */
+  --font-sans: Inter, "HarmonyOS Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* 12 / 16 — captions, table meta */
+  --text-xs: 12px;
+  --text-xs-leading: 16px;
+
+  /* 13 / 20 — labels, helper text, tags */
+  --text-sm: 13px;
+  --text-sm-leading: 20px;
+
+  /* 14 / 22 — body, table cells, inputs */
+  --text-body: 14px;
+  --text-body-leading: 22px;
+
+  /* 16 / 24 — emphasized body, compact titles */
+  --text-md: 16px;
+  --text-md-leading: 24px;
+
+  /* 18 / 28 — section titles */
+  --text-lg: 18px;
+  --text-lg-leading: 28px;
+
+  /* 20 / 28 — page titles */
+  --text-xl: 20px;
+  --text-xl-leading: 28px;
+
+  /* 24 / 32 — feature headings */
+  --text-2xl: 24px;
+  --text-2xl-leading: 32px;
+
+  /* 30 / 36 — large headings */
+  --text-3xl: 30px;
+  --text-3xl-leading: 36px;
+
+  /* POS amounts: receivable uses amount; paid / 实收 uses amount-lg */
+  --text-amount: 28px;
+  --text-amount-leading: 34px;
+  --text-amount-lg: 36px;
+  --text-amount-lg-leading: 40px;
+}

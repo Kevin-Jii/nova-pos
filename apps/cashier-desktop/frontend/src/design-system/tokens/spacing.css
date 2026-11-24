@@ -1,0 +1,20 @@
+:root {
+  /* 4px grid. Matches Tailwind's default spacing scale (p-1 = 4px, p-4 = 16px). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Semantic layout */
+  --space-page: 24px;
+  --space-section: 32px;
+  --space-card: 20px;
+  --space-stack: 16px;
+  --space-inline: 12px;
+}

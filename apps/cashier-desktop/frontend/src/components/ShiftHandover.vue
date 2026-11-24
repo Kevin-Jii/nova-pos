@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { computed, ref, watch } from 'vue'
 import { AlertTriangle, ArrowRightLeft, LoaderCircle, UserRound, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
@@ -131,46 +137,70 @@ async function submit() {
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop">
-    <form class="modal admin-modal handover-modal" @submit.prevent="submit">
-      <button type="button" class="modal-close" @click="close"><X :size="20"/></button>
-      <div class="eyebrow">交接班</div>
-      <h2>{{ mode === 'close' ? '结束当前班次' : '交班给同事' }}</h2>
-      <p class="muted">先清点现金，再选择结束班次或交给可接班的同事。本项只保存核对结果，不做小票排版。</p>
-
-      <div class="handover-modes">
-        <button type="button" :class="{ active: mode === 'close' }" :disabled="saving" @click="mode = 'close'">结束班次</button>
-        <button type="button" :class="{ active: mode === 'handover' }" :disabled="saving" @click="mode = 'handover'"><ArrowRightLeft :size="15"/>交班给同事</button>
-      </div>
-
-      <div v-if="error" class="error-box"><AlertTriangle :size="17"/>{{ error }}</div>
-      <div v-else-if="loading" class="handover-loading"><LoaderCircle class="spin" :size="18"/>正在载入班次信息…</div>
-
-      <dl class="close-facts">
-        <div><dt>预期现金</dt><dd>{{ money(expectedCents) }}</dd></div>
-        <div><dt>实盘现金</dt><dd>{{ actualCents === null ? '—' : money(actualCents) }}</dd></div>
-        <div><dt>差异</dt><dd :class="{ over: (previewVariance ?? 0) > 0, short: (previewVariance ?? 0) < 0 }">{{ previewVariance === null ? '—' : varianceText(previewVariance) }}</dd></div>
-      </dl>
-      <label>实盘现金（元）<input v-model="actualCash" inputmode="decimal" required placeholder="0.00"></label>
-      <div v-if="actualCash && actualCents === null" class="field-error">请输入最多两位小数的有效金额</div>
-      <label>{{ mode === 'close' ? '关班备注' : '交班备注' }}<input v-model="note" maxlength="500" placeholder="可选"></label>
-
-      <div v-if="mode === 'handover'" class="handover-people">
-        <div class="eyebrow">选择接班同事</div>
-        <div v-if="!loading && !candidates.length" class="admin-empty compact"><UserRound :size="18"/>当前门店没有可接班的同事</div>
-        <label v-else>
-          接班同事
-          <select v-model="successorId" :disabled="saving || loading" required>
-            <option value="" disabled>请选择同事</option>
-            <option v-for="item in candidates" :key="item.id" :value="item.id">{{ item.displayName || item.username }}（{{ item.username }}）</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" @click="close">取消</button>
-        <button class="admin-primary" :disabled="!canSubmit || loading">{{ mode === 'close' ? '确认结束班次' : '确认交班' }}</button>
-      </div>
-    </form>
-  </div>
+  <Dialog :open="open" @update:open="(v: boolean) => { if (!v) close() }">
+    <DialogContent class="sm:max-w-lg">
+      <form class="grid gap-4" @submit.prevent="submit">
+        <DialogHeader>
+          <DialogTitle>{{ mode === 'close' ? '结束当前班次' : '交班给同事' }}</DialogTitle>
+          <DialogDescription>先清点现金，再选择结束班次或交给可接班的同事。</DialogDescription>
+        </DialogHeader>
+        <div class="flex gap-2">
+          <Button type="button" class="flex-1" :variant="mode === 'close' ? 'default' : 'outline'" :disabled="saving" @click="mode = 'close'">结束班次</Button>
+          <Button type="button" class="flex-1" :variant="mode === 'handover' ? 'default' : 'outline'" :disabled="saving" @click="mode = 'handover'">
+            <ArrowRightLeft :size="15"/>交班给同事
+          </Button>
+        </div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
+        <div v-else-if="loading" class="flex items-center gap-2 text-sm text-fg-muted">
+          <LoaderCircle class="animate-spin" :size="18"/>正在载入班次信息…
+        </div>
+        <div class="grid grid-cols-3 gap-3 rounded-ds-md bg-surface-secondary p-4">
+          <div>
+            <p class="m-0 text-xs text-fg-muted">预期现金</p>
+            <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(expectedCents) }}</p>
+          </div>
+          <div>
+            <p class="m-0 text-xs text-fg-muted">实盘现金</p>
+            <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ actualCents === null ? '—' : money(actualCents) }}</p>
+          </div>
+          <div>
+            <p class="m-0 text-xs text-fg-muted">差异</p>
+            <p class="m-0 mt-1 text-sm font-semibold tabular-nums" :class="(previewVariance ?? 0) > 0 ? 'text-warning' : (previewVariance ?? 0) < 0 ? 'text-danger' : 'text-fg'">{{ previewVariance === null ? '—' : varianceText(previewVariance) }}</p>
+          </div>
+        </div>
+        <div class="grid gap-2">
+          <Label for="handover-cash">实盘现金（元）</Label>
+          <Input id="handover-cash" v-model="actualCash" inputmode="decimal" required placeholder="0.00" />
+          <p v-if="actualCash && actualCents === null" class="text-sm text-danger">请输入最多两位小数的有效金额</p>
+        </div>
+        <div class="grid gap-2">
+          <Label for="handover-note">{{ mode === 'close' ? '关班备注' : '交班备注' }}</Label>
+          <Input id="handover-note" v-model="note" maxlength="500" placeholder="可选" />
+        </div>
+        <div v-if="mode === 'handover'" class="grid gap-2">
+          <div v-if="!loading && !candidates.length" class="flex items-center gap-2 rounded-ds-md bg-surface-secondary px-3 py-3 text-sm text-fg-muted">
+            <UserRound :size="18"/>当前门店没有可接班的同事
+          </div>
+          <template v-else>
+            <Label>接班同事</Label>
+            <Select v-model="successorId" :disabled="saving || loading">
+              <SelectTrigger class="w-full">
+                <SelectValue placeholder="请选择同事" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="item in candidates" :key="item.id" :value="item.id">{{ item.displayName || item.username }}（{{ item.username }}）</SelectItem>
+              </SelectContent>
+            </Select>
+          </template>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" @click="close">取消</Button>
+          <Button type="submit" :disabled="!canSubmit || loading">{{ mode === 'close' ? '确认结束班次' : '确认交班' }}</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 </template>

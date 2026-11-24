@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Helper classes stay outside @layer so they are always emitted. */
+.ds-root {
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background-color: var(--background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ds-amount {
+  font-size: var(--text-amount);
+  line-height: var(--text-amount-leading);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.ds-amount-lg {
+  font-size: var(--text-amount-lg);
+  line-height: var(--text-amount-lg-leading);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.ds-amount-discount {
+  font-size: var(--text-md);
+  line-height: var(--text-md-leading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--discount);
+}
