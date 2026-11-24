@@ -6,6 +6,18 @@ export function AddAdminRoleMember(arg1, arg2) {
   return window['go']['main']['App']['AddAdminRoleMember'](arg1, arg2);
 }
 
+export function BindProductModifierGroup(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['BindProductModifierGroup'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function BindProductSpecGroup(arg1, arg2, arg3) {
+  return window['go']['main']['App']['BindProductSpecGroup'](arg1, arg2, arg3);
+}
+
+export function BindSKUSpecValue(arg1, arg2) {
+  return window['go']['main']['App']['BindSKUSpecValue'](arg1, arg2);
+}
+
 export function CheckoutQuickSale(arg1) {
   return window['go']['main']['App']['CheckoutQuickSale'](arg1);
 }
@@ -36,6 +48,46 @@ export function CreateAdminUser(arg1) {
 
 export function CreateCashDrawer(arg1) {
   return window['go']['main']['App']['CreateCashDrawer'](arg1);
+}
+
+export function CreateCatalogCategory(arg1) {
+  return window['go']['main']['App']['CreateCatalogCategory'](arg1);
+}
+
+export function CreateCatalogCombo(arg1) {
+  return window['go']['main']['App']['CreateCatalogCombo'](arg1);
+}
+
+export function CreateCatalogComboGroup(arg1, arg2) {
+  return window['go']['main']['App']['CreateCatalogComboGroup'](arg1, arg2);
+}
+
+export function CreateCatalogComboOption(arg1, arg2) {
+  return window['go']['main']['App']['CreateCatalogComboOption'](arg1, arg2);
+}
+
+export function CreateCatalogModifier(arg1) {
+  return window['go']['main']['App']['CreateCatalogModifier'](arg1);
+}
+
+export function CreateCatalogModifierGroup(arg1) {
+  return window['go']['main']['App']['CreateCatalogModifierGroup'](arg1);
+}
+
+export function CreateCatalogProduct(arg1) {
+  return window['go']['main']['App']['CreateCatalogProduct'](arg1);
+}
+
+export function CreateCatalogSKU(arg1) {
+  return window['go']['main']['App']['CreateCatalogSKU'](arg1);
+}
+
+export function CreateCatalogSpecGroup(arg1) {
+  return window['go']['main']['App']['CreateCatalogSpecGroup'](arg1);
+}
+
+export function CreateCatalogSpecValue(arg1) {
+  return window['go']['main']['App']['CreateCatalogSpecValue'](arg1);
 }
 
 export function CreateDiningArea(arg1) {
@@ -70,6 +122,18 @@ export function GetAdminUser(arg1) {
   return window['go']['main']['App']['GetAdminUser'](arg1);
 }
 
+export function GetCatalogComboDetail(arg1) {
+  return window['go']['main']['App']['GetCatalogComboDetail'](arg1);
+}
+
+export function GetCatalogProductDetail(arg1) {
+  return window['go']['main']['App']['GetCatalogProductDetail'](arg1);
+}
+
+export function GetDraftMenu() {
+  return window['go']['main']['App']['GetDraftMenu']();
+}
+
 export function GetMe() {
   return window['go']['main']['App']['GetMe']();
 }
@@ -84,6 +148,10 @@ export function GetOrder(arg1) {
 
 export function GetPermissions() {
   return window['go']['main']['App']['GetPermissions']();
+}
+
+export function GetPublishedMenuVersion(arg1) {
+  return window['go']['main']['App']['GetPublishedMenuVersion'](arg1);
 }
 
 export function GetSession() {
@@ -130,6 +198,26 @@ export function ListCashDrawers() {
   return window['go']['main']['App']['ListCashDrawers']();
 }
 
+export function ListCatalogCategories(arg1) {
+  return window['go']['main']['App']['ListCatalogCategories'](arg1);
+}
+
+export function ListCatalogCombos(arg1) {
+  return window['go']['main']['App']['ListCatalogCombos'](arg1);
+}
+
+export function ListCatalogModifierGroups(arg1) {
+  return window['go']['main']['App']['ListCatalogModifierGroups'](arg1);
+}
+
+export function ListCatalogProducts(arg1) {
+  return window['go']['main']['App']['ListCatalogProducts'](arg1);
+}
+
+export function ListCatalogSpecGroups(arg1) {
+  return window['go']['main']['App']['ListCatalogSpecGroups'](arg1);
+}
+
 export function ListDiningAreas() {
   return window['go']['main']['App']['ListDiningAreas']();
 }
@@ -140,6 +228,10 @@ export function ListDiningTables() {
 
 export function ListHandoverCandidates(arg1) {
   return window['go']['main']['App']['ListHandoverCandidates'](arg1);
+}
+
+export function ListMenuPublications(arg1, arg2) {
+  return window['go']['main']['App']['ListMenuPublications'](arg1, arg2);
 }
 
 export function ListRestaurantStores(arg1) {
@@ -174,12 +266,24 @@ export function Logout() {
   return window['go']['main']['App']['Logout']();
 }
 
+export function MarkStoreSKUSoldOut(arg1) {
+  return window['go']['main']['App']['MarkStoreSKUSoldOut'](arg1);
+}
+
 export function OpenDiningSession(arg1, arg2) {
   return window['go']['main']['App']['OpenDiningSession'](arg1, arg2);
 }
 
 export function OpenShift(arg1) {
   return window['go']['main']['App']['OpenShift'](arg1);
+}
+
+export function PublishMenu() {
+  return window['go']['main']['App']['PublishMenu']();
+}
+
+export function PutStoreSKUOverride(arg1, arg2) {
+  return window['go']['main']['App']['PutStoreSKUOverride'](arg1, arg2);
 }
 
 export function RemoveAdminRoleMember(arg1, arg2) {
@@ -200,6 +304,10 @@ export function ReplaceAdminUserStores(arg1, arg2) {
 
 export function ResetAdminUserPassword(arg1, arg2) {
   return window['go']['main']['App']['ResetAdminUserPassword'](arg1, arg2);
+}
+
+export function RestoreStoreSKUAvailability(arg1) {
+  return window['go']['main']['App']['RestoreStoreSKUAvailability'](arg1);
 }
 
 export function SaveLoginPreferences(arg1) {
@@ -228,6 +336,42 @@ export function SetAdminUserStatus(arg1, arg2) {
 
 export function SetCashDrawerStatus(arg1, arg2) {
   return window['go']['main']['App']['SetCashDrawerStatus'](arg1, arg2);
+}
+
+export function SetCatalogCategoryStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogCategoryStatus'](arg1, arg2);
+}
+
+export function SetCatalogComboOptionStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogComboOptionStatus'](arg1, arg2);
+}
+
+export function SetCatalogComboStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogComboStatus'](arg1, arg2);
+}
+
+export function SetCatalogModifierGroupStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogModifierGroupStatus'](arg1, arg2);
+}
+
+export function SetCatalogModifierStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogModifierStatus'](arg1, arg2);
+}
+
+export function SetCatalogProductStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogProductStatus'](arg1, arg2);
+}
+
+export function SetCatalogSKUStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogSKUStatus'](arg1, arg2);
+}
+
+export function SetCatalogSpecGroupStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogSpecGroupStatus'](arg1, arg2);
+}
+
+export function SetCatalogSpecValueStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetCatalogSpecValueStatus'](arg1, arg2);
 }
 
 export function SetDefaultCashDrawer(arg1) {
@@ -260,6 +404,46 @@ export function UpdateAdminUser(arg1, arg2) {
 
 export function UpdateCashDrawer(arg1, arg2) {
   return window['go']['main']['App']['UpdateCashDrawer'](arg1, arg2);
+}
+
+export function UpdateCatalogCategory(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogCategory'](arg1, arg2);
+}
+
+export function UpdateCatalogCombo(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogCombo'](arg1, arg2);
+}
+
+export function UpdateCatalogComboGroup(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogComboGroup'](arg1, arg2);
+}
+
+export function UpdateCatalogComboOption(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogComboOption'](arg1, arg2);
+}
+
+export function UpdateCatalogModifier(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogModifier'](arg1, arg2);
+}
+
+export function UpdateCatalogModifierGroup(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogModifierGroup'](arg1, arg2);
+}
+
+export function UpdateCatalogProduct(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogProduct'](arg1, arg2);
+}
+
+export function UpdateCatalogSKU(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogSKU'](arg1, arg2);
+}
+
+export function UpdateCatalogSpecGroup(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogSpecGroup'](arg1, arg2);
+}
+
+export function UpdateCatalogSpecValue(arg1, arg2) {
+  return window['go']['main']['App']['UpdateCatalogSpecValue'](arg1, arg2);
 }
 
 export function UpdateRestaurant(arg1, arg2) {

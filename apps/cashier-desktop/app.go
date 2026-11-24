@@ -203,3 +203,138 @@ func (a *App) ListHandoverCandidates(shiftID string) ([]HandoverCandidateDTO, er
 func (a *App) HandoverShift(shiftID string, in HandoverShiftInput) (HandoverShiftResultDTO, error) {
 	return a.cloud.HandoverShift(a.ctx, shiftID, in)
 }
+
+func (a *App) ListCatalogCategories(in CatalogListInput) (CatalogCategoryPageDTO, error) {
+	return a.cloud.ListCatalogCategories(a.ctx, in)
+}
+func (a *App) CreateCatalogCategory(in CatalogCategoryInput) (CatalogCategoryDTO, error) {
+	return a.cloud.CreateCatalogCategory(a.ctx, in)
+}
+func (a *App) UpdateCatalogCategory(categoryID string, in CatalogCategoryInput) (CatalogCategoryDTO, error) {
+	return a.cloud.UpdateCatalogCategory(a.ctx, categoryID, in)
+}
+func (a *App) SetCatalogCategoryStatus(categoryID string, status uint8) (CatalogCategoryDTO, error) {
+	return a.cloud.SetCatalogCategoryStatus(a.ctx, categoryID, status)
+}
+func (a *App) ListCatalogProducts(in CatalogListInput) (CatalogProductPageDTO, error) {
+	return a.cloud.ListCatalogProducts(a.ctx, in)
+}
+func (a *App) GetCatalogProductDetail(productID string) (CatalogProductDetailDTO, error) {
+	return a.cloud.GetCatalogProductDetail(a.ctx, productID)
+}
+func (a *App) CreateCatalogProduct(in CatalogProductInput) (CatalogProductDTO, error) {
+	return a.cloud.CreateCatalogProduct(a.ctx, in)
+}
+func (a *App) UpdateCatalogProduct(productID string, in CatalogProductInput) (CatalogProductDTO, error) {
+	return a.cloud.UpdateCatalogProduct(a.ctx, productID, in)
+}
+func (a *App) SetCatalogProductStatus(productID string, status uint8) (CatalogProductDTO, error) {
+	return a.cloud.SetCatalogProductStatus(a.ctx, productID, status)
+}
+func (a *App) CreateCatalogSKU(in CatalogSKUInput) (CatalogSKUDTO, error) {
+	return a.cloud.CreateCatalogSKU(a.ctx, in)
+}
+func (a *App) UpdateCatalogSKU(skuID string, in CatalogSKUInput) (CatalogSKUDTO, error) {
+	return a.cloud.UpdateCatalogSKU(a.ctx, skuID, in)
+}
+func (a *App) SetCatalogSKUStatus(skuID string, status uint8) (CatalogSKUDTO, error) {
+	return a.cloud.SetCatalogSKUStatus(a.ctx, skuID, status)
+}
+func (a *App) ListCatalogSpecGroups(in CatalogListInput) (CatalogSpecGroupPageDTO, error) {
+	return a.cloud.ListCatalogSpecGroups(a.ctx, in)
+}
+func (a *App) CreateCatalogSpecGroup(in CatalogSpecGroupInput) (CatalogSpecGroupDTO, error) {
+	return a.cloud.CreateCatalogSpecGroup(a.ctx, in)
+}
+func (a *App) UpdateCatalogSpecGroup(groupID string, in CatalogSpecGroupInput) (CatalogSpecGroupDTO, error) {
+	return a.cloud.UpdateCatalogSpecGroup(a.ctx, groupID, in)
+}
+func (a *App) SetCatalogSpecGroupStatus(groupID string, status uint8) (CatalogSpecGroupDTO, error) {
+	return a.cloud.SetCatalogSpecGroupStatus(a.ctx, groupID, status)
+}
+func (a *App) CreateCatalogSpecValue(in CatalogSpecValueInput) (CatalogSpecValueDTO, error) {
+	return a.cloud.CreateCatalogSpecValue(a.ctx, in)
+}
+func (a *App) UpdateCatalogSpecValue(valueID string, in CatalogSpecValueInput) (CatalogSpecValueDTO, error) {
+	return a.cloud.UpdateCatalogSpecValue(a.ctx, valueID, in)
+}
+func (a *App) SetCatalogSpecValueStatus(valueID string, status uint8) (CatalogSpecValueDTO, error) {
+	return a.cloud.SetCatalogSpecValueStatus(a.ctx, valueID, status)
+}
+func (a *App) BindProductSpecGroup(productID, specGroupID string, sortOrder int) error {
+	return a.cloud.BindProductSpecGroup(a.ctx, productID, specGroupID, sortOrder)
+}
+func (a *App) BindSKUSpecValue(skuID, specValueID string) error {
+	return a.cloud.BindSKUSpecValue(a.ctx, skuID, specValueID)
+}
+func (a *App) ListCatalogModifierGroups(in CatalogListInput) (CatalogModifierGroupPageDTO, error) {
+	return a.cloud.ListCatalogModifierGroups(a.ctx, in)
+}
+func (a *App) CreateCatalogModifierGroup(in CatalogModifierGroupInput) (CatalogModifierGroupDTO, error) {
+	return a.cloud.CreateCatalogModifierGroup(a.ctx, in)
+}
+func (a *App) UpdateCatalogModifierGroup(groupID string, in CatalogModifierGroupInput) (CatalogModifierGroupDTO, error) {
+	return a.cloud.UpdateCatalogModifierGroup(a.ctx, groupID, in)
+}
+func (a *App) SetCatalogModifierGroupStatus(groupID string, status uint8) (CatalogModifierGroupDTO, error) {
+	return a.cloud.SetCatalogModifierGroupStatus(a.ctx, groupID, status)
+}
+func (a *App) CreateCatalogModifier(in CatalogModifierInput) (CatalogModifierDTO, error) {
+	return a.cloud.CreateCatalogModifier(a.ctx, in)
+}
+func (a *App) UpdateCatalogModifier(modifierID string, in CatalogModifierInput) (CatalogModifierDTO, error) {
+	return a.cloud.UpdateCatalogModifier(a.ctx, modifierID, in)
+}
+func (a *App) SetCatalogModifierStatus(modifierID string, status uint8) (CatalogModifierDTO, error) {
+	return a.cloud.SetCatalogModifierStatus(a.ctx, modifierID, status)
+}
+func (a *App) BindProductModifierGroup(productID, modifierGroupID string, minSelect, maxSelect *uint, sortOrder int) error {
+	return a.cloud.BindProductModifierGroup(a.ctx, productID, modifierGroupID, minSelect, maxSelect, sortOrder)
+}
+func (a *App) ListCatalogCombos(in CatalogListInput) (CatalogComboPageDTO, error) {
+	return a.cloud.ListCatalogCombos(a.ctx, in)
+}
+func (a *App) GetCatalogComboDetail(comboID string) (CatalogComboDTO, error) {
+	return a.cloud.GetCatalogComboDetail(a.ctx, comboID)
+}
+func (a *App) CreateCatalogCombo(in CatalogComboInput) (CatalogComboDTO, error) {
+	return a.cloud.CreateCatalogCombo(a.ctx, in)
+}
+func (a *App) UpdateCatalogCombo(comboID string, in CatalogComboInput) (CatalogComboDTO, error) {
+	return a.cloud.UpdateCatalogCombo(a.ctx, comboID, in)
+}
+func (a *App) SetCatalogComboStatus(comboID string, status uint8) (CatalogComboDTO, error) {
+	return a.cloud.SetCatalogComboStatus(a.ctx, comboID, status)
+}
+func (a *App) CreateCatalogComboGroup(comboID string, in CatalogComboGroupInput) (CatalogComboGroupDTO, error) {
+	return a.cloud.CreateCatalogComboGroup(a.ctx, comboID, in)
+}
+func (a *App) UpdateCatalogComboGroup(groupID string, in CatalogComboGroupInput) (CatalogComboGroupDTO, error) {
+	return a.cloud.UpdateCatalogComboGroup(a.ctx, groupID, in)
+}
+func (a *App) CreateCatalogComboOption(groupID string, in CatalogComboOptionInput) (CatalogComboOptionDTO, error) {
+	return a.cloud.CreateCatalogComboOption(a.ctx, groupID, in)
+}
+func (a *App) UpdateCatalogComboOption(optionID string, in CatalogComboOptionInput) (CatalogComboOptionDTO, error) {
+	return a.cloud.UpdateCatalogComboOption(a.ctx, optionID, in)
+}
+func (a *App) SetCatalogComboOptionStatus(optionID string, status uint8) (CatalogComboOptionDTO, error) {
+	return a.cloud.SetCatalogComboOptionStatus(a.ctx, optionID, status)
+}
+func (a *App) PutStoreSKUOverride(skuID string, in StoreSKUOverrideInput) (StoreSKUOverrideDTO, error) {
+	return a.cloud.PutStoreSKUOverride(a.ctx, skuID, in)
+}
+func (a *App) MarkStoreSKUSoldOut(skuID string) (StoreSKUOverrideDTO, error) {
+	return a.cloud.MarkStoreSKUSoldOut(a.ctx, skuID)
+}
+func (a *App) RestoreStoreSKUAvailability(skuID string) (StoreSKUOverrideDTO, error) {
+	return a.cloud.RestoreStoreSKUAvailability(a.ctx, skuID)
+}
+func (a *App) GetDraftMenu() (DraftMenuDTO, error) { return a.cloud.GetDraftMenu(a.ctx) }
+func (a *App) PublishMenu() (MenuPublicationDTO, error) { return a.cloud.PublishMenu(a.ctx) }
+func (a *App) ListMenuPublications(page, pageSize int) (MenuPublicationPageDTO, error) {
+	return a.cloud.ListMenuPublications(a.ctx, page, pageSize)
+}
+func (a *App) GetPublishedMenuVersion(version uint64) (MenuPublicationDTO, error) {
+	return a.cloud.GetPublishedMenuVersion(a.ctx, version)
+}

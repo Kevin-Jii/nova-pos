@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { AlertTriangle, ArrowRightLeft, Clock3, LoaderCircle, RefreshCw, WalletCards, X } from 'lucide-vue-next'
+import { AlertTriangle, ArrowRightLeft, Clock3, LoaderCircle, RefreshCw, WalletCards, X } from '@lucide/vue'
 import ShiftHandover from './ShiftHandover.vue'
 import { desktop } from '../api/desktop'
 import type { CashMovementDTO, ShiftDetailDTO, ShiftDTO, ShiftPageDTO } from '../types/desktop'

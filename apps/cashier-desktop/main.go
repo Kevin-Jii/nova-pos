@@ -17,9 +17,11 @@ func main() {
 
 	// 使用以下选项创建应用。
 	err := wails.Run(&options.App{
-		Title:  "Nova POS 收银台",
-		Width:  1024,
-		Height: 768,
+		Title:     "Nova POS 收银台",
+		Width:     1280,
+		Height:    800,
+		MinWidth:  1024,
+		MinHeight: 700,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

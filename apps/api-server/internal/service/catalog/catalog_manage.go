@@ -1,0 +1,1103 @@
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"api-server/internal/consts"
+	"api-server/internal/model"
+
+	"github.com/gogf/gf/v2/errors/gerror"
+)
+
+const (
+	catalogStatusActive   uint8 = 1
+	catalogStatusDisabled uint8 = 2
+)
+
+type UpdateCategoryInput struct {
+	ParentID    string
+	Code        string
+	Name        string
+	Description string
+	SortOrder   int
+}
+
+type UpdateProductInput struct {
+	CategoryID  string
+	Code        string
+	Name        string
+	Description string
+	ImageURL    string
+	ProductType string
+	SortOrder   int
+}
+
+type UpdateSKUInput struct {
+	Code        string
+	Name        string
+	Barcode     string
+	PriceAmount int64
+	CostAmount  *int64
+	IsDefault   bool
+	SortOrder   int
+}
+
+type UpdateSpecGroupInput struct {
+	Code          string
+	Name          string
+	SelectionMode string
+	MinSelect     uint
+	MaxSelect     uint
+	SortOrder     int
+}
+
+type UpdateSpecValueInput struct {
+	Code      string
+	Name      string
+	SortOrder int
+}
+
+type UpdateModifierGroupInput struct {
+	Code        string
+	Name        string
+	MinSelect   uint
+	MaxSelect   uint
+	AllowRepeat bool
+	SortOrder   int
+}
+
+type UpdateModifierInput struct {
+	Code        string
+	Name        string
+	PriceAmount int64
+	SortOrder   int
+}
+
+type UpdateComboInput struct {
+	Code string
+	Name string
+}
+
+type UpdateComboGroupInput struct {
+	Name      string
+	MinSelect uint
+	MaxSelect uint
+	SortOrder int
+}
+
+type UpdateComboOptionInput struct {
+	SKUID            string
+	PriceDeltaAmount int64
+	IsDefault        bool
+	SortOrder        int
+}
+
+func (s *Service) requireManagement() error {
+	if s.management == nil {
+		return gerror.NewCode(consts.CodeInternal, "商品管理存储库不可用")
+	}
+	return nil
+}
+
+func normalizeListQuery(query model.CatalogListQuery) model.CatalogListQuery {
+	query.Keyword = strings.TrimSpace(query.Keyword)
+	query.CategoryID = strings.TrimSpace(query.CategoryID)
+	if query.Page < 1 {
+		query.Page = 1
+	}
+	if query.PageSize < 1 {
+		query.PageSize = 20
+	}
+	if query.PageSize > 100 {
+		query.PageSize = 100
+	}
+	return query
+}
+
+func validCatalogStatus(status uint8) bool {
+	return status == catalogStatusActive || status == catalogStatusDisabled
+}
+
+func (s *Service) ListCategories(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.CatalogCategoryPage{}, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return model.CatalogCategoryPage{}, err
+	}
+	page, err := s.management.ListCategories(ctx, actor.TenantID, normalizeListQuery(query))
+	if err != nil {
+		return model.CatalogCategoryPage{}, preserveCode(err, "查询商品分类列表")
+	}
+	if page.Items == nil {
+		page.Items = []model.CatalogCategory{}
+	}
+	return page, nil
+}
+
+func (s *Service) UpdateCategory(ctx context.Context, actor Actor, storeID, categoryID string, input UpdateCategoryInput) (*model.CatalogCategory, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	category, err := s.repository.GetCategory(ctx, actor.TenantID, categoryID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品分类")
+	}
+	if category == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	code, name := strings.TrimSpace(input.Code), strings.TrimSpace(input.Name)
+	if code == "" || name == "" {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "分类编码和名称不能为空")
+	}
+	parentID := strings.TrimSpace(input.ParentID)
+	if parentID == category.ID {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "分类不能将自己设为上级")
+	}
+	if err = s.ensureCategoryParentAcyclic(ctx, actor.TenantID, category.ID, parentID); err != nil {
+		return nil, err
+	}
+	category.ParentID = parentID
+	category.Code = code
+	category.Name = name
+	category.Description = input.Description
+	category.SortOrder = input.SortOrder
+	if err = s.management.UpdateCategory(ctx, *category); err != nil {
+		return nil, preserveCode(err, "更新商品分类")
+	}
+	return category, nil
+}
+
+func (s *Service) ensureCategoryParentAcyclic(ctx context.Context, tenantID, categoryID, parentID string) error {
+	seen := map[string]struct{}{categoryID: {}}
+	current := parentID
+	for current != "" {
+		if _, ok := seen[current]; ok {
+			return gerror.NewCode(consts.CodeInvalidRequest, "分类上下级不能形成循环")
+		}
+		seen[current] = struct{}{}
+		parent, err := s.repository.GetCategory(ctx, tenantID, current)
+		if err != nil {
+			return preserveCode(err, "校验分类上级")
+		}
+		if parent == nil {
+			return gerror.NewCode(consts.CodeInvalidRequest, "上级分类不存在")
+		}
+		current = parent.ParentID
+	}
+	return nil
+}
+
+func (s *Service) SetCategoryStatus(ctx context.Context, actor Actor, storeID, categoryID string, status uint8) (*model.CatalogCategory, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "分类状态无效")
+	}
+	category, err := s.repository.GetCategory(ctx, actor.TenantID, categoryID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品分类")
+	}
+	if category == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if status == catalogStatusDisabled {
+		productIDs, err := s.management.ListProductIDsByCategory(ctx, actor.TenantID, categoryID)
+		if err != nil {
+			return nil, preserveCode(err, "检查分类下的商品")
+		}
+		if err = s.ensureProductsNotRequiredByCombos(ctx, actor.TenantID, productIDs, "停用该分类会使套餐选项不足，请先调整套餐后再停用"); err != nil {
+			return nil, err
+		}
+	}
+	if err = s.management.SetCategoryStatus(ctx, actor.TenantID, categoryID, status); err != nil {
+		return nil, preserveCode(err, "更新商品分类状态")
+	}
+	category.Status = status
+	return category, nil
+}
+
+func (s *Service) ListProducts(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.CatalogProductPage{}, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return model.CatalogProductPage{}, err
+	}
+	page, err := s.management.ListProducts(ctx, actor.TenantID, storeID, normalizeListQuery(query))
+	if err != nil {
+		return model.CatalogProductPage{}, preserveCode(err, "查询商品列表")
+	}
+	if page.Items == nil {
+		page.Items = []model.CatalogProductListItem{}
+	}
+	for i := range page.Items {
+		if page.Items[i].SKUs == nil {
+			page.Items[i].SKUs = []model.CatalogSKUView{}
+		}
+	}
+	return page, nil
+}
+
+func (s *Service) GetProductDetail(ctx context.Context, actor Actor, storeID, productID string) (*model.CatalogProductDetail, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	detail, err := s.management.GetProductDetail(ctx, actor.TenantID, storeID, productID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品详情")
+	}
+	if detail == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if detail.SKUs == nil {
+		detail.SKUs = []model.CatalogSKUView{}
+	}
+	if detail.SpecGroups == nil {
+		detail.SpecGroups = []model.CatalogProductSpecGroupDetail{}
+	}
+	if detail.ModifierGroups == nil {
+		detail.ModifierGroups = []model.CatalogProductModifierGroupDetail{}
+	}
+	return detail, nil
+}
+
+func (s *Service) UpdateProduct(ctx context.Context, actor Actor, storeID, productID string, input UpdateProductInput) (*model.CatalogProduct, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	product, err := s.repository.GetProduct(ctx, actor.TenantID, productID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品")
+	}
+	if product == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	productType := strings.TrimSpace(input.ProductType)
+	if productType == "" {
+		productType = product.ProductType
+	}
+	if strings.TrimSpace(input.CategoryID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || (productType != "standard" && productType != "combo") {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "商品无效")
+	}
+	if product.ProductType == "combo" && productType == "standard" {
+		combo, err := s.management.GetComboByProductID(ctx, actor.TenantID, product.ID)
+		if err != nil {
+			return nil, preserveCode(err, "检查商品套餐")
+		}
+		if combo != nil {
+			return nil, gerror.NewCode(consts.CodeConflict, "已关联套餐的商品不能改为普通商品")
+		}
+	}
+	product.CategoryID = strings.TrimSpace(input.CategoryID)
+	product.Code = strings.TrimSpace(input.Code)
+	product.Name = strings.TrimSpace(input.Name)
+	product.Description = input.Description
+	product.ImageURL = input.ImageURL
+	product.ProductType = productType
+	product.SortOrder = input.SortOrder
+	if err = s.management.UpdateProduct(ctx, *product); err != nil {
+		return nil, preserveCode(err, "更新商品")
+	}
+	return product, nil
+}
+
+func (s *Service) SetProductStatus(ctx context.Context, actor Actor, storeID, productID string, status uint8) (*model.CatalogProduct, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "商品状态无效")
+	}
+	product, err := s.repository.GetProduct(ctx, actor.TenantID, productID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品")
+	}
+	if product == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if status == catalogStatusDisabled {
+		if err = s.ensureProductsNotRequiredByCombos(ctx, actor.TenantID, []string{product.ID}, "停用该商品会使套餐选项不足，请先调整套餐后再停用"); err != nil {
+			return nil, err
+		}
+	}
+	if err = s.management.SetProductStatus(ctx, actor.TenantID, productID, status); err != nil {
+		return nil, preserveCode(err, "更新商品状态")
+	}
+	product.Status = status
+	return product, nil
+}
+
+func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID string, input UpdateSKUInput) (*model.CatalogSKU, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	sku, err := s.repository.GetSKU(ctx, actor.TenantID, skuID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品 SKU")
+	}
+	if sku == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "SKU 无效")
+	}
+	sku.Code = strings.TrimSpace(input.Code)
+	sku.Name = strings.TrimSpace(input.Name)
+	sku.Barcode = strings.TrimSpace(input.Barcode)
+	sku.PriceAmount = input.PriceAmount
+	sku.CostAmount = input.CostAmount
+	sku.IsDefault = input.IsDefault
+	sku.SortOrder = input.SortOrder
+	if err = s.management.UpdateSKU(ctx, *sku); err != nil {
+		return nil, preserveCode(err, "更新商品 SKU")
+	}
+	return sku, nil
+}
+
+func (s *Service) SetSKUStatus(ctx context.Context, actor Actor, storeID, skuID string, status uint8) (*model.CatalogSKU, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "SKU 状态无效")
+	}
+	sku, err := s.repository.GetSKU(ctx, actor.TenantID, skuID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品 SKU")
+	}
+	if sku == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if status == catalogStatusDisabled {
+		if err = s.ensureSKUsNotRequiredByCombos(ctx, actor.TenantID, []string{sku.ID}, "停用该 SKU 会使套餐选项不足，请先调整套餐后再停用"); err != nil {
+			return nil, err
+		}
+	}
+	if err = s.management.SetSKUStatus(ctx, actor.TenantID, skuID, status); err != nil {
+		return nil, preserveCode(err, "更新商品 SKU 状态")
+	}
+	sku.Status = status
+	return sku, nil
+}
+
+func (s *Service) ListSpecGroups(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogSpecGroupPage, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.CatalogSpecGroupPage{}, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return model.CatalogSpecGroupPage{}, err
+	}
+	page, err := s.management.ListSpecGroups(ctx, actor.TenantID, normalizeListQuery(query))
+	if err != nil {
+		return model.CatalogSpecGroupPage{}, preserveCode(err, "查询规格组列表")
+	}
+	if page.Items == nil {
+		page.Items = []model.CatalogSpecGroupDetail{}
+	}
+	return page, nil
+}
+
+func (s *Service) UpdateSpecGroup(ctx context.Context, actor Actor, storeID, groupID string, input UpdateSpecGroupInput) (*model.CatalogSpecGroup, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	group, err := s.catalogDetails.GetSpecGroup(ctx, actor.TenantID, groupID)
+	if err != nil {
+		return nil, preserveCode(err, "获取规格组")
+	}
+	if group == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	mode := strings.TrimSpace(input.SelectionMode)
+	if mode == "" {
+		mode = group.SelectionMode
+	}
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || (mode != "single" && mode != "multiple") {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "规格组无效")
+	}
+	group.Code = strings.TrimSpace(input.Code)
+	group.Name = strings.TrimSpace(input.Name)
+	group.SelectionMode = mode
+	group.MinSelect = input.MinSelect
+	group.MaxSelect = input.MaxSelect
+	group.SortOrder = input.SortOrder
+	if err = s.management.UpdateSpecGroup(ctx, *group); err != nil {
+		return nil, preserveCode(err, "更新规格组")
+	}
+	return group, nil
+}
+
+func (s *Service) SetSpecGroupStatus(ctx context.Context, actor Actor, storeID, groupID string, status uint8) (*model.CatalogSpecGroup, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "规格组状态无效")
+	}
+	group, err := s.catalogDetails.GetSpecGroup(ctx, actor.TenantID, groupID)
+	if err != nil {
+		return nil, preserveCode(err, "获取规格组")
+	}
+	if group == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if err = s.management.SetSpecGroupStatus(ctx, actor.TenantID, groupID, status); err != nil {
+		return nil, preserveCode(err, "更新规格组状态")
+	}
+	group.Status = status
+	return group, nil
+}
+
+func (s *Service) UpdateSpecValue(ctx context.Context, actor Actor, storeID, valueID string, input UpdateSpecValueInput) (*model.CatalogSpecValue, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	value, err := s.catalogDetails.GetSpecValue(ctx, actor.TenantID, valueID)
+	if err != nil {
+		return nil, preserveCode(err, "获取规格值")
+	}
+	if value == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "规格值无效")
+	}
+	value.Code = strings.TrimSpace(input.Code)
+	value.Name = strings.TrimSpace(input.Name)
+	value.SortOrder = input.SortOrder
+	if err = s.management.UpdateSpecValue(ctx, *value); err != nil {
+		return nil, preserveCode(err, "更新规格值")
+	}
+	return value, nil
+}
+
+func (s *Service) SetSpecValueStatus(ctx context.Context, actor Actor, storeID, valueID string, status uint8) (*model.CatalogSpecValue, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "规格值状态无效")
+	}
+	value, err := s.catalogDetails.GetSpecValue(ctx, actor.TenantID, valueID)
+	if err != nil {
+		return nil, preserveCode(err, "获取规格值")
+	}
+	if value == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if err = s.management.SetSpecValueStatus(ctx, actor.TenantID, valueID, status); err != nil {
+		return nil, preserveCode(err, "更新规格值状态")
+	}
+	value.Status = status
+	return value, nil
+}
+
+func (s *Service) ListModifierGroups(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogModifierGroupPage, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.CatalogModifierGroupPage{}, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return model.CatalogModifierGroupPage{}, err
+	}
+	page, err := s.management.ListModifierGroups(ctx, actor.TenantID, normalizeListQuery(query))
+	if err != nil {
+		return model.CatalogModifierGroupPage{}, preserveCode(err, "查询加料组列表")
+	}
+	if page.Items == nil {
+		page.Items = []model.CatalogModifierGroupDetail{}
+	}
+	return page, nil
+}
+
+func (s *Service) UpdateModifierGroup(ctx context.Context, actor Actor, storeID, groupID string, input UpdateModifierGroupInput) (*model.CatalogModifierGroup, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	group, err := s.catalogDetails.GetModifierGroup(ctx, actor.TenantID, groupID)
+	if err != nil {
+		return nil, preserveCode(err, "获取加料组")
+	}
+	if group == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "加料组无效")
+	}
+	group.Code = strings.TrimSpace(input.Code)
+	group.Name = strings.TrimSpace(input.Name)
+	group.MinSelect = input.MinSelect
+	group.MaxSelect = input.MaxSelect
+	group.AllowRepeat = input.AllowRepeat
+	group.SortOrder = input.SortOrder
+	if err = s.management.UpdateModifierGroup(ctx, *group); err != nil {
+		return nil, preserveCode(err, "更新加料组")
+	}
+	return group, nil
+}
+
+func (s *Service) SetModifierGroupStatus(ctx context.Context, actor Actor, storeID, groupID string, status uint8) (*model.CatalogModifierGroup, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "加料组状态无效")
+	}
+	group, err := s.catalogDetails.GetModifierGroup(ctx, actor.TenantID, groupID)
+	if err != nil {
+		return nil, preserveCode(err, "获取加料组")
+	}
+	if group == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if err = s.management.SetModifierGroupStatus(ctx, actor.TenantID, groupID, status); err != nil {
+		return nil, preserveCode(err, "更新加料组状态")
+	}
+	group.Status = status
+	return group, nil
+}
+
+func (s *Service) UpdateModifier(ctx context.Context, actor Actor, storeID, modifierID string, input UpdateModifierInput) (*model.CatalogModifier, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	modifier, err := s.catalogDetails.GetModifier(ctx, actor.TenantID, modifierID)
+	if err != nil {
+		return nil, preserveCode(err, "获取加料项")
+	}
+	if modifier == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "加料项无效")
+	}
+	modifier.Code = strings.TrimSpace(input.Code)
+	modifier.Name = strings.TrimSpace(input.Name)
+	modifier.PriceAmount = input.PriceAmount
+	modifier.SortOrder = input.SortOrder
+	if err = s.management.UpdateModifier(ctx, *modifier); err != nil {
+		return nil, preserveCode(err, "更新加料项")
+	}
+	return modifier, nil
+}
+
+func (s *Service) SetModifierStatus(ctx context.Context, actor Actor, storeID, modifierID string, status uint8) (*model.CatalogModifier, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireCatalogDetails(); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "加料项状态无效")
+	}
+	modifier, err := s.catalogDetails.GetModifier(ctx, actor.TenantID, modifierID)
+	if err != nil {
+		return nil, preserveCode(err, "获取加料项")
+	}
+	if modifier == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if err = s.management.SetModifierStatus(ctx, actor.TenantID, modifierID, status); err != nil {
+		return nil, preserveCode(err, "更新加料项状态")
+	}
+	modifier.Status = status
+	return modifier, nil
+}
+
+func (s *Service) ListCombos(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogComboPage, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.CatalogComboPage{}, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return model.CatalogComboPage{}, err
+	}
+	page, err := s.management.ListCombos(ctx, actor.TenantID, normalizeListQuery(query))
+	if err != nil {
+		return model.CatalogComboPage{}, preserveCode(err, "查询套餐列表")
+	}
+	if page.Items == nil {
+		page.Items = []model.CatalogComboDetail{}
+	}
+	return page, nil
+}
+
+func (s *Service) GetComboDetail(ctx context.Context, actor Actor, storeID, comboID string) (*model.CatalogComboDetail, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	detail, err := s.management.GetComboDetail(ctx, actor.TenantID, comboID)
+	if err != nil {
+		return nil, preserveCode(err, "获取套餐详情")
+	}
+	if detail == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if detail.Groups == nil {
+		detail.Groups = []model.CatalogComboGroupDetail{}
+	}
+	return detail, nil
+}
+
+func (s *Service) UpdateCombo(ctx context.Context, actor Actor, storeID, comboID string, input UpdateComboInput) (*model.CatalogCombo, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if s.catalogCombos == nil {
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
+	}
+	combo, err := s.catalogCombos.GetCombo(ctx, actor.TenantID, comboID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品套餐")
+	}
+	if combo == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐无效")
+	}
+	combo.Code = strings.TrimSpace(input.Code)
+	combo.Name = strings.TrimSpace(input.Name)
+	if err = s.management.UpdateCombo(ctx, *combo); err != nil {
+		return nil, preserveCode(err, "更新商品套餐")
+	}
+	return combo, nil
+}
+
+func (s *Service) SetComboStatus(ctx context.Context, actor Actor, storeID, comboID string, status uint8) (*model.CatalogCombo, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if s.catalogCombos == nil {
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐状态无效")
+	}
+	combo, err := s.catalogCombos.GetCombo(ctx, actor.TenantID, comboID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品套餐")
+	}
+	if combo == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if status == catalogStatusDisabled {
+		product, err := s.repository.GetProduct(ctx, actor.TenantID, combo.ProductID)
+		if err != nil {
+			return nil, preserveCode(err, "检查套餐商品")
+		}
+		if product != nil && product.Status == catalogStatusActive && product.ProductType == "combo" {
+			return nil, gerror.NewCode(consts.CodeConflict, "启用中的套餐商品必须保留一个启用套餐，请先停用商品或调整套餐")
+		}
+	}
+	if err = s.management.SetComboStatus(ctx, actor.TenantID, comboID, status); err != nil {
+		return nil, preserveCode(err, "更新商品套餐状态")
+	}
+	combo.Status = status
+	return combo, nil
+}
+
+func (s *Service) UpdateComboGroup(ctx context.Context, actor Actor, storeID, groupID string, input UpdateComboGroupInput) (*model.CatalogComboGroup, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if s.catalogCombos == nil {
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
+	}
+	group, err := s.catalogCombos.GetComboGroup(ctx, actor.TenantID, groupID)
+	if err != nil {
+		return nil, preserveCode(err, "获取套餐选项组")
+	}
+	if group == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.Name) == "" || input.MaxSelect < input.MinSelect {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐选项组无效")
+	}
+	group.Name = strings.TrimSpace(input.Name)
+	group.MinSelect = input.MinSelect
+	group.MaxSelect = input.MaxSelect
+	group.SortOrder = input.SortOrder
+	if err = s.management.UpdateComboGroup(ctx, *group); err != nil {
+		return nil, preserveCode(err, "更新套餐选项组")
+	}
+	return group, nil
+}
+
+func (s *Service) UpdateComboOption(ctx context.Context, actor Actor, storeID, optionID string, input UpdateComboOptionInput) (*model.CatalogComboOption, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if s.catalogCombos == nil {
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
+	}
+	option, err := s.catalogCombos.GetComboOption(ctx, actor.TenantID, optionID)
+	if err != nil {
+		return nil, preserveCode(err, "获取套餐选项")
+	}
+	if option == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if strings.TrimSpace(input.SKUID) == "" {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐选项无效")
+	}
+	option.SKUID = strings.TrimSpace(input.SKUID)
+	option.PriceDeltaAmount = input.PriceDeltaAmount
+	option.IsDefault = input.IsDefault
+	option.SortOrder = input.SortOrder
+	if err = s.management.UpdateComboOption(ctx, *option); err != nil {
+		return nil, preserveCode(err, "更新套餐选项")
+	}
+	return option, nil
+}
+
+func (s *Service) SetComboOptionStatus(ctx context.Context, actor Actor, storeID, optionID string, status uint8) (*model.CatalogComboOption, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if s.catalogCombos == nil {
+		return nil, gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
+	}
+	if !validCatalogStatus(status) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "套餐选项状态无效")
+	}
+	option, err := s.catalogCombos.GetComboOption(ctx, actor.TenantID, optionID)
+	if err != nil {
+		return nil, preserveCode(err, "获取套餐选项")
+	}
+	if option == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if status == catalogStatusDisabled {
+		if err = s.ensureComboGroupValidAfterOptionChange(ctx, actor.TenantID, option, false); err != nil {
+			return nil, err
+		}
+	}
+	if err = s.management.SetComboOptionStatus(ctx, actor.TenantID, optionID, status); err != nil {
+		return nil, preserveCode(err, "更新套餐选项状态")
+	}
+	option.Status = status
+	return option, nil
+}
+
+func (s *Service) SetStoreSKUAvailability(ctx context.Context, actor Actor, storeID, skuID string, available bool) (*model.StoreSKUOverride, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return nil, err
+	}
+	if s.storeSKUOverrides == nil {
+		return nil, gerror.NewCode(consts.CodeInternal, "门店 SKU 覆盖配置存储库不可用")
+	}
+	if strings.TrimSpace(skuID) == "" {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "SKU 不能为空")
+	}
+	sku, err := s.repository.GetSKU(ctx, actor.TenantID, skuID)
+	if err != nil {
+		return nil, preserveCode(err, "获取商品 SKU")
+	}
+	if sku == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound, "SKU 不存在")
+	}
+	existing, err := s.storeSKUOverrides.GetStoreSKUOverride(ctx, actor.TenantID, storeID, skuID)
+	if err != nil {
+		return nil, preserveCode(err, "获取门店 SKU 覆盖配置")
+	}
+	override := model.StoreSKUOverride{TenantID: actor.TenantID, StoreID: storeID, SKUID: skuID, IsAvailable: &available}
+	if existing != nil {
+		override.PriceAmount = existing.PriceAmount
+	}
+	if err = s.storeSKUOverrides.PutStoreSKUOverride(ctx, override); err != nil {
+		return nil, preserveCode(err, "保存门店沽清状态")
+	}
+	return &override, nil
+}
+
+func (s *Service) ListMenuPublications(ctx context.Context, actor Actor, storeID string, page, pageSize int) (model.MenuPublicationPage, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.MenuPublicationPage{}, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return model.MenuPublicationPage{}, err
+	}
+	page, pageSize = normalizePage(page, pageSize)
+	result, err := s.management.ListPublications(ctx, actor.TenantID, storeID, page, pageSize)
+	if err != nil {
+		return model.MenuPublicationPage{}, preserveCode(err, "查询菜单发布记录")
+	}
+	if result.Items == nil {
+		result.Items = []model.MenuPublicationSummary{}
+	}
+	return result, nil
+}
+
+func (s *Service) GetPublishedMenuVersion(ctx context.Context, actor Actor, storeID string, version uint64) (*model.MenuPublication, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return nil, err
+	}
+	if err := s.requireManagement(); err != nil {
+		return nil, err
+	}
+	if version < 1 {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "菜单版本无效")
+	}
+	result, err := s.management.GetPublicationByVersion(ctx, actor.TenantID, storeID, version)
+	if err != nil {
+		return nil, preserveCode(err, "获取历史发布菜单")
+	}
+	if result == nil {
+		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	return result, nil
+}
+
+func normalizePage(page, pageSize int) (int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	return page, pageSize
+}
+
+func (s *Service) ensureProductsNotRequiredByCombos(ctx context.Context, tenantID string, productIDs []string, message string) error {
+	var skuIDs []string
+	for _, productID := range productIDs {
+		ids, err := s.management.ListSKUIDsByProduct(ctx, tenantID, productID)
+		if err != nil {
+			return preserveCode(err, "检查商品 SKU")
+		}
+		skuIDs = append(skuIDs, ids...)
+	}
+	return s.ensureSKUsNotRequiredByCombos(ctx, tenantID, skuIDs, message)
+}
+
+func (s *Service) ensureSKUsNotRequiredByCombos(ctx context.Context, tenantID string, skuIDs []string, message string) error {
+	disabled := make(map[string]struct{}, len(skuIDs))
+	for _, id := range skuIDs {
+		disabled[id] = struct{}{}
+	}
+	for _, skuID := range skuIDs {
+		usages, err := s.management.ListComboOptionUsagesBySKU(ctx, tenantID, skuID)
+		if err != nil {
+			return preserveCode(err, "检查套餐选项引用")
+		}
+		for _, usage := range usages {
+			if usage.Combo.Status != catalogStatusActive || usage.Product.Status != catalogStatusActive || usage.Product.ProductType != "combo" || usage.Option.Status != catalogStatusActive {
+				continue
+			}
+			options, err := s.management.ListComboOptionsByGroup(ctx, tenantID, usage.Group.ID)
+			if err != nil {
+				return preserveCode(err, "检查套餐选项组")
+			}
+			if err = validateComboGroupAfterDisabling(usage.Group, options, disabled); err != nil {
+				if message != "" {
+					return gerror.NewCode(consts.CodeConflict, message)
+				}
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) ensureComboGroupValidAfterOptionChange(ctx context.Context, tenantID string, option *model.CatalogComboOption, remainingEnabled bool) error {
+	if s.catalogCombos == nil {
+		return gerror.NewCode(consts.CodeInternal, "商品套餐存储库不可用")
+	}
+	group, err := s.catalogCombos.GetComboGroup(ctx, tenantID, option.ComboGroupID)
+	if err != nil {
+		return preserveCode(err, "获取套餐选项组")
+	}
+	if group == nil {
+		return gerror.NewCode(consts.CodeNotFound)
+	}
+	options, err := s.management.ListComboOptionsByGroup(ctx, tenantID, group.ID)
+	if err != nil {
+		return preserveCode(err, "检查套餐选项组")
+	}
+	disabled := map[string]struct{}{}
+	if !remainingEnabled {
+		disabled[option.SKUID] = struct{}{}
+		disabled[option.ID] = struct{}{}
+	}
+	return validateComboGroupAfterDisabling(*group, options, disabled)
+}
+
+func validateComboGroupAfterDisabling(group model.CatalogComboGroup, options []model.CatalogComboOption, disabled map[string]struct{}) error {
+	enabled, defaults := uint(0), uint(0)
+	for _, option := range options {
+		if option.Status != catalogStatusActive {
+			continue
+		}
+		if _, ok := disabled[option.ID]; ok {
+			continue
+		}
+		if _, ok := disabled[option.SKUID]; ok {
+			continue
+		}
+		enabled++
+		if option.IsDefault {
+			defaults++
+		}
+	}
+	if enabled < group.MinSelect {
+		return gerror.NewCodef(consts.CodeConflict, "套餐组 %s 的启用选项数量少于最少可选数", group.Name)
+	}
+	if defaults < group.MinSelect || defaults > group.MaxSelect {
+		return gerror.NewCodef(consts.CodeConflict, "套餐组 %s 的默认选项数量超出可选范围", group.Name)
+	}
+	return nil
+}
+
+func (s *Service) applyLiveAvailability(ctx context.Context, tenantID, storeID string, publication *model.MenuPublication) error {
+	if publication == nil || s.storeSKUOverrides == nil || len(publication.Snapshot) == 0 {
+		return nil
+	}
+	overrides, err := s.storeSKUOverrides.ListStoreSKUOverrides(ctx, tenantID, storeID)
+	if err != nil {
+		return preserveCode(err, "加载门店沽清状态")
+	}
+	availability := make(map[string]*bool, len(overrides))
+	for _, override := range overrides {
+		if override.IsAvailable != nil {
+			value := *override.IsAvailable
+			availability[override.SKUID] = &value
+		}
+	}
+	if len(availability) == 0 {
+		return nil
+	}
+	var snapshot model.MenuSnapshot
+	if err = json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
+		return gerror.WrapCode(consts.CodeInternal, err, "解析已发布菜单快照")
+	}
+	changed := applyAvailabilityToSnapshot(&snapshot, availability)
+	if !changed {
+		return nil
+	}
+	encoded, err := json.Marshal(snapshot)
+	if err != nil {
+		return gerror.WrapCode(consts.CodeInternal, err, "编码已发布菜单快照")
+	}
+	publication.Snapshot = encoded
+	return nil
+}
+
+func applyAvailabilityToSnapshot(snapshot *model.MenuSnapshot, availability map[string]*bool) bool {
+	changed := false
+	for ci := range snapshot.Categories {
+		for pi := range snapshot.Categories[ci].Products {
+			product := &snapshot.Categories[ci].Products[pi]
+			for si := range product.SKUs {
+				sku := &product.SKUs[si]
+				if available, ok := availability[sku.ID]; ok && available != nil && sku.Available != *available {
+					sku.Available = *available
+					changed = true
+				}
+			}
+			if product.Combo == nil {
+				continue
+			}
+			for gi := range product.Combo.Groups {
+				for oi := range product.Combo.Groups[gi].Options {
+					option := &product.Combo.Groups[gi].Options[oi]
+					if available, ok := availability[option.SKUID]; ok && available != nil && option.Available != *available {
+						option.Available = *available
+						changed = true
+					}
+				}
+			}
+		}
+	}
+	return changed
+}

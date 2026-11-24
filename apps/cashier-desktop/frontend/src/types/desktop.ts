@@ -420,3 +420,303 @@ export interface LoginPreferencesDTO {
   username: string
   password: string
 }
+
+export interface CatalogListInput {
+  categoryId?: string
+  keyword: string
+  status: number
+  page: number
+  pageSize: number
+}
+
+export interface CatalogCategoryDTO {
+  id: string
+  parentId?: string
+  code: string
+  name: string
+  description: string
+  sortOrder: number
+  status: number
+}
+
+export interface CatalogCategoryPageDTO {
+  items: CatalogCategoryDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface CatalogCategoryInput {
+  parentId?: string
+  code: string
+  name: string
+  description: string
+  sortOrder: number
+}
+
+export interface StoreSKUOverrideDTO {
+  storeId: string
+  skuId: string
+  priceAmount?: number | null
+  isAvailable?: boolean | null
+}
+
+export interface CatalogSKUDTO {
+  id: string
+  productId: string
+  code: string
+  name: string
+  barcode?: string
+  priceAmount: number
+  costAmount?: number | null
+  isDefault: boolean
+  sortOrder: number
+  status: number
+  storeOverride?: StoreSKUOverrideDTO
+}
+
+export interface CatalogSKUInput {
+  productId?: string
+  code: string
+  name: string
+  barcode?: string
+  priceAmount: number
+  costAmount?: number | null
+  isDefault: boolean
+  sortOrder: number
+}
+
+export interface CatalogProductDTO {
+  id: string
+  categoryId: string
+  code: string
+  name: string
+  description: string
+  imageUrl: string
+  productType: string
+  sortOrder: number
+  status: number
+}
+
+export interface CatalogProductListItemDTO extends CatalogProductDTO {
+  skus: CatalogSKUDTO[]
+}
+
+export interface CatalogProductPageDTO {
+  items: CatalogProductListItemDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface CatalogProductInput {
+  categoryId: string
+  code: string
+  name: string
+  description: string
+  imageUrl?: string
+  productType?: string
+  sortOrder: number
+}
+
+export interface CatalogSpecValueDTO {
+  id: string
+  specGroupId: string
+  code: string
+  name: string
+  sortOrder: number
+  status: number
+}
+
+export interface CatalogSpecGroupDTO {
+  id: string
+  code: string
+  name: string
+  selectionMode: string
+  minSelect: number
+  maxSelect: number
+  sortOrder: number
+  status: number
+  values?: CatalogSpecValueDTO[]
+}
+
+export interface CatalogSpecGroupPageDTO {
+  items: CatalogSpecGroupDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface CatalogSpecGroupInput {
+  code: string
+  name: string
+  selectionMode?: string
+  minSelect: number
+  maxSelect: number
+  sortOrder: number
+}
+
+export interface CatalogSpecValueInput {
+  specGroupId?: string
+  code: string
+  name: string
+  sortOrder: number
+}
+
+export interface CatalogModifierDTO {
+  id: string
+  modifierGroupId: string
+  code: string
+  name: string
+  priceAmount: number
+  sortOrder: number
+  status: number
+}
+
+export interface CatalogModifierGroupDTO {
+  id: string
+  code: string
+  name: string
+  minSelect: number
+  maxSelect: number
+  allowRepeat: boolean
+  sortOrder: number
+  status: number
+  modifiers?: CatalogModifierDTO[]
+}
+
+export interface CatalogModifierGroupPageDTO {
+  items: CatalogModifierGroupDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface CatalogModifierGroupInput {
+  code: string
+  name: string
+  minSelect: number
+  maxSelect: number
+  allowRepeat: boolean
+  sortOrder: number
+}
+
+export interface CatalogModifierInput {
+  modifierGroupId?: string
+  code: string
+  name: string
+  priceAmount: number
+  sortOrder: number
+}
+
+export interface CatalogComboOptionDTO {
+  id: string
+  comboGroupId: string
+  skuId: string
+  priceDeltaAmount: number
+  isDefault: boolean
+  sortOrder: number
+  status: number
+}
+
+export interface CatalogComboGroupDTO {
+  id: string
+  comboId: string
+  name: string
+  minSelect: number
+  maxSelect: number
+  sortOrder: number
+  options?: CatalogComboOptionDTO[]
+}
+
+export interface CatalogComboDTO {
+  id: string
+  productId: string
+  code: string
+  name: string
+  status: number
+  groups?: CatalogComboGroupDTO[]
+}
+
+export interface CatalogComboPageDTO {
+  items: CatalogComboDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface CatalogComboInput {
+  productId?: string
+  code: string
+  name: string
+}
+
+export interface CatalogComboGroupInput {
+  name: string
+  minSelect: number
+  maxSelect: number
+  sortOrder: number
+}
+
+export interface CatalogComboOptionInput {
+  skuId: string
+  priceDeltaAmount: number
+  isDefault: boolean
+  sortOrder: number
+}
+
+export interface CatalogProductSpecGroupDetailDTO {
+  productId: string
+  specGroupId: string
+  sortOrder: number
+  group: CatalogSpecGroupDTO
+  values: CatalogSpecValueDTO[]
+}
+
+export interface CatalogProductModifierGroupDetailDTO {
+  productId: string
+  modifierGroupId: string
+  minSelect?: number
+  maxSelect?: number
+  sortOrder: number
+  group: CatalogModifierGroupDTO
+  modifiers: CatalogModifierDTO[]
+}
+
+export interface CatalogProductDetailDTO extends CatalogProductDTO {
+  skus: CatalogSKUDTO[]
+  specGroups: CatalogProductSpecGroupDetailDTO[]
+  modifierGroups: CatalogProductModifierGroupDetailDTO[]
+  combo?: CatalogComboDTO
+}
+
+export interface DraftMenuDTO {
+  schemaVersion: number
+  storeId: string
+  categories: unknown
+}
+
+export interface MenuPublicationSummaryDTO {
+  id: string
+  storeId: string
+  version: number
+  idempotencyKey: string
+  snapshotSha256: string
+  publishedBy?: string
+  platformPublishedBy?: string
+  publishedAt: string
+}
+
+export interface MenuPublicationPageDTO {
+  items: MenuPublicationSummaryDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface StoreSKUOverrideInput {
+  priceAmount?: number | null
+  isAvailable?: boolean | null
+}
+
+export type MenuPublicationDTO = CashierDataDTO['menu']

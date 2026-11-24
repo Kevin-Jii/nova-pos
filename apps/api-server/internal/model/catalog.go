@@ -278,3 +278,114 @@ type MenuPublication struct {
 	PlatformPublishedBy string          `json:"platformPublishedBy,omitempty"`
 	PublishedAt         time.Time       `json:"publishedAt"`
 }
+
+type CatalogListQuery struct {
+	CategoryID string `json:"categoryId,omitempty"`
+	Status     uint8  `json:"status,omitempty"`
+	Keyword    string `json:"keyword,omitempty"`
+	Page       int    `json:"page"`
+	PageSize   int    `json:"pageSize"`
+}
+
+type CatalogCategoryPage struct {
+	Items    []CatalogCategory `json:"items"`
+	Page     int               `json:"page"`
+	PageSize int               `json:"pageSize"`
+	Total    int               `json:"total"`
+}
+
+type CatalogSKUView struct {
+	CatalogSKU
+	StoreOverride *StoreSKUOverride `json:"storeOverride,omitempty"`
+}
+
+type CatalogProductListItem struct {
+	CatalogProduct
+	SKUs []CatalogSKUView `json:"skus"`
+}
+
+type CatalogProductPage struct {
+	Items    []CatalogProductListItem `json:"items"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"pageSize"`
+	Total    int                      `json:"total"`
+}
+
+type CatalogProductSpecGroupDetail struct {
+	CatalogProductSpecGroup
+	Group  CatalogSpecGroup   `json:"group"`
+	Values []CatalogSpecValue `json:"values"`
+}
+
+type CatalogProductModifierGroupDetail struct {
+	CatalogProductModifierGroup
+	Group     CatalogModifierGroup `json:"group"`
+	Modifiers []CatalogModifier    `json:"modifiers"`
+}
+
+type CatalogComboGroupDetail struct {
+	CatalogComboGroup
+	Options []CatalogComboOption `json:"options"`
+}
+
+type CatalogComboDetail struct {
+	CatalogCombo
+	Groups []CatalogComboGroupDetail `json:"groups"`
+}
+
+type CatalogProductDetail struct {
+	CatalogProduct
+	SKUs           []CatalogSKUView                   `json:"skus"`
+	SpecGroups     []CatalogProductSpecGroupDetail    `json:"specGroups"`
+	ModifierGroups []CatalogProductModifierGroupDetail `json:"modifierGroups"`
+	Combo          *CatalogComboDetail                `json:"combo,omitempty"`
+}
+
+type CatalogSpecGroupDetail struct {
+	CatalogSpecGroup
+	Values []CatalogSpecValue `json:"values"`
+}
+
+type CatalogSpecGroupPage struct {
+	Items    []CatalogSpecGroupDetail `json:"items"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"pageSize"`
+	Total    int                      `json:"total"`
+}
+
+type CatalogModifierGroupDetail struct {
+	CatalogModifierGroup
+	Modifiers []CatalogModifier `json:"modifiers"`
+}
+
+type CatalogModifierGroupPage struct {
+	Items    []CatalogModifierGroupDetail `json:"items"`
+	Page     int                          `json:"page"`
+	PageSize int                          `json:"pageSize"`
+	Total    int                          `json:"total"`
+}
+
+type CatalogComboPage struct {
+	Items    []CatalogComboDetail `json:"items"`
+	Page     int                  `json:"page"`
+	PageSize int                  `json:"pageSize"`
+	Total    int                  `json:"total"`
+}
+
+type MenuPublicationSummary struct {
+	ID                  string    `json:"id"`
+	StoreID             string    `json:"storeId"`
+	Version             uint64    `json:"version"`
+	IdempotencyKey      string    `json:"idempotencyKey"`
+	SnapshotSHA256      string    `json:"snapshotSha256"`
+	PublishedBy         string    `json:"publishedBy,omitempty"`
+	PlatformPublishedBy string    `json:"platformPublishedBy,omitempty"`
+	PublishedAt         time.Time `json:"publishedAt"`
+}
+
+type MenuPublicationPage struct {
+	Items    []MenuPublicationSummary `json:"items"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"pageSize"`
+	Total    int                      `json:"total"`
+}

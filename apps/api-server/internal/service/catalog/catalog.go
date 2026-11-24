@@ -189,6 +189,53 @@ type CatalogComboRepository interface {
 type StoreSKUOverrideRepository interface {
 	GetStoreSKUOverride(ctx context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error)
 	PutStoreSKUOverride(ctx context.Context, override model.StoreSKUOverride) error
+	ListStoreSKUOverrides(ctx context.Context, tenantID, storeID string) ([]model.StoreSKUOverride, error)
+}
+
+// ComboOptionUsage 用于停用校验：定位某个 SKU 在启用套餐选项中的引用。
+type ComboOptionUsage struct {
+	Option  model.CatalogComboOption
+	Group   model.CatalogComboGroup
+	Combo   model.CatalogCombo
+	Product model.CatalogProduct
+}
+
+// CatalogManagementRepository 提供列表、更新、停用和发布版本查询。独立于早期核心契约，
+// 以便旧仓储替身在未实现管理能力时仍可构造 Service。
+type CatalogManagementRepository interface {
+	UpdateCategory(ctx context.Context, category model.CatalogCategory) error
+	SetCategoryStatus(ctx context.Context, tenantID, categoryID string, status uint8) error
+	ListCategories(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error)
+	UpdateProduct(ctx context.Context, product model.CatalogProduct) error
+	SetProductStatus(ctx context.Context, tenantID, productID string, status uint8) error
+	ListProducts(ctx context.Context, tenantID, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error)
+	GetProductDetail(ctx context.Context, tenantID, storeID, productID string) (*model.CatalogProductDetail, error)
+	UpdateSKU(ctx context.Context, sku model.CatalogSKU) error
+	SetSKUStatus(ctx context.Context, tenantID, skuID string, status uint8) error
+	UpdateSpecGroup(ctx context.Context, group model.CatalogSpecGroup) error
+	SetSpecGroupStatus(ctx context.Context, tenantID, groupID string, status uint8) error
+	ListSpecGroups(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogSpecGroupPage, error)
+	UpdateSpecValue(ctx context.Context, value model.CatalogSpecValue) error
+	SetSpecValueStatus(ctx context.Context, tenantID, valueID string, status uint8) error
+	UpdateModifierGroup(ctx context.Context, group model.CatalogModifierGroup) error
+	SetModifierGroupStatus(ctx context.Context, tenantID, groupID string, status uint8) error
+	ListModifierGroups(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogModifierGroupPage, error)
+	UpdateModifier(ctx context.Context, modifier model.CatalogModifier) error
+	SetModifierStatus(ctx context.Context, tenantID, modifierID string, status uint8) error
+	UpdateCombo(ctx context.Context, combo model.CatalogCombo) error
+	SetComboStatus(ctx context.Context, tenantID, comboID string, status uint8) error
+	ListCombos(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogComboPage, error)
+	GetComboDetail(ctx context.Context, tenantID, comboID string) (*model.CatalogComboDetail, error)
+	UpdateComboGroup(ctx context.Context, group model.CatalogComboGroup) error
+	UpdateComboOption(ctx context.Context, option model.CatalogComboOption) error
+	SetComboOptionStatus(ctx context.Context, tenantID, optionID string, status uint8) error
+	ListComboOptionsByGroup(ctx context.Context, tenantID, groupID string) ([]model.CatalogComboOption, error)
+	ListComboOptionUsagesBySKU(ctx context.Context, tenantID, skuID string) ([]ComboOptionUsage, error)
+	ListSKUIDsByProduct(ctx context.Context, tenantID, productID string) ([]string, error)
+	ListProductIDsByCategory(ctx context.Context, tenantID, categoryID string) ([]string, error)
+	GetComboByProductID(ctx context.Context, tenantID, productID string) (*model.CatalogCombo, error)
+	ListPublications(ctx context.Context, tenantID, storeID string, page, pageSize int) (model.MenuPublicationPage, error)
+	GetPublicationByVersion(ctx context.Context, tenantID, storeID string, version uint64) (*model.MenuPublication, error)
 }
 
 // MenuPublishTransaction 仅在 WithinPublishTransaction 回调期间有效。LockCurrentVersion 必须在需要时
@@ -208,6 +255,7 @@ type Service struct {
 	catalogDetails    CatalogDetailsRepository
 	catalogCombos     CatalogComboRepository
 	storeSKUOverrides StoreSKUOverrideRepository
+	management        CatalogManagementRepository
 	authorization     AuthorizationProvider
 	now               func() time.Time
 	newID             func() string
@@ -220,6 +268,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	return &Service{
 		repository: repository, catalogDetails: detailsRepositoryOrNil(repository),
 		catalogCombos: comboRepositoryOrNil(repository), storeSKUOverrides: storeSKUOverrideRepositoryOrNil(repository),
+		management: managementRepositoryOrNil(repository),
 		authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() },
 	}, nil
 }
@@ -339,6 +388,11 @@ func comboRepositoryOrNil(repository Repository) CatalogComboRepository {
 func storeSKUOverrideRepositoryOrNil(repository Repository) StoreSKUOverrideRepository {
 	overrides, _ := repository.(StoreSKUOverrideRepository)
 	return overrides
+}
+
+func managementRepositoryOrNil(repository Repository) CatalogManagementRepository {
+	management, _ := repository.(CatalogManagementRepository)
+	return management
 }
 
 func (s *Service) CreateSpecGroup(ctx context.Context, actor Actor, storeID string, input CreateSpecGroupInput) (*model.CatalogSpecGroup, error) {
@@ -802,6 +856,9 @@ func (s *Service) GetLatestPublishedMenu(ctx context.Context, actor Actor, store
 	}
 	if result == nil {
 		return nil, gerror.NewCode(consts.CodeNotFound)
+	}
+	if err = s.applyLiveAvailability(ctx, actor.TenantID, storeID, result); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

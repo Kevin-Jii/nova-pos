@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { AlertTriangle, ArrowRightLeft, LoaderCircle, UserRound, X } from 'lucide-vue-next'
+import { AlertTriangle, ArrowRightLeft, LoaderCircle, UserRound, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import type { HandoverCandidateDTO, ShiftDetailDTO, ShiftDTO } from '../types/desktop'
 

@@ -4,6 +4,12 @@ import {main} from '../models';
 
 export function AddAdminRoleMember(arg1:string,arg2:string):Promise<main.AdminRoleDetailDTO>;
 
+export function BindProductModifierGroup(arg1:string,arg2:string,arg3:any,arg4:any,arg5:number):Promise<void>;
+
+export function BindProductSpecGroup(arg1:string,arg2:string,arg3:number):Promise<void>;
+
+export function BindSKUSpecValue(arg1:string,arg2:string):Promise<void>;
+
 export function CheckoutQuickSale(arg1:main.QuickSaleInput):Promise<main.QuickSaleResultDTO>;
 
 export function ClearSession():Promise<void>;
@@ -19,6 +25,26 @@ export function CreateAdminRole(arg1:main.CreateAdminRoleInput):Promise<main.Adm
 export function CreateAdminUser(arg1:main.CreateAdminUserInput):Promise<main.AdminUserDTO>;
 
 export function CreateCashDrawer(arg1:main.CreateCashDrawerInput):Promise<main.CashDrawerDTO>;
+
+export function CreateCatalogCategory(arg1:main.CatalogCategoryInput):Promise<main.CatalogCategoryDTO>;
+
+export function CreateCatalogCombo(arg1:main.CatalogComboInput):Promise<main.CatalogComboDTO>;
+
+export function CreateCatalogComboGroup(arg1:string,arg2:main.CatalogComboGroupInput):Promise<main.CatalogComboGroupDTO>;
+
+export function CreateCatalogComboOption(arg1:string,arg2:main.CatalogComboOptionInput):Promise<main.CatalogComboOptionDTO>;
+
+export function CreateCatalogModifier(arg1:main.CatalogModifierInput):Promise<main.CatalogModifierDTO>;
+
+export function CreateCatalogModifierGroup(arg1:main.CatalogModifierGroupInput):Promise<main.CatalogModifierGroupDTO>;
+
+export function CreateCatalogProduct(arg1:main.CatalogProductInput):Promise<main.CatalogProductDTO>;
+
+export function CreateCatalogSKU(arg1:main.CatalogSKUInput):Promise<main.CatalogSKUDTO>;
+
+export function CreateCatalogSpecGroup(arg1:main.CatalogSpecGroupInput):Promise<main.CatalogSpecGroupDTO>;
+
+export function CreateCatalogSpecValue(arg1:main.CatalogSpecValueInput):Promise<main.CatalogSpecValueDTO>;
 
 export function CreateDiningArea(arg1:main.CreateDiningAreaInput):Promise<main.DiningAreaDTO>;
 
@@ -36,6 +62,12 @@ export function GetAdminRole(arg1:string):Promise<main.AdminRoleDetailDTO>;
 
 export function GetAdminUser(arg1:string):Promise<main.AdminUserDTO>;
 
+export function GetCatalogComboDetail(arg1:string):Promise<main.CatalogComboDTO>;
+
+export function GetCatalogProductDetail(arg1:string):Promise<main.CatalogProductDetailDTO>;
+
+export function GetDraftMenu():Promise<main.DraftMenuDTO>;
+
 export function GetMe():Promise<main.MeDTO>;
 
 export function GetMyCurrentShift():Promise<main.ShiftDTO>;
@@ -43,6 +75,8 @@ export function GetMyCurrentShift():Promise<main.ShiftDTO>;
 export function GetOrder(arg1:string):Promise<main.OrderDetailDTO>;
 
 export function GetPermissions():Promise<Array<string>>;
+
+export function GetPublishedMenuVersion(arg1:number):Promise<main.MenuPublicationDTO>;
 
 export function GetSession():Promise<main.SessionDTO>;
 
@@ -66,11 +100,23 @@ export function ListAdminUsers(arg1:main.ListAdminUsersInput):Promise<main.Admin
 
 export function ListCashDrawers():Promise<Array<main.CashDrawerDTO>>;
 
+export function ListCatalogCategories(arg1:main.CatalogListInput):Promise<main.CatalogCategoryPageDTO>;
+
+export function ListCatalogCombos(arg1:main.CatalogListInput):Promise<main.CatalogComboPageDTO>;
+
+export function ListCatalogModifierGroups(arg1:main.CatalogListInput):Promise<main.CatalogModifierGroupPageDTO>;
+
+export function ListCatalogProducts(arg1:main.CatalogListInput):Promise<main.CatalogProductPageDTO>;
+
+export function ListCatalogSpecGroups(arg1:main.CatalogListInput):Promise<main.CatalogSpecGroupPageDTO>;
+
 export function ListDiningAreas():Promise<main.DiningAreaListDTO>;
 
 export function ListDiningTables():Promise<main.DiningTableListDTO>;
 
 export function ListHandoverCandidates(arg1:string):Promise<Array<main.HandoverCandidateDTO>>;
+
+export function ListMenuPublications(arg1:number,arg2:number):Promise<main.MenuPublicationPageDTO>;
 
 export function ListRestaurantStores(arg1:string):Promise<Array<main.RestaurantStoreDTO>>;
 
@@ -88,9 +134,15 @@ export function Login(arg1:main.LoginInput):Promise<main.SessionDTO>;
 
 export function Logout():Promise<void>;
 
+export function MarkStoreSKUSoldOut(arg1:string):Promise<main.StoreSKUOverrideDTO>;
+
 export function OpenDiningSession(arg1:string,arg2:main.OpenDiningSessionInput):Promise<main.DiningSessionDTO>;
 
 export function OpenShift(arg1:main.OpenShiftInput):Promise<main.ShiftDTO>;
+
+export function PublishMenu():Promise<main.MenuPublicationDTO>;
+
+export function PutStoreSKUOverride(arg1:string,arg2:main.StoreSKUOverrideInput):Promise<main.StoreSKUOverrideDTO>;
 
 export function RemoveAdminRoleMember(arg1:string,arg2:string):Promise<main.AdminRoleDetailDTO>;
 
@@ -101,6 +153,8 @@ export function ReplaceAdminUserRoles(arg1:string,arg2:Array<string>):Promise<ma
 export function ReplaceAdminUserStores(arg1:string,arg2:Array<string>):Promise<main.AdminUserDTO>;
 
 export function ResetAdminUserPassword(arg1:string,arg2:string):Promise<void>;
+
+export function RestoreStoreSKUAvailability(arg1:string):Promise<main.StoreSKUOverrideDTO>;
 
 export function SaveLoginPreferences(arg1:main.LoginPreferencesDTO):Promise<void>;
 
@@ -115,6 +169,24 @@ export function SetAdminRoleStatus(arg1:string,arg2:number):Promise<main.AdminRo
 export function SetAdminUserStatus(arg1:string,arg2:number):Promise<main.AdminUserDTO>;
 
 export function SetCashDrawerStatus(arg1:string,arg2:number):Promise<main.CashDrawerDTO>;
+
+export function SetCatalogCategoryStatus(arg1:string,arg2:number):Promise<main.CatalogCategoryDTO>;
+
+export function SetCatalogComboOptionStatus(arg1:string,arg2:number):Promise<main.CatalogComboOptionDTO>;
+
+export function SetCatalogComboStatus(arg1:string,arg2:number):Promise<main.CatalogComboDTO>;
+
+export function SetCatalogModifierGroupStatus(arg1:string,arg2:number):Promise<main.CatalogModifierGroupDTO>;
+
+export function SetCatalogModifierStatus(arg1:string,arg2:number):Promise<main.CatalogModifierDTO>;
+
+export function SetCatalogProductStatus(arg1:string,arg2:number):Promise<main.CatalogProductDTO>;
+
+export function SetCatalogSKUStatus(arg1:string,arg2:number):Promise<main.CatalogSKUDTO>;
+
+export function SetCatalogSpecGroupStatus(arg1:string,arg2:number):Promise<main.CatalogSpecGroupDTO>;
+
+export function SetCatalogSpecValueStatus(arg1:string,arg2:number):Promise<main.CatalogSpecValueDTO>;
 
 export function SetDefaultCashDrawer(arg1:string):Promise<main.CashDrawerDTO>;
 
@@ -131,6 +203,26 @@ export function UpdateAdminRole(arg1:string,arg2:main.UpdateAdminRoleInput):Prom
 export function UpdateAdminUser(arg1:string,arg2:main.UpdateAdminUserInput):Promise<main.AdminUserDTO>;
 
 export function UpdateCashDrawer(arg1:string,arg2:main.UpdateCashDrawerInput):Promise<main.CashDrawerDTO>;
+
+export function UpdateCatalogCategory(arg1:string,arg2:main.CatalogCategoryInput):Promise<main.CatalogCategoryDTO>;
+
+export function UpdateCatalogCombo(arg1:string,arg2:main.CatalogComboInput):Promise<main.CatalogComboDTO>;
+
+export function UpdateCatalogComboGroup(arg1:string,arg2:main.CatalogComboGroupInput):Promise<main.CatalogComboGroupDTO>;
+
+export function UpdateCatalogComboOption(arg1:string,arg2:main.CatalogComboOptionInput):Promise<main.CatalogComboOptionDTO>;
+
+export function UpdateCatalogModifier(arg1:string,arg2:main.CatalogModifierInput):Promise<main.CatalogModifierDTO>;
+
+export function UpdateCatalogModifierGroup(arg1:string,arg2:main.CatalogModifierGroupInput):Promise<main.CatalogModifierGroupDTO>;
+
+export function UpdateCatalogProduct(arg1:string,arg2:main.CatalogProductInput):Promise<main.CatalogProductDTO>;
+
+export function UpdateCatalogSKU(arg1:string,arg2:main.CatalogSKUInput):Promise<main.CatalogSKUDTO>;
+
+export function UpdateCatalogSpecGroup(arg1:string,arg2:main.CatalogSpecGroupInput):Promise<main.CatalogSpecGroupDTO>;
+
+export function UpdateCatalogSpecValue(arg1:string,arg2:main.CatalogSpecValueInput):Promise<main.CatalogSpecValueDTO>;
 
 export function UpdateRestaurant(arg1:string,arg2:main.UpdateRestaurantInput):Promise<main.TenantDTO>;
 

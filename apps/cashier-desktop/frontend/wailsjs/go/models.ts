@@ -638,6 +638,963 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class CatalogCategoryDTO {
+	    id: string;
+	    parentId?: string;
+	    code: string;
+	    name: string;
+	    description: string;
+	    sortOrder: number;
+	    status: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogCategoryDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.parentId = source["parentId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	    }
+	}
+	export class CatalogCategoryInput {
+	    parentId?: string;
+	    code: string;
+	    name: string;
+	    description: string;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogCategoryInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.parentId = source["parentId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogCategoryPageDTO {
+	    items: CatalogCategoryDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogCategoryPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], CatalogCategoryDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogComboOptionDTO {
+	    id: string;
+	    comboGroupId: string;
+	    skuId: string;
+	    priceDeltaAmount: number;
+	    isDefault: boolean;
+	    sortOrder: number;
+	    status: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboOptionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.comboGroupId = source["comboGroupId"];
+	        this.skuId = source["skuId"];
+	        this.priceDeltaAmount = source["priceDeltaAmount"];
+	        this.isDefault = source["isDefault"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	    }
+	}
+	export class CatalogComboGroupDTO {
+	    id: string;
+	    comboId: string;
+	    name: string;
+	    minSelect: number;
+	    maxSelect: number;
+	    sortOrder: number;
+	    options?: CatalogComboOptionDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboGroupDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.comboId = source["comboId"];
+	        this.name = source["name"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.sortOrder = source["sortOrder"];
+	        this.options = this.convertValues(source["options"], CatalogComboOptionDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogComboDTO {
+	    id: string;
+	    productId: string;
+	    code: string;
+	    name: string;
+	    status: number;
+	    groups?: CatalogComboGroupDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.productId = source["productId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.status = source["status"];
+	        this.groups = this.convertValues(source["groups"], CatalogComboGroupDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class CatalogComboGroupInput {
+	    name: string;
+	    minSelect: number;
+	    maxSelect: number;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboGroupInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogComboInput {
+	    productId?: string;
+	    code: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.productId = source["productId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	    }
+	}
+	
+	export class CatalogComboOptionInput {
+	    skuId: string;
+	    priceDeltaAmount: number;
+	    isDefault: boolean;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboOptionInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.skuId = source["skuId"];
+	        this.priceDeltaAmount = source["priceDeltaAmount"];
+	        this.isDefault = source["isDefault"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogComboPageDTO {
+	    items: CatalogComboDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogComboPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], CatalogComboDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogListInput {
+	    categoryId?: string;
+	    keyword: string;
+	    status: number;
+	    page: number;
+	    pageSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogListInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.categoryId = source["categoryId"];
+	        this.keyword = source["keyword"];
+	        this.status = source["status"];
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	    }
+	}
+	export class CatalogModifierDTO {
+	    id: string;
+	    modifierGroupId: string;
+	    code: string;
+	    name: string;
+	    priceAmount: number;
+	    sortOrder: number;
+	    status: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogModifierDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.modifierGroupId = source["modifierGroupId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.priceAmount = source["priceAmount"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	    }
+	}
+	export class CatalogModifierGroupDTO {
+	    id: string;
+	    code: string;
+	    name: string;
+	    minSelect: number;
+	    maxSelect: number;
+	    allowRepeat: boolean;
+	    sortOrder: number;
+	    status: number;
+	    modifiers?: CatalogModifierDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogModifierGroupDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.allowRepeat = source["allowRepeat"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.modifiers = this.convertValues(source["modifiers"], CatalogModifierDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogModifierGroupInput {
+	    code: string;
+	    name: string;
+	    minSelect: number;
+	    maxSelect: number;
+	    allowRepeat: boolean;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogModifierGroupInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.allowRepeat = source["allowRepeat"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogModifierGroupPageDTO {
+	    items: CatalogModifierGroupDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogModifierGroupPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], CatalogModifierGroupDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogModifierInput {
+	    modifierGroupId?: string;
+	    code: string;
+	    name: string;
+	    priceAmount: number;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogModifierInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.modifierGroupId = source["modifierGroupId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.priceAmount = source["priceAmount"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogProductDTO {
+	    id: string;
+	    categoryId: string;
+	    code: string;
+	    name: string;
+	    description: string;
+	    imageUrl: string;
+	    productType: string;
+	    sortOrder: number;
+	    status: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.categoryId = source["categoryId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.imageUrl = source["imageUrl"];
+	        this.productType = source["productType"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	    }
+	}
+	export class CatalogProductModifierGroupDetailDTO {
+	    productId: string;
+	    modifierGroupId: string;
+	    minSelect?: number;
+	    maxSelect?: number;
+	    sortOrder: number;
+	    group: CatalogModifierGroupDTO;
+	    modifiers: CatalogModifierDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductModifierGroupDetailDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.productId = source["productId"];
+	        this.modifierGroupId = source["modifierGroupId"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.sortOrder = source["sortOrder"];
+	        this.group = this.convertValues(source["group"], CatalogModifierGroupDTO);
+	        this.modifiers = this.convertValues(source["modifiers"], CatalogModifierDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogSpecValueDTO {
+	    id: string;
+	    specGroupId: string;
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	    status: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSpecValueDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.specGroupId = source["specGroupId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	    }
+	}
+	export class CatalogSpecGroupDTO {
+	    id: string;
+	    code: string;
+	    name: string;
+	    selectionMode: string;
+	    minSelect: number;
+	    maxSelect: number;
+	    sortOrder: number;
+	    status: number;
+	    values?: CatalogSpecValueDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSpecGroupDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.selectionMode = source["selectionMode"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.values = this.convertValues(source["values"], CatalogSpecValueDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogProductSpecGroupDetailDTO {
+	    productId: string;
+	    specGroupId: string;
+	    sortOrder: number;
+	    group: CatalogSpecGroupDTO;
+	    values: CatalogSpecValueDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductSpecGroupDetailDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.productId = source["productId"];
+	        this.specGroupId = source["specGroupId"];
+	        this.sortOrder = source["sortOrder"];
+	        this.group = this.convertValues(source["group"], CatalogSpecGroupDTO);
+	        this.values = this.convertValues(source["values"], CatalogSpecValueDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class StoreSKUOverrideDTO {
+	    storeId: string;
+	    skuId: string;
+	    priceAmount?: number;
+	    isAvailable?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreSKUOverrideDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.storeId = source["storeId"];
+	        this.skuId = source["skuId"];
+	        this.priceAmount = source["priceAmount"];
+	        this.isAvailable = source["isAvailable"];
+	    }
+	}
+	export class CatalogSKUDTO {
+	    id: string;
+	    productId: string;
+	    code: string;
+	    name: string;
+	    barcode?: string;
+	    priceAmount: number;
+	    costAmount?: number;
+	    isDefault: boolean;
+	    sortOrder: number;
+	    status: number;
+	    storeOverride?: StoreSKUOverrideDTO;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSKUDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.productId = source["productId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.barcode = source["barcode"];
+	        this.priceAmount = source["priceAmount"];
+	        this.costAmount = source["costAmount"];
+	        this.isDefault = source["isDefault"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.storeOverride = this.convertValues(source["storeOverride"], StoreSKUOverrideDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogProductDetailDTO {
+	    id: string;
+	    categoryId: string;
+	    code: string;
+	    name: string;
+	    description: string;
+	    imageUrl: string;
+	    productType: string;
+	    sortOrder: number;
+	    status: number;
+	    skus: CatalogSKUDTO[];
+	    specGroups: CatalogProductSpecGroupDetailDTO[];
+	    modifierGroups: CatalogProductModifierGroupDetailDTO[];
+	    combo?: CatalogComboDTO;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductDetailDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.categoryId = source["categoryId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.imageUrl = source["imageUrl"];
+	        this.productType = source["productType"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.skus = this.convertValues(source["skus"], CatalogSKUDTO);
+	        this.specGroups = this.convertValues(source["specGroups"], CatalogProductSpecGroupDetailDTO);
+	        this.modifierGroups = this.convertValues(source["modifierGroups"], CatalogProductModifierGroupDetailDTO);
+	        this.combo = this.convertValues(source["combo"], CatalogComboDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogProductInput {
+	    categoryId: string;
+	    code: string;
+	    name: string;
+	    description: string;
+	    imageUrl?: string;
+	    productType?: string;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.categoryId = source["categoryId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.imageUrl = source["imageUrl"];
+	        this.productType = source["productType"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogProductListItemDTO {
+	    id: string;
+	    categoryId: string;
+	    code: string;
+	    name: string;
+	    description: string;
+	    imageUrl: string;
+	    productType: string;
+	    sortOrder: number;
+	    status: number;
+	    skus: CatalogSKUDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductListItemDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.categoryId = source["categoryId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.imageUrl = source["imageUrl"];
+	        this.productType = source["productType"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.skus = this.convertValues(source["skus"], CatalogSKUDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class CatalogProductPageDTO {
+	    items: CatalogProductListItemDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogProductPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], CatalogProductListItemDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class CatalogSKUInput {
+	    productId?: string;
+	    code: string;
+	    name: string;
+	    barcode?: string;
+	    priceAmount: number;
+	    costAmount?: number;
+	    isDefault: boolean;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSKUInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.productId = source["productId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.barcode = source["barcode"];
+	        this.priceAmount = source["priceAmount"];
+	        this.costAmount = source["costAmount"];
+	        this.isDefault = source["isDefault"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	
+	export class CatalogSpecGroupInput {
+	    code: string;
+	    name: string;
+	    selectionMode?: string;
+	    minSelect: number;
+	    maxSelect: number;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSpecGroupInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.selectionMode = source["selectionMode"];
+	        this.minSelect = source["minSelect"];
+	        this.maxSelect = source["maxSelect"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class CatalogSpecGroupPageDTO {
+	    items: CatalogSpecGroupDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSpecGroupPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], CatalogSpecGroupDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class CatalogSpecValueInput {
+	    specGroupId?: string;
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSpecValueInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.specGroupId = source["specGroupId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
 	export class CloseShiftInput {
 	    actualCashAmount: number;
 	    note?: string;
@@ -971,6 +1928,22 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class DraftMenuDTO {
+	    schemaVersion: number;
+	    storeId: string;
+	    categories: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftMenuDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.schemaVersion = source["schemaVersion"];
+	        this.storeId = source["storeId"];
+	        this.categories = source["categories"];
+	    }
+	}
 	export class HandoverCandidateDTO {
 	    id: string;
 	    username: string;
@@ -1140,6 +2113,88 @@ export namespace main {
 	    }
 	}
 	
+	
+	export class MenuPublicationSummaryDTO {
+	    id: string;
+	    storeId: string;
+	    version: number;
+	    idempotencyKey: string;
+	    snapshotSha256: string;
+	    publishedBy?: string;
+	    platformPublishedBy?: string;
+	    // Go type: time
+	    publishedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new MenuPublicationSummaryDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.storeId = source["storeId"];
+	        this.version = source["version"];
+	        this.idempotencyKey = source["idempotencyKey"];
+	        this.snapshotSha256 = source["snapshotSha256"];
+	        this.publishedBy = source["publishedBy"];
+	        this.platformPublishedBy = source["platformPublishedBy"];
+	        this.publishedAt = this.convertValues(source["publishedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MenuPublicationPageDTO {
+	    items: MenuPublicationSummaryDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MenuPublicationPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], MenuPublicationSummaryDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class OpenDiningSessionInput {
 	    guestCount: number;
@@ -1586,6 +2641,21 @@ export namespace main {
 	        this.storeId = source["storeId"];
 	        this.code = source["code"];
 	        this.name = source["name"];
+	    }
+	}
+	
+	export class StoreSKUOverrideInput {
+	    priceAmount?: number;
+	    isAvailable?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreSKUOverrideInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.priceAmount = source["priceAmount"];
+	        this.isAvailable = source["isAvailable"];
 	    }
 	}
 	export class StoreSettingsDTO {

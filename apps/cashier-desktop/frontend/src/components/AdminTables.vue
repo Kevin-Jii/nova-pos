@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { AlertTriangle, Armchair, LoaderCircle, Plus, QrCode, RefreshCw } from 'lucide-vue-next'
+import { AlertTriangle, Armchair, LoaderCircle, Plus, QrCode, RefreshCw } from '@lucide/vue'
 import QRCode from 'qrcode'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { desktop } from '../api/desktop'

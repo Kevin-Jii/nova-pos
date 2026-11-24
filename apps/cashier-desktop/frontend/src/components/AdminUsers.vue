@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, UserRoundCog, X } from 'lucide-vue-next'
+import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, UserRoundCog, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import type { AdminRoleDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO } from '../types/desktop'
 

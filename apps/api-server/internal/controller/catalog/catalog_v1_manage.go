@@ -1,0 +1,403 @@
+package catalog
+
+import (
+	"context"
+
+	"api-server/api/catalog/v1"
+	catalogService "api-server/internal/service/catalog"
+	"api-server/internal/model"
+)
+
+func listQuery(keyword string, status uint, page, pageSize int, categoryID string) model.CatalogListQuery {
+	return model.CatalogListQuery{Keyword: keyword, Status: uint8(status), Page: page, PageSize: pageSize, CategoryID: categoryID}
+}
+
+func (c *ControllerV1) ListCategories(ctx context.Context, req *v1.ListCategoriesReq) (*v1.ListCategoriesRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListCategories(ctx, actor, actor.StoreID, listQuery(req.Keyword, req.Status, req.Page, req.PageSize, ""))
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListCategoriesRes(value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateCategory(ctx context.Context, req *v1.UpdateCategoryReq) (*v1.UpdateCategoryRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateCategory(ctx, actor, actor.StoreID, req.CategoryID, catalogService.UpdateCategoryInput{ParentID: req.ParentID, Code: req.Code, Name: req.Name, Description: req.Description, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateCategoryRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetCategoryStatus(ctx context.Context, req *v1.SetCategoryStatusReq) (*v1.SetCategoryStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetCategoryStatus(ctx, actor, actor.StoreID, req.CategoryID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetCategoryStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) ListProducts(ctx context.Context, req *v1.ListProductsReq) (*v1.ListProductsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListProducts(ctx, actor, actor.StoreID, listQuery(req.Keyword, req.Status, req.Page, req.PageSize, req.CategoryID))
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListProductsRes(value)
+	return &result, nil
+}
+
+func (c *ControllerV1) GetProductDetail(ctx context.Context, req *v1.GetProductDetailReq) (*v1.GetProductDetailRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetProductDetail(ctx, actor, actor.StoreID, req.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.GetProductDetailRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateProduct(ctx context.Context, req *v1.UpdateProductReq) (*v1.UpdateProductRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateProduct(ctx, actor, actor.StoreID, req.ProductID, catalogService.UpdateProductInput{CategoryID: req.CategoryID, Code: req.Code, Name: req.Name, Description: req.Description, ImageURL: req.ImageURL, ProductType: req.ProductType, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateProductRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetProductStatus(ctx context.Context, req *v1.SetProductStatusReq) (*v1.SetProductStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetProductStatus(ctx, actor, actor.StoreID, req.ProductID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetProductStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateSKU(ctx context.Context, req *v1.UpdateSKUReq) (*v1.UpdateSKURes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateSKU(ctx, actor, actor.StoreID, req.SKUID, catalogService.UpdateSKUInput{Code: req.Code, Name: req.Name, Barcode: req.Barcode, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateSKURes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetSKUStatus(ctx context.Context, req *v1.SetSKUStatusReq) (*v1.SetSKUStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetSKUStatus(ctx, actor, actor.StoreID, req.SKUID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetSKUStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) ListSpecGroups(ctx context.Context, req *v1.ListSpecGroupsReq) (*v1.ListSpecGroupsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListSpecGroups(ctx, actor, actor.StoreID, listQuery(req.Keyword, req.Status, req.Page, req.PageSize, ""))
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListSpecGroupsRes(value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateSpecGroup(ctx context.Context, req *v1.UpdateSpecGroupReq) (*v1.UpdateSpecGroupRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateSpecGroup(ctx, actor, actor.StoreID, req.SpecGroupID, catalogService.UpdateSpecGroupInput{Code: req.Code, Name: req.Name, SelectionMode: req.SelectionMode, MinSelect: req.MinSelect, MaxSelect: req.MaxSelect, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateSpecGroupRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetSpecGroupStatus(ctx context.Context, req *v1.SetSpecGroupStatusReq) (*v1.SetSpecGroupStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetSpecGroupStatus(ctx, actor, actor.StoreID, req.SpecGroupID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetSpecGroupStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateSpecValue(ctx context.Context, req *v1.UpdateSpecValueReq) (*v1.UpdateSpecValueRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateSpecValue(ctx, actor, actor.StoreID, req.SpecValueID, catalogService.UpdateSpecValueInput{Code: req.Code, Name: req.Name, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateSpecValueRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetSpecValueStatus(ctx context.Context, req *v1.SetSpecValueStatusReq) (*v1.SetSpecValueStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetSpecValueStatus(ctx, actor, actor.StoreID, req.SpecValueID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetSpecValueStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) ListModifierGroups(ctx context.Context, req *v1.ListModifierGroupsReq) (*v1.ListModifierGroupsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListModifierGroups(ctx, actor, actor.StoreID, listQuery(req.Keyword, req.Status, req.Page, req.PageSize, ""))
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListModifierGroupsRes(value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateModifierGroup(ctx context.Context, req *v1.UpdateModifierGroupReq) (*v1.UpdateModifierGroupRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateModifierGroup(ctx, actor, actor.StoreID, req.ModifierGroupID, catalogService.UpdateModifierGroupInput{Code: req.Code, Name: req.Name, MinSelect: req.MinSelect, MaxSelect: req.MaxSelect, AllowRepeat: req.AllowRepeat, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateModifierGroupRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetModifierGroupStatus(ctx context.Context, req *v1.SetModifierGroupStatusReq) (*v1.SetModifierGroupStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetModifierGroupStatus(ctx, actor, actor.StoreID, req.ModifierGroupID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetModifierGroupStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateModifier(ctx context.Context, req *v1.UpdateModifierReq) (*v1.UpdateModifierRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateModifier(ctx, actor, actor.StoreID, req.ModifierID, catalogService.UpdateModifierInput{Code: req.Code, Name: req.Name, PriceAmount: req.PriceAmount, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateModifierRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetModifierStatus(ctx context.Context, req *v1.SetModifierStatusReq) (*v1.SetModifierStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetModifierStatus(ctx, actor, actor.StoreID, req.ModifierID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetModifierStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) ListCombos(ctx context.Context, req *v1.ListCombosReq) (*v1.ListCombosRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListCombos(ctx, actor, actor.StoreID, listQuery(req.Keyword, req.Status, req.Page, req.PageSize, ""))
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListCombosRes(value)
+	return &result, nil
+}
+
+func (c *ControllerV1) GetComboDetail(ctx context.Context, req *v1.GetComboDetailReq) (*v1.GetComboDetailRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetComboDetail(ctx, actor, actor.StoreID, req.ComboID)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.GetComboDetailRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateCombo(ctx context.Context, req *v1.UpdateComboReq) (*v1.UpdateComboRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateCombo(ctx, actor, actor.StoreID, req.ComboID, catalogService.UpdateComboInput{Code: req.Code, Name: req.Name})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateComboRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetComboStatus(ctx context.Context, req *v1.SetComboStatusReq) (*v1.SetComboStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetComboStatus(ctx, actor, actor.StoreID, req.ComboID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetComboStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateComboGroup(ctx context.Context, req *v1.UpdateComboGroupReq) (*v1.UpdateComboGroupRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateComboGroup(ctx, actor, actor.StoreID, req.ComboGroupID, catalogService.UpdateComboGroupInput{Name: req.Name, MinSelect: req.MinSelect, MaxSelect: req.MaxSelect, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateComboGroupRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) UpdateComboOption(ctx context.Context, req *v1.UpdateComboOptionReq) (*v1.UpdateComboOptionRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateComboOption(ctx, actor, actor.StoreID, req.ComboOptionID, catalogService.UpdateComboOptionInput{SKUID: req.SKUID, PriceDeltaAmount: req.PriceDeltaAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateComboOptionRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) SetComboOptionStatus(ctx context.Context, req *v1.SetComboOptionStatusReq) (*v1.SetComboOptionStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetComboOptionStatus(ctx, actor, actor.StoreID, req.ComboOptionID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetComboOptionStatusRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) MarkStoreSKUSoldOut(ctx context.Context, req *v1.MarkStoreSKUSoldOutReq) (*v1.MarkStoreSKUSoldOutRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetStoreSKUAvailability(ctx, actor, req.StoreID, req.SKUID, false)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.MarkStoreSKUSoldOutRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) RestoreStoreSKUAvailability(ctx context.Context, req *v1.RestoreStoreSKUAvailabilityReq) (*v1.RestoreStoreSKUAvailabilityRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetStoreSKUAvailability(ctx, actor, req.StoreID, req.SKUID, true)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.RestoreStoreSKUAvailabilityRes(*value)
+	return &result, nil
+}
+
+func (c *ControllerV1) ListMenuPublications(ctx context.Context, req *v1.ListMenuPublicationsReq) (*v1.ListMenuPublicationsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListMenuPublications(ctx, actor, req.StoreID, req.Page, req.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListMenuPublicationsRes(value)
+	return &result, nil
+}
+
+func (c *ControllerV1) GetPublishedMenuVersion(ctx context.Context, req *v1.GetPublishedMenuVersionReq) (*v1.GetPublishedMenuVersionRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetPublishedMenuVersion(ctx, actor, req.StoreID, req.Version)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.GetPublishedMenuVersionRes(publicationResponse(*value))
+	return &result, nil
+}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Armchair, Clock3, ShoppingBag, Users, UtensilsCrossed } from 'lucide-vue-next'
+import { Armchair, Clock3, ShoppingBag, Users, UtensilsCrossed } from '@lucide/vue'
 import { useCashierStore } from '../stores/cashier'
 import type { DiningTableDTO } from '../types/desktop'
 

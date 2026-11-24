@@ -34,6 +34,7 @@ var cashierRolePermissionCodes = []string{
 var storeAdminRolePermissionCodes = append(append([]string{}, cashierRolePermissionCodes...),
 	"store.read", "store.update", "store.disable",
 	"cash_drawer.create", "cash_drawer.update", "cash_drawer.disable",
+	"catalog.write", "catalog.publish",
 )
 
 type CreateManagedTenantInput struct {

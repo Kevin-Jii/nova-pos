@@ -7,6 +7,11 @@ import type {
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
+  CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
+  CatalogSKUDTO, CatalogSKUInput, CatalogSpecGroupPageDTO, CatalogSpecGroupDTO, CatalogSpecGroupInput, CatalogSpecValueDTO, CatalogSpecValueInput,
+  CatalogModifierGroupPageDTO, CatalogModifierGroupDTO, CatalogModifierGroupInput, CatalogModifierDTO, CatalogModifierInput,
+  CatalogComboPageDTO, CatalogComboDTO, CatalogComboInput, CatalogComboGroupDTO, CatalogComboGroupInput, CatalogComboOptionDTO, CatalogComboOptionInput,
+  StoreSKUOverrideDTO, StoreSKUOverrideInput, DraftMenuDTO, MenuPublicationDTO, MenuPublicationPageDTO,
 } from '../types/desktop'
 
 interface DesktopApp {
@@ -78,7 +83,55 @@ interface DesktopApp {
   LoadLoginPreferences(): Promise<LoginPreferencesDTO>
   SaveLoginPreferences(input: LoginPreferencesDTO): Promise<void>
   SaveTableQR(filename: string, dataURL: string): Promise<string>
+
+  ListCatalogCategories(input: CatalogListInput): Promise<CatalogCategoryPageDTO>
+  CreateCatalogCategory(input: CatalogCategoryInput): Promise<CatalogCategoryDTO>
+  UpdateCatalogCategory(categoryID: string, input: CatalogCategoryInput): Promise<CatalogCategoryDTO>
+  SetCatalogCategoryStatus(categoryID: string, status: number): Promise<CatalogCategoryDTO>
+  ListCatalogProducts(input: CatalogListInput): Promise<CatalogProductPageDTO>
+  GetCatalogProductDetail(productID: string): Promise<CatalogProductDetailDTO>
+  CreateCatalogProduct(input: CatalogProductInput): Promise<CatalogProductDTO>
+  UpdateCatalogProduct(productID: string, input: CatalogProductInput): Promise<CatalogProductDTO>
+  SetCatalogProductStatus(productID: string, status: number): Promise<CatalogProductDTO>
+  CreateCatalogSKU(input: CatalogSKUInput): Promise<CatalogSKUDTO>
+  UpdateCatalogSKU(skuID: string, input: CatalogSKUInput): Promise<CatalogSKUDTO>
+  SetCatalogSKUStatus(skuID: string, status: number): Promise<CatalogSKUDTO>
+  ListCatalogSpecGroups(input: CatalogListInput): Promise<CatalogSpecGroupPageDTO>
+  CreateCatalogSpecGroup(input: CatalogSpecGroupInput): Promise<CatalogSpecGroupDTO>
+  UpdateCatalogSpecGroup(groupID: string, input: CatalogSpecGroupInput): Promise<CatalogSpecGroupDTO>
+  SetCatalogSpecGroupStatus(groupID: string, status: number): Promise<CatalogSpecGroupDTO>
+  CreateCatalogSpecValue(input: CatalogSpecValueInput): Promise<CatalogSpecValueDTO>
+  UpdateCatalogSpecValue(valueID: string, input: CatalogSpecValueInput): Promise<CatalogSpecValueDTO>
+  SetCatalogSpecValueStatus(valueID: string, status: number): Promise<CatalogSpecValueDTO>
+  BindProductSpecGroup(productID: string, specGroupID: string, sortOrder: number): Promise<void>
+  BindSKUSpecValue(skuID: string, specValueID: string): Promise<void>
+  ListCatalogModifierGroups(input: CatalogListInput): Promise<CatalogModifierGroupPageDTO>
+  CreateCatalogModifierGroup(input: CatalogModifierGroupInput): Promise<CatalogModifierGroupDTO>
+  UpdateCatalogModifierGroup(groupID: string, input: CatalogModifierGroupInput): Promise<CatalogModifierGroupDTO>
+  SetCatalogModifierGroupStatus(groupID: string, status: number): Promise<CatalogModifierGroupDTO>
+  CreateCatalogModifier(input: CatalogModifierInput): Promise<CatalogModifierDTO>
+  UpdateCatalogModifier(modifierID: string, input: CatalogModifierInput): Promise<CatalogModifierDTO>
+  SetCatalogModifierStatus(modifierID: string, status: number): Promise<CatalogModifierDTO>
+  BindProductModifierGroup(productID: string, modifierGroupID: string, minSelect: number | undefined, maxSelect: number | undefined, sortOrder: number): Promise<void>
+  ListCatalogCombos(input: CatalogListInput): Promise<CatalogComboPageDTO>
+  GetCatalogComboDetail(comboID: string): Promise<CatalogComboDTO>
+  CreateCatalogCombo(input: CatalogComboInput): Promise<CatalogComboDTO>
+  UpdateCatalogCombo(comboID: string, input: CatalogComboInput): Promise<CatalogComboDTO>
+  SetCatalogComboStatus(comboID: string, status: number): Promise<CatalogComboDTO>
+  CreateCatalogComboGroup(comboID: string, input: CatalogComboGroupInput): Promise<CatalogComboGroupDTO>
+  UpdateCatalogComboGroup(groupID: string, input: CatalogComboGroupInput): Promise<CatalogComboGroupDTO>
+  CreateCatalogComboOption(groupID: string, input: CatalogComboOptionInput): Promise<CatalogComboOptionDTO>
+  UpdateCatalogComboOption(optionID: string, input: CatalogComboOptionInput): Promise<CatalogComboOptionDTO>
+  SetCatalogComboOptionStatus(optionID: string, status: number): Promise<CatalogComboOptionDTO>
+  PutStoreSKUOverride(skuID: string, input: StoreSKUOverrideInput): Promise<StoreSKUOverrideDTO>
+  MarkStoreSKUSoldOut(skuID: string): Promise<StoreSKUOverrideDTO>
+  RestoreStoreSKUAvailability(skuID: string): Promise<StoreSKUOverrideDTO>
+  GetDraftMenu(): Promise<DraftMenuDTO>
+  PublishMenu(): Promise<MenuPublicationDTO>
+  ListMenuPublications(page: number, pageSize: number): Promise<MenuPublicationPageDTO>
+  GetPublishedMenuVersion(version: number): Promise<MenuPublicationDTO>
 }
+
 
 
 
@@ -148,6 +201,53 @@ export const desktop = {
   loadLoginPreferences: () => app().LoadLoginPreferences(),
   saveLoginPreferences: (input: LoginPreferencesDTO) => app().SaveLoginPreferences(input),
   saveTableQR: (filename: string, dataURL: string) => app().SaveTableQR(filename, dataURL),
+
+  listCatalogCategories: (input: CatalogListInput) => app().ListCatalogCategories(input),
+  createCatalogCategory: (input: CatalogCategoryInput) => app().CreateCatalogCategory(input),
+  updateCatalogCategory: (id: string, input: CatalogCategoryInput) => app().UpdateCatalogCategory(id, input),
+  setCatalogCategoryStatus: (id: string, status: number) => app().SetCatalogCategoryStatus(id, status),
+  listCatalogProducts: (input: CatalogListInput) => app().ListCatalogProducts(input),
+  getCatalogProductDetail: (id: string) => app().GetCatalogProductDetail(id),
+  createCatalogProduct: (input: CatalogProductInput) => app().CreateCatalogProduct(input),
+  updateCatalogProduct: (id: string, input: CatalogProductInput) => app().UpdateCatalogProduct(id, input),
+  setCatalogProductStatus: (id: string, status: number) => app().SetCatalogProductStatus(id, status),
+  createCatalogSKU: (input: CatalogSKUInput) => app().CreateCatalogSKU(input),
+  updateCatalogSKU: (id: string, input: CatalogSKUInput) => app().UpdateCatalogSKU(id, input),
+  setCatalogSKUStatus: (id: string, status: number) => app().SetCatalogSKUStatus(id, status),
+  listCatalogSpecGroups: (input: CatalogListInput) => app().ListCatalogSpecGroups(input),
+  createCatalogSpecGroup: (input: CatalogSpecGroupInput) => app().CreateCatalogSpecGroup(input),
+  updateCatalogSpecGroup: (id: string, input: CatalogSpecGroupInput) => app().UpdateCatalogSpecGroup(id, input),
+  setCatalogSpecGroupStatus: (id: string, status: number) => app().SetCatalogSpecGroupStatus(id, status),
+  createCatalogSpecValue: (input: CatalogSpecValueInput) => app().CreateCatalogSpecValue(input),
+  updateCatalogSpecValue: (id: string, input: CatalogSpecValueInput) => app().UpdateCatalogSpecValue(id, input),
+  setCatalogSpecValueStatus: (id: string, status: number) => app().SetCatalogSpecValueStatus(id, status),
+  bindProductSpecGroup: (productID: string, specGroupID: string, sortOrder: number) => app().BindProductSpecGroup(productID, specGroupID, sortOrder),
+  bindSKUSpecValue: (skuID: string, specValueID: string) => app().BindSKUSpecValue(skuID, specValueID),
+  listCatalogModifierGroups: (input: CatalogListInput) => app().ListCatalogModifierGroups(input),
+  createCatalogModifierGroup: (input: CatalogModifierGroupInput) => app().CreateCatalogModifierGroup(input),
+  updateCatalogModifierGroup: (id: string, input: CatalogModifierGroupInput) => app().UpdateCatalogModifierGroup(id, input),
+  setCatalogModifierGroupStatus: (id: string, status: number) => app().SetCatalogModifierGroupStatus(id, status),
+  createCatalogModifier: (input: CatalogModifierInput) => app().CreateCatalogModifier(input),
+  updateCatalogModifier: (id: string, input: CatalogModifierInput) => app().UpdateCatalogModifier(id, input),
+  setCatalogModifierStatus: (id: string, status: number) => app().SetCatalogModifierStatus(id, status),
+  bindProductModifierGroup: (productID: string, modifierGroupID: string, minSelect: number | undefined, maxSelect: number | undefined, sortOrder: number) => app().BindProductModifierGroup(productID, modifierGroupID, minSelect, maxSelect, sortOrder),
+  listCatalogCombos: (input: CatalogListInput) => app().ListCatalogCombos(input),
+  getCatalogComboDetail: (id: string) => app().GetCatalogComboDetail(id),
+  createCatalogCombo: (input: CatalogComboInput) => app().CreateCatalogCombo(input),
+  updateCatalogCombo: (id: string, input: CatalogComboInput) => app().UpdateCatalogCombo(id, input),
+  setCatalogComboStatus: (id: string, status: number) => app().SetCatalogComboStatus(id, status),
+  createCatalogComboGroup: (comboID: string, input: CatalogComboGroupInput) => app().CreateCatalogComboGroup(comboID, input),
+  updateCatalogComboGroup: (id: string, input: CatalogComboGroupInput) => app().UpdateCatalogComboGroup(id, input),
+  createCatalogComboOption: (groupID: string, input: CatalogComboOptionInput) => app().CreateCatalogComboOption(groupID, input),
+  updateCatalogComboOption: (id: string, input: CatalogComboOptionInput) => app().UpdateCatalogComboOption(id, input),
+  setCatalogComboOptionStatus: (id: string, status: number) => app().SetCatalogComboOptionStatus(id, status),
+  putStoreSKUOverride: (skuID: string, input: StoreSKUOverrideInput) => app().PutStoreSKUOverride(skuID, input),
+  markStoreSKUSoldOut: (skuID: string) => app().MarkStoreSKUSoldOut(skuID),
+  restoreStoreSKUAvailability: (skuID: string) => app().RestoreStoreSKUAvailability(skuID),
+  getDraftMenu: () => app().GetDraftMenu(),
+  publishMenu: () => app().PublishMenu(),
+  listMenuPublications: (page: number, pageSize: number) => app().ListMenuPublications(page, pageSize),
+  getPublishedMenuVersion: (version: number) => app().GetPublishedMenuVersion(version),
 }
 
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { AlertTriangle, LoaderCircle, Plus, RefreshCw, Store, WalletCards, X } from 'lucide-vue-next'
+import { AlertTriangle, LoaderCircle, Plus, RefreshCw, Store, WalletCards, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import type { CashDrawerDTO, StoreSettingsDTO } from '../types/desktop'
 

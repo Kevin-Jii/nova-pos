@@ -173,6 +173,25 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 
   /api/v1/catalog/categories:
+    get:
+      operationId: listCatalogCategories
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2], default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Category page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogCategoryPageEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       operationId: createCatalogCategory
       tags: [Catalog]
@@ -213,7 +232,50 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogCategory
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogCategoryRequest' }
+      responses:
+        '200':
+          description: Category updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogCategoryEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/products:
+    get:
+      operationId: listCatalogProducts
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read. Keyword matches product name/code or SKU name/code/barcode.
+      parameters:
+        - { name: categoryId, in: query, schema: { type: string, maxLength: 26 } }
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2], default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Product page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductPageEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       operationId: createCatalogProduct
       tags: [Catalog]
@@ -254,6 +316,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogProduct
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogProductRequest' }
+      responses:
+        '200':
+          description: Product updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/skus:
     post:
       operationId: createCatalogSKU
@@ -295,7 +380,49 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogSKU
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogSKURequest' }
+      responses:
+        '200':
+          description: SKU updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSKUEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/spec-groups:
+    get:
+      operationId: listCatalogSpecGroups
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2], default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Spec group page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecGroupPageEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       operationId: createCatalogSpecGroup
       tags: [Catalog]
@@ -335,6 +462,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogSpecGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogSpecGroupRequest' }
+      responses:
+        '200':
+          description: Spec group updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/spec-values:
     post:
       operationId: createCatalogSpecValue
@@ -376,6 +526,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogSpecValue
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogSpecValueRequest' }
+      responses:
+        '200':
+          description: Spec value updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSpecValueEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/products/{productId}/spec-groups:
     post:
       operationId: bindCatalogProductSpecGroup
@@ -427,6 +600,25 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/catalog/modifier-groups:
+    get:
+      operationId: listCatalogModifierGroups
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2], default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Modifier group page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierGroupPageEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       operationId: createCatalogModifierGroup
       tags: [Catalog]
@@ -466,6 +658,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogModifierGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogModifierGroupRequest' }
+      responses:
+        '200':
+          description: Modifier group updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/modifiers:
     post:
       operationId: createCatalogModifier
@@ -507,6 +722,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogModifier
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogModifierRequest' }
+      responses:
+        '200':
+          description: Modifier updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogModifierEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/products/{productId}/modifier-groups:
     post:
       operationId: bindCatalogProductModifierGroup
@@ -533,6 +771,25 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/catalog/combos:
+    get:
+      operationId: listCatalogCombos
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires a selected-store access token and catalog.read.
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: integer, enum: [0, 1, 2], default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Combo page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboPageEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       operationId: createCatalogCombo
       tags: [Catalog]
@@ -573,6 +830,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogCombo
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogComboRequest' }
+      responses:
+        '200':
+          description: Combo updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/combos/{comboId}/groups:
     post:
       operationId: createCatalogComboGroup
@@ -616,6 +896,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogComboGroup
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogComboGroupRequest' }
+      responses:
+        '200':
+          description: Combo group updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboGroupEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/catalog/combo-groups/{comboGroupId}/options:
     post:
       operationId: createCatalogComboOption
@@ -659,6 +962,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      operationId: updateCatalogComboOption
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCatalogComboOptionRequest' }
+      responses:
+        '200':
+          description: Combo option updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogComboOptionEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/stores/{storeId}/skus/{skuId}/override:
     get:
       operationId: getStoreSKUOverride
@@ -1699,6 +2025,307 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/categories/{categoryId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/CategoryId' }
+    put:
+      operationId: setCatalogCategoryStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write. Disabling a category conflicts if it would leave a published combo without enough options.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200':
+          description: Category status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogCategoryEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/products/{productId}/detail:
+    parameters:
+      - { $ref: '#/components/parameters/ProductId' }
+    get:
+      operationId: getCatalogProductDetail
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read. Includes SKUs, bound specs, modifiers, combo details and current store overrides.
+      responses:
+        '200':
+          description: Product detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductDetailEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/products/{productId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/ProductId' }
+    put:
+      operationId: setCatalogProductStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200':
+          description: Product status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogProductEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/skus/{skuId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/SkuId' }
+    put:
+      operationId: setCatalogSKUStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write. Disabling conflicts if the SKU is required by an active combo group.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200':
+          description: SKU status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogSKUEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/spec-groups/{specGroupId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/SpecGroupId' }
+    put:
+      operationId: setCatalogSpecGroupStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200': { description: Spec group status updated, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogSpecGroupEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/spec-values/{specValueId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/SpecValueId' }
+    put:
+      operationId: setCatalogSpecValueStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200': { description: Spec value status updated, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogSpecValueEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/modifier-groups/{modifierGroupId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/ModifierGroupId' }
+    put:
+      operationId: setCatalogModifierGroupStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200': { description: Modifier group status updated, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogModifierGroupEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/modifiers/{modifierId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/ModifierId' }
+    put:
+      operationId: setCatalogModifierStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200': { description: Modifier status updated, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogModifierEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combos/{comboId}/detail:
+    parameters:
+      - { $ref: '#/components/parameters/ComboId' }
+    get:
+      operationId: getCatalogComboDetail
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read.
+      responses:
+        '200': { description: Combo detail, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogComboDetailEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combos/{comboId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/ComboId' }
+    put:
+      operationId: setCatalogComboStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write. Disabling conflicts if the combo product is still active.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200': { description: Combo status updated, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogComboEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/catalog/combo-options/{comboOptionId}/status:
+    parameters:
+      - { $ref: '#/components/parameters/ComboOptionId' }
+    put:
+      operationId: setCatalogComboOptionStatus
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCatalogStatusRequest' }
+      responses:
+        '200': { description: Combo option status updated, content: { application/json: { schema: { $ref: '#/components/schemas/CatalogComboOptionEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/skus/{skuId}/sold-out:
+    parameters:
+      - { $ref: '#/components/parameters/StoreId' }
+      - { $ref: '#/components/parameters/SkuId' }
+    post:
+      operationId: markStoreSKUSoldOut
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write. Temporarily marks a published SKU unavailable for this store without republishing the menu. Price override is preserved.
+      responses:
+        '200': { description: Sold-out override saved, content: { application/json: { schema: { $ref: '#/components/schemas/StoreSKUOverrideEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/skus/{skuId}/restore-available:
+    parameters:
+      - { $ref: '#/components/parameters/StoreId' }
+      - { $ref: '#/components/parameters/SkuId' }
+    post:
+      operationId: restoreStoreSKUAvailability
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.write. Restores a temporarily sold-out SKU so the cashier reads it as available without republishing.
+      responses:
+        '200': { description: Availability restored, content: { application/json: { schema: { $ref: '#/components/schemas/StoreSKUOverrideEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/menu/publications:
+    parameters:
+      - { $ref: '#/components/parameters/StoreId' }
+    get:
+      operationId: listMenuPublications
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read. Returns published menu version records without snapshots.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Publication history, content: { application/json: { schema: { $ref: '#/components/schemas/MenuPublicationPageEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/menu/publications/{version}:
+    parameters:
+      - { $ref: '#/components/parameters/StoreId' }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      operationId: getPublishedMenuVersion
+      tags: [Catalog]
+      security: [{ bearerAuth: [] }]
+      description: Requires catalog.read. Returns a frozen historical published snapshot without live sold-out overlay.
+      responses:
+        '200': { description: Historical publication, content: { application/json: { schema: { $ref: '#/components/schemas/MenuPublicationEnvelope' } } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
 components:
   parameters:
     RequestIdHeader:
@@ -3149,6 +3776,304 @@ components:
         snapshotSha256: { type: string, minLength: 64, maxLength: 64 }
         publishedBy: { type: string }
         publishedAt: { type: string, format: date-time }
+
+    SetCatalogStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: integer, enum: [1, 2], description: 1 active, 2 disabled }
+    UpdateCatalogCategoryRequest:
+      type: object
+      required: [code, name]
+      properties:
+        parentId: { type: string, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 500 }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogProductRequest:
+      type: object
+      required: [categoryId, code, name]
+      properties:
+        categoryId: { type: string, minLength: 1, maxLength: 26 }
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 1000 }
+        imageUrl: { type: string, maxLength: 500 }
+        productType: { type: string, enum: [standard, combo] }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogSKURequest:
+      type: object
+      required: [code, name, priceAmount]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        barcode: { type: string, maxLength: 64 }
+        priceAmount: { type: integer, format: int64, minimum: 0 }
+        costAmount: { type: integer, format: int64, minimum: 0, nullable: true }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogSpecGroupRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        selectionMode: { type: string, enum: [single, multiple] }
+        minSelect: { type: integer, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogSpecValueRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogModifierGroupRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        minSelect: { type: integer, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, minimum: 0, maximum: 65535 }
+        allowRepeat: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogModifierRequest:
+      type: object
+      required: [code, name, priceAmount]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        priceAmount: { type: integer, format: int64, minimum: 0 }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogComboRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+    UpdateCatalogComboGroupRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        minSelect: { type: integer, minimum: 0, maximum: 65535 }
+        maxSelect: { type: integer, minimum: 0, maximum: 65535 }
+        sortOrder: { type: integer, format: int32 }
+    UpdateCatalogComboOptionRequest:
+      type: object
+      required: [skuId]
+      properties:
+        skuId: { type: string, minLength: 1, maxLength: 26 }
+        priceDeltaAmount: { type: integer, format: int64 }
+        isDefault: { type: boolean }
+        sortOrder: { type: integer, format: int32 }
+    CatalogSKUView:
+      allOf:
+        - $ref: '#/components/schemas/CatalogSKU'
+        - type: object
+          properties:
+            storeOverride: { $ref: '#/components/schemas/StoreSKUOverride' }
+    CatalogProductListItem:
+      allOf:
+        - $ref: '#/components/schemas/CatalogProduct'
+        - type: object
+          properties:
+            skus:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogSKUView' }
+    CatalogProductDetail:
+      allOf:
+        - $ref: '#/components/schemas/CatalogProduct'
+        - type: object
+          properties:
+            skus:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogSKUView' }
+            specGroups:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogProductSpecGroupDetail' }
+            modifierGroups:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogProductModifierGroupDetail' }
+            combo: { $ref: '#/components/schemas/CatalogComboDetail' }
+    CatalogProductSpecGroupDetail:
+      type: object
+      properties:
+        productId: { type: string }
+        specGroupId: { type: string }
+        sortOrder: { type: integer, format: int32 }
+        group: { $ref: '#/components/schemas/CatalogSpecGroup' }
+        values:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogSpecValue' }
+    CatalogProductModifierGroupDetail:
+      type: object
+      properties:
+        productId: { type: string }
+        modifierGroupId: { type: string }
+        minSelect: { type: integer }
+        maxSelect: { type: integer }
+        sortOrder: { type: integer, format: int32 }
+        group: { $ref: '#/components/schemas/CatalogModifierGroup' }
+        modifiers:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogModifier' }
+    CatalogSpecGroupDetail:
+      allOf:
+        - $ref: '#/components/schemas/CatalogSpecGroup'
+        - type: object
+          properties:
+            values:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogSpecValue' }
+    CatalogModifierGroupDetail:
+      allOf:
+        - $ref: '#/components/schemas/CatalogModifierGroup'
+        - type: object
+          properties:
+            modifiers:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogModifier' }
+    CatalogComboDetail:
+      allOf:
+        - $ref: '#/components/schemas/CatalogCombo'
+        - type: object
+          properties:
+            groups:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogComboGroupDetail' }
+    CatalogComboGroupDetail:
+      allOf:
+        - $ref: '#/components/schemas/CatalogComboGroup'
+        - type: object
+          properties:
+            options:
+              type: array
+              items: { $ref: '#/components/schemas/CatalogComboOption' }
+    CatalogCategoryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogCategory' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CatalogProductPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogProductListItem' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CatalogSpecGroupPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogSpecGroupDetail' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CatalogModifierGroupPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogModifierGroupDetail' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CatalogComboPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogComboDetail' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    MenuPublicationSummary:
+      type: object
+      required: [id, storeId, version, idempotencyKey, snapshotSha256, publishedAt]
+      properties:
+        id: { type: string }
+        storeId: { type: string }
+        version: { type: integer, format: int64 }
+        idempotencyKey: { type: string }
+        snapshotSha256: { type: string }
+        publishedBy: { type: string }
+        platformPublishedBy: { type: string }
+        publishedAt: { type: string, format: date-time }
+    MenuPublicationPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MenuPublicationSummary' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    CatalogCategoryPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogCategoryPage' }
+    CatalogProductPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogProductPage' }
+    CatalogProductDetailEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogProductDetail' }
+    CatalogSpecGroupPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogSpecGroupPage' }
+    CatalogModifierGroupPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogModifierGroupPage' }
+    CatalogComboPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogComboPage' }
+    CatalogComboDetailEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CatalogComboDetail' }
+    MenuPublicationPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/MenuPublicationPage' }
+
     CatalogCategoryEnvelope:
       allOf:
         - $ref: '#/components/schemas/SuccessEnvelope'

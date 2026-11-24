@@ -1026,3 +1026,85 @@ func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) 
 		t.Fatalf("paths=%v", paths)
 	}
 }
+
+
+func TestPlatformSessionCannotMaintainTenantCatalog(t *testing.T) {
+	c := NewCloudClient()
+	c.setTokens("platform-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindPlatform
+	c.storeID = "s1"
+	c.mu.Unlock()
+	want := "平台管理员不能在收银桌面维护租户商品目录"
+	if _, err := c.ListCatalogProducts(context.Background(), CatalogListInput{Page: 1, PageSize: 20}); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("platform list err=%v", err)
+	}
+	if _, err := c.PublishMenu(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("platform publish err=%v", err)
+	}
+	if _, err := c.MarkStoreSKUSoldOut(context.Background(), "sku-1"); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("platform sold-out err=%v", err)
+	}
+}
+
+func TestCatalogManageMethodsUseTenantRoutesAndIdempotency(t *testing.T) {
+	var methods, paths, keys []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method)
+		paths = append(paths, r.URL.Path)
+		keys = append(keys, r.Header.Get("Idempotency-Key"))
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/catalog/products":
+			if r.URL.Query().Get("keyword") != "奶茶" || r.URL.Query().Get("page") != "1" {
+				t.Errorf("unexpected query %s", r.URL.RawQuery)
+			}
+			fmt.Fprint(w, envelope(CatalogProductPageDTO{Items: []CatalogProductListItemDTO{}, Page: 1, PageSize: 20, Total: 0}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/skus/sku-1/sold-out":
+			fmt.Fprint(w, envelope(StoreSKUOverrideDTO{StoreID: "s1", SKUID: "sku-1", IsAvailable: boolPtr(false)}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/menu/publish":
+			fmt.Fprint(w, envelope(MenuPublicationDTO{ID: "pub-1", StoreID: "s1", Version: 2, SnapshotSHA256: "abc"}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/menu/publications":
+			fmt.Fprint(w, envelope(MenuPublicationPageDTO{Items: []MenuPublicationSummaryDTO{{ID: "pub-1", StoreID: "s1", Version: 2, SnapshotSHA256: "abc"}}, Page: 1, PageSize: 20, Total: 1}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("tenant-access", "refresh")
+	c.mu.Lock()
+	c.kind = sessionKindTenant
+	c.storeID = "s1"
+	c.mu.Unlock()
+	if _, err := c.ListCatalogProducts(context.Background(), CatalogListInput{Keyword: "奶茶", Page: 1, PageSize: 20}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.MarkStoreSKUSoldOut(context.Background(), "sku-1"); err != nil {
+		t.Fatal(err)
+	}
+	published, err := c.PublishMenu(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if published.Version != 2 {
+		t.Fatalf("published=%+v", published)
+	}
+	if _, err := c.ListMenuPublications(context.Background(), 1, 20); err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) < 3 || keys[2] == "" {
+		t.Fatalf("publish should send idempotency key, keys=%v", keys)
+	}
+	if !reflect.DeepEqual(paths, []string{
+		"/api/v1/catalog/products",
+		"/api/v1/stores/s1/skus/sku-1/sold-out",
+		"/api/v1/stores/s1/menu/publish",
+		"/api/v1/stores/s1/menu/publications",
+	}) {
+		t.Fatalf("paths=%v", paths)
+	}
+}
+
+func boolPtr(v bool) *bool { return &v }

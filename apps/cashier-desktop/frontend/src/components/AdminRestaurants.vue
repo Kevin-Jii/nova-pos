@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { AlertTriangle, ChevronLeft, ChevronRight, LoaderCircle, Plus, RefreshCw, Search, Store, UtensilsCrossed, X } from 'lucide-vue-next'
+import { AlertTriangle, ChevronLeft, ChevronRight, LoaderCircle, Plus, RefreshCw, Search, Store, UtensilsCrossed, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import type { CreateRestaurantStoreInput, RestaurantStoreDTO, TenantDTO, TenantPageDTO } from '../types/desktop'
 
