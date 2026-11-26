@@ -16,7 +16,8 @@ import AdminCatalog from './components/AdminCatalog.vue'
 import ShiftHandover from './components/ShiftHandover.vue'
 import CashierFloor from './components/CashierFloor.vue'
 import { desktop } from './api/desktop'
-import { canManageRoles, canManageStoreSettings, canManageUsers } from './lib/session'
+import { useMenu, type AppView } from './composables/useMenu'
+import { usePermission } from './composables/usePermission'
 import { useCashierStore } from './stores/cashier'
 import type { StoreDTO } from './types/desktop'
 import { Button } from '@/components/ui/button'
@@ -32,6 +33,8 @@ import { Separator } from '@/components/ui/separator'
 import { DsStatusTag } from '@/design-system/components'
 
 const cashier = useCashierStore()
+const { canAccessView } = useMenu()
+const { hasPermission } = usePermission()
 const baseURL = ref('http://127.0.0.1:8000')
 const username = ref('')
 const password = ref('')
@@ -47,16 +50,16 @@ const openingFloat = ref('0.00')
 const shiftNote = ref('')
 const received = ref('')
 const orderNote = ref('')
-const activeView = ref<'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'shifts' | 'tables' | 'catalog' | 'planned'>('pos')
+const activeView = ref<AppView>('pos')
 
 const isPlatform = computed(() => cashier.isPlatform)
-const canReadUsers = computed(() => canManageUsers(cashier.permissions, cashier.identity, cashier.session))
-const canReadRoles = computed(() => canManageRoles(cashier.permissions, cashier.identity, cashier.session))
-const canReadStore = computed(() => canManageStoreSettings(cashier.permissions, cashier.identity, cashier.session))
-const canReadShifts = computed(() => isPlatform.value || cashier.permissions.includes('shift.read'))
-const canReadTables = computed(() => !isPlatform.value && (cashier.permissions.includes('dining.read') || cashier.permissions.includes('dining.manage')))
-const canReadCatalog = computed(() => !isPlatform.value && cashier.permissions.includes('catalog.read'))
-const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && cashier.permissions.includes('shift.close'))
+const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && hasPermission('shift.close'))
+function fallbackView(): AppView {
+  const order: AppView[] = isPlatform.value
+    ? ['restaurants', 'users', 'roles', 'shifts']
+    : ['pos', 'tables', 'catalog', 'users', 'roles', 'settings', 'shifts']
+  return order.find((view) => canAccessView(view)) ?? (isPlatform.value ? 'restaurants' : 'pos')
+}
 const categories = computed(() => cashier.snapshot?.categories ?? [])
 const filteredProducts = computed(() => cashier.products.filter((product) => {
   const categoryMatch = activeCategory.value === 'all' || product.categoryId === activeCategory.value
@@ -191,15 +194,8 @@ async function onStoreSettingsChanged() {
 async function onCatalogChanged() {
   if (cashier.selectedStore) await cashier.refreshData()
 }
-function navigate(view: 'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'shifts' | 'tables' | 'catalog' | 'planned') {
-  if (view === 'pos' && isPlatform.value) return
-  if (view === 'restaurants' && !isPlatform.value) return
-  if (view === 'users' && !canReadUsers.value) return
-  if (view === 'roles' && !canReadRoles.value) return
-  if (view === 'settings' && !canReadStore.value) return
-  if (view === 'shifts' && !canReadShifts.value) return
-  if (view === 'tables' && !canReadTables.value) return
-  if (view === 'catalog' && !canReadCatalog.value) return
+function navigate(view: AppView) {
+  if (!canAccessView(view)) return
   activeView.value = view
 }
 async function onTenantsChanged() {
@@ -224,12 +220,8 @@ async function backToStores() {
 watch(tableDue, (amount) => {
   if (amount > 0 && (!received.value || receivedCents.value === null || receivedCents.value < amount)) received.value = (amount / 100).toFixed(2)
 })
-watch([canReadUsers, canReadRoles, canReadStore, canReadShifts, canReadTables, canReadCatalog, isPlatform], () => {
-  if (isPlatform.value) {
-    if (activeView.value !== 'restaurants' && activeView.value !== 'users' && activeView.value !== 'roles' && activeView.value !== 'shifts') activeView.value = 'restaurants'
-    return
-  }
-  if (activeView.value === 'restaurants' || (activeView.value === 'users' && !canReadUsers.value) || (activeView.value === 'roles' && !canReadRoles.value) || (activeView.value === 'settings' && !canReadStore.value) || (activeView.value === 'shifts' && !canReadShifts.value) || (activeView.value === 'tables' && !canReadTables.value) || (activeView.value === 'catalog' && !canReadCatalog.value)) activeView.value = 'pos'
+watch([() => cashier.menus, () => cashier.permissions, isPlatform], () => {
+  if (!canAccessView(activeView.value)) activeView.value = fallbackView()
 })
 onMounted(async () => {
   await restoreLoginPreferences()
@@ -299,12 +291,12 @@ onMounted(async () => {
           <strong class="text-base text-fg">Nova POS</strong>
         </div>
         <nav class="flex min-w-0 flex-wrap items-center gap-1">
-          <Button v-if="canReadTables" variant="ghost" size="sm" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="16"/>桌台</Button>
-          <Button v-if="canReadCatalog" variant="ghost" size="sm" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="16"/>商品</Button>
-          <Button v-if="canReadUsers" variant="ghost" size="sm" @click="navigate('users')"><Users :size="16"/>员工</Button>
-          <Button v-if="canReadRoles" variant="ghost" size="sm" @click="navigate('roles')"><KeyRound :size="16"/>角色</Button>
-          <Button v-if="canReadShifts" variant="ghost" size="sm" @click="navigate('shifts')"><Clock3 :size="16"/>班次</Button>
-          <Button v-if="canReadStore" variant="ghost" size="sm" @click="navigate('settings')"><Store :size="16"/>门店</Button>
+          <Button v-menu="'tables'" variant="ghost" size="sm" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="16"/>桌台</Button>
+          <Button v-menu="'catalog'" variant="ghost" size="sm" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="16"/>商品</Button>
+          <Button v-menu="'users'" variant="ghost" size="sm" @click="navigate('users')"><Users :size="16"/>员工</Button>
+          <Button v-menu="'roles'" variant="ghost" size="sm" @click="navigate('roles')"><KeyRound :size="16"/>角色</Button>
+          <Button v-menu="'shifts'" variant="ghost" size="sm" @click="navigate('shifts')"><Clock3 :size="16"/>班次</Button>
+          <Button v-menu="'settings'" variant="ghost" size="sm" @click="navigate('settings')"><Store :size="16"/>门店</Button>
         </nav>
         <Button variant="ghost" size="sm" @click="cashier.logout"><LogOut :size="16" />退出</Button>
       </header>
@@ -343,7 +335,7 @@ onMounted(async () => {
       </main>
     </section>
 
-    <section v-else-if="isPlatform || (activeView === 'users' && canReadUsers) || (activeView === 'roles' && canReadRoles) || (activeView === 'settings' && canReadStore) || (activeView === 'shifts' && canReadShifts) || (activeView === 'tables' && canReadTables) || (activeView === 'catalog' && canReadCatalog)" class="flex min-h-full">
+    <section v-else-if="activeView !== 'pos' && canAccessView(activeView)" class="flex min-h-full">
       <aside class="flex w-[220px] shrink-0 flex-col border-r border-border bg-surface">
         <button v-if="!isPlatform" type="button" class="flex items-center gap-2.5 border-0 bg-transparent px-5 py-5 text-left text-fg" @click="navigate('pos')">
           <AppLogo :size="21"/>
@@ -354,17 +346,14 @@ onMounted(async () => {
           <strong class="text-[15px]">Nova POS</strong>
         </div>
         <nav class="flex flex-1 flex-col gap-0.5 px-3">
-          <Button v-if="isPlatform" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='restaurants' && 'bg-primary-subtle text-primary'" @click="navigate('restaurants')"><UtensilsCrossed :size="18"/><span>餐厅</span></Button>
-          <Button v-if="canReadUsers" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='users' && 'bg-primary-subtle text-primary'" @click="navigate('users')"><Users :size="18"/><span>员工</span></Button>
+          <Button v-menu="'restaurants'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='restaurants' && 'bg-primary-subtle text-primary'" @click="navigate('restaurants')"><UtensilsCrossed :size="18"/><span>餐厅</span></Button>
+          <Button v-menu="'users'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='users' && 'bg-primary-subtle text-primary'" @click="navigate('users')"><Users :size="18"/><span>员工</span></Button>
           <Button disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><ClipboardList :size="18"/><span>订单</span></Button>
-          <Button v-if="canReadTables" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="18"/><span>桌台</span></Button>
-          <Button v-else disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><Armchair :size="18"/><span>桌台</span></Button>
-          <Button v-if="canReadCatalog" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="18"/><span>商品</span></Button>
-          <Button v-else disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><Package :size="18"/><span>商品</span></Button>
-          <Button v-if="canReadRoles" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='roles' && 'bg-primary-subtle text-primary'" @click="navigate('roles')"><KeyRound :size="18"/><span>角色</span></Button>
-          <Button v-if="canReadShifts" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='shifts' && 'bg-primary-subtle text-primary'" @click="navigate('shifts')"><Clock3 :size="18"/><span>班次</span></Button>
-          <Button v-else disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><Clock3 :size="18"/><span>班次</span></Button>
-          <Button v-if="!isPlatform && canReadStore" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='settings' && 'bg-primary-subtle text-primary'" @click="navigate('settings')"><Store :size="18"/><span>门店</span></Button>
+          <Button v-menu="'tables'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="18"/><span>桌台</span></Button>
+          <Button v-menu="'catalog'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="18"/><span>商品</span></Button>
+          <Button v-menu="'roles'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='roles' && 'bg-primary-subtle text-primary'" @click="navigate('roles')"><KeyRound :size="18"/><span>角色</span></Button>
+          <Button v-menu="'shifts'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='shifts' && 'bg-primary-subtle text-primary'" @click="navigate('shifts')"><Clock3 :size="18"/><span>班次</span></Button>
+          <Button v-menu="'settings'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='settings' && 'bg-primary-subtle text-primary'" @click="navigate('settings')"><Store :size="18"/><span>门店</span></Button>
           <Button disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><ScrollText :size="18"/><span>日志</span></Button>
         </nav>
         <div class="mt-auto flex items-center gap-2.5 border-t border-border px-4 py-4">
@@ -398,12 +387,12 @@ onMounted(async () => {
         </header>
         <div class="min-h-0 flex-1 overflow-auto">
           <AdminRestaurants v-if="activeView==='restaurants' && isPlatform" @tenants-changed="onTenantsChanged" @session-invalidated="handleSessionInvalidated"/>
-          <AdminUsers v-else-if="activeView==='users' && canReadUsers" :permissions="cashier.permissions" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/>
-          <AdminRoles v-else-if="activeView==='roles' && canReadRoles" :permissions="cashier.permissions" :data-scope="cashier.identity?.dataScope || ''" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/>
-          <AdminStoreSettings v-else-if="activeView==='settings' && canReadStore" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}` : ''" @store-updated="onStoreSettingsChanged" @drawers-changed="onStoreSettingsChanged"/>
-          <AdminShifts v-else-if="activeView==='shifts' && canReadShifts" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" :is-platform="isPlatform" :store-ready="!isPlatform && Boolean(cashier.selectedStore)" :current-shift-id="cashier.shift?.id || ''" @shift-changed="onShiftChanged"/>
-          <AdminTables v-else-if="activeView==='tables' && canReadTables" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
-          <AdminCatalog v-else-if="activeView==='catalog' && canReadCatalog" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" @catalog-changed="onCatalogChanged"/>
+          <AdminUsers v-else-if="activeView==='users' && canAccessView('users')" :permissions="cashier.permissions" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/>
+          <AdminRoles v-else-if="activeView==='roles' && canAccessView('roles')" :permissions="cashier.permissions" :data-scope="cashier.identity?.dataScope || ''" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/>
+          <AdminStoreSettings v-else-if="activeView==='settings' && canAccessView('settings')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}` : ''" @store-updated="onStoreSettingsChanged" @drawers-changed="onStoreSettingsChanged"/>
+          <AdminShifts v-else-if="activeView==='shifts' && canAccessView('shifts')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" :is-platform="isPlatform" :store-ready="!isPlatform && Boolean(cashier.selectedStore)" :current-shift-id="cashier.shift?.id || ''" @shift-changed="onShiftChanged"/>
+          <AdminTables v-else-if="activeView==='tables' && canAccessView('tables')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
+          <AdminCatalog v-else-if="activeView==='catalog' && canAccessView('catalog')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" @catalog-changed="onCatalogChanged"/>
         </div>
       </main>
     </section>
@@ -419,12 +408,12 @@ onMounted(async () => {
             </div>
           </div>
           <nav class="flex flex-wrap items-center gap-1">
-            <Button v-if="canReadTables" variant="ghost" size="sm" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="16"/>桌台</Button>
-            <Button v-if="canReadCatalog" variant="ghost" size="sm" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="16"/>商品</Button>
-            <Button v-if="canReadUsers" variant="ghost" size="sm" @click="navigate('users')"><Users :size="16"/>员工</Button>
-            <Button v-if="canReadRoles" variant="ghost" size="sm" @click="navigate('roles')"><KeyRound :size="16"/>角色</Button>
-            <Button v-if="canReadShifts" variant="ghost" size="sm" @click="navigate('shifts')"><Clock3 :size="16"/>班次</Button>
-            <Button v-if="canReadStore" variant="ghost" size="sm" @click="navigate('settings')"><Store :size="16"/>门店</Button>
+            <Button v-menu="'tables'" variant="ghost" size="sm" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="16"/>桌台</Button>
+            <Button v-menu="'catalog'" variant="ghost" size="sm" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="16"/>商品</Button>
+            <Button v-menu="'users'" variant="ghost" size="sm" @click="navigate('users')"><Users :size="16"/>员工</Button>
+            <Button v-menu="'roles'" variant="ghost" size="sm" @click="navigate('roles')"><KeyRound :size="16"/>角色</Button>
+            <Button v-menu="'shifts'" variant="ghost" size="sm" @click="navigate('shifts')"><Clock3 :size="16"/>班次</Button>
+            <Button v-menu="'settings'" variant="ghost" size="sm" @click="navigate('settings')"><Store :size="16"/>门店</Button>
           </nav>
         </div>
         <div class="flex items-center gap-2">

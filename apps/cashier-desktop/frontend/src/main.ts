@@ -13,6 +13,7 @@ import { installThemes } from './design-system/themes'
 import './design-system/index.css'
 import App from './App.vue'
 import './style.css'
+import { registerPermissionDirectives } from './directives/permission'
 
 installThemes()
 
@@ -21,7 +22,10 @@ async function boot() {
     const { installFloorPreview } = await import('./dev/floorPreview')
     installFloorPreview()
   }
-  createApp(App).use(createPinia()).mount('#app')
+  const app = createApp(App)
+  app.use(createPinia())
+  registerPermissionDirectives(app)
+  app.mount('#app')
 }
 
 void boot()

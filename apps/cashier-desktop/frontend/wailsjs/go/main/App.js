@@ -146,6 +146,10 @@ export function GetMyCurrentShift() {
   return window['go']['main']['App']['GetMyCurrentShift']();
 }
 
+export function GetMyMenus() {
+  return window['go']['main']['App']['GetMyMenus']();
+}
+
 export function GetOrder(arg1) {
   return window['go']['main']['App']['GetOrder'](arg1);
 }
@@ -294,8 +298,8 @@ export function RemoveAdminRoleMember(arg1, arg2) {
   return window['go']['main']['App']['RemoveAdminRoleMember'](arg1, arg2);
 }
 
-export function ReplaceAdminRolePermissions(arg1, arg2) {
-  return window['go']['main']['App']['ReplaceAdminRolePermissions'](arg1, arg2);
+export function ReplaceAdminRolePermissions(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ReplaceAdminRolePermissions'](arg1, arg2, arg3);
 }
 
 export function ReplaceAdminUserRoles(arg1, arg2) {

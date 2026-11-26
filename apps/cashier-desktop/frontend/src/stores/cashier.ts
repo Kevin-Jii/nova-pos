@@ -12,6 +12,7 @@ import type {
   OrderDetailDTO,
   QuickSaleResultDTO,
   SaleProduct,
+  AuthMenuNode,
   SessionDTO,
   ShiftDTO,
   StoreDTO,
@@ -46,6 +47,7 @@ export const useCashierStore = defineStore('cashier', () => {
   const identity = ref<MeDTO | null>(null)
   const cashierData = ref<CashierDataDTO | null>(null)
   const permissions = ref<string[]>([])
+  const menus = ref<AuthMenuNode[]>([])
   const snapshot = ref<MenuSnapshotV2 | null>(null)
   const shift = ref<ShiftDTO | null>(null)
   const cart = ref<CartItem[]>([])
@@ -108,9 +110,10 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
-  async function applyAccount(nextSession: SessionDTO, accountIdentity: MeDTO, availableStores: StoreDTO[], grants: string[]) {
+  async function applyAccount(nextSession: SessionDTO, accountIdentity: MeDTO, availableStores: StoreDTO[], grants: string[], accountMenus: AuthMenuNode[]) {
     stores.value = availableStores
     permissions.value = grants
+    menus.value = accountMenus
     selectedStore.value = null
     cashierData.value = null
     snapshot.value = null
@@ -129,9 +132,9 @@ export const useCashierStore = defineStore('cashier', () => {
   async function bootstrap() {
     const current = await run(() => desktop.getSession())
     if (!current?.authenticated) return
-    const account = await run(() => Promise.all([desktop.getMe(), desktop.listStores(), desktop.getPermissions()]))
+    const account = await run(() => Promise.all([desktop.getMe(), desktop.listStores(), desktop.getPermissions(), desktop.getMyMenus()]))
     if (!account) { resetLocalState(); await desktop.clearSession(); return }
-    await applyAccount(current, account[0], account[1], account[2])
+    await applyAccount(current, account[0], account[1], account[2], account[3])
     if (isPlatformSession(session.value, identity.value)) return
     if (current.storeId) {
       await adoptSessionStore(current.storeId)
@@ -149,15 +152,15 @@ export const useCashierStore = defineStore('cashier', () => {
         deviceId: 'nova-cashier-desktop',
       })
       try {
-        const [accountIdentity, availableStores, grants] = await Promise.all([desktop.getMe(), desktop.listStores(), desktop.getPermissions()])
-        return { nextSession, accountIdentity, availableStores, grants }
+        const [accountIdentity, availableStores, grants, accountMenus] = await Promise.all([desktop.getMe(), desktop.listStores(), desktop.getPermissions(), desktop.getMyMenus()])
+        return { nextSession, accountIdentity, availableStores, grants, accountMenus }
       } catch (cause) {
         try { await desktop.logout() } catch { /* local Go credentials are cleared even if revoke fails */ }
         throw cause
       }
     })
     if (!result) return false
-    await applyAccount(result.nextSession, result.accountIdentity, result.availableStores, result.grants)
+    await applyAccount(result.nextSession, result.accountIdentity, result.availableStores, result.grants, result.accountMenus)
     if (!isPlatformSession(result.nextSession, result.accountIdentity)) {
       if (result.nextSession.storeId) await adoptSessionStore(result.nextSession.storeId)
       else await restoreOpenShiftStore()
@@ -479,6 +482,7 @@ export const useCashierStore = defineStore('cashier', () => {
     identity.value = null
     cashierData.value = null
     permissions.value = []
+    menus.value = []
     snapshot.value = null
     shift.value = null
     cart.value = []
@@ -501,10 +505,22 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+
+  async function refreshAuthorization() {
+    if (!session.value?.authenticated) {
+      permissions.value = []
+      menus.value = []
+      return false
+    }
+    permissions.value = await desktop.getPermissions()
+    menus.value = await desktop.getMyMenus()
+    return true
+  }
+
   return {
-    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, snapshot, shift, cart, lastSale, loading, error,
+    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, lastSale, loading, error,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, isPlatform,
     areas, tables, orderingTable, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, submitTableOrder, add, changeQuantity, resetLocalState, invalidateSession, logout,
+    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, submitTableOrder, add, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

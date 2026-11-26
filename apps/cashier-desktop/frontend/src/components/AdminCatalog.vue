@@ -14,6 +14,7 @@ import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, MoreHorizontal, Package, Plus, RefreshCw, Search } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { usePermission } from '../composables/usePermission'
 import type {
   CatalogCategoryDTO, CatalogComboDTO, CatalogListInput, CatalogModifierGroupDTO,
   CatalogProductDetailDTO, CatalogProductListItemDTO, CatalogSKUDTO, CatalogSpecGroupDTO,
@@ -68,7 +69,7 @@ const comboForm = reactive({ productId: '', code: '', name: '' })
 const comboGroupForm = reactive({ comboId: '', name: '', minSelect: '1', maxSelect: '1', sortOrder: '0' })
 const comboOptionForm = reactive({ groupId: '', skuId: '', priceDelta: '0.00', isDefault: false, sortOrder: '0' })
 
-const can = (permission: string) => props.permissions.includes(permission)
+const { can } = usePermission()
 const canWrite = computed(() => can('catalog.write'))
 const canPublish = computed(() => can('catalog.publish'))
 const productPages = computed(() => Math.max(1, Math.ceil(productTotal.value / pageSize) || 1))

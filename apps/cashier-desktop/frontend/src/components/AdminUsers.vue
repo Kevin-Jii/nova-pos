@@ -11,6 +11,7 @@ import { DsStatusTag } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, UserRoundCog, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { usePermission } from '../composables/usePermission'
 import type { AdminRoleDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; currentUserId: string; tenantReady?: boolean; tenantDisabled?: boolean; tenantName?: string }>()
@@ -20,7 +21,7 @@ const keyword = ref(''); const status = ref(0); const listLoading = ref(false); 
 const roles = ref<AdminRoleDTO[]>([]); const stores = ref<AdminStoreDTO[]>([])
 const dialog = ref<'create'|'edit'|'password'|null>(null); const selected = ref<AdminUserDTO|null>(null)
 const form = reactive({ username: '', displayName: '', phone: '', password: '', roleIds: [] as string[], storeIds: [] as string[] })
-const can = (permission: string) => props.permissions.includes(permission)
+const { can } = usePermission()
 const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize)))
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 let listGeneration = 0
@@ -55,9 +56,58 @@ function createUser() { resetForm(); selected.value = null; dialog.value = 'crea
 async function editUser(user: AdminUserDTO) { error.value = ''; try { selected.value = await desktop.getAdminUser(user.id); form.displayName = selected.value.displayName; form.phone = selected.value.phone ?? ''; form.roleIds = selected.value.roles.map(v => v.id); form.storeIds = selected.value.stores.map(v => v.id); form.password = ''; dialog.value = 'edit' } catch (cause) { error.value = messageOf(cause) } }
 function passwordUser(user: AdminUserDTO) { selected.value = user; form.password = ''; dialog.value = 'password' }
 async function saveCreate() { if (!can('user.create')) return; notice.value = ''; await save(async () => { try { await desktop.createAdminUser({ username: form.username.trim(), displayName: form.displayName.trim(), phone: form.phone.trim(), password: form.password, roleIds: can('user.role.assign') ? form.roleIds : [], storeIds: can('user.store.assign') ? form.storeIds : [] }); closeDialog(); await load(1); notice.value = '员工创建成功' } finally { form.password = '' } }) }
-async function saveProfile() { if (!selected.value || !can('user.update')) return; notice.value = ''; await save(async () => { await desktop.updateAdminUser(selected.value!.id, { displayName: form.displayName.trim(), phone: form.phone.trim() }); closeDialog(); await load(); notice.value = '员工资料已更新' }) }
-async function saveRoles() { if (!selected.value || !can('user.role.assign')) return; const targetID = selected.value.id; notice.value = ''; await save(async () => { selected.value = await desktop.replaceAdminUserRoles(targetID, form.roleIds); if (targetID === props.currentUserId) { closeDialog(); emit('session-invalidated'); return } await load(); notice.value = '角色分配已更新' }) }
-async function saveStores() { if (!selected.value || !can('user.store.assign')) return; const targetID = selected.value.id; notice.value = ''; await save(async () => { selected.value = await desktop.replaceAdminUserStores(targetID, form.storeIds); if (targetID === props.currentUserId) { closeDialog(); emit('session-invalidated'); return } await load(); notice.value = '门店分配已更新' }) }
+async function saveProfile() {
+  if (!selected.value || !can('user.update')) return
+  const targetID = selected.value.id
+  notice.value = ''
+  await save(async () => {
+    await desktop.updateAdminUser(targetID, { displayName: form.displayName.trim(), phone: form.phone.trim() })
+    if (can('user.role.assign')) {
+      selected.value = await desktop.replaceAdminUserRoles(targetID, form.roleIds)
+    }
+    if (can('user.store.assign')) {
+      selected.value = await desktop.replaceAdminUserStores(targetID, form.storeIds)
+    }
+    const selfChanged = targetID === props.currentUserId && (can('user.role.assign') || can('user.store.assign'))
+    closeDialog()
+    if (selfChanged) {
+      emit('session-invalidated')
+      return
+    }
+    await load()
+    notice.value = '员工资料已更新。多个角色的权限会合并生效。'
+  })
+}
+async function saveRoles() {
+  if (!selected.value || !can('user.role.assign')) return
+  const targetID = selected.value.id
+  notice.value = ''
+  await save(async () => {
+    selected.value = await desktop.replaceAdminUserRoles(targetID, form.roleIds)
+    closeDialog()
+    if (targetID === props.currentUserId) {
+      emit('session-invalidated')
+      return
+    }
+    await load()
+    notice.value = '角色分配已更新。多个角色的权限会合并生效。'
+  })
+}
+async function saveStores() {
+  if (!selected.value || !can('user.store.assign')) return
+  const targetID = selected.value.id
+  notice.value = ''
+  await save(async () => {
+    selected.value = await desktop.replaceAdminUserStores(targetID, form.storeIds)
+    closeDialog()
+    if (targetID === props.currentUserId) {
+      emit('session-invalidated')
+      return
+    }
+    await load()
+    notice.value = '门店分配已更新'
+  })
+}
 async function savePassword() { if (!selected.value || !can('user.password.reset')) return; const targetID = selected.value.id; notice.value = ''; await save(async () => { try { await desktop.resetAdminUserPassword(targetID, form.password); closeDialog(); if (targetID === props.currentUserId) { emit('session-invalidated'); return } notice.value = '密码已重置，原会话已失效' } finally { form.password = '' } }) }
 async function toggleStatus(user: AdminUserDTO) { if (!can('user.disable')) return; if (user.id === props.currentUserId && user.status === 1) { error.value = '不能停用当前登录账号。'; return } const next = user.status === 1 ? 2 : 1; notice.value = ''; await save(async () => { await desktop.setAdminUserStatus(user.id, next); await load(); notice.value = next === 1 ? '账号已启用' : '账号已停用' }) }
 let timer = 0
@@ -75,7 +125,7 @@ onMounted(() => { void load(1); void loadOptions() })
         <h1 class="m-0 text-2xl font-semibold tracking-tight">员工管理</h1>
         <p class="mt-1 mb-0 text-sm text-fg-secondary">{{ tenantName ? `正在管理 ${tenantName} 的员工账号、角色与门店。` : '维护租户员工账号、访问角色与可用门店。' }}</p>
       </div>
-      <Button v-if="can('user.create')" :disabled="saving || optionsLoading || tenantReady!==true || tenantDisabled" @click="createUser">
+      <Button v-permission="'user.create'" :disabled="saving || optionsLoading || tenantReady!==true || tenantDisabled" @click="createUser">
         <Plus :size="16"/>创建员工
       </Button>
     </div>
@@ -143,8 +193,8 @@ onMounted(() => { void load(1); void loadOptions() })
             <TableCell>
               <div class="flex flex-wrap justify-end gap-1">
                 <Button v-if="can('user.update') || can('user.role.assign') || can('user.store.assign')" variant="ghost" size="sm" @click="editUser(user)"><UserRoundCog :size="15"/>管理</Button>
-                <Button v-if="can('user.password.reset')" variant="ghost" size="sm" @click="passwordUser(user)"><KeyRound :size="15"/>密码</Button>
-                <Button v-if="can('user.disable')" variant="ghost" size="sm" :disabled="user.id===currentUserId && user.status===1" @click="toggleStatus(user)">{{ user.status===1?'停用':'启用' }}</Button>
+                <Button v-permission="'user.password.reset'" variant="ghost" size="sm" @click="passwordUser(user)"><KeyRound :size="15"/>密码</Button>
+                <Button v-permission="'user.disable'" variant="ghost" size="sm" :disabled="user.id===currentUserId && user.status===1" @click="toggleStatus(user)">{{ user.status===1?'停用':'启用' }}</Button>
               </div>
             </TableCell>
           </TableRow>
@@ -189,15 +239,16 @@ onMounted(() => { void load(1); void loadOptions() })
             </div>
             <div v-if="optionsLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入分配选项…</div>
             <div v-else class="grid gap-4 sm:grid-cols-2">
-              <fieldset v-if="can('user.role.assign')" class="rounded-ds-md border border-border p-3">
+              <fieldset v-permission="'user.role.assign'" class="rounded-ds-md border border-border p-3">
                 <legend class="px-1 text-sm font-medium">角色</legend>
+                <p class="mb-1 text-xs text-fg-muted">可同时勾选多个角色，权限和菜单会合并，数据范围取最宽的一项。</p>
                 <label v-for="role in roles" :key="role.id" class="flex items-center gap-2 py-1 text-sm">
                   <input v-model="form.roleIds" type="checkbox" class="h-4 w-4 accent-primary" :value="role.id">
                   <span>{{ role.name }} <small class="text-fg-muted">{{ role.code }}</small></span>
                 </label>
                 <em v-if="!roles.length" class="text-xs text-fg-muted">暂无可分配角色</em>
               </fieldset>
-              <fieldset v-if="can('user.store.assign')" class="rounded-ds-md border border-border p-3">
+              <fieldset v-permission="'user.store.assign'" class="rounded-ds-md border border-border p-3">
                 <legend class="px-1 text-sm font-medium">门店</legend>
                 <label v-for="store in stores" :key="store.id" class="flex items-center gap-2 py-1 text-sm">
                   <input v-model="form.storeIds" type="checkbox" class="h-4 w-4 accent-primary" :value="store.id">
@@ -223,8 +274,8 @@ onMounted(() => { void load(1); void loadOptions() })
               <Button v-else type="submit" :disabled="saving||!can('user.update')">保存资料</Button>
             </div>
             <div v-if="dialog==='edit'" class="flex w-full flex-wrap justify-end gap-2">
-              <Button v-if="can('user.role.assign')" type="button" variant="ghost" size="sm" :disabled="saving || optionsLoading" @click="saveRoles">单独保存角色</Button>
-              <Button v-if="can('user.store.assign')" type="button" variant="ghost" size="sm" :disabled="saving || optionsLoading" @click="saveStores">单独保存门店</Button>
+              <Button v-permission="'user.role.assign'" type="button" variant="ghost" size="sm" :disabled="saving || optionsLoading" @click="saveRoles">单独保存角色</Button>
+              <Button v-permission="'user.store.assign'" type="button" variant="ghost" size="sm" :disabled="saving || optionsLoading" @click="saveStores">单独保存门店</Button>
             </div>
           </DialogFooter>
         </form>

@@ -36,6 +36,26 @@ var platformAdminPermissions = []string{
 	"role.permission.assign", "role.member.assign",
 }
 
+type AuthMenuNode struct {
+	Code     string         `json:"code"`
+	Name     string         `json:"name"`
+	Route    string         `json:"route,omitempty"`
+	Icon     string         `json:"icon,omitempty"`
+	Type     string         `json:"type"`
+	Children []AuthMenuNode `json:"children,omitempty"`
+}
+
+type myMenusDTO struct {
+	Menus []AuthMenuNode `json:"menus"`
+}
+
+var platformAdminMenus = []AuthMenuNode{
+	{Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Icon: "utensils-crossed", Type: "page"},
+	{Code: "menu.users", Name: "员工", Route: "users", Icon: "users", Type: "page"},
+	{Code: "menu.roles", Name: "角色", Route: "roles", Icon: "key-round", Type: "page"},
+	{Code: "menu.shifts", Name: "班次", Route: "shifts", Icon: "clock", Type: "page"},
+}
+
 type APIError struct {
 	Status    int    `json:"status"`
 	Code      int    `json:"code"`
@@ -741,6 +761,21 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 	}
 	return result.Permissions, nil
 }
+func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
+	if c.currentKind() == sessionKindPlatform {
+		menus := make([]AuthMenuNode, len(platformAdminMenus))
+		copy(menus, platformAdminMenus)
+		return menus, nil
+	}
+	var result myMenusDTO
+	if err := c.request(ctx, http.MethodGet, "/api/v1/me/menus", nil, "", &result); err != nil {
+		return nil, err
+	}
+	if result.Menus == nil {
+		return []AuthMenuNode{}, nil
+	}
+	return result.Menus, nil
+}
 func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 	if c.currentKind() == sessionKindPlatform {
 		return []StoreDTO{}, nil
@@ -1238,6 +1273,7 @@ type CreateAdminRoleInput struct {
 	Name          string   `json:"name"`
 	DataScope     string   `json:"dataScope"`
 	PermissionIDs []string `json:"permissionIds"`
+	MenuIDs       []string `json:"menuIds"`
 }
 type UpdateAdminRoleInput struct {
 	Name      string `json:"name"`
@@ -1279,6 +1315,12 @@ func (c *CloudClient) CreateAdminRole(ctx context.Context, in CreateAdminRoleInp
 	if err != nil {
 		return AdminRoleDetailDTO{}, err
 	}
+	if in.PermissionIDs == nil {
+		in.PermissionIDs = []string{}
+	}
+	if in.MenuIDs == nil {
+		in.MenuIDs = []string{}
+	}
 	var out AdminRoleDetailDTO
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
@@ -1301,13 +1343,19 @@ func (c *CloudClient) SetAdminRoleStatus(ctx context.Context, roleID string, sta
 	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
 	return out, err
 }
-func (c *CloudClient) ReplaceAdminRolePermissions(ctx context.Context, roleID string, permissionIDs []string) (AdminRoleDetailDTO, error) {
+func (c *CloudClient) ReplaceAdminRolePermissions(ctx context.Context, roleID string, permissionIDs, menuIDs []string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "permissions")
 	if err != nil {
 		return AdminRoleDetailDTO{}, err
 	}
+	if permissionIDs == nil {
+		permissionIDs = []string{}
+	}
+	if menuIDs == nil {
+		menuIDs = []string{}
+	}
 	var out AdminRoleDetailDTO
-	err = c.request(ctx, http.MethodPut, path, map[string][]string{"permissionIds": permissionIDs}, "", &out)
+	err = c.request(ctx, http.MethodPut, path, map[string][]string{"permissionIds": permissionIDs, "menuIds": menuIDs}, "", &out)
 	return out, err
 }
 func (c *CloudClient) ListAdminRoleMembers(ctx context.Context, roleID string, keyword string, page, pageSize int) (AdminRoleMemberPageDTO, error) {

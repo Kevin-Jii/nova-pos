@@ -411,6 +411,46 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class AuthMenuNode {
+	    code: string;
+	    name: string;
+	    route?: string;
+	    icon?: string;
+	    type: string;
+	    children?: AuthMenuNode[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AuthMenuNode(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.route = source["route"];
+	        this.icon = source["icon"];
+	        this.type = source["type"];
+	        this.children = this.convertValues(source["children"], AuthMenuNode);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CashDrawerDTO {
 	    id: string;
 	    storeId: string;
@@ -1614,6 +1654,7 @@ export namespace main {
 	    name: string;
 	    dataScope: string;
 	    permissionIds: string[];
+	    menuIds: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new CreateAdminRoleInput(source);
@@ -1625,6 +1666,7 @@ export namespace main {
 	        this.name = source["name"];
 	        this.dataScope = source["dataScope"];
 	        this.permissionIds = source["permissionIds"];
+	        this.menuIds = source["menuIds"];
 	    }
 	}
 	export class CreateAdminUserInput {

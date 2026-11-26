@@ -1,6 +1,6 @@
 import type {
   AdminPermissionTreeDTO, AdminRoleDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO,
-  AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, CreateAdminRoleInput, CreateAdminUserInput,
+  AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminRoleInput, CreateAdminUserInput,
   ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
   ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
   TenantDTO, TenantPageDTO, UpdateAdminRoleInput, CreateRestaurantInput, CreateRestaurantStoreInput,
@@ -25,6 +25,7 @@ interface DesktopApp {
   GetSession(): Promise<SessionDTO>
   GetMe(): Promise<MeDTO>
   GetPermissions(): Promise<string[]>
+  GetMyMenus(): Promise<AuthMenuNode[]>
   ClearSession(): Promise<void>
   Logout(): Promise<void>
   LoadCashierData(): Promise<CashierDataDTO>
@@ -59,7 +60,7 @@ interface DesktopApp {
   CreateAdminRole(input: CreateAdminRoleInput): Promise<AdminRoleDetailDTO>
   UpdateAdminRole(roleID: string, input: UpdateAdminRoleInput): Promise<AdminRoleDetailDTO>
   SetAdminRoleStatus(roleID: string, status: number): Promise<AdminRoleDetailDTO>
-  ReplaceAdminRolePermissions(roleID: string, permissionIds: string[]): Promise<AdminRoleDetailDTO>
+  ReplaceAdminRolePermissions(roleID: string, permissionIds: string[], menuIds: string[]): Promise<AdminRoleDetailDTO>
   ListAdminRoleMembers(roleID: string, input: { keyword: string; page: number; pageSize: number }): Promise<AdminRoleMemberPageDTO>
   ListAdminRoleMemberCandidates(roleID: string, input: { keyword: string; page: number; pageSize: number }): Promise<AdminRoleMemberPageDTO>
   AddAdminRoleMember(roleID: string, userID: string): Promise<AdminRoleDetailDTO>
@@ -147,7 +148,7 @@ export const desktop = {
   listStores: () => app().ListStores(), getMyCurrentShift: () => app().GetMyCurrentShift(), selectStore: (storeID: string) => app().SelectStore(storeID),
   listTenants: (input: ListTenantsInput) => app().ListTenants(input), selectTenant: (tenantID: string) => app().SelectTenant(tenantID),
   getSession: () => app().GetSession(),
-  getMe: () => app().GetMe(), getPermissions: () => app().GetPermissions(), clearSession: () => app().ClearSession(),
+  getMe: () => app().GetMe(), getPermissions: () => app().GetPermissions(), getMyMenus: () => app().GetMyMenus(), clearSession: () => app().ClearSession(),
   logout: () => app().Logout(), loadCashierData: () => app().LoadCashierData(),
   openShift: (input: { drawerId: string; openingFloatAmount: number; note?: string }) => app().OpenShift(input),
   listShifts: (input: ListShiftsInput) => app().ListShifts(input),
@@ -178,7 +179,7 @@ export const desktop = {
   createAdminRole: (input: CreateAdminRoleInput) => app().CreateAdminRole(input),
   updateAdminRole: (id: string, input: UpdateAdminRoleInput) => app().UpdateAdminRole(id, input),
   setAdminRoleStatus: (id: string, status: number) => app().SetAdminRoleStatus(id, status),
-  replaceAdminRolePermissions: (id: string, permissionIds: string[]) => app().ReplaceAdminRolePermissions(id, permissionIds),
+  replaceAdminRolePermissions: (id: string, permissionIds: string[], menuIds: string[]) => app().ReplaceAdminRolePermissions(id, permissionIds, menuIds),
   listAdminRoleMembers: (id: string, input: { keyword: string; page: number; pageSize: number }) => app().ListAdminRoleMembers(id, input),
   listAdminRoleMemberCandidates: (id: string, input: { keyword: string; page: number; pageSize: number }) => app().ListAdminRoleMemberCandidates(id, input),
   addAdminRoleMember: (roleId: string, userId: string) => app().AddAdminRoleMember(roleId, userId),

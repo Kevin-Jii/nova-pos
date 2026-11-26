@@ -31,6 +31,7 @@ func (a *App) SelectStore(storeID string) (SessionDTO, error) {
 func (a *App) GetSession() SessionDTO                   { return a.cloud.GetSession() }
 func (a *App) GetMe() (MeDTO, error)                    { return a.cloud.GetMe(a.ctx) }
 func (a *App) GetPermissions() ([]string, error)        { return a.cloud.GetPermissions(a.ctx) }
+func (a *App) GetMyMenus() ([]AuthMenuNode, error)      { return a.cloud.GetMyMenus(a.ctx) }
 func (a *App) ClearSession()                            { a.cloud.ClearSession() }
 func (a *App) Logout() error                            { return a.cloud.Logout(a.ctx) }
 func (a *App) LoadCashierData() (CashierDataDTO, error) { return a.cloud.LoadCashierData(a.ctx) }
@@ -105,8 +106,8 @@ func (a *App) UpdateAdminRole(roleID string, in UpdateAdminRoleInput) (AdminRole
 func (a *App) SetAdminRoleStatus(roleID string, status uint) (AdminRoleDetailDTO, error) {
 	return a.cloud.SetAdminRoleStatus(a.ctx, roleID, status)
 }
-func (a *App) ReplaceAdminRolePermissions(roleID string, permissionIDs []string) (AdminRoleDetailDTO, error) {
-	return a.cloud.ReplaceAdminRolePermissions(a.ctx, roleID, permissionIDs)
+func (a *App) ReplaceAdminRolePermissions(roleID string, permissionIDs, menuIDs []string) (AdminRoleDetailDTO, error) {
+	return a.cloud.ReplaceAdminRolePermissions(a.ctx, roleID, permissionIDs, menuIDs)
 }
 func (a *App) ListAdminRoleMembers(roleID string, input struct {
 	Keyword  string `json:"keyword"`
@@ -333,7 +334,7 @@ func (a *App) MarkStoreSKUSoldOut(skuID string) (StoreSKUOverrideDTO, error) {
 func (a *App) RestoreStoreSKUAvailability(skuID string) (StoreSKUOverrideDTO, error) {
 	return a.cloud.RestoreStoreSKUAvailability(a.ctx, skuID)
 }
-func (a *App) GetDraftMenu() (DraftMenuDTO, error) { return a.cloud.GetDraftMenu(a.ctx) }
+func (a *App) GetDraftMenu() (DraftMenuDTO, error)      { return a.cloud.GetDraftMenu(a.ctx) }
 func (a *App) PublishMenu() (MenuPublicationDTO, error) { return a.cloud.PublishMenu(a.ctx) }
 func (a *App) ListMenuPublications(page, pageSize int) (MenuPublicationPageDTO, error) {
 	return a.cloud.ListMenuPublications(a.ctx, page, pageSize)

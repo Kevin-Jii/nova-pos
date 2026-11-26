@@ -74,6 +74,8 @@ export function GetMe():Promise<main.MeDTO>;
 
 export function GetMyCurrentShift():Promise<main.ShiftDTO>;
 
+export function GetMyMenus():Promise<Array<main.AuthMenuNode>>;
+
 export function GetOrder(arg1:string):Promise<main.OrderDetailDTO>;
 
 export function GetPermissions():Promise<Array<string>>;
@@ -148,7 +150,7 @@ export function PutStoreSKUOverride(arg1:string,arg2:main.StoreSKUOverrideInput)
 
 export function RemoveAdminRoleMember(arg1:string,arg2:string):Promise<main.AdminRoleDetailDTO>;
 
-export function ReplaceAdminRolePermissions(arg1:string,arg2:Array<string>):Promise<main.AdminRoleDetailDTO>;
+export function ReplaceAdminRolePermissions(arg1:string,arg2:Array<string>,arg3:Array<string>):Promise<main.AdminRoleDetailDTO>;
 
 export function ReplaceAdminUserRoles(arg1:string,arg2:Array<string>):Promise<main.AdminUserDTO>;
 

@@ -224,10 +224,14 @@ func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/admin/roles/"+roleID+"/permissions":
 			var body struct {
 				PermissionIDs []string `json:"permissionIds"`
+				MenuIDs       []string `json:"menuIds"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			if !reflect.DeepEqual(body.PermissionIDs, []string{"perm-1"}) {
 				t.Errorf("permissionIds=%v", body.PermissionIDs)
+			}
+			if !reflect.DeepEqual(body.MenuIDs, []string{"menu-1"}) {
+				t.Errorf("menuIds=%v", body.MenuIDs)
 			}
 			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
 		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/admin/roles/"+roleID+"/members/"+userID:
@@ -243,7 +247,7 @@ func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 	if _, err := c.ListAdminRoles(context.Background(), ListAdminRolesInput{Keyword: " 收银 ", Status: 1, Page: 2, PageSize: 12}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ReplaceAdminRolePermissions(context.Background(), roleID, []string{"perm-1"}); err != nil {
+	if _, err := c.ReplaceAdminRolePermissions(context.Background(), roleID, []string{"perm-1"}, []string{"menu-1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.RemoveAdminRoleMember(context.Background(), roleID, userID); err != nil {
@@ -311,7 +315,7 @@ func TestPlatformAdminRoleMethodsUseTenantScopedRoutes(t *testing.T) {
 	if _, err := c.ListAdminRoles(context.Background(), ListAdminRolesInput{Keyword: " 收银 ", Status: 1, Page: 2, PageSize: 12}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ReplaceAdminRolePermissions(context.Background(), roleID, []string{"perm-1"}); err != nil {
+	if _, err := c.ReplaceAdminRolePermissions(context.Background(), roleID, []string{"perm-1"}, []string{"menu-1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.RemoveAdminRoleMember(context.Background(), roleID, userID); err != nil {
@@ -610,6 +614,10 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 	grants, err := c.GetPermissions(context.Background())
 	if err != nil || !reflect.DeepEqual(grants, platformAdminPermissions) {
 		t.Fatalf("permissions=%v err=%v", grants, err)
+	}
+	menus, err := c.GetMyMenus(context.Background())
+	if err != nil || !reflect.DeepEqual(menus, platformAdminMenus) {
+		t.Fatalf("menus=%v err=%v", menus, err)
 	}
 	stores, err := c.ListStores(context.Background())
 	if err != nil || stores == nil || len(stores) != 0 {
@@ -1026,7 +1034,6 @@ func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) 
 		t.Fatalf("paths=%v", paths)
 	}
 }
-
 
 func TestPlatformSessionCannotMaintainTenantCatalog(t *testing.T) {
 	c := NewCloudClient()

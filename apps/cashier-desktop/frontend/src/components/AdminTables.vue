@@ -13,6 +13,7 @@ import { AlertTriangle, Armchair, LoaderCircle, Plus, QrCode, RefreshCw } from '
 import QRCode from 'qrcode'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { desktop } from '../api/desktop'
+import { usePermission } from '../composables/usePermission'
 import type { DiningAreaDTO, DiningTableDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; storeName?: string }>()
@@ -33,7 +34,8 @@ const tableKind = ref<'hall' | 'room' | 'pack'>('hall')
 const tableCapacity = ref('4')
 const kindCapacity = { hall: '4', room: '8', pack: '1' }
 
-const canManage = computed(() => props.permissions.includes('dining.manage'))
+const { hasPermission } = usePermission()
+const canManage = computed(() => hasPermission('dining.manage'))
 
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'

@@ -308,7 +308,15 @@ export interface AdminRoleMemberPageDTO { items: AdminRoleMemberDTO[]; page: num
 export interface AdminPermissionModuleDTO { module: string; name: string; permissions: AdminPermissionDTO[] }
 export interface AdminPermissionTreeDTO { modules: AdminPermissionModuleDTO[]; menus: AdminMenuDTO[] }
 export interface ListAdminRolesInput { keyword: string; status: number; page: number; pageSize: number }
-export interface CreateAdminRoleInput { code: string; name: string; dataScope: string; permissionIds: string[] }
+export interface AuthMenuNode {
+  code: string
+  name: string
+  route?: string
+  icon?: string
+  type: string
+  children?: AuthMenuNode[]
+}
+export interface CreateAdminRoleInput { code: string; name: string; dataScope: string; permissionIds: string[]; menuIds: string[] }
 export interface UpdateAdminRoleInput { name: string; dataScope: string }
 
 

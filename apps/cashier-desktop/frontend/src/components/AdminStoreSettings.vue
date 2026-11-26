@@ -11,6 +11,7 @@ import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { AlertTriangle, LoaderCircle, Plus, RefreshCw, Store, WalletCards, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { usePermission } from '../composables/usePermission'
 import type { CashDrawerDTO, StoreSettingsDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; storeName?: string }>()
@@ -43,7 +44,7 @@ const timezones = [
   'UTC',
 ]
 
-const can = (permission: string) => props.permissions.includes(permission)
+const { can } = usePermission()
 const canUpdate = computed(() => can('store.update'))
 const canDisable = computed(() => can('store.disable'))
 const canCreateDrawer = computed(() => can('cash_drawer.create'))

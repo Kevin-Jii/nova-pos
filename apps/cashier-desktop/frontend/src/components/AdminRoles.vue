@@ -10,7 +10,8 @@ import { DsStatusTag } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, Shield, UserPlus, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
-import type { AdminPermissionTreeDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO } from '../types/desktop'
+import { usePermission } from '../composables/usePermission'
+import type { AdminMenuDTO, AdminPermissionTreeDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; currentUserId: string; dataScope?: string; tenantReady?: boolean; tenantDisabled?: boolean; tenantName?: string }>()
 const emit = defineEmits<{ (event: 'session-invalidated'): void }>()
@@ -20,12 +21,12 @@ const keyword = ref(''); const status = ref(0); const listLoading = ref(false); 
 const tree = ref<AdminPermissionTreeDTO>({ modules: [], menus: [] }); const treeLoading = ref(false)
 const dialog = ref<'create'|'edit'|null>(null); const memberDialog = ref(false)
 const selected = ref<AdminRoleDetailDTO|null>(null)
-const form = reactive({ code: '', name: '', dataScope: 'assigned_stores', permissionIds: [] as string[] })
+const form = reactive({ code: '', name: '', dataScope: 'assigned_stores', permissionIds: [] as string[], menuIds: [] as string[] })
 const members = ref<AdminRoleMemberPageDTO>({ items: [], page: 1, pageSize: 8, total: 0 })
 const candidates = ref<AdminRoleMemberPageDTO>({ items: [], page: 1, pageSize: 8, total: 0 })
 const memberKeyword = ref(''); const candidateKeyword = ref(''); const membersLoading = ref(false); const candidatesLoading = ref(false)
 
-const can = (permission: string) => props.permissions.includes(permission)
+const { can } = usePermission()
 const isTenantAdmin = computed(() => props.dataScope === 'tenant' || props.dataScope === 'platform')
 const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize)))
 const memberPages = computed(() => Math.max(1, Math.ceil(members.value.total / members.value.pageSize)))
@@ -83,7 +84,7 @@ async function loadCandidates(roleId: string, target = 1) {
   finally { candidatesLoading.value = false }
 }
 async function save(operation: () => Promise<void>) { saving.value = true; error.value = ''; try { await operation() } catch (cause) { error.value = messageOf(cause) } finally { saving.value = false } }
-function resetForm() { form.code = ''; form.name = ''; form.dataScope = 'assigned_stores'; form.permissionIds = [] }
+function resetForm() { form.code = ''; form.name = ''; form.dataScope = 'assigned_stores'; form.permissionIds = []; form.menuIds = [] }
 function closeDialog() { dialog.value = null }
 function createRole() { resetForm(); selected.value = null; dialog.value = 'create' }
 async function editRole(role: AdminRoleDetailDTO) {
@@ -93,6 +94,7 @@ async function editRole(role: AdminRoleDetailDTO) {
     form.code = selected.value.code; form.name = selected.value.name; form.dataScope = selected.value.dataScope
     const ids = selected.value.permissions.map((item) => item.id)
     form.permissionIds = isTenantAdmin.value ? ids : ids.filter((id) => visiblePermissionIds.value.has(id))
+    form.menuIds = selected.value.menus.map((item) => item.id)
     dialog.value = 'edit'
     await loadMembers(selected.value.id, 1)
   } catch (cause) { error.value = messageOf(cause) }
@@ -101,7 +103,7 @@ async function saveCreate() {
   if (!can('role.create')) return
   notice.value = ''
   await save(async () => {
-    await desktop.createAdminRole({ code: form.code.trim(), name: form.name.trim(), dataScope: form.dataScope, permissionIds: can('role.permission.assign') ? form.permissionIds : [] })
+    await desktop.createAdminRole({ code: form.code.trim(), name: form.name.trim(), dataScope: form.dataScope, permissionIds: can('role.permission.assign') ? form.permissionIds : [], menuIds: can('role.permission.assign') ? form.menuIds : [] })
     closeDialog(); await load(1); notice.value = '角色创建成功'
   })
 }
@@ -122,7 +124,7 @@ async function savePermissions() {
   const targetID = selected.value.id
   notice.value = ''
   await save(async () => {
-    selected.value = await desktop.replaceAdminRolePermissions(targetID, form.permissionIds)
+    selected.value = await desktop.replaceAdminRolePermissions(targetID, form.permissionIds, form.menuIds)
     const invalidate = maybeInvalidate(selected.value)
     closeDialog()
     await load()
@@ -185,6 +187,64 @@ function onModuleChange(ids: string[], event: Event) {
   const target = event.target as HTMLInputElement
   toggleModule(ids, target.checked)
 }
+
+type MenuTreeNode = AdminMenuDTO & { children: MenuTreeNode[] }
+
+const menuForest = computed(() => {
+  const items = [...tree.value.menus].sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code))
+  const nodes = new Map<string, MenuTreeNode>()
+  for (const item of items) nodes.set(item.id, { ...item, children: [] })
+  const roots: MenuTreeNode[] = []
+  for (const item of items) {
+    const node = nodes.get(item.id)!
+    const parent = item.parentId ? nodes.get(item.parentId) : undefined
+    if (parent) parent.children.push(node)
+    else roots.push(node)
+  }
+  return roots
+})
+
+function collectMenuIds(node: MenuTreeNode): string[] {
+  return [node.id, ...node.children.flatMap(collectMenuIds)]
+}
+
+function menuAncestors(id: string): string[] {
+  const byId = new Map(tree.value.menus.map((item) => [item.id, item]))
+  const ancestors: string[] = []
+  let current = byId.get(id)
+  while (current?.parentId) {
+    ancestors.push(current.parentId)
+    current = byId.get(current.parentId)
+  }
+  return ancestors
+}
+
+function isMenuChecked(id: string) {
+  return form.menuIds.includes(id)
+}
+
+function isMenuIndeterminate(node: MenuTreeNode) {
+  const descendantIds = collectMenuIds(node).slice(1)
+  if (!descendantIds.length) return false
+  const selectedCount = descendantIds.filter((id) => form.menuIds.includes(id)).length
+  return selectedCount > 0 && selectedCount < descendantIds.length
+}
+
+function onToggleMenu(node: MenuTreeNode, event: Event) {
+  const target = event.target as HTMLInputElement | null
+  toggleMenu(node, Boolean(target?.checked))
+}
+function toggleMenu(node: MenuTreeNode, checked: boolean) {
+  if (grantsLocked.value) return
+  const related = new Set([...collectMenuIds(node), ...menuAncestors(node.id)])
+  if (checked) {
+    form.menuIds = Array.from(new Set([...form.menuIds, ...related]))
+    return
+  }
+  const drop = new Set(collectMenuIds(node))
+  form.menuIds = form.menuIds.filter((id) => !drop.has(id))
+}
+
 function moduleChecked(ids: string[]) { return ids.length > 0 && ids.every((id) => form.permissionIds.includes(id)) }
 
 let timer = 0; let memberTimer = 0; let candidateTimer = 0
@@ -209,7 +269,7 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
         <p v-else-if="isTenantAdmin" class="mt-1 mb-0 text-sm text-fg-secondary">先为门店管理员分配权限，被授权的门店管理员才能再把这些权限分给下级角色。</p>
         <p v-else class="mt-1 mb-0 text-sm text-fg-secondary">你只能把已拥有的权限分配给下级角色，不能修改超级管理员和门店管理员。</p>
       </div>
-      <Button v-if="can('role.create')" :disabled="saving || treeLoading || tenantReady!==true || tenantDisabled" @click="createRole">
+      <Button v-permission="'role.create'" :disabled="saving || treeLoading || tenantReady!==true || tenantDisabled" @click="createRole">
         <Plus :size="16"/>创建角色
       </Button>
     </div>
@@ -300,7 +360,8 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
             </div>
           </div>
           <fieldset class="rounded-ds-md border border-border p-3">
-            <legend class="px-1 text-sm font-medium">数据范围</legend>
+            <legend class="px-1 text-sm font-medium">数据权限</legend>
+            <p class="m-0 mb-2 text-xs text-fg-muted">决定该角色能看到哪些门店的业务数据。本人、指定门店或全租户，取用户全部角色里最宽的一项。</p>
             <div class="flex flex-wrap gap-4 text-sm">
               <label class="inline-flex items-center gap-2"><input v-model="form.dataScope" type="radio" class="accent-primary" value="self" :disabled="isScopeLocked(selected)">本人</label>
               <label class="inline-flex items-center gap-2"><input v-model="form.dataScope" type="radio" class="accent-primary" value="assigned_stores" :disabled="isScopeLocked(selected)">指定门店</label>
@@ -311,7 +372,38 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           <p v-else-if="isStoreAdminRole(selected) && isTenantAdmin" class="m-0 text-xs text-fg-muted">门店管理员是内置角色，数据范围不能改为全租户，也不能停用。请先为该角色分配权限，被授权的门店管理员才能再把这些权限分给下级。</p>
           <p v-else-if="!isTenantAdmin" class="m-0 text-xs text-fg-muted">你只能把已拥有的权限分配给下级角色，不能修改超级管理员和门店管理员。</p>
           <div v-if="treeLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入权限树…</div>
-          <div v-else class="grid gap-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
+          <fieldset v-else class="rounded-ds-md border border-border p-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
+            <legend class="px-1 text-sm font-medium">菜单与路由权限</legend>
+            <p class="m-0 mb-2 text-xs text-fg-muted">控制左侧菜单和页面入口。未勾选时该角色看不到对应菜单，也无法进入该页面。</p>
+            <em v-if="!menuForest.length" class="text-xs text-fg-muted">暂无菜单定义。请先执行数据库迁移：在 api-server 目录运行 go run ./cmd/migrate up</em>
+            <ul v-else class="m-0 flex list-none flex-col gap-1 p-0">
+              <li v-for="node in menuForest" :key="node.id">
+                <label class="flex items-center gap-2 text-sm">
+                  <input type="checkbox" class="h-4 w-4 accent-primary" :checked="isMenuChecked(node.id)" :indeterminate.prop="isMenuIndeterminate(node)" :disabled="grantsLocked" @change="onToggleMenu(node, $event)">
+                  <span>{{ node.name }} <small class="text-fg-muted">{{ node.route || node.code }}</small></span>
+                </label>
+                <ul v-if="node.children.length" class="m-0 flex list-none flex-col gap-1 py-1 pl-6">
+                  <li v-for="child in node.children" :key="child.id">
+                    <label class="flex items-center gap-2 text-sm">
+                      <input type="checkbox" class="h-4 w-4 accent-primary" :checked="isMenuChecked(child.id)" :indeterminate.prop="isMenuIndeterminate(child)" :disabled="grantsLocked" @change="onToggleMenu(child, $event)">
+                      <span>{{ child.name }} <small class="text-fg-muted">{{ child.route || child.code }}</small></span>
+                    </label>
+                    <ul v-if="child.children.length" class="m-0 flex list-none flex-col gap-1 py-1 pl-6">
+                      <li v-for="grand in child.children" :key="grand.id">
+                        <label class="flex items-center gap-2 text-sm">
+                          <input type="checkbox" class="h-4 w-4 accent-primary" :checked="isMenuChecked(grand.id)" :disabled="grantsLocked" @change="onToggleMenu(grand, $event)">
+                          <span>{{ grand.name }} <small class="text-fg-muted">{{ grand.route || grand.code }}</small></span>
+                        </label>
+                      </li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </fieldset>
+          <div v-if="!treeLoading" class="grid gap-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
+            <p class="m-0 text-sm font-medium">按钮权限</p>
+            <p class="m-0 -mt-1 text-xs text-fg-muted">控制页面内的新建、编辑、删除等操作。即便能进入菜单，没有对应按钮权限也不能执行这些操作。</p>
             <div v-for="module in tree.modules" :key="module.module" class="rounded-ds-md border border-border p-3">
               <label class="mb-2 flex items-center gap-2 text-sm font-medium">
                 <input type="checkbox" class="h-4 w-4 accent-primary" :checked="moduleChecked(module.permissions.map(v => v.id))" :disabled="grantsLocked" @change="onModuleChange(module.permissions.map(v => v.id), $event)">
@@ -331,7 +423,7 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
               <Button v-if="dialog==='create'" type="submit" :disabled="saving || treeLoading">创建角色</Button>
               <Button v-else type="submit" :disabled="saving||!can('role.update')">保存资料</Button>
             </div>
-            <div v-if="dialog==='edit' && can('role.permission.assign')" class="flex w-full justify-end">
+            <div v-if="dialog==='edit'" v-permission="'role.permission.assign'" class="flex w-full justify-end">
               <Button type="button" variant="ghost" size="sm" :disabled="saving || treeLoading || isProtected(selected)" @click="savePermissions">单独保存权限</Button>
             </div>
           </DialogFooter>

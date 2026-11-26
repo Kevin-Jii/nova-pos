@@ -78,6 +78,11 @@ func (r *MySQLRepository) CreatePlatformTenant(ctx context.Context, platformAdmi
 		); err != nil {
 			return managementWriteError(err, "初始化收银员权限")
 		}
+		for _, roleID := range []string{superAdminRoleID, storeAdminRoleID, cashierRoleID} {
+			if err := insertRoleMenusFromPermissions(ctx, tx, tenant.ID, roleID); err != nil {
+				return err
+			}
+		}
 		if store != nil {
 			if err := insertPlatformStore(ctx, tx, tenant.ID, *store); err != nil {
 				return err
@@ -290,4 +295,36 @@ func permissionCodeArgs(tenantID, roleID string, codes []string) (string, []any)
 		args = append(args, code)
 	}
 	return strings.Join(placeholders, ","), args
+}
+
+func insertRoleMenusFromPermissions(ctx context.Context, tx gdb.TX, tenantID, roleID string) error {
+	if _, err := tx.Ctx(ctx).Exec(`
+		INSERT INTO role_menus (tenant_id, role_id, menu_id)
+		SELECT ?, ?, m.id
+		FROM menus m
+		WHERE m.visible = 1
+		  AND m.permission_code IS NOT NULL
+		  AND m.permission_code <> ''
+		  AND m.permission_code IN (
+		      SELECT p.code
+		      FROM permissions p
+		      JOIN role_permissions rp ON rp.permission_id = p.id
+		      WHERE rp.tenant_id = ? AND rp.role_id = ?
+		  )
+		ON DUPLICATE KEY UPDATE menu_id = VALUES(menu_id)
+	`, tenantID, roleID, tenantID, roleID); err != nil {
+		return managementWriteError(err, "初始化角色菜单")
+	}
+	if _, err := tx.Ctx(ctx).Exec(`
+		INSERT INTO role_menus (tenant_id, role_id, menu_id)
+		SELECT DISTINCT ?, ?, parent.id
+		FROM role_menus rm
+		JOIN menus child ON child.id = rm.menu_id
+		JOIN menus parent ON parent.id = child.parent_id AND parent.visible = 1
+		WHERE rm.tenant_id = ? AND rm.role_id = ?
+		ON DUPLICATE KEY UPDATE menu_id = VALUES(menu_id)
+	`, tenantID, roleID, tenantID, roleID); err != nil {
+		return managementWriteError(err, "初始化角色菜单目录")
+	}
+	return nil
 }

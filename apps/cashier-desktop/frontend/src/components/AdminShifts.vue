@@ -13,6 +13,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ArrowRightLeft, Clock3, LoaderCircle, RefreshCw, WalletCards, X } from '@lucide/vue'
 import ShiftHandover from './ShiftHandover.vue'
 import { desktop } from '../api/desktop'
+import { usePermission } from '../composables/usePermission'
 import type { CashMovementDTO, ShiftDetailDTO, ShiftDTO, ShiftPageDTO } from '../types/desktop'
 
 const props = defineProps<{
@@ -35,7 +36,7 @@ const dialog = ref<'payout' | 'drop' | null>(null)
 const showHandover = ref(false)
 const movementForm = reactive({ amount: '', reason: '' })
 
-const can = (permission: string) => props.permissions.includes(permission)
+const { can } = usePermission()
 const canManageCash = computed(() => !props.isPlatform && can('cash.manage'))
 const canClose = computed(() => !props.isPlatform && can('shift.close'))
 const platformMessage = '平台账号不能登记或核对门店资金。查看班次、登记支出和缴款、以及关班核对需由门店收银员或管理员在对应门店完成。'
