@@ -221,3 +221,16 @@ type OrderLine struct {
 	Amount      int64  `json:"amount"`
 	Note        string `json:"note,omitempty"`
 }
+
+// TableCheckoutOrder 是桌台一次结账返回给收银台的订单摘要。
+type TableCheckoutOrder struct {
+	ID          string `json:"id"`
+	TotalAmount int64  `json:"totalAmount"`
+	Status      string `json:"status"`
+}
+
+// TableCheckoutResult 把下单、现金收款和完成订单放在同一次结果里。未收款时 Payment 为空。
+type TableCheckoutResult struct {
+	Order   TableCheckoutOrder     `json:"order"`
+	Payment CashPaymentTransaction `json:"payment"`
+}

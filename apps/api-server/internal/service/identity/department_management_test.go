@@ -13,16 +13,16 @@ import (
 )
 
 type departmentRepositoryStub struct {
-	items          map[string]model.ManagedDepartment
-	users          map[string]string
-	nextCode       string
-	codes          int
-	createCalls    int
-	updateCalls    int
-	statusCalls    int
-	deleteCalls    int
-	lastRequestID  string
-	failNextCode   error
+	items         map[string]model.ManagedDepartment
+	users         map[string]string
+	nextCode      string
+	codes         int
+	createCalls   int
+	updateCalls   int
+	statusCalls   int
+	deleteCalls   int
+	lastRequestID string
+	failNextCode  error
 }
 
 func newDepartmentRepositoryStub(items ...model.ManagedDepartment) *departmentRepositoryStub {

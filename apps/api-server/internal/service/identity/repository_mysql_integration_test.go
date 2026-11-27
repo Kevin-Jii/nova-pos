@@ -429,7 +429,7 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 	if err != nil || hiddenSuperAdmin != nil {
 		t.Fatalf("超级管理员按 ID 读取也必须隐藏：参数1=%#v，参数2=%v", hiddenSuperAdmin, err)
 	}
-	if _, err = repository.UpdateManagedUser(ctx, tenantID, actorID, actorID, "不可修改", "", "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
+	if _, err = repository.UpdateManagedUser(ctx, tenantID, actorID, actorID, "不可修改", "", "", "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
 		t.Fatalf("超级管理员按 ID 修改必须表现为未找到：参数1=%v", err)
 	}
 	if _, err = repository.SetManagedUserStatus(ctx, tenantID, actorID, actorID, 2, "request-hidden"); gerror.Code(err) != consts.CodeNotFound {
@@ -462,7 +462,7 @@ func TestMySQLUserManagementRepository(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", stores, err)
 	}
 
-	updated, err := repository.UpdateManagedUser(ctx, tenantID, actorID, managedUserID, "收银员甲", "13900000001", "request-update")
+	updated, err := repository.UpdateManagedUser(ctx, tenantID, actorID, managedUserID, "收银员甲", "13900000001", "", "request-update")
 	if err != nil || updated.DisplayName != "收银员甲" || updated.Phone != "13900000001" {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", updated, err)
 	}

@@ -137,13 +137,8 @@ type pendingCheckout struct {
 }
 
 type pendingTableSale struct {
-	fingerprint           string
-	orderKey, paymentKey  string
-	order                 OrderDTO
-	confirmationAttempted bool
-	confirmed             bool
-	paid                  bool
-	payment               PaymentDTO
+	fingerprint string
+	orderKey    string
 }
 
 func NewCloudClient() *CloudClient {
@@ -318,6 +313,31 @@ func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 	path := "/api/v1/admin/roles"
 	if roleID != "" {
 		path += "/" + url.PathEscape(roleID)
+	}
+	if suffix != "" {
+		path += "/" + suffix
+	}
+	return path, nil
+}
+
+func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string, error) {
+	if c.currentKind() == sessionKindPlatform {
+		tenantID, err := c.requirePlatformTenant()
+		if err != nil {
+			return "", err
+		}
+		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/departments"
+		if departmentID != "" {
+			path += "/" + url.PathEscape(departmentID)
+		}
+		if suffix != "" {
+			path += "/" + suffix
+		}
+		return path, nil
+	}
+	path := "/api/v1/admin/departments"
+	if departmentID != "" {
+		path += "/" + url.PathEscape(departmentID)
 	}
 	if suffix != "" {
 		path += "/" + suffix
@@ -660,16 +680,18 @@ type AdminStoreDTO struct {
 	Status uint   `json:"status"`
 }
 type AdminUserDTO struct {
-	ID          string          `json:"id"`
-	Username    string          `json:"username"`
-	DisplayName string          `json:"displayName"`
-	Phone       string          `json:"phone,omitempty"`
-	Status      uint            `json:"status"`
-	Roles       []AdminRoleDTO  `json:"roles"`
-	Stores      []AdminStoreDTO `json:"stores"`
-	LastLoginAt *time.Time      `json:"lastLoginAt,omitempty"`
-	CreatedAt   time.Time       `json:"createdAt"`
-	UpdatedAt   time.Time       `json:"updatedAt"`
+	ID             string          `json:"id"`
+	Username       string          `json:"username"`
+	DisplayName    string          `json:"displayName"`
+	Phone          string          `json:"phone,omitempty"`
+	Status         uint            `json:"status"`
+	DepartmentID   string          `json:"departmentId,omitempty"`
+	DepartmentName string          `json:"departmentName,omitempty"`
+	Roles          []AdminRoleDTO  `json:"roles"`
+	Stores         []AdminStoreDTO `json:"stores"`
+	LastLoginAt    *time.Time      `json:"lastLoginAt,omitempty"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
 }
 type AdminUserPageDTO struct {
 	Items    []AdminUserDTO `json:"items"`
@@ -684,16 +706,18 @@ type ListAdminUsersInput struct {
 	PageSize int    `json:"pageSize"`
 }
 type CreateAdminUserInput struct {
-	Username    string   `json:"username"`
-	DisplayName string   `json:"displayName"`
-	Phone       string   `json:"phone"`
-	Password    string   `json:"password"`
-	RoleIDs     []string `json:"roleIds"`
-	StoreIDs    []string `json:"storeIds"`
+	Username     string   `json:"username"`
+	DisplayName  string   `json:"displayName"`
+	Phone        string   `json:"phone"`
+	Password     string   `json:"password"`
+	RoleIDs      []string `json:"roleIds"`
+	StoreIDs     []string `json:"storeIds"`
+	DepartmentID string   `json:"departmentId"`
 }
 type UpdateAdminUserInput struct {
-	DisplayName string `json:"displayName"`
-	Phone       string `json:"phone"`
+	DisplayName  string `json:"displayName"`
+	Phone        string `json:"phone"`
+	DepartmentID string `json:"departmentId"`
 }
 
 func makeIdempotencyKey() (string, error) {
@@ -1193,6 +1217,94 @@ func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, erro
 	}
 	return out, nil
 }
+
+type AdminDepartmentDTO struct {
+	ID        string               `json:"id"`
+	ParentID  string               `json:"parentId,omitempty"`
+	Code      string               `json:"code"`
+	Name      string               `json:"name"`
+	SortOrder int                  `json:"sortOrder"`
+	Status    uint                 `json:"status"`
+	Remark    string               `json:"remark,omitempty"`
+	Children  []AdminDepartmentDTO `json:"children"`
+	CreatedAt time.Time            `json:"createdAt"`
+	UpdatedAt time.Time            `json:"updatedAt"`
+}
+type AdminDepartmentListDTO struct {
+	Items []AdminDepartmentDTO `json:"items"`
+}
+type CreateAdminDepartmentInput struct {
+	Name      string `json:"name"`
+	ParentID  string `json:"parentId"`
+	SortOrder int    `json:"sortOrder"`
+	Remark    string `json:"remark"`
+}
+type UpdateAdminDepartmentInput struct {
+	Name      string `json:"name"`
+	ParentID  string `json:"parentId"`
+	SortOrder int    `json:"sortOrder"`
+	Remark    string `json:"remark"`
+}
+
+func (c *CloudClient) ListAdminDepartments(ctx context.Context) (AdminDepartmentListDTO, error) {
+	path, err := c.adminDepartmentsPath("", "")
+	if err != nil {
+		return AdminDepartmentListDTO{}, err
+	}
+	var out AdminDepartmentListDTO
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
+	if out.Items == nil {
+		out.Items = []AdminDepartmentDTO{}
+	}
+	return out, err
+}
+func (c *CloudClient) GetAdminDepartment(ctx context.Context, departmentID string) (AdminDepartmentDTO, error) {
+	path, err := c.adminDepartmentsPath(departmentID, "")
+	if err != nil {
+		return AdminDepartmentDTO{}, err
+	}
+	var out AdminDepartmentDTO
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
+	if out.Children == nil {
+		out.Children = []AdminDepartmentDTO{}
+	}
+	return out, err
+}
+func (c *CloudClient) CreateAdminDepartment(ctx context.Context, in CreateAdminDepartmentInput) (AdminDepartmentDTO, error) {
+	path, err := c.adminDepartmentsPath("", "")
+	if err != nil {
+		return AdminDepartmentDTO{}, err
+	}
+	var out AdminDepartmentDTO
+	err = c.request(ctx, http.MethodPost, path, in, "", &out)
+	return out, err
+}
+func (c *CloudClient) UpdateAdminDepartment(ctx context.Context, departmentID string, in UpdateAdminDepartmentInput) (AdminDepartmentDTO, error) {
+	path, err := c.adminDepartmentsPath(departmentID, "")
+	if err != nil {
+		return AdminDepartmentDTO{}, err
+	}
+	var out AdminDepartmentDTO
+	err = c.request(ctx, http.MethodPut, path, in, "", &out)
+	return out, err
+}
+func (c *CloudClient) SetAdminDepartmentStatus(ctx context.Context, departmentID string, status uint) (AdminDepartmentDTO, error) {
+	path, err := c.adminDepartmentsPath(departmentID, "status")
+	if err != nil {
+		return AdminDepartmentDTO{}, err
+	}
+	var out AdminDepartmentDTO
+	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
+	return out, err
+}
+func (c *CloudClient) DeleteAdminDepartment(ctx context.Context, departmentID string) error {
+	path, err := c.adminDepartmentsPath(departmentID, "")
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, "", nil)
+}
+
 func (c *CloudClient) ListAdminUsers(ctx context.Context, in ListAdminUsersInput) (AdminUserPageDTO, error) {
 	base, err := c.adminUsersPath("")
 	if err != nil {
@@ -1912,84 +2024,37 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 			c.mu.Unlock()
 			return QuickSaleResultDTO{}, keyErr
 		}
-		paymentKey, keyErr := makeIdempotencyKey()
-		if keyErr != nil {
-			c.mu.Unlock()
-			return QuickSaleResultDTO{}, keyErr
-		}
-		pending = &pendingTableSale{fingerprint: fingerprint, orderKey: orderKey, paymentKey: paymentKey}
+		pending = &pendingTableSale{fingerprint: fingerprint, orderKey: orderKey}
 		c.pendingTableSale = pending
 	}
 	c.mu.Unlock()
 
-	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders"
-	if pending.order.ID == "" {
-		if in.ActiveOrderID == "" {
-			var created OrderCreateDTO
-			body := map[string]any{"orderType": in.OrderType, "sessionId": in.SessionID, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
-			if err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &created); err != nil {
-				return QuickSaleResultDTO{}, err
-			}
-			pending.order = created.Order
-			if pending.order.TotalAmount != in.ExpectedAmount {
-				serverTotal := pending.order.TotalAmount
-				c.mu.Lock()
-				c.pendingTableSale = nil
-				c.mu.Unlock()
-				return QuickSaleResultDTO{}, fmt.Errorf("服务端订单金额已从 %d 变为 %d，购物车已清空，请重新加载商品", in.ExpectedAmount, serverTotal)
-			}
-		} else if len(in.Items) > 0 {
-			var added struct {
-				OrderID     string `json:"orderId"`
-				TotalAmount int64  `json:"totalAmount"`
-			}
-			if err = c.request(ctx, http.MethodPost, orderPath+"/"+url.PathEscape(in.ActiveOrderID)+"/items", map[string]any{"items": in.Items}, pending.orderKey, &added); err != nil {
-				return QuickSaleResultDTO{}, err
-			}
-			pending.order = OrderDTO{ID: added.OrderID, TotalAmount: added.TotalAmount, Status: "confirmed"}
-		} else {
-			pending.order = OrderDTO{ID: in.ActiveOrderID, TotalAmount: in.ActiveOrderTotal, Status: "confirmed"}
+	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders/checkout"
+	body := map[string]any{"orderType": in.OrderType, "sessionId": in.SessionID, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items, "activeOrderId": in.ActiveOrderID, "shiftId": in.ShiftID, "receivedAmount": in.ReceivedAmount, "pay": in.Pay}
+	var result QuickSaleResultDTO
+	for attempt := 0; attempt < 3; attempt++ {
+		result = QuickSaleResultDTO{}
+		err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &result)
+		if err == nil || !retryableCheckout(err) || attempt == 2 {
+			break
+		}
+		timer := time.NewTimer(checkoutBackoff(attempt))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return QuickSaleResultDTO{}, ctx.Err()
+		case <-timer.C:
 		}
 	}
-	if !pending.confirmed && in.ActiveOrderID == "" {
-		wasAttempted := pending.confirmationAttempted
-		pending.confirmationAttempted = true
-		var transition TransitionDTO
-		if err = c.request(ctx, http.MethodPatch, orderPath+"/"+url.PathEscape(pending.order.ID)+"/status", map[string]string{"status": "confirmed"}, "", &transition); err != nil {
-			var apiErr *APIError
-			if !wasAttempted || !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
-				return QuickSaleResultDTO{}, err
-			}
-			pending.order.Status = "confirmed"
-		} else {
-			pending.order.Status = transition.ToStatus
-		}
-		pending.confirmed = true
-	} else {
-		pending.confirmed = true
+	if err != nil {
+		return QuickSaleResultDTO{}, err
 	}
-	result := QuickSaleResultDTO{Order: pending.order}
-	if in.Pay {
-		if pending.order.TotalAmount <= 0 || in.ReceivedAmount < pending.order.TotalAmount {
-			return QuickSaleResultDTO{}, fmt.Errorf("实收金额不能少于订单金额")
-		}
-		if !pending.paid {
-			var payment PaymentResultDTO
-			paymentBody := map[string]any{"shiftId": in.ShiftID, "amount": pending.order.TotalAmount, "receivedAmount": in.ReceivedAmount}
-			if err = c.request(ctx, http.MethodPost, orderPath+"/"+url.PathEscape(pending.order.ID)+"/payments/cash", paymentBody, pending.paymentKey, &payment); err != nil {
-				return QuickSaleResultDTO{}, err
-			}
-			pending.payment = payment.Payment
-			pending.paid = true
-		}
-		result.Payment = pending.payment
-		if pending.order.Status != "completed" {
-			if err = c.finishTableOrder(ctx, orderPath+"/"+url.PathEscape(pending.order.ID), pending.order.Status); err != nil {
-				return QuickSaleResultDTO{}, err
-			}
-			pending.order.Status = "completed"
-		}
-		result.Order = pending.order
+	if in.ActiveOrderID == "" && len(in.Items) > 0 && result.Order.TotalAmount != in.ExpectedAmount {
+		serverTotal := result.Order.TotalAmount
+		c.mu.Lock()
+		c.pendingTableSale = nil
+		c.mu.Unlock()
+		return QuickSaleResultDTO{}, fmt.Errorf("服务端订单金额已从 %d 变为 %d，购物车已清空，请重新加载商品", in.ExpectedAmount, serverTotal)
 	}
 	result.IdempotencyKey = pending.orderKey
 	c.mu.Lock()
@@ -1997,22 +2062,34 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	c.mu.Unlock()
 	return result, nil
 }
-func (c *CloudClient) finishTableOrder(ctx context.Context, orderPath, fromStatus string) error {
-	steps := []string{"confirmed", "preparing", "ready", "completed"}
-	start := 0
-	for i, status := range steps {
-		if status == fromStatus {
-			start = i
-			break
-		}
+
+func retryableCheckout(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == 10500 || apiErr.Code == 10006
 	}
-	for _, next := range steps[start+1:] {
-		var transition TransitionDTO
-		if err := c.request(ctx, http.MethodPatch, orderPath+"/status", map[string]string{"status": next}, "", &transition); err != nil {
-			return err
-		}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
 	}
-	return nil
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	text := err.Error()
+	return strings.Contains(text, "connection reset") || strings.Contains(text, "broken pipe")
+}
+
+func checkoutBackoff(attempt int) time.Duration {
+	base := 200 * time.Millisecond
+	for i := 0; i < attempt; i++ {
+		base *= 2
+	}
+	if base > 2*time.Second {
+		base = 2 * time.Second
+	}
+	span := int64(base/2) + 1
+	jitter := time.Duration(time.Now().UnixNano() % span)
+	return base + jitter
 }
 
 func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) (QuickSaleResultDTO, error) {

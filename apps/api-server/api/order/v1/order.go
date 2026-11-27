@@ -87,3 +87,21 @@ type ReturnOrderItemReq struct {
 }
 
 type ReturnOrderItemRes model.OrderReturnItemResult
+
+type CheckoutTableReq struct {
+	g.Meta         `path:"/api/v1/stores/{storeId}/orders/checkout" tags:"订单管理" method:"post" summary:"桌台一次下单并结账" security:"Bearer"`
+	StoreID        string            `json:"storeId" in:"path" v:"required|length:1,26"`
+	IdempotencyKey string            `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
+	OrderType      string            `json:"orderType" v:"required|in:dine_in,takeaway"`
+	SessionID      string            `json:"sessionId" v:"required|length:1,26"`
+	PublicationID  string            `json:"publicationId" v:"length:0,26"`
+	GuestCount     uint              `json:"guestCount" v:"required|min:1|max:65535"`
+	Note           string            `json:"note" v:"length:0,1000"`
+	Items          []CreateOrderItem `json:"items"`
+	ActiveOrderID  string            `json:"activeOrderId" v:"length:0,26"`
+	ShiftID        string            `json:"shiftId" v:"length:0,26"`
+	ReceivedAmount int64             `json:"receivedAmount"`
+	Pay            bool              `json:"pay"`
+}
+
+type CheckoutTableRes model.TableCheckoutResult

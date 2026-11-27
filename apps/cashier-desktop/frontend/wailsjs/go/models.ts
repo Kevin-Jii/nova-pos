@@ -1,5 +1,85 @@
 export namespace main {
 	
+	export class AdminDepartmentDTO {
+	    id: string;
+	    parentId?: string;
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	    status: number;
+	    remark?: string;
+	    children: AdminDepartmentDTO[];
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminDepartmentDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.parentId = source["parentId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.remark = source["remark"];
+	        this.children = this.convertValues(source["children"], AdminDepartmentDTO);
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AdminDepartmentListDTO {
+	    items: AdminDepartmentDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminDepartmentListDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], AdminDepartmentDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AdminMenuDTO {
 	    id: string;
 	    parentId?: string;
@@ -330,6 +410,8 @@ export namespace main {
 	    displayName: string;
 	    phone?: string;
 	    status: number;
+	    departmentId?: string;
+	    departmentName?: string;
 	    roles: AdminRoleDTO[];
 	    stores: AdminStoreDTO[];
 	    // Go type: time
@@ -350,6 +432,8 @@ export namespace main {
 	        this.displayName = source["displayName"];
 	        this.phone = source["phone"];
 	        this.status = source["status"];
+	        this.departmentId = source["departmentId"];
+	        this.departmentName = source["departmentName"];
 	        this.roles = this.convertValues(source["roles"], AdminRoleDTO);
 	        this.stores = this.convertValues(source["stores"], AdminStoreDTO);
 	        this.lastLoginAt = this.convertValues(source["lastLoginAt"], null);
@@ -1649,6 +1733,24 @@ export namespace main {
 	        this.note = source["note"];
 	    }
 	}
+	export class CreateAdminDepartmentInput {
+	    name: string;
+	    parentId: string;
+	    sortOrder: number;
+	    remark: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateAdminDepartmentInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.parentId = source["parentId"];
+	        this.sortOrder = source["sortOrder"];
+	        this.remark = source["remark"];
+	    }
+	}
 	export class CreateAdminRoleInput {
 	    code: string;
 	    name: string;
@@ -1676,6 +1778,7 @@ export namespace main {
 	    password: string;
 	    roleIds: string[];
 	    storeIds: string[];
+	    departmentId: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new CreateAdminUserInput(source);
@@ -1689,6 +1792,7 @@ export namespace main {
 	        this.password = source["password"];
 	        this.roleIds = source["roleIds"];
 	        this.storeIds = source["storeIds"];
+	        this.departmentId = source["departmentId"];
 	    }
 	}
 	export class CreateCashDrawerInput {
@@ -2955,6 +3059,24 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class UpdateAdminDepartmentInput {
+	    name: string;
+	    parentId: string;
+	    sortOrder: number;
+	    remark: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateAdminDepartmentInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.parentId = source["parentId"];
+	        this.sortOrder = source["sortOrder"];
+	        this.remark = source["remark"];
+	    }
+	}
 	export class UpdateAdminRoleInput {
 	    name: string;
 	    dataScope: string;
@@ -2972,6 +3094,7 @@ export namespace main {
 	export class UpdateAdminUserInput {
 	    displayName: string;
 	    phone: string;
+	    departmentId: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new UpdateAdminUserInput(source);
@@ -2981,6 +3104,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.displayName = source["displayName"];
 	        this.phone = source["phone"];
+	        this.departmentId = source["departmentId"];
 	    }
 	}
 	export class UpdateCashDrawerInput {

@@ -87,7 +87,7 @@ func (r *adminHTTPRepository) CreateManagedUser(_ context.Context, tenantID, act
 	return &user, nil
 }
 
-func (*adminHTTPRepository) UpdateManagedUser(context.Context, string, string, string, string, string, string) (*model.ManagedUser, error) {
+func (*adminHTTPRepository) UpdateManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 

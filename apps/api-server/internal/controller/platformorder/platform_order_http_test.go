@@ -62,7 +62,7 @@ func (r *platformOrderManagementRepo) GetManagedStore(_ context.Context, tenantI
 func (*platformOrderManagementRepo) CreatePlatformManagedUser(context.Context, string, string, model.ManagedUser, string, []string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
-func (*platformOrderManagementRepo) UpdatePlatformManagedUser(context.Context, string, string, string, string, string, string) (*model.ManagedUser, error) {
+func (*platformOrderManagementRepo) UpdatePlatformManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 func (*platformOrderManagementRepo) SetPlatformManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error) {

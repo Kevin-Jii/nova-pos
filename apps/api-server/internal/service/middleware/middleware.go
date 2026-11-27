@@ -2,8 +2,11 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"api-server/internal/consts"
 
@@ -13,6 +16,9 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/util/guid"
 )
+
+// RequestDeadline 是单次 HTTP 请求的业务上限。桌面客户端的超时更长，这样服务端先失败，客户端还能看到可重试的错误码。
+const RequestDeadline = 15 * time.Second
 
 const requestIDHeader = "X-Request-ID"
 
@@ -35,10 +41,29 @@ func RequestContext(r *ghttp.Request) {
 	r.Middleware.Next()
 }
 
+// Deadline 给本次请求套上超时。数据库调用使用同一个 context，超时后由 HandlerResponse 返回 10006。
+func Deadline(limit time.Duration) ghttp.HandlerFunc {
+	return func(r *ghttp.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
+		defer cancel()
+		r.SetCtx(ctx)
+		r.Middleware.Next()
+		if r.GetError() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			r.SetError(gerror.NewCode(consts.CodeDeadline))
+		}
+	}
+}
+
 // HandlerResponse 将框架错误和业务错误映射为稳定的 JSON 包装结构。详细内部错误仅记录在服务端，
 // 绝不暴露给客户端。
 func HandlerResponse(r *ghttp.Request) {
 	r.Middleware.Next()
+	// 框架的 Middleware.Next 会先接住 panic，把原文写进响应缓冲。这里清掉原文，改回 10500。
+	if panicError := r.GetError(); panicError != nil && gerror.Code(panicError).Code() == gcode.CodeInternalPanic.Code() {
+		g.Log().Errorf(r.Context(), "请求 %s 发生 panic：%+v", r.Header.Get(requestIDHeader), panicError)
+		r.Response.ClearBuffer()
+		r.SetError(gerror.NewCode(consts.CodeInternal))
+	}
 	if r.Response.BufferLength() > 0 {
 		return
 	}
@@ -55,11 +80,15 @@ func HandlerResponse(r *ghttp.Request) {
 		r.SetError(err)
 	}
 	if err != nil {
-		code = gerror.Code(err)
-		if code == gcode.CodeValidationFailed || code == gcode.CodeInvalidParameter {
-			code = consts.CodeInvalidRequest
-		} else if code == gcode.CodeNil {
-			code = consts.CodeInternal
+		if errors.Is(err, context.DeadlineExceeded) {
+			code = consts.CodeDeadline
+		} else {
+			code = gerror.Code(err)
+			if code == gcode.CodeValidationFailed || code == gcode.CodeInvalidParameter {
+				code = consts.CodeInvalidRequest
+			} else if code == gcode.CodeNil {
+				code = consts.CodeInternal
+			}
 		}
 		message = clientVisibleMessage(err, code)
 		status = httpStatus(code.Code())
@@ -90,6 +119,8 @@ func httpStatus(code int) int {
 		return http.StatusNotFound
 	case consts.CodeConflict.Code():
 		return http.StatusConflict
+	case consts.CodeDeadline.Code():
+		return http.StatusGatewayTimeout
 	default:
 		if code == gcode.CodeOK.Code() {
 			return http.StatusOK

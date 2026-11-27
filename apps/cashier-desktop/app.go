@@ -50,6 +50,24 @@ func (a *App) DeletePlatformMenu(menuID string) error {
 func (a *App) ClearSession()                            { a.cloud.ClearSession() }
 func (a *App) Logout() error                            { return a.cloud.Logout(a.ctx) }
 func (a *App) LoadCashierData() (CashierDataDTO, error) { return a.cloud.LoadCashierData(a.ctx) }
+func (a *App) ListAdminDepartments() (AdminDepartmentListDTO, error) {
+	return a.cloud.ListAdminDepartments(a.ctx)
+}
+func (a *App) GetAdminDepartment(departmentID string) (AdminDepartmentDTO, error) {
+	return a.cloud.GetAdminDepartment(a.ctx, departmentID)
+}
+func (a *App) CreateAdminDepartment(in CreateAdminDepartmentInput) (AdminDepartmentDTO, error) {
+	return a.cloud.CreateAdminDepartment(a.ctx, in)
+}
+func (a *App) UpdateAdminDepartment(departmentID string, in UpdateAdminDepartmentInput) (AdminDepartmentDTO, error) {
+	return a.cloud.UpdateAdminDepartment(a.ctx, departmentID, in)
+}
+func (a *App) SetAdminDepartmentStatus(departmentID string, status uint) (AdminDepartmentDTO, error) {
+	return a.cloud.SetAdminDepartmentStatus(a.ctx, departmentID, status)
+}
+func (a *App) DeleteAdminDepartment(departmentID string) error {
+	return a.cloud.DeleteAdminDepartment(a.ctx, departmentID)
+}
 func (a *App) ListAdminUsers(in ListAdminUsersInput) (AdminUserPageDTO, error) {
 	return a.cloud.ListAdminUsers(a.ctx, in)
 }

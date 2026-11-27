@@ -284,13 +284,23 @@ export interface AdminRoleDTO { id: string; code: string; name: string; dataScop
 export interface AdminStoreDTO { id: string; code: string; name: string; status: number }
 export interface AdminUserDTO {
   id: string; username: string; displayName: string; phone?: string; status: number
+  departmentId?: string; departmentName?: string
   roles: AdminRoleDTO[]; stores: AdminStoreDTO[]; lastLoginAt?: string; createdAt: string; updatedAt: string
 }
 export interface AdminUserPageDTO { items: AdminUserDTO[]; page: number; pageSize: number; total: number }
 export interface ListAdminUsersInput { keyword: string; status: number; page: number; pageSize: number }
 export interface CreateAdminUserInput {
   username: string; displayName: string; phone: string; password: string; roleIds: string[]; storeIds: string[]
+  departmentId?: string
 }
+export interface UpdateAdminUserInput { displayName: string; phone: string; departmentId?: string }
+export interface AdminDepartmentDTO {
+  id: string; parentId?: string; code: string; name: string; sortOrder: number; status: number
+  remark?: string; children: AdminDepartmentDTO[]; createdAt: string; updatedAt: string
+}
+export interface AdminDepartmentListDTO { items: AdminDepartmentDTO[] }
+export interface CreateAdminDepartmentInput { name: string; parentId: string; sortOrder: number; remark: string }
+export interface UpdateAdminDepartmentInput { name: string; parentId: string; sortOrder: number; remark: string }
 
 export interface AdminPermissionDTO { id: string; code: string; name: string; module: string; description: string }
 export interface AdminMenuDTO {

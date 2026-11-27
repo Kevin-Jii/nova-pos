@@ -9,5 +9,6 @@ var (
 	CodeForbidden       = gcode.New(10003, "无权执行此操作", nil)
 	CodeNotFound        = gcode.New(10004, "资源不存在", nil)
 	CodeConflict        = gcode.New(10005, "资源状态冲突", nil)
+	CodeDeadline        = gcode.New(10006, "请求超时", nil)
 	CodeInternal        = gcode.New(10500, "系统暂时不可用", nil)
 )

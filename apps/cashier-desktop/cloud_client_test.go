@@ -389,25 +389,16 @@ func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 	}
 }
 
-func TestSubmitTableOrderUsesSessionModeAndCompletesAfterPayment(t *testing.T) {
+func TestSubmitTableOrderUsesOneCheckoutRequest(t *testing.T) {
 	var methods []string
 	var created map[string]any
+	var key string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		methods = append(methods, r.Method+" "+r.URL.Path)
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders":
-			_ = json.NewDecoder(r.Body).Decode(&created)
-			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 1800, Status: "draft"}}))
-		case r.Method == http.MethodPatch && r.URL.Path == "/api/v1/stores/s1/orders/o1/status":
-			var body map[string]string
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: body["status"]}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders/o1/payments/cash":
-			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 1800, ReceivedAmount: 2000, ChangeAmount: 200}}))
-		default:
-			http.NotFound(w, r)
-		}
+		key = r.Header.Get("Idempotency-Key")
+		_ = json.NewDecoder(r.Body).Decode(&created)
+		fmt.Fprint(w, envelope(QuickSaleResultDTO{Order: OrderDTO{ID: "o1", TotalAmount: 1800, Status: "completed"}, Payment: PaymentDTO{ID: "p1", Amount: 1800, ReceivedAmount: 2000, ChangeAmount: 200}}))
 	}))
 	defer srv.Close()
 	c := NewCloudClient()
@@ -421,22 +412,45 @@ func TestSubmitTableOrderUsesSessionModeAndCompletesAfterPayment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created["orderType"] != "takeaway" || created["sessionId"] != "sess-1" {
-		t.Fatalf("创建请求=%v", created)
+	if created["orderType"] != "takeaway" || created["sessionId"] != "sess-1" || created["pay"] != true {
+		t.Fatalf("结账请求=%v", created)
 	}
-	want := []string{
-		"POST /api/v1/stores/s1/orders",
-		"PATCH /api/v1/stores/s1/orders/o1/status",
-		"POST /api/v1/stores/s1/orders/o1/payments/cash",
-		"PATCH /api/v1/stores/s1/orders/o1/status",
-		"PATCH /api/v1/stores/s1/orders/o1/status",
-		"PATCH /api/v1/stores/s1/orders/o1/status",
-	}
-	if !reflect.DeepEqual(methods, want) {
-		t.Fatalf("sequence=%v", methods)
+	if !reflect.DeepEqual(methods, []string{"POST /api/v1/stores/s1/orders/checkout"}) || key == "" || out.IdempotencyKey != key {
+		t.Fatalf("sequence=%v key=%q result=%q", methods, key, out.IdempotencyKey)
 	}
 	if out.Order.Status != "completed" || out.Payment.ChangeAmount != 200 {
 		t.Fatalf("result=%+v", out)
+	}
+}
+
+func TestSubmitTableOrderReplaysTheSameKeyAfterInternalError(t *testing.T) {
+	var keys []string
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		keys = append(keys, r.Header.Get("Idempotency-Key"))
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"code":10500,"message":"系统暂时不可用","data":null,"requestId":"req-failed"}`)
+			return
+		}
+		fmt.Fprint(w, envelope(QuickSaleResultDTO{Order: OrderDTO{ID: "o1", TotalAmount: 1800, Status: "completed"}, Payment: PaymentDTO{ID: "p1", Amount: 1800, ReceivedAmount: 2000, ChangeAmount: 200}}))
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	input := TableSaleInput{OrderType: "dine_in", SessionID: "sess-1", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, GuestCount: 1, ExpectedAmount: 1800, ShiftID: "shift1", ReceivedAmount: 2000, Pay: true}
+	out, err := c.SubmitTableOrder(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || keys[0] == "" || keys[0] != keys[1] || out.IdempotencyKey != keys[0] || out.Payment.ID != "p1" {
+		t.Fatalf("calls=%d keys=%v result=%+v", calls, keys, out)
 	}
 }
 

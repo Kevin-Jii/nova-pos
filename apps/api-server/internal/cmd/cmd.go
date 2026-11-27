@@ -108,18 +108,22 @@ var (
 			}
 
 			s := g.Server()
+			// SIGINT 和 SIGTERM 由 GoFrame 停掉监听并等待在途请求。10 秒后未完成的请求会被切断。
+			if err = s.SetConfigWithMap(g.Map{"gracefulShutdownTimeout": 10}); err != nil {
+				return err
+			}
 			// API 文档资源随二进制发布，避免外部 CDN 不可用时 Swagger 显示空白页。
 			s.SetSwaggerUITemplate(swaggerui.Template)
 			s.BindHandler("GET:/swagger-assets/redoc.standalone.js", func(r *ghttp.Request) {
 				r.Response.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 				r.Response.Write(swaggerui.RedocJavaScript)
 			})
-			s.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
+			s.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse, appMiddleware.Deadline(appMiddleware.RequestDeadline))
 			s.Group("/", func(group *ghttp.RouterGroup) {
 				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
-					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders), storeController.NewV1(stores))
+					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores))
 				})
 				group.Group("/", func(platformProtected *ghttp.RouterGroup) {
 					platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
@@ -130,7 +134,7 @@ var (
 			// MCP 挂载在同一个 GoFrame HTTP 服务上，使本地 AI 客户端无需新增进程即可检查云端 API。
 			s.BindHandler("/mcp", ghttp.WrapH(newMCPServer()))
 			s.Run()
-			return nil
+			return g.DB().Close(ctx)
 		},
 	}
 )

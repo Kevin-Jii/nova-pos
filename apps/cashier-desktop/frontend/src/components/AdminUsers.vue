@@ -12,15 +12,16 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, UserRoundCog, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import { usePermission } from '../composables/usePermission'
-import type { AdminRoleDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO } from '../types/desktop'
+import type { AdminDepartmentDTO, AdminRoleDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; currentUserId: string; tenantReady?: boolean; tenantDisabled?: boolean; tenantName?: string }>()
 const emit = defineEmits<{ (event: 'session-invalidated'): void }>()
 const page = ref<AdminUserPageDTO>({ items: [], page: 1, pageSize: 12, total: 0 })
 const keyword = ref(''); const status = ref(0); const listLoading = ref(false); const optionsLoading = ref(false); const saving = ref(false); const error = ref(''); const notice = ref('')
-const roles = ref<AdminRoleDTO[]>([]); const stores = ref<AdminStoreDTO[]>([])
+const roles = ref<AdminRoleDTO[]>([]); const stores = ref<AdminStoreDTO[]>([]); const departments = ref<AdminDepartmentDTO[]>([])
 const dialog = ref<'create'|'edit'|'password'|null>(null); const selected = ref<AdminUserDTO|null>(null)
-const form = reactive({ username: '', displayName: '', phone: '', password: '', roleIds: [] as string[], storeIds: [] as string[] })
+const noneDepartment = '__none__'
+const form = reactive({ username: '', displayName: '', phone: '', password: '', roleIds: [] as string[], storeIds: [] as string[], departmentId: noneDepartment })
 const { can } = usePermission()
 const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize)))
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
@@ -38,30 +39,44 @@ async function load(target = page.value.page) {
   finally { if (generation === listGeneration) listLoading.value = false }
 }
 async function loadOptions() {
-  if (props.tenantReady !== true || props.tenantDisabled) { roles.value = []; stores.value = []; return }
+  if (props.tenantReady !== true || props.tenantDisabled) { roles.value = []; stores.value = []; departments.value = []; return }
   optionsLoading.value = true
   try {
-    const [roleOptions, storeOptions] = await Promise.all([
+    const [roleOptions, storeOptions, departmentOptions] = await Promise.all([
       can('user.role.assign') ? desktop.listAdminRoleOptions() : Promise.resolve([]),
       can('user.store.assign') ? desktop.listAdminStoreOptions() : Promise.resolve([]),
+      can('department.read') ? desktop.listAdminDepartments().then((result) => result.items || []) : Promise.resolve([] as AdminDepartmentDTO[]),
     ])
-    roles.value = roleOptions; stores.value = storeOptions
+    roles.value = roleOptions; stores.value = storeOptions; departments.value = departmentOptions
   } catch (cause) { error.value = messageOf(cause) }
   finally { optionsLoading.value = false }
 }
 async function save(operation: () => Promise<void>) { saving.value = true; error.value = ''; try { await operation() } catch (cause) { error.value = messageOf(cause) } finally { saving.value = false } }
-function resetForm() { form.username = ''; form.displayName = ''; form.phone = ''; form.password = ''; form.roleIds = []; form.storeIds = [] }
+function flattenDepartments(items: AdminDepartmentDTO[], depth = 0): Array<AdminDepartmentDTO & { depth: number }> {
+  const rows: Array<AdminDepartmentDTO & { depth: number }> = []
+  for (const item of items) {
+    rows.push(Object.assign({}, item, { depth }))
+    if (item.children?.length) rows.push(...flattenDepartments(item.children, depth + 1))
+  }
+  return rows
+}
+const departmentOptions = computed(() => flattenDepartments(departments.value))
+function departmentLabel(user: AdminUserDTO) { return user.departmentName || '未分配' }
+function assignedDepartmentId(user?: AdminUserDTO | null) { return user?.departmentId || noneDepartment }
+function formDepartmentId() { return form.departmentId === noneDepartment ? '' : form.departmentId }
+function resetForm() { form.username = ''; form.displayName = ''; form.phone = ''; form.password = ''; form.roleIds = []; form.storeIds = []; form.departmentId = noneDepartment }
 function closeDialog() { form.password = ''; dialog.value = null }
 function createUser() { resetForm(); selected.value = null; dialog.value = 'create' }
-async function editUser(user: AdminUserDTO) { error.value = ''; try { selected.value = await desktop.getAdminUser(user.id); form.displayName = selected.value.displayName; form.phone = selected.value.phone ?? ''; form.roleIds = selected.value.roles.map(v => v.id); form.storeIds = selected.value.stores.map(v => v.id); form.password = ''; dialog.value = 'edit' } catch (cause) { error.value = messageOf(cause) } }
+async function editUser(user: AdminUserDTO) { error.value = ''; try { selected.value = await desktop.getAdminUser(user.id); form.displayName = selected.value.displayName; form.phone = selected.value.phone ?? ''; form.roleIds = selected.value.roles.map(v => v.id); form.storeIds = selected.value.stores.map(v => v.id); form.departmentId = assignedDepartmentId(selected.value); form.password = ''; dialog.value = 'edit' } catch (cause) { error.value = messageOf(cause) } }
 function passwordUser(user: AdminUserDTO) { selected.value = user; form.password = ''; dialog.value = 'password' }
-async function saveCreate() { if (!can('user.create')) return; notice.value = ''; await save(async () => { try { await desktop.createAdminUser({ username: form.username.trim(), displayName: form.displayName.trim(), phone: form.phone.trim(), password: form.password, roleIds: can('user.role.assign') ? form.roleIds : [], storeIds: can('user.store.assign') ? form.storeIds : [] }); closeDialog(); await load(1); notice.value = '员工创建成功' } finally { form.password = '' } }) }
+async function saveCreate() { if (!can('user.create')) return; notice.value = ''; await save(async () => { try { await desktop.createAdminUser({ username: form.username.trim(), displayName: form.displayName.trim(), phone: form.phone.trim(), password: form.password, roleIds: can('user.role.assign') ? form.roleIds : [], storeIds: can('user.store.assign') ? form.storeIds : [], departmentId: can('department.read') ? formDepartmentId() : '' }); closeDialog(); await load(1); notice.value = '员工创建成功' } finally { form.password = '' } }) }
 async function saveProfile() {
   if (!selected.value || !can('user.update')) return
   const targetID = selected.value.id
   notice.value = ''
   await save(async () => {
-    await desktop.updateAdminUser(targetID, { displayName: form.displayName.trim(), phone: form.phone.trim() })
+    const departmentId = can('department.read') ? formDepartmentId() : (selected.value?.departmentId || '')
+    await desktop.updateAdminUser(targetID, { displayName: form.displayName.trim(), phone: form.phone.trim(), departmentId })
     if (can('user.role.assign')) {
       selected.value = await desktop.replaceAdminUserRoles(targetID, form.roleIds)
     }
@@ -114,7 +129,7 @@ let timer = 0
 watch(keyword, () => { window.clearTimeout(timer); timer = window.setTimeout(() => load(1), 350) })
 watch(status, () => load(1))
 onBeforeUnmount(() => window.clearTimeout(timer))
-watch(() => [props.tenantReady, props.tenantDisabled] as const, ([ready, disabled]) => { if (ready === true && !disabled) { void load(1); void loadOptions() } else { page.value = { items: [], page: 1, pageSize: page.value.pageSize, total: 0 }; roles.value = []; stores.value = [] } })
+watch(() => [props.tenantReady, props.tenantDisabled] as const, ([ready, disabled]) => { if (ready === true && !disabled) { void load(1); void loadOptions() } else { page.value = { items: [], page: 1, pageSize: page.value.pageSize, total: 0 }; roles.value = []; stores.value = []; departments.value = [] } })
 onMounted(() => { void load(1); void loadOptions() })
 </script>
 
@@ -156,6 +171,7 @@ onMounted(() => { void load(1); void loadOptions() })
           <TableRow>
             <TableHead>员工</TableHead>
             <TableHead>状态</TableHead>
+            <TableHead>部门</TableHead>
             <TableHead>角色</TableHead>
             <TableHead>门店</TableHead>
             <TableHead>最近登录</TableHead>
@@ -176,6 +192,7 @@ onMounted(() => { void load(1); void loadOptions() })
             <TableCell>
               <DsStatusTag :tone="user.status===1 ? 'success' : 'neutral'">{{ user.status===1?'已启用':'已停用' }}</DsStatusTag>
             </TableCell>
+            <TableCell class="text-sm text-fg-secondary">{{ departmentLabel(user) }}</TableCell>
             <TableCell>
               <div class="flex flex-wrap gap-1">
                 <Badge v-for="role in user.roles" :key="role.id" variant="secondary">{{ role.name }}</Badge>
@@ -232,6 +249,17 @@ onMounted(() => { void load(1); void loadOptions() })
                 <Label>手机号</Label>
                 <Input v-model="form.phone" maxlength="32" />
               </div>
+            </div>
+            <div class="grid gap-2">
+              <Label>部门</Label>
+              <Select v-if="can('department.read')" :model-value="form.departmentId" @update:model-value="(v) => (form.departmentId = String(v ?? noneDepartment))">
+                <SelectTrigger><SelectValue placeholder="未分配" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="noneDepartment">未分配</SelectItem>
+                  <SelectItem v-for="item in departmentOptions" :key="item.id" :value="item.id" :disabled="item.status!==1 && item.id!==selected?.departmentId">{{ '—'.repeat(item.depth) }}{{ item.name }}{{ item.status===1 ? '' : '（已停用）' }}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p v-else class="m-0 text-sm text-fg-secondary">{{ selected ? departmentLabel(selected) : '未分配' }}</p>
             </div>
             <div v-if="dialog==='create'" class="grid gap-2">
               <Label>初始密码</Label>

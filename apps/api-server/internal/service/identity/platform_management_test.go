@@ -70,7 +70,7 @@ func (f *fakePlatformManagementRepository) CreatePlatformManagedUser(_ context.C
 	f.createCalls++
 	return &user, nil
 }
-func (_ *fakePlatformManagementRepository) UpdatePlatformManagedUser(_ context.Context, _, _, userID, displayName, phone, _ string) (*model.ManagedUser, error) {
+func (_ *fakePlatformManagementRepository) UpdatePlatformManagedUser(_ context.Context, _, _, userID, displayName, phone, _, _ string) (*model.ManagedUser, error) {
 	return &model.ManagedUser{ID: userID, DisplayName: displayName, Phone: phone}, nil
 }
 func (_ *fakePlatformManagementRepository) SetPlatformManagedUserStatus(_ context.Context, _, _, userID string, status uint, _ string) (*model.ManagedUser, error) {

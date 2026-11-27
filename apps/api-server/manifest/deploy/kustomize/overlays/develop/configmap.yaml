@@ -8,6 +8,7 @@ data:
       address:     ":8000"
       openapiPath: "/api.json"
       swaggerPath: "/swagger"
+      gracefulShutdownTimeout: 10
 
     logger:
       level : "all"

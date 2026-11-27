@@ -408,32 +408,31 @@ func requestHash(actor Actor, storeID string, in CreateOrderInput) (string, erro
 	return hex.EncodeToString(digest[:]), nil
 }
 
+type pricedSKU struct {
+	product model.DraftMenuProduct
+	sku     model.DraftMenuSKU
+}
+
 func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrderInput, snapshot model.MenuSnapshot) (model.Order, error) {
-	products := make(map[string]model.DraftMenuProduct)
+	catalog := make(map[string]pricedSKU)
 	for _, category := range snapshot.Categories {
 		for _, product := range category.Products {
 			for _, sku := range product.SKUs {
-				if _, duplicate := products[sku.ID]; duplicate {
+				if _, duplicate := catalog[sku.ID]; duplicate {
 					return model.Order{}, gerror.NewCode(consts.CodeConflict, "发布菜单包含重复 SKU")
 				}
-				products[sku.ID] = product
+				catalog[sku.ID] = pricedSKU{product: product, sku: sku}
 			}
 		}
 	}
 	items := make([]model.OrderItem, 0, len(in.Items))
 	var subtotal int64
 	for index, requested := range in.Items {
-		product, ok := products[requested.SKUID]
+		priced, ok := catalog[requested.SKUID]
 		if !ok {
 			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "发布菜单中不存在该 SKU")
 		}
-		var sku model.DraftMenuSKU
-		for _, candidate := range product.SKUs {
-			if candidate.ID == requested.SKUID {
-				sku = candidate
-				break
-			}
-		}
+		product, sku := priced.product, priced.sku
 		if !sku.Available {
 			return model.Order{}, gerror.NewCode(consts.CodeInvalidRequest, "SKU 不可用")
 		}
@@ -638,19 +637,18 @@ func (s *Service) authorizePermission(ctx context.Context, actor Actor, storeID,
 	if err != nil {
 		return preserveCode(err, "加载最新授权信息")
 	}
-	storeOK, permissionOK := false, false
+	storeOK := false
 	for _, store := range authorization.Stores {
 		if store.StoreID == storeID {
 			storeOK = true
 			break
 		}
 	}
+	permissions := make(map[string]struct{}, len(authorization.Permissions))
 	for _, permission := range authorization.Permissions {
-		if permission == requiredPermission {
-			permissionOK = true
-			break
-		}
+		permissions[permission] = struct{}{}
 	}
+	_, permissionOK := permissions[requiredPermission]
 	if !storeOK || !permissionOK {
 		return gerror.NewCode(consts.CodeForbidden)
 	}

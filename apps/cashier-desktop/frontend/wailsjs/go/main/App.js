@@ -38,6 +38,10 @@ export function Configure(arg1) {
   return window['go']['main']['App']['Configure'](arg1);
 }
 
+export function CreateAdminDepartment(arg1) {
+  return window['go']['main']['App']['CreateAdminDepartment'](arg1);
+}
+
 export function CreateAdminRole(arg1) {
   return window['go']['main']['App']['CreateAdminRole'](arg1);
 }
@@ -114,12 +118,20 @@ export function CreateShiftCashMovement(arg1, arg2) {
   return window['go']['main']['App']['CreateShiftCashMovement'](arg1, arg2);
 }
 
+export function DeleteAdminDepartment(arg1) {
+  return window['go']['main']['App']['DeleteAdminDepartment'](arg1);
+}
+
 export function DeleteCatalogProduct(arg1) {
   return window['go']['main']['App']['DeleteCatalogProduct'](arg1);
 }
 
 export function DeletePlatformMenu(arg1) {
   return window['go']['main']['App']['DeletePlatformMenu'](arg1);
+}
+
+export function GetAdminDepartment(arg1) {
+  return window['go']['main']['App']['GetAdminDepartment'](arg1);
 }
 
 export function GetAdminPermissionTree() {
@@ -184,6 +196,10 @@ export function GetStoreSettings() {
 
 export function HandoverShift(arg1, arg2) {
   return window['go']['main']['App']['HandoverShift'](arg1, arg2);
+}
+
+export function ListAdminDepartments() {
+  return window['go']['main']['App']['ListAdminDepartments']();
 }
 
 export function ListAdminRoleMemberCandidates(arg1, arg2) {
@@ -350,6 +366,10 @@ export function SelectTenant(arg1) {
   return window['go']['main']['App']['SelectTenant'](arg1);
 }
 
+export function SetAdminDepartmentStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetAdminDepartmentStatus'](arg1, arg2);
+}
+
 export function SetAdminRoleStatus(arg1, arg2) {
   return window['go']['main']['App']['SetAdminRoleStatus'](arg1, arg2);
 }
@@ -416,6 +436,10 @@ export function SetStoreStatus(arg1) {
 
 export function SubmitTableOrder(arg1) {
   return window['go']['main']['App']['SubmitTableOrder'](arg1);
+}
+
+export function UpdateAdminDepartment(arg1, arg2) {
+  return window['go']['main']['App']['UpdateAdminDepartment'](arg1, arg2);
 }
 
 export function UpdateAdminRole(arg1, arg2) {

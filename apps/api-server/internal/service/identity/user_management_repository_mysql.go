@@ -24,8 +24,8 @@ var _ ManagementRepository = (*MySQLRepository)(nil)
 type managedUserRow struct {
 	ID, Username, DisplayName, Phone string
 	Status                           uint
-	DepartmentID                     string `orm:"department_id"`
-	DepartmentName                   string `orm:"department_name"`
+	DepartmentID                     string     `orm:"department_id"`
+	DepartmentName                   string     `orm:"department_name"`
 	LastLoginAt                      *time.Time `orm:"last_login_at"`
 	CreatedAt, UpdatedAt             time.Time
 }

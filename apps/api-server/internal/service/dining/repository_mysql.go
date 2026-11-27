@@ -74,13 +74,13 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	var rows []row
 	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.created_at,t.updated_at,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
-		"(SELECT COUNT(*) FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('draft','confirmed','preparing')) cooking_orders," +
-		"(SELECT COUNT(*) FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status='ready') ready_orders," +
-		"(SELECT o.id FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('confirmed','preparing','ready') ORDER BY o.created_at ASC,o.id ASC LIMIT 1) active_order_id," +
-		"(SELECT o.total_amount FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('confirmed','preparing','ready') ORDER BY o.created_at ASC,o.id ASC LIMIT 1) active_order_total," +
-		"(SELECT o.status FROM orders o WHERE s.id IS NOT NULL AND o.tenant_id=t.tenant_id AND o.store_id=t.store_id AND o.dining_session_id=s.id AND o.status IN ('confirmed','preparing','ready') ORDER BY o.created_at ASC,o.id ASC LIMIT 1) active_order_status " +
-		"FROM dining_tables t LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' WHERE t.tenant_id=? AND t.store_id=?"
-	args := []any{tenantID, storeID}
+		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
+		"FROM dining_tables t " +
+		"LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' " +
+		"LEFT JOIN (SELECT dining_session_id, CAST(SUM(status IN ('draft','confirmed','preparing')) AS SIGNED) cooking_orders, CAST(SUM(status='ready') AS SIGNED) ready_orders FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('draft','confirmed','preparing','ready') GROUP BY dining_session_id) agg ON agg.dining_session_id=s.id " +
+		"LEFT JOIN (SELECT dining_session_id, id, total_amount, status FROM (SELECT dining_session_id, id, total_amount, status, ROW_NUMBER() OVER (PARTITION BY dining_session_id ORDER BY created_at, id) rn FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('confirmed','preparing','ready')) ranked WHERE rn=1) active ON active.dining_session_id=s.id " +
+		"WHERE t.tenant_id=? AND t.store_id=?"
+	args := []any{tenantID, storeID, tenantID, storeID, tenantID, storeID}
 	if areaID != "" {
 		query += " AND t.area_id=?"
 		args = append(args, areaID)

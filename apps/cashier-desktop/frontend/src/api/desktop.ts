@@ -1,9 +1,9 @@
 import type {
   AdminPermissionTreeDTO, AdminRoleDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO,
-  AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminRoleInput, CreateAdminUserInput,
+  AdminDepartmentDTO, AdminDepartmentListDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminDepartmentInput, CreateAdminRoleInput, CreateAdminUserInput,
   ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
   ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
-  TenantDTO, TenantPageDTO, UpdateAdminRoleInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
+  TenantDTO, TenantPageDTO, UpdateAdminDepartmentInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
@@ -50,10 +50,16 @@ interface DesktopApp {
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
   GetOrder(orderID: string): Promise<OrderDetailDTO>
   SubmitTableOrder(input: TableSaleInput): Promise<QuickSaleResultDTO>
+  ListAdminDepartments(): Promise<AdminDepartmentListDTO>
+  GetAdminDepartment(departmentID: string): Promise<AdminDepartmentDTO>
+  CreateAdminDepartment(input: CreateAdminDepartmentInput): Promise<AdminDepartmentDTO>
+  UpdateAdminDepartment(departmentID: string, input: UpdateAdminDepartmentInput): Promise<AdminDepartmentDTO>
+  SetAdminDepartmentStatus(departmentID: string, status: number): Promise<AdminDepartmentDTO>
+  DeleteAdminDepartment(departmentID: string): Promise<void>
   ListAdminUsers(input: ListAdminUsersInput): Promise<AdminUserPageDTO>
   GetAdminUser(userID: string): Promise<AdminUserDTO>
   CreateAdminUser(input: CreateAdminUserInput): Promise<AdminUserDTO>
-  UpdateAdminUser(userID: string, input: { displayName: string; phone: string }): Promise<AdminUserDTO>
+  UpdateAdminUser(userID: string, input: UpdateAdminUserInput): Promise<AdminUserDTO>
   SetAdminUserStatus(userID: string, status: number): Promise<AdminUserDTO>
   ResetAdminUserPassword(userID: string, password: string): Promise<void>
   ReplaceAdminUserRoles(userID: string, roleIDs: string[]): Promise<AdminUserDTO>
@@ -171,9 +177,15 @@ export const desktop = {
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
   getOrder: (orderID: string) => app().GetOrder(orderID),
   submitTableOrder: (input: TableSaleInput) => app().SubmitTableOrder(input),
+  listAdminDepartments: () => app().ListAdminDepartments(),
+  getAdminDepartment: (id: string) => app().GetAdminDepartment(id),
+  createAdminDepartment: (input: CreateAdminDepartmentInput) => app().CreateAdminDepartment(input),
+  updateAdminDepartment: (id: string, input: UpdateAdminDepartmentInput) => app().UpdateAdminDepartment(id, input),
+  setAdminDepartmentStatus: (id: string, status: number) => app().SetAdminDepartmentStatus(id, status),
+  deleteAdminDepartment: (id: string) => app().DeleteAdminDepartment(id),
   listAdminUsers: (input: ListAdminUsersInput) => app().ListAdminUsers(input), getAdminUser: (id: string) => app().GetAdminUser(id),
   createAdminUser: (input: CreateAdminUserInput) => app().CreateAdminUser(input),
-  updateAdminUser: (id: string, input: { displayName: string; phone: string }) => app().UpdateAdminUser(id, input),
+  updateAdminUser: (id: string, input: UpdateAdminUserInput) => app().UpdateAdminUser(id, input),
   setAdminUserStatus: (id: string, status: number) => app().SetAdminUserStatus(id, status),
   resetAdminUserPassword: (id: string, password: string) => app().ResetAdminUserPassword(id, password),
   replaceAdminUserRoles: (id: string, roleIds: string[]) => app().ReplaceAdminUserRoles(id, roleIds),

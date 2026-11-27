@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  Armchair, Building, Clock3, KeyRound, LayoutGrid, Package, PanelLeft,
+  Armchair, Building, Clock3, KeyRound, LayoutGrid, Network, Package, PanelLeft,
   Store, Users, Utensils, UtensilsCrossed, Warehouse, ClipboardList, ScrollText,
   Settings, Layers, ShoppingCart,
 } from '@lucide/vue'
@@ -28,6 +28,8 @@ const icons: Record<string, typeof LayoutGrid> = {
   layers: Layers,
   'shopping-cart': ShoppingCart,
   'layout-grid': LayoutGrid,
+  network: Network,
+  sitemap: Network,
 }
 
 const icon = computed(() => {

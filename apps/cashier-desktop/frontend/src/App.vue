@@ -7,6 +7,7 @@ import {
 } from '@lucide/vue'
 import AppLogo from './components/AppLogo.vue'
 import AdminUsers from './components/AdminUsers.vue'
+import AdminDepartments from './components/AdminDepartments.vue'
 import AdminRoles from './components/AdminRoles.vue'
 import AdminRestaurants from './components/AdminRestaurants.vue'
 import AdminStoreSettings from './components/AdminStoreSettings.vue'
@@ -56,7 +57,7 @@ const activeView = ref<AppView>('pos')
 
 const isPlatform = computed(() => cashier.isPlatform)
 const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && hasPermission('shift.close'))
-const knownViews = new Set(['pos', 'users', 'roles', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
+const knownViews = new Set(['pos', 'users', 'roles', 'departments', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
 const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
 function fallbackView(): AppView {
   return firstAccessibleView(isPlatform.value ? 'restaurants' : 'pos')
@@ -383,6 +384,7 @@ onMounted(async () => {
         <div class="min-h-0 flex-1 overflow-auto">
           <AdminRestaurants v-if="activeView==='restaurants' && isPlatform" @tenants-changed="onTenantsChanged" @session-invalidated="handleSessionInvalidated"/>
           <AdminUsers v-else-if="activeView==='users' && canAccessView('users')" :permissions="cashier.permissions" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/>
+          <AdminDepartments v-else-if="activeView==='departments' && canAccessView('departments')" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''"/>
           <AdminRoles v-else-if="activeView==='roles' && canAccessView('roles')" :permissions="cashier.permissions" :data-scope="cashier.identity?.dataScope || ''" :current-user-id="cashier.session!.user.id" :tenant-ready="!isPlatform || Boolean(cashier.selectedTenant)" :tenant-disabled="Boolean(isPlatform && cashier.selectedTenant && cashier.selectedTenant.status!==1)" :tenant-name="cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : ''" @session-invalidated="handleSessionInvalidated"/>
           <AdminStoreSettings v-else-if="activeView==='settings' && canAccessView('settings')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}` : ''" @store-updated="onStoreSettingsChanged" @drawers-changed="onStoreSettingsChanged"/>
           <AdminShifts v-else-if="activeView==='shifts' && canAccessView('shifts')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" :is-platform="isPlatform" :store-ready="!isPlatform && Boolean(cashier.selectedStore)" :current-shift-id="cashier.shift?.id || ''" @shift-changed="onShiftChanged"/>

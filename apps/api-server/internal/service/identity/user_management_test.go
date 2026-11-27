@@ -45,7 +45,7 @@ func (s *managementRepositoryStub) CreateManagedUser(_ context.Context, _ string
 	s.storeIDs = storeIDs
 	return &user, nil
 }
-func (s *managementRepositoryStub) UpdateManagedUser(context.Context, string, string, string, string, string, string) (*model.ManagedUser, error) {
+func (s *managementRepositoryStub) UpdateManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 func (s *managementRepositoryStub) SetManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error) {

@@ -114,7 +114,7 @@ func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
 	server.Group("/", func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(orderHTTPAuthenticator{}))
-			protected.Bind(NewV1(service))
+			protected.Bind(NewV1(service, nil))
 		})
 	})
 	if err = server.Start(); err != nil {

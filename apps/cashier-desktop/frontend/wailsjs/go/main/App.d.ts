@@ -20,6 +20,8 @@ export function CloseShift(arg1:string,arg2:main.CloseShiftInput):Promise<main.S
 
 export function Configure(arg1:string):Promise<void>;
 
+export function CreateAdminDepartment(arg1:main.CreateAdminDepartmentInput):Promise<main.AdminDepartmentDTO>;
+
 export function CreateAdminRole(arg1:main.CreateAdminRoleInput):Promise<main.AdminRoleDetailDTO>;
 
 export function CreateAdminUser(arg1:main.CreateAdminUserInput):Promise<main.AdminUserDTO>;
@@ -58,9 +60,13 @@ export function CreateRestaurantStore(arg1:string,arg2:main.CreateRestaurantStor
 
 export function CreateShiftCashMovement(arg1:string,arg2:main.CreateShiftCashMovementInput):Promise<main.CashMovementDTO>;
 
+export function DeleteAdminDepartment(arg1:string):Promise<void>;
+
 export function DeleteCatalogProduct(arg1:string):Promise<main.CatalogProductDTO>;
 
 export function DeletePlatformMenu(arg1:string):Promise<void>;
+
+export function GetAdminDepartment(arg1:string):Promise<main.AdminDepartmentDTO>;
 
 export function GetAdminPermissionTree():Promise<main.AdminPermissionTreeDTO>;
 
@@ -93,6 +99,8 @@ export function GetShift(arg1:string):Promise<main.ShiftDetailDTO>;
 export function GetStoreSettings():Promise<main.StoreSettingsDTO>;
 
 export function HandoverShift(arg1:string,arg2:main.HandoverShiftInput):Promise<main.HandoverShiftResultDTO>;
+
+export function ListAdminDepartments():Promise<main.AdminDepartmentListDTO>;
 
 export function ListAdminRoleMemberCandidates(arg1:string,arg2:any):Promise<main.AdminRoleMemberPageDTO>;
 
@@ -176,6 +184,8 @@ export function SelectStore(arg1:string):Promise<main.SessionDTO>;
 
 export function SelectTenant(arg1:string):Promise<main.SessionDTO>;
 
+export function SetAdminDepartmentStatus(arg1:string,arg2:number):Promise<main.AdminDepartmentDTO>;
+
 export function SetAdminRoleStatus(arg1:string,arg2:number):Promise<main.AdminRoleDetailDTO>;
 
 export function SetAdminUserStatus(arg1:string,arg2:number):Promise<main.AdminUserDTO>;
@@ -209,6 +219,8 @@ export function SetRestaurantStoreStatus(arg1:string,arg2:string,arg3:number):Pr
 export function SetStoreStatus(arg1:number):Promise<main.StoreSettingsDTO>;
 
 export function SubmitTableOrder(arg1:main.TableSaleInput):Promise<main.QuickSaleResultDTO>;
+
+export function UpdateAdminDepartment(arg1:string,arg2:main.UpdateAdminDepartmentInput):Promise<main.AdminDepartmentDTO>;
 
 export function UpdateAdminRole(arg1:string,arg2:main.UpdateAdminRoleInput):Promise<main.AdminRoleDetailDTO>;
 
