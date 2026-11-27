@@ -6,6 +6,7 @@ import {
   ScrollText, Search, ShieldCheck, ShoppingCart, Store, Users, UtensilsCrossed, WalletCards, Wifi,
 } from '@lucide/vue'
 import AppLogo from './components/AppLogo.vue'
+import LoginView from './components/LoginView.vue'
 import AdminUsers from './components/AdminUsers.vue'
 import AdminDepartments from './components/AdminDepartments.vue'
 import AdminRoles from './components/AdminRoles.vue'
@@ -18,7 +19,6 @@ import AdminMenus from './components/AdminMenus.vue'
 import AppNavItems from './components/AppNavItems.vue'
 import ShiftHandover from './components/ShiftHandover.vue'
 import CashierFloor from './components/CashierFloor.vue'
-import { desktop } from './api/desktop'
 import { useMenu, type AppView } from './composables/useMenu'
 import { usePermission } from './composables/usePermission'
 import { useCashierStore } from './stores/cashier'
@@ -26,7 +26,6 @@ import type { StoreDTO } from './types/desktop'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -38,10 +37,7 @@ import { DsStatusTag } from '@/design-system/components'
 const cashier = useCashierStore()
 const { canAccessView, firstAccessibleView, menus } = useMenu()
 const { hasPermission } = usePermission()
-const baseURL = ref('http://127.0.0.1:8000')
-const username = ref('')
-const password = ref('')
-const rememberCredentials = ref(false)
+const showLogin = ref(true)
 const selectedStoreId = ref('')
 const activeCategory = ref('all')
 const query = ref('')
@@ -104,50 +100,9 @@ function initials(name?: string) {
 }
 function clearError() { cashier.error = '' }
 
-async function restoreLoginPreferences() {
-  try {
-    const saved = await desktop.loadLoginPreferences()
-    if (!saved?.remember) return
-    rememberCredentials.value = true
-    if (saved.baseURL) baseURL.value = saved.baseURL
-    if (saved.username) username.value = saved.username
-    if (saved.password) password.value = saved.password
-  } catch {
-    rememberCredentials.value = false
-  }
-}
-
-async function persistLoginPreferences() {
-  try {
-    if (rememberCredentials.value) {
-      await desktop.saveLoginPreferences({
-        remember: true,
-        baseURL: baseURL.value.trim(),
-        username: username.value.trim(),
-        password: password.value,
-      })
-    } else {
-      await desktop.saveLoginPreferences({ remember: false, baseURL: '', username: '', password: '' })
-    }
-  } catch {
-    // 本地保存失败不阻断登录。
-  }
-}
-
-async function onRememberChange() {
-  if (!rememberCredentials.value) await persistLoginPreferences()
-}
-
-async function submitLogin() {
-  if (!baseURL.value.trim() || !username.value.trim() || !password.value) return
-  const ok = await cashier.login({
-    baseURL: baseURL.value.trim(), username: username.value, password: password.value,
-  })
-  if (ok) {
-    await persistLoginPreferences()
-    if (!rememberCredentials.value) password.value = ''
-    if (cashier.isPlatform) activeView.value = fallbackView()
-  }
+function onLoginCompleted() {
+  showLogin.value = false
+  if (cashier.isPlatform) activeView.value = fallbackView()
 }
 async function submitStore() {
   if (!selectedStore.value) return
@@ -232,9 +187,15 @@ watch(tableDue, (amount) => {
 watch([() => cashier.menus, () => cashier.permissions, isPlatform], () => {
   if (!canAccessView(activeView.value)) activeView.value = fallbackView()
 })
+watch(() => cashier.session?.authenticated, (authenticated, wasAuthenticated) => {
+  if (wasAuthenticated && !authenticated) showLogin.value = true
+})
 onMounted(async () => {
-  await restoreLoginPreferences()
   await cashier.bootstrap()
+  if (cashier.session?.authenticated) {
+    showLogin.value = false
+    if (cashier.isPlatform) activeView.value = fallbackView()
+  }
 })
 </script>
 
@@ -242,56 +203,7 @@ onMounted(async () => {
   <div class="app-shell ds-root bg-background text-fg font-sans">
     <div v-if="cashier.loading" class="loading-bar" />
 
-    <section v-if="!cashier.session?.authenticated" class="grid min-h-full grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
-      <div class="flex flex-col justify-center border-r border-border bg-surface-secondary px-[8vw] py-16">
-        <div class="mb-8 flex h-16 w-16 items-center justify-center rounded-ds-lg border border-brand-100 bg-primary-subtle text-primary shadow-card">
-          <AppLogo :size="32" label="Nova POS" />
-        </div>
-        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-fg-muted">Nova Retail</p>
-        <h1 class="mt-3 mb-5 text-[clamp(36px,4.6vw,64px)] font-semibold leading-[1.08] tracking-tight text-fg">
-          专注每一次<br><span class="text-primary">快速结账</span>
-        </h1>
-        <p class="mb-8 max-w-xl text-body leading-7 text-fg-secondary">连接 Nova 云端服务，读取门店已发布菜单并完成真实现金收款。</p>
-        <Badge variant="secondary" class="w-max gap-2 bg-success-subtle text-success">
-          <Wifi :size="15" /> 在线模式
-        </Badge>
-      </div>
-      <form class="m-auto w-[min(430px,86%)]" @submit.prevent="submitLogin">
-        <Card class="border-border shadow-card rounded-ds-lg">
-          <CardHeader>
-            <CardTitle class="text-2xl tracking-tight">进入工作台</CardTitle>
-            <CardDescription>请输入账号密码。收银员进入桌台；平台管理员进入组织管理。</CardDescription>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-4">
-            <div class="grid gap-2">
-              <Label for="login-base-url">API 地址</Label>
-              <Input id="login-base-url" v-model="baseURL" type="url" required autocomplete="url" placeholder="http://127.0.0.1:8000" />
-            </div>
-            <div class="grid gap-2">
-              <Label for="login-username">用户名</Label>
-              <Input id="login-username" v-model="username" required autocomplete="username" placeholder="请输入用户名" />
-            </div>
-            <div class="grid gap-2">
-              <Label for="login-password">密码</Label>
-              <Input id="login-password" v-model="password" type="password" required autocomplete="current-password" placeholder="请输入密码" />
-            </div>
-            <label class="flex items-center gap-2 text-sm text-fg-secondary">
-              <Checkbox :checked="rememberCredentials" @update:checked="(v: boolean | 'indeterminate') => { rememberCredentials = v === true; onRememberChange() }" />
-              <span>记住账号密码</span>
-            </label>
-            <Alert v-if="cashier.error" variant="destructive">
-              <AlertTriangle :size="16" />
-              <AlertDescription>{{ cashier.error }}</AlertDescription>
-            </Alert>
-            <Button type="submit" class="mt-2 h-12 w-full" :disabled="cashier.loading">
-              <LoaderCircle v-if="cashier.loading" class="animate-spin" :size="18" />
-              <span>{{ cashier.loading ? '正在连接…' : '登录并连接' }}</span>
-              <ChevronRight v-if="!cashier.loading" :size="18" />
-            </Button>
-          </CardContent>
-        </Card>
-      </form>
-    </section>
+    <LoginView v-if="showLogin" @completed="onLoginCompleted" />
 
     <section v-else-if="!isPlatform && !cashier.selectedStore && (activeView === 'pos' || !canAccessView(activeView))" class="flex min-h-full flex-col">
       <header class="flex h-[70px] shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
@@ -311,7 +223,7 @@ onMounted(async () => {
               <Store :size="24" />
             </div>
             <CardTitle>选择本次收银门店</CardTitle>
-            <CardDescription>登录账号：{{ cashier.session.user.displayName || cashier.session.user.username }}</CardDescription>
+            <CardDescription>登录账号：{{ cashier.session?.user.displayName || cashier.session?.user.username }}</CardDescription>
           </CardHeader>
           <CardContent class="flex flex-col gap-4">
             <div class="grid gap-2">
