@@ -338,7 +338,7 @@ onMounted(async () => {
       </main>
     </section>
 
-    <section v-else-if="activeView !== 'pos' && canAccessView(activeView)" class="flex min-h-full">
+    <section v-else-if="activeView !== 'pos' && canAccessView(activeView)" class="flex h-full min-h-0 overflow-hidden">
       <aside class="flex w-[220px] shrink-0 flex-col border-r border-border bg-surface">
         <button v-if="!isPlatform" type="button" class="flex items-center gap-2.5 border-0 bg-transparent px-5 py-5 text-left text-fg" @click="navigate('pos')">
           <AppLogo :size="21"/>
@@ -360,7 +360,7 @@ onMounted(async () => {
           <Button variant="ghost" size="icon" class="h-8 w-8 shrink-0" title="退出登录" @click="cashier.logout"><LogOut :size="16"/></Button>
         </div>
       </aside>
-      <main class="flex min-w-0 flex-1 flex-col bg-background">
+      <main class="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <header class="flex h-[70px] shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
           <strong class="text-base text-fg">{{ isPlatform ? '平台管理' : '组织管理' }}</strong>
           <div class="flex items-center gap-3">

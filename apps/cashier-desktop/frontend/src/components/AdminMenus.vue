@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { AlertTriangle, LoaderCircle, PanelLeft, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { AlertTriangle, ChevronDown, ChevronRight, LoaderCircle, PanelLeft, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import AppNavIcon from './AppNavIcon.vue'
 import type { CreatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO } from '../types/desktop'
@@ -37,10 +37,14 @@ const form = reactive({
   audience: 'tenant',
 })
 
-const typeLabel: Record<string, string> = { directory: '目录', page: '页面', action: '按钮' }
+const typeLabel: Record<string, string> = { directory: '目录', page: '菜单', action: '按钮' }
 const audienceLabel: Record<string, string> = { platform: '仅平台', tenant: '仅租户', all: '平台和租户' }
+const collapsed = ref(new Set<string>())
 
-const flatMenus = computed(() => flatten(items.value))
+type FlatMenu = PlatformMenuDTO & { depth: number; hasChildren: boolean }
+
+const allFlatMenus = computed(() => flatten(items.value, 0, false))
+const visibleMenus = computed(() => flatten(items.value, 0, true))
 const parentOptions = computed(() => {
   const exclude = new Set<string>()
   if (dialog.value === 'edit' && selected.value) {
@@ -50,16 +54,95 @@ const parentOptions = computed(() => {
     }
     collect(selected.value)
   }
-  return flatMenus.value.filter((item) => !exclude.has(item.id))
+  const allowed = allowedParentTypes(form.menuType)
+  return allFlatMenus.value.filter((item) => !exclude.has(item.id) && allowed.includes(item.type))
+})
+const allowedTypes = computed(() => allowedChildTypes(parentType(form.parentId)))
+const dialogTitle = computed(() => {
+  const labels: Record<string, [string, string]> = {
+    directory: ['新建目录', '编辑目录'],
+    page: ['新建菜单', '编辑菜单'],
+    action: ['新建按钮', '编辑按钮'],
+  }
+  const pair = labels[form.menuType] || labels.page
+  return dialog.value === 'edit' ? pair[1] : pair[0]
 })
 
-function flatten(nodes: PlatformMenuDTO[], depth = 0): Array<PlatformMenuDTO & { depth: number }> {
-  const out: Array<PlatformMenuDTO & { depth: number }> = []
+function hasChildren(node: PlatformMenuDTO) {
+  return Boolean(node.children?.length)
+}
+function flatten(nodes: PlatformMenuDTO[], depth = 0, hideCollapsed = false): FlatMenu[] {
+  const out: FlatMenu[] = []
   for (const node of nodes) {
-    out.push({ ...node, depth })
-    if (node.children?.length) out.push(...flatten(node.children, depth + 1))
+    out.push({ ...node, depth, hasChildren: hasChildren(node) })
+    if (node.children?.length && (!hideCollapsed || !collapsed.value.has(node.id))) {
+      out.push(...flatten(node.children, depth + 1, hideCollapsed))
+    }
   }
   return out
+}
+function findMenu(id: string, nodes: PlatformMenuDTO[] = items.value): PlatformMenuDTO | undefined {
+  for (const node of nodes) {
+    if (node.id === id) return node
+    const found = node.children?.length ? findMenu(id, node.children) : undefined
+    if (found) return found
+  }
+}
+function parentType(parentId: string) {
+  if (!parentId || parentId === rootValue) return ''
+  return findMenu(parentId)?.type || ''
+}
+function allowedChildTypes(type: string) {
+  if (!type) return ['directory', 'page']
+  if (type === 'directory') return ['directory', 'page']
+  if (type === 'page') return ['action']
+  return []
+}
+function allowedParentTypes(menuType: string) {
+  if (menuType === 'directory' || menuType === 'page') return ['directory']
+  if (menuType === 'action') return ['page']
+  return []
+}
+function defaultChildType(type?: string) {
+  if (type === 'directory') return 'page'
+  if (type === 'page') return 'action'
+  return 'directory'
+}
+function addChildLabel(item: PlatformMenuDTO) {
+  if (item.type === 'directory') return '添加菜单'
+  if (item.type === 'page') return '添加按钮'
+  return ''
+}
+function isCollapsed(id: string) {
+  return collapsed.value.has(id)
+}
+function toggleCollapse(id: string) {
+  const next = new Set(collapsed.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  collapsed.value = next
+}
+function collectIds(nodes: PlatformMenuDTO[]): string[] {
+  return nodes.flatMap((node) => [node.id, ...collectIds(node.children || [])])
+}
+function expandAll() { collapsed.value = new Set() }
+function collapseAll() {
+  collapsed.value = new Set(collectIds(items.value).filter((id) => {
+    const node = findMenu(id)
+    return Boolean(node && hasChildren(node))
+  }))
+}
+function onParentChange(value: string) {
+  form.parentId = value
+  const allowed = allowedChildTypes(parentType(value))
+  if (!allowed.includes(form.menuType)) form.menuType = allowed[0] || 'page'
+}
+function onTypeChange(value: string) {
+  form.menuType = value
+  const allowed = allowedParentTypes(value)
+  const parent = form.parentId === rootValue ? undefined : findMenu(form.parentId)
+  if (value === 'action' && parent?.type !== 'page') form.parentId = rootValue
+  else if ((value === 'directory' || value === 'page') && parent && !allowed.includes(parent.type)) form.parentId = rootValue
 }
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 function resetForm(parentId = rootValue) {
@@ -106,6 +189,7 @@ async function load() {
 }
 function openCreate(parent?: PlatformMenuDTO) {
   resetForm(parent?.id || rootValue)
+  form.menuType = defaultChildType(parent?.type)
   if (parent) form.audience = parent.audience || 'tenant'
   dialog.value = 'create'
 }
@@ -191,21 +275,23 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <section class="flex min-h-0 flex-1 flex-col gap-4 p-6">
+  <section class="flex min-h-full flex-col gap-4 p-6">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="m-0 flex items-center gap-2 text-lg font-semibold text-fg"><PanelLeft :size="20" />菜单与路由</h1>
-        <p class="m-0 mt-1 max-w-2xl text-sm text-fg-muted">这里配置桌面端的系统菜单定义，全平台共用一份。名称、图标、路由和排序会直接反映到登录后的左侧栏。租户账号能否看到某一项，还要在「角色」里勾选对应菜单。</p>
+        <p class="m-0 mt-1 max-w-2xl text-sm text-fg-muted">这里按「目录 → 菜单 → 按钮」配置系统菜单，全平台共用一份。目录下面挂菜单，菜单下面挂按钮，每一级都可以折叠。名称、图标、路由和排序会直接反映到登录后的左侧栏；按钮不会出现在侧栏。租户账号能否看到某一项，还要在「角色」里勾选。</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="expandAll">全部展开</Button>
+        <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="collapseAll">全部折叠</Button>
         <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin': loading }" />刷新</Button>
-        <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</Button>
+        <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建</Button>
       </div>
     </header>
     <Alert v-if="notice" class="border-border bg-surface"><AlertDescription>{{ notice }}</AlertDescription></Alert>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-    <div v-if="loading && !flatMenus.length" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入菜单定义…</div>
-    <div v-else class="overflow-hidden rounded-ds-md border border-border bg-surface">
+    <div v-if="loading && !allFlatMenus.length" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入菜单定义…</div>
+    <div v-else class="overflow-x-auto rounded-ds-md border border-border bg-surface">
       <Table>
         <TableHeader>
           <TableRow>
@@ -220,14 +306,27 @@ onMounted(() => { void load() })
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-if="!flatMenus.length">
+          <TableRow v-if="!allFlatMenus.length">
             <TableCell colspan="8" class="py-8 text-center text-sm text-fg-muted">还没有菜单定义。请先创建，或确认数据库迁移已执行。</TableCell>
           </TableRow>
-          <TableRow v-for="item in flatMenus" :key="item.id">
+          <TableRow v-for="item in visibleMenus" :key="item.id">
             <TableCell>
-              <span class="flex items-center gap-2" :style="{ paddingLeft: `${item.depth * 16}px` }">
+              <span class="flex items-center gap-1.5" :style="{ paddingLeft: `${item.depth * 16}px` }">
+                <button
+                  v-if="item.hasChildren"
+                  type="button"
+                  class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-ds-sm border-0 bg-transparent p-0 text-fg-muted hover:bg-surface-secondary hover:text-fg"
+                  :aria-expanded="!isCollapsed(item.id)"
+                  :title="isCollapsed(item.id) ? '展开' : '折叠'"
+                  @click="toggleCollapse(item.id)"
+                >
+                  <ChevronRight v-if="isCollapsed(item.id)" :size="16" />
+                  <ChevronDown v-else :size="16" />
+                </button>
+                <span v-else class="inline-block h-6 w-6 shrink-0" />
                 <AppNavIcon :name="item.icon" :size="16" />
                 <strong class="font-medium">{{ item.name }}</strong>
+                <span class="text-xs text-fg-muted">{{ typeLabel[item.type] || item.type }}</span>
               </span>
             </TableCell>
             <TableCell class="text-xs text-fg-muted">{{ item.code }}</TableCell>
@@ -240,7 +339,7 @@ onMounted(() => { void load() })
             </TableCell>
             <TableCell class="text-right">
               <div class="flex justify-end gap-1">
-                <Button variant="ghost" size="sm" :disabled="saving" @click="openCreate(item)">添加子级</Button>
+                <Button v-if="addChildLabel(item)" variant="ghost" size="sm" :disabled="saving" @click="openCreate(item)">{{ addChildLabel(item) }}</Button>
                 <Button variant="ghost" size="sm" :disabled="saving" @click="openEdit(item)">编辑</Button>
                 <Button variant="ghost" size="sm" :disabled="saving" @click="toggleVisible(item)">{{ item.visible ? '隐藏' : '显示' }}</Button>
                 <Button variant="ghost" size="sm" :disabled="saving" @click="openDelete(item)"><Trash2 :size="14" />删除</Button>
@@ -281,21 +380,21 @@ onMounted(() => { void load() })
             </div>
             <div class="grid gap-2">
               <Label>类型</Label>
-              <Select :model-value="form.menuType" @update:model-value="(v) => form.menuType = String(v ?? 'page')">
+              <Select :model-value="form.menuType" @update:model-value="(v) => onTypeChange(String(v ?? 'page'))">
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="directory">目录（仅分组）</SelectItem>
-                  <SelectItem value="page">页面</SelectItem>
-                  <SelectItem value="action">按钮（不在侧栏显示）</SelectItem>
+                  <SelectItem v-if="allowedTypes.includes('directory')" value="directory">目录（仅分组）</SelectItem>
+                  <SelectItem v-if="allowedTypes.includes('page')" value="page">菜单（页面）</SelectItem>
+                  <SelectItem v-if="allowedTypes.includes('action')" value="action">按钮（不在侧栏显示）</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div class="grid gap-2">
               <Label>上级菜单</Label>
-              <Select :model-value="form.parentId" @update:model-value="(v) => form.parentId = String(v ?? rootValue)">
-                <SelectTrigger><SelectValue placeholder="顶级菜单" /></SelectTrigger>
+              <Select :model-value="form.parentId" :disabled="form.menuType==='action' && !parentOptions.length" @update:model-value="(v) => onParentChange(String(v ?? rootValue))">
+                <SelectTrigger><SelectValue placeholder="顶级" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem :value="rootValue">无（顶级）</SelectItem>
+                  <SelectItem v-if="form.menuType!=='action'" :value="rootValue">无（顶级）</SelectItem>
                   <SelectItem v-for="item in parentOptions" :key="item.id" :value="item.id">{{ '—'.repeat(item.depth) }}{{ item.name }}</SelectItem>
                 </SelectContent>
               </Select>
@@ -324,9 +423,9 @@ onMounted(() => { void load() })
           </div>
           <label class="flex items-center gap-2 text-sm">
             <input v-model="form.visible" type="checkbox" class="h-4 w-4 accent-primary">
-            在侧栏显示（取消后仍保留定义，只是登录后看不到）
+            {{ form.menuType==='action' ? '启用该按钮（取消后角色授权树中不再出现）' : '在侧栏显示（取消后仍保留定义，只是登录后看不到）' }}
           </label>
-          <p class="m-0 text-xs text-fg-muted">路由需对应桌面已有页面，例如 pos、catalog、users、roles、shifts、settings、tables、restaurants、menus。没有对应页面时会进入占位页，不会报错。</p>
+          <p class="m-0 text-xs text-fg-muted">目录下面只能挂菜单或子目录，菜单下面只能挂按钮。菜单的路由需对应桌面已有页面，例如 pos、catalog、users；没有对应页面时会进入占位页。按钮可填写操作标识，不会出现在侧栏。</p>
           <Alert v-if="error && dialog" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
             <Button type="button" variant="outline" @click="closeDialog">取消</Button>

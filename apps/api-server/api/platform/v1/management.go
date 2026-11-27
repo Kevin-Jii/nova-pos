@@ -45,8 +45,9 @@ type CreateTenantUserReq struct {
 	DisplayName string   `json:"displayName" v:"required|length:1,128"`
 	Phone       string   `json:"phone" v:"length:0,32"`
 	Password    string   `json:"password" v:"required|length:10,72"`
-	RoleIDs     []string `json:"roleIds"`
-	StoreIDs    []string `json:"storeIds"`
+	RoleIDs      []string `json:"roleIds"`
+	StoreIDs     []string `json:"storeIds"`
+	DepartmentID string   `json:"departmentId"`
 }
 type CreateTenantUserRes model.ManagedUser
 
@@ -54,8 +55,9 @@ type UpdateTenantUserReq struct {
 	g.Meta      `path:"/api/v1/platform/tenants/{tenantId}/users/{userId}" tags:"平台员工管理" method:"put" summary:"更新目标租户员工" security:"PlatformBearer"`
 	TenantID    string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	UserID      string `json:"userId" in:"path" v:"required|length:26,26"`
-	DisplayName string `json:"displayName" v:"required|length:1,128"`
-	Phone       string `json:"phone" v:"length:0,32"`
+	DisplayName  string `json:"displayName" v:"required|length:1,128"`
+	Phone        string `json:"phone" v:"length:0,32"`
+	DepartmentID string `json:"departmentId"`
 }
 type UpdateTenantUserRes model.ManagedUser
 

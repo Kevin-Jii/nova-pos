@@ -40,16 +40,17 @@ type ListManagedUsersInput struct {
 type CreateManagedUserInput struct {
 	Username, DisplayName, Phone, Password string
 	RoleIDs, StoreIDs                      []string
+	DepartmentID                           string
 	RequestID                              string
 }
 
-type UpdateManagedUserInput struct{ DisplayName, Phone, RequestID string }
+type UpdateManagedUserInput struct{ DisplayName, Phone, DepartmentID, RequestID string }
 
 type ManagementRepository interface {
 	ListManagedUsers(context.Context, string, ListManagedUsersInput) (model.ManagedUserPage, error)
 	GetManagedUser(context.Context, string, string) (*model.ManagedUser, error)
 	CreateManagedUser(context.Context, string, string, model.ManagedUser, string, []string, []string, string) (*model.ManagedUser, error)
-	UpdateManagedUser(context.Context, string, string, string, string, string, string) (*model.ManagedUser, error)
+	UpdateManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error)
 	SetManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error)
 	ResetManagedUserPassword(context.Context, string, string, string, string, string) error
 	ReplaceManagedUserRoles(context.Context, string, string, string, []string, string) (*model.ManagedUser, error)
@@ -117,6 +118,10 @@ func (s *UserManagementService) CreateUser(ctx context.Context, actor Management
 		return nil, err
 	}
 	in.Username, in.DisplayName, in.Phone, in.RequestID = strings.TrimSpace(in.Username), strings.TrimSpace(in.DisplayName), strings.TrimSpace(in.Phone), strings.TrimSpace(in.RequestID)
+	departmentID, err := normalizeUserDepartmentID(in.DepartmentID)
+	if err != nil {
+		return nil, err
+	}
 	if !validUsername(in.Username) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) || !validIDList(in.RoleIDs) || !validIDList(in.StoreIDs) {
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
@@ -124,7 +129,7 @@ func (s *UserManagementService) CreateUser(ctx context.Context, actor Management
 	if err != nil {
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
-	value := model.ManagedUser{ID: s.newID(), Username: in.Username, DisplayName: in.DisplayName, Phone: in.Phone, Status: activeStatus, Roles: []model.ManagedRole{}, Stores: []model.ManagedStore{}}
+	value := model.ManagedUser{ID: s.newID(), Username: in.Username, DisplayName: in.DisplayName, Phone: in.Phone, Status: activeStatus, DepartmentID: departmentID, Roles: []model.ManagedRole{}, Stores: []model.ManagedStore{}}
 	return s.repository.CreateManagedUser(ctx, actor.TenantID, actor.UserID, value, hash, dedupe(in.RoleIDs), dedupe(in.StoreIDs), in.RequestID)
 }
 
@@ -133,10 +138,14 @@ func (s *UserManagementService) UpdateUser(ctx context.Context, actor Management
 		return nil, err
 	}
 	in.DisplayName, in.Phone, in.RequestID = strings.TrimSpace(in.DisplayName), strings.TrimSpace(in.Phone), strings.TrimSpace(in.RequestID)
+	departmentID, err := normalizeUserDepartmentID(in.DepartmentID)
+	if err != nil {
+		return nil, err
+	}
 	if !validManagedID(userID) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) {
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
-	return s.repository.UpdateManagedUser(ctx, actor.TenantID, actor.UserID, userID, in.DisplayName, in.Phone, in.RequestID)
+	return s.repository.UpdateManagedUser(ctx, actor.TenantID, actor.UserID, userID, in.DisplayName, in.Phone, departmentID, in.RequestID)
 }
 
 func (s *UserManagementService) SetStatus(ctx context.Context, actor ManagementActor, userID string, status uint, requestID string) (*model.ManagedUser, error) {

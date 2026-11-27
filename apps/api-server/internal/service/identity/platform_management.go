@@ -27,7 +27,7 @@ type PlatformManagementRepository interface {
 	ListManagedStores(context.Context, string) ([]model.ManagedStore, error)
 	GetManagedStore(context.Context, string, string) (*model.ManagedStore, error)
 	CreatePlatformManagedUser(context.Context, string, string, model.ManagedUser, string, []string, []string, string) (*model.ManagedUser, error)
-	UpdatePlatformManagedUser(context.Context, string, string, string, string, string, string) (*model.ManagedUser, error)
+	UpdatePlatformManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error)
 	SetPlatformManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error)
 	ResetPlatformManagedUserPassword(context.Context, string, string, string, string, string) error
 	ReplacePlatformManagedUserRoles(context.Context, string, string, string, []string, string) (*model.ManagedUser, error)
@@ -139,6 +139,10 @@ func (s *PlatformManagementService) CreateUser(ctx context.Context, platformAdmi
 		return nil, err
 	}
 	in.Username, in.DisplayName, in.Phone, in.RequestID = strings.TrimSpace(in.Username), strings.TrimSpace(in.DisplayName), strings.TrimSpace(in.Phone), strings.TrimSpace(in.RequestID)
+	departmentID, err := normalizeUserDepartmentID(in.DepartmentID)
+	if err != nil {
+		return nil, err
+	}
 	if !validUsername(in.Username) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) || !validIDList(in.RoleIDs) || !validIDList(in.StoreIDs) {
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
@@ -146,7 +150,7 @@ func (s *PlatformManagementService) CreateUser(ctx context.Context, platformAdmi
 	if err != nil {
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
-	user := model.ManagedUser{ID: s.newID(), Username: in.Username, DisplayName: in.DisplayName, Phone: in.Phone, Status: activeStatus, Roles: []model.ManagedRole{}, Stores: []model.ManagedStore{}}
+	user := model.ManagedUser{ID: s.newID(), Username: in.Username, DisplayName: in.DisplayName, Phone: in.Phone, Status: activeStatus, DepartmentID: departmentID, Roles: []model.ManagedRole{}, Stores: []model.ManagedStore{}}
 	return s.repository.CreatePlatformManagedUser(ctx, tenantID, platformAdminID, user, hash, dedupe(in.RoleIDs), dedupe(in.StoreIDs), in.RequestID)
 }
 
@@ -155,10 +159,14 @@ func (s *PlatformManagementService) UpdateUser(ctx context.Context, platformAdmi
 		return nil, err
 	}
 	in.DisplayName, in.Phone, in.RequestID = strings.TrimSpace(in.DisplayName), strings.TrimSpace(in.Phone), strings.TrimSpace(in.RequestID)
+	departmentID, err := normalizeUserDepartmentID(in.DepartmentID)
+	if err != nil {
+		return nil, err
+	}
 	if !validManagedID(userID) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) {
 		return nil, gerror.NewCode(consts.CodeInvalidRequest)
 	}
-	return s.repository.UpdatePlatformManagedUser(ctx, tenantID, platformAdminID, userID, in.DisplayName, in.Phone, in.RequestID)
+	return s.repository.UpdatePlatformManagedUser(ctx, tenantID, platformAdminID, userID, in.DisplayName, in.Phone, departmentID, in.RequestID)
 }
 
 func (s *PlatformManagementService) SetUserStatus(ctx context.Context, platformAdminID, tenantID, userID string, status uint, requestID string) (*model.ManagedUser, error) {

@@ -66,7 +66,7 @@ func (c *ProtectedControllerV1) CreateTenantUser(ctx context.Context, req *v1.Cr
 	if err != nil {
 		return nil, err
 	}
-	user, err := c.management.CreateUser(ctx, adminID, tenant.ID, identity.CreateManagedUserInput{Username: req.Username, DisplayName: req.DisplayName, Phone: req.Phone, Password: req.Password, RoleIDs: req.RoleIDs, StoreIDs: req.StoreIDs, RequestID: platformRequestID(ctx)})
+	user, err := c.management.CreateUser(ctx, adminID, tenant.ID, identity.CreateManagedUserInput{Username: req.Username, DisplayName: req.DisplayName, Phone: req.Phone, Password: req.Password, RoleIDs: req.RoleIDs, StoreIDs: req.StoreIDs, DepartmentID: req.DepartmentID, RequestID: platformRequestID(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (c *ProtectedControllerV1) UpdateTenantUser(ctx context.Context, req *v1.Up
 	if err != nil {
 		return nil, err
 	}
-	user, err := c.management.UpdateUser(ctx, adminID, tenant.ID, req.UserID, identity.UpdateManagedUserInput{DisplayName: req.DisplayName, Phone: req.Phone, RequestID: platformRequestID(ctx)})
+	user, err := c.management.UpdateUser(ctx, adminID, tenant.ID, req.UserID, identity.UpdateManagedUserInput{DisplayName: req.DisplayName, Phone: req.Phone, DepartmentID: req.DepartmentID, RequestID: platformRequestID(ctx)})
 	if err != nil {
 		return nil, err
 	}

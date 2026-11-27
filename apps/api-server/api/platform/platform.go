@@ -50,4 +50,10 @@ type IProtectedV1 interface {
 	CreateMenu(context.Context, *v1.CreateMenuReq) (*v1.CreateMenuRes, error)
 	UpdateMenu(context.Context, *v1.UpdateMenuReq) (*v1.UpdateMenuRes, error)
 	DeleteMenu(context.Context, *v1.DeleteMenuReq) (*v1.DeleteMenuRes, error)
+	ListTenantDepartments(context.Context, *v1.ListTenantDepartmentsReq) (*v1.ListTenantDepartmentsRes, error)
+	GetTenantDepartment(context.Context, *v1.GetTenantDepartmentReq) (*v1.GetTenantDepartmentRes, error)
+	CreateTenantDepartment(context.Context, *v1.CreateTenantDepartmentReq) (*v1.CreateTenantDepartmentRes, error)
+	UpdateTenantDepartment(context.Context, *v1.UpdateTenantDepartmentReq) (*v1.UpdateTenantDepartmentRes, error)
+	SetTenantDepartmentStatus(context.Context, *v1.SetTenantDepartmentStatusReq) (*v1.SetTenantDepartmentStatusRes, error)
+	DeleteTenantDepartment(context.Context, *v1.DeleteTenantDepartmentReq) (*v1.DeleteTenantDepartmentRes, error)
 }

@@ -163,12 +163,41 @@ func TestDeleteMenuRejectsChildrenAndRoleReferences(t *testing.T) {
 
 func TestUpdateMenuRejectsCycle(t *testing.T) {
 	parent := model.ManagedMenu{ID: "01JMENU0000000000000000001", Code: "menu.org", Name: "组织管理", Type: menuTypeDirectory, Audience: MenuAudienceAll}
-	child := model.ManagedMenu{ID: "01JMENU0000000000000000040", ParentID: parent.ID, Code: "menu.users", Name: "员工", Route: "users", Type: menuTypePage, Audience: MenuAudienceAll}
+	child := model.ManagedMenu{ID: "01JMENU0000000000000000040", ParentID: parent.ID, Code: "menu.hr", Name: "人事", Type: menuTypeDirectory, Audience: MenuAudienceAll}
 	service, _ := NewMenuCatalogService(newFakeMenuCatalogRepository(parent, child))
 	_, err := service.UpdateMenu(context.Background(), parent.ID, UpdateManagedMenuInput{
 		Name: "组织管理", ParentID: child.ID, MenuType: menuTypeDirectory, Audience: MenuAudienceAll,
 	})
 	if err == nil || !strings.Contains(err.Error(), "自己的子级") {
 		t.Fatalf("cycle err=%v", err)
+	}
+}
+
+func TestMenuHierarchyRules(t *testing.T) {
+	directory := model.ManagedMenu{ID: "01JMENU0000000000000000001", Code: "menu.org", Name: "组织管理", Type: menuTypeDirectory, Audience: MenuAudienceAll}
+	page := model.ManagedMenu{ID: "01JMENU0000000000000000040", ParentID: directory.ID, Code: "menu.users", Name: "员工", Route: "users", Type: menuTypePage, Audience: MenuAudienceAll}
+	service, _ := NewMenuCatalogService(newFakeMenuCatalogRepository(directory, page))
+
+	_, err := service.CreateMenu(context.Background(), CreateManagedMenuInput{Name: "重置密码", Route: "users.reset", MenuType: menuTypeAction, ParentID: directory.ID, Audience: MenuAudienceAll})
+	if err == nil || !strings.Contains(err.Error(), "目录下面只能添加菜单") {
+		t.Fatalf("action under directory err=%v", err)
+	}
+
+	_, err = service.CreateMenu(context.Background(), CreateManagedMenuInput{Name: "子页面", Route: "users.profile", MenuType: menuTypePage, ParentID: page.ID, Audience: MenuAudienceAll})
+	if err == nil || !strings.Contains(err.Error(), "菜单下面只能添加按钮") {
+		t.Fatalf("page under page err=%v", err)
+	}
+
+	_, err = service.CreateMenu(context.Background(), CreateManagedMenuInput{Name: "独立按钮", Route: "orphan", MenuType: menuTypeAction, Audience: MenuAudienceAll})
+	if err == nil || !strings.Contains(err.Error(), "按钮必须挂在菜单下面") {
+		t.Fatalf("root action err=%v", err)
+	}
+
+	created, err := service.CreateMenu(context.Background(), CreateManagedMenuInput{Name: "重置密码", Route: "users.reset", MenuType: menuTypeAction, ParentID: page.ID, Audience: MenuAudienceAll})
+	if err != nil {
+		t.Fatalf("action under page: %v", err)
+	}
+	if created.Type != menuTypeAction || created.ParentID != page.ID {
+		t.Fatalf("created=%+v", created)
 	}
 }

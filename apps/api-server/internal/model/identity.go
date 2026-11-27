@@ -120,16 +120,18 @@ type ManagedStore struct {
 }
 
 type ManagedUser struct {
-	ID          string         `json:"id"`
-	Username    string         `json:"username"`
-	DisplayName string         `json:"displayName"`
-	Phone       string         `json:"phone,omitempty"`
-	Status      uint           `json:"status"`
-	Roles       []ManagedRole  `json:"roles"`
-	Stores      []ManagedStore `json:"stores"`
-	LastLoginAt *time.Time     `json:"lastLoginAt,omitempty"`
-	CreatedAt   time.Time      `json:"createdAt"`
-	UpdatedAt   time.Time      `json:"updatedAt"`
+	ID             string         `json:"id"`
+	Username       string         `json:"username"`
+	DisplayName    string         `json:"displayName"`
+	Phone          string         `json:"phone,omitempty"`
+	Status         uint           `json:"status"`
+	DepartmentID   string         `json:"departmentId,omitempty"`
+	DepartmentName string         `json:"departmentName,omitempty"`
+	Roles          []ManagedRole  `json:"roles"`
+	Stores         []ManagedStore `json:"stores"`
+	LastLoginAt    *time.Time     `json:"lastLoginAt,omitempty"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	UpdatedAt      time.Time      `json:"updatedAt"`
 }
 
 type ManagedUserPage struct {
@@ -137,6 +139,23 @@ type ManagedUserPage struct {
 	Page     int           `json:"page"`
 	PageSize int           `json:"pageSize"`
 	Total    int           `json:"total"`
+}
+
+type ManagedDepartment struct {
+	ID        string              `json:"id"`
+	ParentID  string              `json:"parentId,omitempty"`
+	Code      string              `json:"code"`
+	Name      string              `json:"name"`
+	SortOrder int                 `json:"sortOrder"`
+	Status    uint                `json:"status"`
+	Remark    string              `json:"remark,omitempty"`
+	Children  []ManagedDepartment `json:"children"`
+	CreatedAt time.Time           `json:"createdAt"`
+	UpdatedAt time.Time           `json:"updatedAt"`
+}
+
+type ManagedDepartmentList struct {
+	Items []ManagedDepartment `json:"items"`
 }
 
 type ManagedPermission struct {

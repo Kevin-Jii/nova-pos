@@ -192,6 +192,24 @@ func (s *MenuCatalogService) DeleteMenu(ctx context.Context, menuID string) erro
 	return s.repository.DeleteMenu(ctx, menuID)
 }
 
+func validateMenuHierarchy(parentType, menuType string) error {
+	switch parentType {
+	case menuTypeDirectory:
+		if menuType != menuTypeDirectory && menuType != menuTypePage {
+			return gerror.NewCode(consts.CodeInvalidRequest, "目录下面只能添加菜单或子目录")
+		}
+	case menuTypePage:
+		if menuType != menuTypeAction {
+			return gerror.NewCode(consts.CodeInvalidRequest, "菜单下面只能添加按钮")
+		}
+	case menuTypeAction:
+		return gerror.NewCode(consts.CodeInvalidRequest, "按钮下面不能再添加子级")
+	default:
+		return gerror.NewCode(consts.CodeInvalidRequest, "上级菜单类型无效")
+	}
+	return nil
+}
+
 func (s *MenuCatalogService) normalizeMenu(ctx context.Context, menuID, name, route, icon, parentID, menuType string, sortOrder int, visible bool, permissionCode, audience string) (*model.ManagedMenu, error) {
 	name = strings.TrimSpace(name)
 	route = strings.TrimSpace(route)
@@ -232,6 +250,11 @@ func (s *MenuCatalogService) normalizeMenu(ctx context.Context, menuID, name, ro
 		if parent == nil {
 			return nil, gerror.NewCode(consts.CodeInvalidRequest, "指定的上级菜单不存在")
 		}
+		if err := validateMenuHierarchy(parent.Type, menuType); err != nil {
+			return nil, err
+		}
+	} else if menuType == menuTypeAction {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "按钮必须挂在菜单下面")
 	}
 	if permissionCode != "" {
 		ok, err := s.repository.PermissionExists(ctx, permissionCode)

@@ -27,4 +27,10 @@ type IAdminV1 interface {
 	AddRoleMember(context.Context, *v1.AddRoleMemberReq) (*v1.AddRoleMemberRes, error)
 	RemoveRoleMember(context.Context, *v1.RemoveRoleMemberReq) (*v1.RemoveRoleMemberRes, error)
 	GetPermissionTree(context.Context, *v1.GetPermissionTreeReq) (*v1.GetPermissionTreeRes, error)
+	ListDepartments(context.Context, *v1.ListDepartmentsReq) (*v1.ListDepartmentsRes, error)
+	GetDepartment(context.Context, *v1.GetDepartmentReq) (*v1.GetDepartmentRes, error)
+	CreateDepartment(context.Context, *v1.CreateDepartmentReq) (*v1.CreateDepartmentRes, error)
+	UpdateDepartment(context.Context, *v1.UpdateDepartmentReq) (*v1.UpdateDepartmentRes, error)
+	SetDepartmentStatus(context.Context, *v1.SetDepartmentStatusReq) (*v1.SetDepartmentStatusRes, error)
+	DeleteDepartment(context.Context, *v1.DeleteDepartmentReq) (*v1.DeleteDepartmentRes, error)
 }

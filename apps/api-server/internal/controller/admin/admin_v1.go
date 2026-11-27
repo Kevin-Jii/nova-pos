@@ -41,7 +41,7 @@ func (c *ControllerV1) CreateUser(ctx context.Context, req *v1.CreateUserReq) (*
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.users.CreateUser(ctx, actor, identity.CreateManagedUserInput{Username: req.Username, DisplayName: req.DisplayName, Phone: req.Phone, Password: req.Password, RoleIDs: req.RoleIDs, StoreIDs: req.StoreIDs, RequestID: requestID(ctx)})
+	result, err := c.users.CreateUser(ctx, actor, identity.CreateManagedUserInput{Username: req.Username, DisplayName: req.DisplayName, Phone: req.Phone, Password: req.Password, RoleIDs: req.RoleIDs, StoreIDs: req.StoreIDs, DepartmentID: req.DepartmentID, RequestID: requestID(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +53,7 @@ func (c *ControllerV1) UpdateUser(ctx context.Context, req *v1.UpdateUserReq) (*
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.users.UpdateUser(ctx, actor, req.UserID, identity.UpdateManagedUserInput{DisplayName: req.DisplayName, Phone: req.Phone, RequestID: requestID(ctx)})
+	result, err := c.users.UpdateUser(ctx, actor, req.UserID, identity.UpdateManagedUserInput{DisplayName: req.DisplayName, Phone: req.Phone, DepartmentID: req.DepartmentID, RequestID: requestID(ctx)})
 	if err != nil {
 		return nil, err
 	}

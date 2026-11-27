@@ -50,6 +50,7 @@ var (
 				authorizationService *identity.AuthorizationService
 				userManagement       *identity.UserManagementService
 				roleManagement       *identity.RoleManagementService
+				departmentManagement *identity.DepartmentManagementService
 				catalog              *catalogService.Service
 				dining               *diningService.Service
 				finance              *financeService.Service
@@ -87,6 +88,9 @@ var (
 			if roleManagement, err = identity.NewRoleManagementService(repository, authorizationService); err != nil {
 				return err
 			}
+			if departmentManagement, err = identity.NewDepartmentManagementService(repository, authorizationService); err != nil {
+				return err
+			}
 			if catalog, err = catalogService.NewService(catalogService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
@@ -115,11 +119,11 @@ var (
 				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
-					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders), storeController.NewV1(stores))
+					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders), storeController.NewV1(stores))
 				})
 				group.Group("/", func(platformProtected *ghttp.RouterGroup) {
 					platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
-					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
+					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog, departmentManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
 				})
 			})
 

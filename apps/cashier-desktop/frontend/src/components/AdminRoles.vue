@@ -11,6 +11,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, Shield, UserPlus, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import { usePermission } from '../composables/usePermission'
+import RoleMenuTree from './RoleMenuTree.vue'
 import type { AdminMenuDTO, AdminPermissionTreeDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; currentUserId: string; dataScope?: string; tenantReady?: boolean; tenantDisabled?: boolean; tenantName?: string }>()
@@ -374,32 +375,9 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           <div v-if="treeLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入权限树…</div>
           <fieldset v-else class="rounded-ds-md border border-border p-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
             <legend class="px-1 text-sm font-medium">菜单与路由权限</legend>
-            <p class="m-0 mb-2 text-xs text-fg-muted">控制左侧菜单和页面入口。未勾选时该角色看不到对应菜单，也无法进入该页面。</p>
+            <p class="m-0 mb-2 text-xs text-fg-muted">按目录、菜单、按钮三级勾选，每一级都可以折叠。未勾选时该角色看不到对应菜单，也无法进入该页面；按钮项控制该页里对应入口是否授权。</p>
             <em v-if="!menuForest.length" class="text-xs text-fg-muted">暂无菜单定义。请先执行数据库迁移：在 api-server 目录运行 go run ./cmd/migrate up</em>
-            <ul v-else class="m-0 flex list-none flex-col gap-1 p-0">
-              <li v-for="node in menuForest" :key="node.id">
-                <label class="flex items-center gap-2 text-sm">
-                  <input type="checkbox" class="h-4 w-4 accent-primary" :checked="isMenuChecked(node.id)" :indeterminate.prop="isMenuIndeterminate(node)" :disabled="grantsLocked" @change="onToggleMenu(node, $event)">
-                  <span>{{ node.name }} <small class="text-fg-muted">{{ node.route || node.code }}</small></span>
-                </label>
-                <ul v-if="node.children.length" class="m-0 flex list-none flex-col gap-1 py-1 pl-6">
-                  <li v-for="child in node.children" :key="child.id">
-                    <label class="flex items-center gap-2 text-sm">
-                      <input type="checkbox" class="h-4 w-4 accent-primary" :checked="isMenuChecked(child.id)" :indeterminate.prop="isMenuIndeterminate(child)" :disabled="grantsLocked" @change="onToggleMenu(child, $event)">
-                      <span>{{ child.name }} <small class="text-fg-muted">{{ child.route || child.code }}</small></span>
-                    </label>
-                    <ul v-if="child.children.length" class="m-0 flex list-none flex-col gap-1 py-1 pl-6">
-                      <li v-for="grand in child.children" :key="grand.id">
-                        <label class="flex items-center gap-2 text-sm">
-                          <input type="checkbox" class="h-4 w-4 accent-primary" :checked="isMenuChecked(grand.id)" :disabled="grantsLocked" @change="onToggleMenu(grand, $event)">
-                          <span>{{ grand.name }} <small class="text-fg-muted">{{ grand.route || grand.code }}</small></span>
-                        </label>
-                      </li>
-                    </ul>
-                  </li>
-                </ul>
-              </li>
-            </ul>
+            <RoleMenuTree v-else :nodes="menuForest" :is-checked="isMenuChecked" :is-indeterminate="isMenuIndeterminate" :disabled="grantsLocked" @toggle="onToggleMenu" />
           </fieldset>
           <div v-if="!treeLoading" class="grid gap-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
             <p class="m-0 text-sm font-medium">按钮权限</p>

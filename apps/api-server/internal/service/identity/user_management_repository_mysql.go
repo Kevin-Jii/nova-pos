@@ -24,6 +24,8 @@ var _ ManagementRepository = (*MySQLRepository)(nil)
 type managedUserRow struct {
 	ID, Username, DisplayName, Phone string
 	Status                           uint
+	DepartmentID                     string `orm:"department_id"`
+	DepartmentName                   string `orm:"department_name"`
 	LastLoginAt                      *time.Time `orm:"last_login_at"`
 	CreatedAt, UpdatedAt             time.Time
 }
@@ -45,7 +47,7 @@ func (r *MySQLRepository) ListManagedUsers(ctx context.Context, tenantID string,
 	}
 	args = append(args, in.PageSize, (in.Page-1)*in.PageSize)
 	var rows []managedUserRow
-	if err = g.DB().GetScan(ctx, &rows, "SELECT u.id,u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,u.last_login_at,u.created_at,u.updated_at FROM users u"+where+" ORDER BY u.created_at DESC,u.id DESC LIMIT ? OFFSET ?", args...); err != nil {
+	if err = g.DB().GetScan(ctx, &rows, "SELECT u.id,u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,COALESCE(u.department_id,'') department_id,COALESCE(d.name,'') department_name,u.last_login_at,u.created_at,u.updated_at FROM users u LEFT JOIN departments d ON d.id=u.department_id AND d.tenant_id=u.tenant_id"+where+" ORDER BY u.created_at DESC,u.id DESC LIMIT ? OFFSET ?", args...); err != nil {
 		return out, gerror.Wrap(err, "查询受管用户")
 	}
 	out = model.ManagedUserPage{Items: make([]model.ManagedUser, 0, len(rows)), Page: in.Page, PageSize: in.PageSize, Total: count.Total}
@@ -67,7 +69,7 @@ func (r *MySQLRepository) GetManagedUser(ctx context.Context, tenantID, userID s
 
 func (r *MySQLRepository) loadManagedUser(ctx context.Context, tenantID, userID string) (*model.ManagedUser, error) {
 	var row managedUserRow
-	err := g.DB().GetScan(ctx, &row, "SELECT u.id,u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,u.last_login_at,u.created_at,u.updated_at FROM users u WHERE u.tenant_id=? AND u.id=?", tenantID, userID)
+	err := g.DB().GetScan(ctx, &row, "SELECT u.id,u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,COALESCE(u.department_id,'') department_id,COALESCE(d.name,'') department_name,u.last_login_at,u.created_at,u.updated_at FROM users u LEFT JOIN departments d ON d.id=u.department_id AND d.tenant_id=u.tenant_id WHERE u.tenant_id=? AND u.id=?", tenantID, userID)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
 		return nil, nil
 	}
@@ -82,7 +84,7 @@ func (r *MySQLRepository) loadManagedUser(ctx context.Context, tenantID, userID 
 	if err = g.DB().GetScan(ctx, &stores, "SELECT s.id,s.code,s.name,s.status FROM stores s JOIN user_store_scopes us ON us.tenant_id=s.tenant_id AND us.store_id=s.id WHERE us.tenant_id=? AND us.user_id=? ORDER BY s.name,s.id", tenantID, userID); err != nil {
 		return nil, gerror.Wrap(err, "查询受管用户门店")
 	}
-	return &model.ManagedUser{ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Phone: row.Phone, Status: row.Status, Roles: nonNilRoles(roles), Stores: nonNilStores(stores), LastLoginAt: row.LastLoginAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
+	return &model.ManagedUser{ID: row.ID, Username: row.Username, DisplayName: row.DisplayName, Phone: row.Phone, Status: row.Status, DepartmentID: row.DepartmentID, DepartmentName: row.DepartmentName, Roles: nonNilRoles(roles), Stores: nonNilStores(stores), LastLoginAt: row.LastLoginAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
 }
 
 func (r *MySQLRepository) CreateManagedUser(ctx context.Context, tenantID, actorID string, value model.ManagedUser, passwordHash string, roleIDs, storeIDs []string, requestID string) (out *model.ManagedUser, err error) {
@@ -100,7 +102,14 @@ func (r *MySQLRepository) CreateManagedUser(ctx context.Context, tenantID, actor
 		if value.Phone != "" {
 			phone = value.Phone
 		}
-		_, e := tx.Ctx(ctx).Exec("INSERT INTO users (id,tenant_id,username,display_name,phone,password_hash,status,token_version) VALUES (?,?,?,?,?,?,?,1)", value.ID, tenantID, value.Username, value.DisplayName, phone, passwordHash, value.Status)
+		if err := validateUserDepartmentID(ctx, tx, tenantID, value.DepartmentID, ""); err != nil {
+			return err
+		}
+		var departmentID any
+		if value.DepartmentID != "" {
+			departmentID = value.DepartmentID
+		}
+		_, e := tx.Ctx(ctx).Exec("INSERT INTO users (id,tenant_id,username,display_name,phone,password_hash,status,token_version,department_id) VALUES (?,?,?,?,?,?,?,1,?)", value.ID, tenantID, value.Username, value.DisplayName, phone, passwordHash, value.Status, departmentID)
 		if e != nil {
 			return managementWriteError(e, "创建受管用户")
 		}
@@ -114,7 +123,7 @@ func (r *MySQLRepository) CreateManagedUser(ctx context.Context, tenantID, actor
 				return managementWriteError(e, "分配初始用户门店")
 			}
 		}
-		return insertManagementAudit(ctx, tx, tenantID, actorID, "user.created", value.ID, requestID, nil, userAuditData{Username: value.Username, DisplayName: value.DisplayName, Phone: value.Phone, Status: value.Status, RoleIDs: roleIDs, StoreIDs: storeIDs})
+		return insertManagementAudit(ctx, tx, tenantID, actorID, "user.created", value.ID, requestID, nil, userAuditData{Username: value.Username, DisplayName: value.DisplayName, Phone: value.Phone, Status: value.Status, DepartmentID: value.DepartmentID, RoleIDs: roleIDs, StoreIDs: storeIDs})
 	})
 	if err != nil {
 		return nil, err
@@ -122,21 +131,28 @@ func (r *MySQLRepository) CreateManagedUser(ctx context.Context, tenantID, actor
 	return r.loadManagedUser(ctx, tenantID, value.ID)
 }
 
-func (r *MySQLRepository) UpdateManagedUser(ctx context.Context, tenantID, actorID, userID, displayName, phone, requestID string) (out *model.ManagedUser, err error) {
+func (r *MySQLRepository) UpdateManagedUser(ctx context.Context, tenantID, actorID, userID, displayName, phone, departmentID, requestID string) (out *model.ManagedUser, err error) {
 	err = dao.Users.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, e := lockManagedUser(ctx, tx, tenantID, userID)
 		if e != nil {
+			return e
+		}
+		if e = validateUserDepartmentID(ctx, tx, tenantID, departmentID, before.DepartmentID); e != nil {
 			return e
 		}
 		var phoneValue any
 		if phone != "" {
 			phoneValue = phone
 		}
-		if _, e = tx.Ctx(ctx).Exec("UPDATE users SET display_name=?,phone=? WHERE tenant_id=? AND id=?", displayName, phoneValue, tenantID, userID); e != nil {
+		var departmentValue any
+		if departmentID != "" {
+			departmentValue = departmentID
+		}
+		if _, e = tx.Ctx(ctx).Exec("UPDATE users SET display_name=?,phone=?,department_id=? WHERE tenant_id=? AND id=?", displayName, phoneValue, departmentValue, tenantID, userID); e != nil {
 			return managementWriteError(e, "更新受管用户")
 		}
 		after := before
-		after.DisplayName, after.Phone = displayName, phone
+		after.DisplayName, after.Phone, after.DepartmentID = displayName, phone, departmentID
 		return insertManagementAudit(ctx, tx, tenantID, actorID, "user.updated", userID, requestID, before, after)
 	})
 	if err != nil {
@@ -301,27 +317,49 @@ func (r *MySQLRepository) ListManagedStores(ctx context.Context, tenantID string
 }
 
 type userAuditData struct {
-	Username    string   `json:"username,omitempty"`
-	DisplayName string   `json:"displayName"`
-	Phone       string   `json:"phone,omitempty"`
-	Status      uint     `json:"status"`
-	RoleIDs     []string `json:"roleIds,omitempty"`
-	StoreIDs    []string `json:"storeIds,omitempty"`
+	Username     string   `json:"username,omitempty"`
+	DisplayName  string   `json:"displayName"`
+	Phone        string   `json:"phone,omitempty"`
+	Status       uint     `json:"status"`
+	DepartmentID string   `json:"departmentId,omitempty"`
+	RoleIDs      []string `json:"roleIds,omitempty"`
+	StoreIDs     []string `json:"storeIds,omitempty"`
 }
 
 func lockManagedUser(ctx context.Context, tx gdb.TX, tenantID, userID string) (userAuditData, error) {
 	var row struct {
-		Username, DisplayName, Phone string
-		Status                       uint
+		Username, DisplayName, Phone, DepartmentID string
+		Status                                     uint
 	}
-	err := tx.Ctx(ctx).GetScan(&row, "SELECT u.username,u.display_name,COALESCE(u.phone,'') phone,u.status FROM users u WHERE u.tenant_id=? AND u.id=? FOR UPDATE", tenantID, userID)
+	err := tx.Ctx(ctx).GetScan(&row, "SELECT u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,COALESCE(u.department_id,'') department_id FROM users u WHERE u.tenant_id=? AND u.id=? FOR UPDATE", tenantID, userID)
 	if errors.Is(err, sql.ErrNoRows) || row.Username == "" {
 		return userAuditData{}, gerror.NewCode(consts.CodeNotFound)
 	}
 	if err != nil {
 		return userAuditData{}, gerror.Wrap(err, "锁定受管用户")
 	}
-	return userAuditData{Username: row.Username, DisplayName: row.DisplayName, Phone: row.Phone, Status: row.Status}, nil
+	return userAuditData{Username: row.Username, DisplayName: row.DisplayName, Phone: row.Phone, Status: row.Status, DepartmentID: row.DepartmentID}, nil
+}
+
+func validateUserDepartmentID(ctx context.Context, tx gdb.TX, tenantID, departmentID, currentID string) error {
+	if departmentID == "" {
+		return nil
+	}
+	var row struct {
+		ID     string
+		Status uint
+	}
+	err := tx.Ctx(ctx).GetScan(&row, "SELECT id,status FROM departments WHERE tenant_id=? AND id=?", tenantID, departmentID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return gerror.Wrap(err, "校验员工部门")
+	}
+	if row.ID == "" {
+		return gerror.NewCode(consts.CodeNotFound, "部门不存在或不属于当前餐厅")
+	}
+	if row.Status != DepartmentStatusEnabled && departmentID != currentID {
+		return gerror.NewCode(consts.CodeConflict, "不能将员工归属到已停用的部门")
+	}
+	return nil
 }
 func rejectSuperAdminAssignment(ctx context.Context, tx gdb.TX, tenantID string, ids []string) error {
 	for _, id := range ids {

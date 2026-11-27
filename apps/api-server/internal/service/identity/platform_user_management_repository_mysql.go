@@ -27,7 +27,14 @@ func (r *MySQLRepository) CreatePlatformManagedUser(ctx context.Context, tenantI
 		if value.Phone != "" {
 			phone = value.Phone
 		}
-		if _, err := tx.Ctx(ctx).Exec("INSERT INTO users (id,tenant_id,username,display_name,phone,password_hash,status,token_version) VALUES (?,?,?,?,?,?,?,1)", value.ID, tenantID, value.Username, value.DisplayName, phone, passwordHash, value.Status); err != nil {
+		if err := validateUserDepartmentID(ctx, tx, tenantID, value.DepartmentID, ""); err != nil {
+			return err
+		}
+		var departmentID any
+		if value.DepartmentID != "" {
+			departmentID = value.DepartmentID
+		}
+		if _, err := tx.Ctx(ctx).Exec("INSERT INTO users (id,tenant_id,username,display_name,phone,password_hash,status,token_version,department_id) VALUES (?,?,?,?,?,?,?,1,?)", value.ID, tenantID, value.Username, value.DisplayName, phone, passwordHash, value.Status, departmentID); err != nil {
 			return managementWriteError(err, "平台创建租户员工")
 		}
 		for _, id := range roleIDs {
@@ -40,7 +47,7 @@ func (r *MySQLRepository) CreatePlatformManagedUser(ctx context.Context, tenantI
 				return managementWriteError(err, "平台分配初始员工门店")
 			}
 		}
-		after := userAuditData{Username: value.Username, DisplayName: value.DisplayName, Phone: value.Phone, Status: value.Status, RoleIDs: roleIDs, StoreIDs: storeIDs}
+		after := userAuditData{Username: value.Username, DisplayName: value.DisplayName, Phone: value.Phone, Status: value.Status, DepartmentID: value.DepartmentID, RoleIDs: roleIDs, StoreIDs: storeIDs}
 		return insertPlatformUserAudit(ctx, tx, platformAdminID, tenantID, "user.created", value.ID, requestID, nil, after)
 	})
 	if err != nil {
@@ -49,21 +56,28 @@ func (r *MySQLRepository) CreatePlatformManagedUser(ctx context.Context, tenantI
 	return r.loadManagedUser(ctx, tenantID, value.ID)
 }
 
-func (r *MySQLRepository) UpdatePlatformManagedUser(ctx context.Context, tenantID, platformAdminID, userID, displayName, phone, requestID string) (out *model.ManagedUser, err error) {
+func (r *MySQLRepository) UpdatePlatformManagedUser(ctx context.Context, tenantID, platformAdminID, userID, displayName, phone, departmentID, requestID string) (out *model.ManagedUser, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockManagedUser(ctx, tx, tenantID, userID)
 		if err != nil {
+			return err
+		}
+		if err = validateUserDepartmentID(ctx, tx, tenantID, departmentID, before.DepartmentID); err != nil {
 			return err
 		}
 		var phoneValue any
 		if phone != "" {
 			phoneValue = phone
 		}
-		if _, err = tx.Ctx(ctx).Exec("UPDATE users SET display_name=?,phone=? WHERE tenant_id=? AND id=?", displayName, phoneValue, tenantID, userID); err != nil {
+		var departmentValue any
+		if departmentID != "" {
+			departmentValue = departmentID
+		}
+		if _, err = tx.Ctx(ctx).Exec("UPDATE users SET display_name=?,phone=?,department_id=? WHERE tenant_id=? AND id=?", displayName, phoneValue, departmentValue, tenantID, userID); err != nil {
 			return managementWriteError(err, "平台更新租户员工")
 		}
 		after := before
-		after.DisplayName, after.Phone = displayName, phone
+		after.DisplayName, after.Phone, after.DepartmentID = displayName, phone, departmentID
 		return insertPlatformUserAudit(ctx, tx, platformAdminID, tenantID, "user.updated", userID, requestID, before, after)
 	})
 	if err != nil {

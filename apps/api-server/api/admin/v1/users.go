@@ -26,16 +26,18 @@ type CreateUserReq struct {
 	DisplayName string   `json:"displayName" v:"required|length:1,128"`
 	Phone       string   `json:"phone" v:"length:0,32"`
 	Password    string   `json:"password" v:"required|length:10,72"`
-	RoleIDs     []string `json:"roleIds"`
-	StoreIDs    []string `json:"storeIds"`
+	RoleIDs      []string `json:"roleIds"`
+	StoreIDs     []string `json:"storeIds"`
+	DepartmentID string   `json:"departmentId"`
 }
 type CreateUserRes model.ManagedUser
 
 type UpdateUserReq struct {
 	g.Meta      `path:"/api/v1/admin/users/{userId}" tags:"用户管理" method:"put" summary:"更新租户用户资料" security:"Bearer"`
 	UserID      string `json:"userId" in:"path" v:"required|length:26,26"`
-	DisplayName string `json:"displayName" v:"required|length:1,128"`
-	Phone       string `json:"phone" v:"length:0,32"`
+	DisplayName  string `json:"displayName" v:"required|length:1,128"`
+	Phone        string `json:"phone" v:"length:0,32"`
+	DepartmentID string `json:"departmentId"`
 }
 type UpdateUserRes model.ManagedUser
 
