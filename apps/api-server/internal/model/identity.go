@@ -36,6 +36,7 @@ type MenuDefinition struct {
 	Type           string
 	SortOrder      int
 	Visible        bool
+	Audience       string
 }
 
 type MenuNode struct {
@@ -147,16 +148,18 @@ type ManagedPermission struct {
 }
 
 type ManagedMenu struct {
-	ID             string `json:"id"`
-	ParentID       string `json:"parentId,omitempty"`
-	Code           string `json:"code"`
-	Name           string `json:"name"`
-	Route          string `json:"route,omitempty"`
-	Icon           string `json:"icon,omitempty"`
-	PermissionCode string `json:"permissionCode,omitempty"`
-	Type           string `json:"type"`
-	SortOrder      int    `json:"sortOrder"`
-	Visible        bool   `json:"visible"`
+	ID             string         `json:"id"`
+	ParentID       string         `json:"parentId,omitempty"`
+	Code           string         `json:"code"`
+	Name           string         `json:"name"`
+	Route          string         `json:"route,omitempty"`
+	Icon           string         `json:"icon,omitempty"`
+	PermissionCode string         `json:"permissionCode,omitempty"`
+	Type           string         `json:"type"`
+	SortOrder      int            `json:"sortOrder"`
+	Visible        bool           `json:"visible"`
+	Audience       string         `json:"audience,omitempty"`
+	Children       []*ManagedMenu `json:"children,omitempty"`
 }
 
 type PermissionModule struct {

@@ -124,7 +124,11 @@ func ResolveAuthorization(
 	}
 
 	permissions := sortedKeys(permissionSet)
-	menus := buildMenuTree(definitions, menuSet, permissionSet)
+	menus := buildMenuTree(definitions, menuSet, permissionSet, menuTreeOptions{
+		RequireMenuGrant: true,
+		CheckPermission:  true,
+		Audiences:        []string{MenuAudienceTenant, MenuAudienceAll},
+	})
 	stores := append([]model.StoreScope(nil), assignedStores...)
 	sort.Slice(stores, func(i, j int) bool { return stores[i].Code < stores[j].Code })
 	return Authorization{
@@ -135,10 +139,55 @@ func ResolveAuthorization(
 	}
 }
 
+const (
+	MenuAudiencePlatform = "platform"
+	MenuAudienceTenant   = "tenant"
+	MenuAudienceAll      = "all"
+)
+
+type menuTreeOptions struct {
+	RequireMenuGrant bool
+	CheckPermission  bool
+	Audiences        []string
+}
+
+func NormalizeMenuAudience(audience string) string {
+	switch audience {
+	case MenuAudiencePlatform, MenuAudienceTenant, MenuAudienceAll:
+		return audience
+	default:
+		return MenuAudienceAll
+	}
+}
+
+func menuAudienceAllowed(audience string, allowed []string) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	current := NormalizeMenuAudience(audience)
+	for _, item := range allowed {
+		if current == item {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildAudienceMenuTree 按可见性、受众和可选的角色授权构建菜单树。平台侧不要求 role_menus。
+func BuildAudienceMenuTree(
+	definitions []model.MenuDefinition,
+	allowedMenus map[string]struct{},
+	permissions map[string]struct{},
+	opts menuTreeOptions,
+) []*model.MenuNode {
+	return buildMenuTree(definitions, allowedMenus, permissions, opts)
+}
+
 func buildMenuTree(
 	definitions []model.MenuDefinition,
 	allowedMenus map[string]struct{},
 	permissions map[string]struct{},
+	opts menuTreeOptions,
 ) []*model.MenuNode {
 	definitionByID := make(map[string]model.MenuDefinition, len(definitions))
 	include := make(map[string]bool, len(definitions))
@@ -146,7 +195,9 @@ func buildMenuTree(
 		definitionByID[definition.ID] = definition
 		_, menuAllowed := allowedMenus[definition.Code]
 		_, permissionAllowed := permissions[definition.PermissionCode]
-		include[definition.ID] = definition.Visible && menuAllowed && (definition.PermissionCode == "" || permissionAllowed)
+		granted := !opts.RequireMenuGrant || menuAllowed
+		permitted := !opts.CheckPermission || definition.PermissionCode == "" || permissionAllowed
+		include[definition.ID] = definition.Visible && granted && permitted && menuAudienceAllowed(definition.Audience, opts.Audiences)
 	}
 	// 包含已授权页面的可见祖先节点，确保其路由仍然可达。
 	for id, included := range include {
@@ -155,7 +206,7 @@ func buildMenuTree(
 		}
 		for parentID := definitionByID[id].ParentID; parentID != ""; parentID = definitionByID[parentID].ParentID {
 			parent, exists := definitionByID[parentID]
-			if !exists || !parent.Visible {
+			if !exists || !parent.Visible || !menuAudienceAllowed(parent.Audience, opts.Audiences) {
 				break
 			}
 			include[parentID] = true

@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { useCashierStore } from '../stores/cashier'
 import type { AuthMenuNode } from '../types/desktop'
 
-export type AppView = 'pos' | 'users' | 'roles' | 'restaurants' | 'settings' | 'shifts' | 'tables' | 'catalog' | 'planned'
+export type AppView = string
 
 export function flattenMenus(nodes: AuthMenuNode[] | undefined | null): AuthMenuNode[] {
   const out: AuthMenuNode[] = []
@@ -21,11 +21,24 @@ function matchesMenu(node: AuthMenuNode, key: string): boolean {
   return node.code === key || node.route === key
 }
 
+export function isDirectoryMenu(node: AuthMenuNode): boolean {
+  return node.type === 'directory'
+}
+
+export function isPageMenu(node: AuthMenuNode): boolean {
+  return node.type !== 'directory' && node.type !== 'action' && Boolean((node.route || '').trim() || node.code)
+}
+
+export function menuViewOf(node: AuthMenuNode): string {
+  return (node.route || node.code || '').trim()
+}
+
 /** 菜单 / 路由权限：用登录后拉取的 /me/menus 树判断，含子页面。 */
 export function useMenu() {
   const cashier = useCashierStore()
   const { menus } = storeToRefs(cashier)
   const flatMenus = computed(() => flattenMenus(menus.value))
+  const pageMenus = computed(() => flatMenus.value.filter(isPageMenu))
 
   function hasMenu(codeOrRoute: string): boolean {
     const key = codeOrRoute.trim()
@@ -34,9 +47,15 @@ export function useMenu() {
   }
 
   function canAccessView(view: AppView): boolean {
-    if (view === 'planned') return false
-    return hasMenu(view) || hasMenu(`menu.${view}`)
+    const key = String(view || '').trim()
+    if (!key) return false
+    return hasMenu(key)
   }
 
-  return { menus, flatMenus, hasMenu, canAccessView }
+  function firstAccessibleView(fallback: AppView): AppView {
+    const page = pageMenus.value.find((node) => menuViewOf(node))
+    return page ? menuViewOf(page) : fallback
+  }
+
+  return { menus, flatMenus, pageMenus, hasMenu, canAccessView, firstAccessibleView }
 }

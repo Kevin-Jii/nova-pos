@@ -36,6 +36,53 @@ var platformAdminPermissions = []string{
 	"role.permission.assign", "role.member.assign",
 }
 
+type PlatformMenuDTO struct {
+	ID             string            `json:"id"`
+	ParentID       string            `json:"parentId,omitempty"`
+	Code           string            `json:"code"`
+	Name           string            `json:"name"`
+	Route          string            `json:"route,omitempty"`
+	Icon           string            `json:"icon,omitempty"`
+	PermissionCode string            `json:"permissionCode,omitempty"`
+	Type           string            `json:"type"`
+	SortOrder      int               `json:"sortOrder"`
+	Visible        bool              `json:"visible"`
+	Audience       string            `json:"audience,omitempty"`
+	Children       []PlatformMenuDTO `json:"children,omitempty"`
+}
+
+type CreatePlatformMenuInput struct {
+	Name           string `json:"name"`
+	Route          string `json:"route,omitempty"`
+	Icon           string `json:"icon,omitempty"`
+	ParentID       string `json:"parentId,omitempty"`
+	MenuType       string `json:"menuType"`
+	SortOrder      int    `json:"sortOrder"`
+	Visible        bool   `json:"visible"`
+	PermissionCode string `json:"permissionCode,omitempty"`
+	Audience       string `json:"audience"`
+}
+
+type UpdatePlatformMenuInput struct {
+	Name           string `json:"name"`
+	Route          string `json:"route,omitempty"`
+	Icon           string `json:"icon,omitempty"`
+	ParentID       string `json:"parentId,omitempty"`
+	MenuType       string `json:"menuType"`
+	SortOrder      int    `json:"sortOrder"`
+	Visible        bool   `json:"visible"`
+	PermissionCode string `json:"permissionCode,omitempty"`
+	Audience       string `json:"audience"`
+}
+
+type PlatformPermissionOptionDTO struct {
+	ID          string `json:"id"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Module      string `json:"module"`
+	Description string `json:"description"`
+}
+
 type AuthMenuNode struct {
 	Code     string         `json:"code"`
 	Name     string         `json:"name"`
@@ -47,13 +94,6 @@ type AuthMenuNode struct {
 
 type myMenusDTO struct {
 	Menus []AuthMenuNode `json:"menus"`
-}
-
-var platformAdminMenus = []AuthMenuNode{
-	{Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Icon: "utensils-crossed", Type: "page"},
-	{Code: "menu.users", Name: "员工", Route: "users", Icon: "users", Type: "page"},
-	{Code: "menu.roles", Name: "角色", Route: "roles", Icon: "key-round", Type: "page"},
-	{Code: "menu.shifts", Name: "班次", Route: "shifts", Icon: "clock", Type: "page"},
 }
 
 type APIError struct {
@@ -762,13 +802,12 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 	return result.Permissions, nil
 }
 func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
+	path := "/api/v1/me/menus"
 	if c.currentKind() == sessionKindPlatform {
-		menus := make([]AuthMenuNode, len(platformAdminMenus))
-		copy(menus, platformAdminMenus)
-		return menus, nil
+		path = "/api/v1/platform/me/menus"
 	}
 	var result myMenusDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/me/menus", nil, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodGet, path, nil, "", &result); err != nil {
 		return nil, err
 	}
 	if result.Menus == nil {
@@ -776,6 +815,74 @@ func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
 	}
 	return result.Menus, nil
 }
+
+func (c *CloudClient) requirePlatformMenuAdmin() error {
+	if c.currentKind() != sessionKindPlatform {
+		return fmt.Errorf("只有平台管理员可以配置菜单")
+	}
+	return nil
+}
+
+func (c *CloudClient) ListPlatformMenus(ctx context.Context) ([]PlatformMenuDTO, error) {
+	if err := c.requirePlatformMenuAdmin(); err != nil {
+		return nil, err
+	}
+	var result struct {
+		Items []PlatformMenuDTO `json:"items"`
+	}
+	if err := c.request(ctx, http.MethodGet, "/api/v1/platform/menus", nil, "", &result); err != nil {
+		return nil, err
+	}
+	if result.Items == nil {
+		return []PlatformMenuDTO{}, nil
+	}
+	return result.Items, nil
+}
+
+func (c *CloudClient) ListPlatformMenuPermissionOptions(ctx context.Context) ([]PlatformPermissionOptionDTO, error) {
+	if err := c.requirePlatformMenuAdmin(); err != nil {
+		return nil, err
+	}
+	var result struct {
+		Items []PlatformPermissionOptionDTO `json:"items"`
+	}
+	if err := c.request(ctx, http.MethodGet, "/api/v1/platform/menu-options/permissions", nil, "", &result); err != nil {
+		return nil, err
+	}
+	if result.Items == nil {
+		return []PlatformPermissionOptionDTO{}, nil
+	}
+	return result.Items, nil
+}
+
+func (c *CloudClient) CreatePlatformMenu(ctx context.Context, in CreatePlatformMenuInput) (PlatformMenuDTO, error) {
+	if err := c.requirePlatformMenuAdmin(); err != nil {
+		return PlatformMenuDTO{}, err
+	}
+	var out PlatformMenuDTO
+	err := c.request(ctx, http.MethodPost, "/api/v1/platform/menus", in, "", &out)
+	return out, err
+}
+
+func (c *CloudClient) UpdatePlatformMenu(ctx context.Context, menuID string, in UpdatePlatformMenuInput) (PlatformMenuDTO, error) {
+	if err := c.requirePlatformMenuAdmin(); err != nil {
+		return PlatformMenuDTO{}, err
+	}
+	var out PlatformMenuDTO
+	err := c.request(ctx, http.MethodPut, "/api/v1/platform/menus/"+url.PathEscape(menuID), in, "", &out)
+	return out, err
+}
+
+func (c *CloudClient) DeletePlatformMenu(ctx context.Context, menuID string) error {
+	if err := c.requirePlatformMenuAdmin(); err != nil {
+		return err
+	}
+	var out struct {
+		Deleted bool `json:"deleted"`
+	}
+	return c.request(ctx, http.MethodDelete, "/api/v1/platform/menus/"+url.PathEscape(menuID), nil, "", &out)
+}
+
 func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 	if c.currentKind() == sessionKindPlatform {
 		return []StoreDTO{}, nil

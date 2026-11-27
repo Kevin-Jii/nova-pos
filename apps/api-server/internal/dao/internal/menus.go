@@ -31,6 +31,7 @@ type MenusColumns struct {
 	MenuType       string // directory, page, action
 	SortOrder      string //
 	Visible        string //
+	Audience       string // platform, tenant, all
 	CreatedAt      string //
 	UpdatedAt      string //
 }
@@ -47,6 +48,7 @@ var menusColumns = MenusColumns{
 	MenuType:       "menu_type",
 	SortOrder:      "sort_order",
 	Visible:        "visible",
+	Audience:       "audience",
 	CreatedAt:      "created_at",
 	UpdatedAt:      "updated_at",
 }

@@ -28,10 +28,25 @@ func (a *App) GetMyCurrentShift() (ShiftDTO, error)    { return a.cloud.GetMyCur
 func (a *App) SelectStore(storeID string) (SessionDTO, error) {
 	return a.cloud.SelectStore(a.ctx, storeID)
 }
-func (a *App) GetSession() SessionDTO                   { return a.cloud.GetSession() }
-func (a *App) GetMe() (MeDTO, error)                    { return a.cloud.GetMe(a.ctx) }
-func (a *App) GetPermissions() ([]string, error)        { return a.cloud.GetPermissions(a.ctx) }
-func (a *App) GetMyMenus() ([]AuthMenuNode, error)      { return a.cloud.GetMyMenus(a.ctx) }
+func (a *App) GetSession() SessionDTO              { return a.cloud.GetSession() }
+func (a *App) GetMe() (MeDTO, error)               { return a.cloud.GetMe(a.ctx) }
+func (a *App) GetPermissions() ([]string, error)   { return a.cloud.GetPermissions(a.ctx) }
+func (a *App) GetMyMenus() ([]AuthMenuNode, error) { return a.cloud.GetMyMenus(a.ctx) }
+func (a *App) ListPlatformMenus() ([]PlatformMenuDTO, error) {
+	return a.cloud.ListPlatformMenus(a.ctx)
+}
+func (a *App) ListPlatformMenuPermissionOptions() ([]PlatformPermissionOptionDTO, error) {
+	return a.cloud.ListPlatformMenuPermissionOptions(a.ctx)
+}
+func (a *App) CreatePlatformMenu(in CreatePlatformMenuInput) (PlatformMenuDTO, error) {
+	return a.cloud.CreatePlatformMenu(a.ctx, in)
+}
+func (a *App) UpdatePlatformMenu(menuID string, in UpdatePlatformMenuInput) (PlatformMenuDTO, error) {
+	return a.cloud.UpdatePlatformMenu(a.ctx, menuID, in)
+}
+func (a *App) DeletePlatformMenu(menuID string) error {
+	return a.cloud.DeletePlatformMenu(a.ctx, menuID)
+}
 func (a *App) ClearSession()                            { a.cloud.ClearSession() }
 func (a *App) Logout() error                            { return a.cloud.Logout(a.ctx) }
 func (a *App) LoadCashierData() (CashierDataDTO, error) { return a.cloud.LoadCashierData(a.ctx) }

@@ -50,6 +50,8 @@ export function CreateDiningArea(arg1:main.CreateDiningAreaInput):Promise<main.D
 
 export function CreateDiningTable(arg1:main.CreateDiningTableInput):Promise<main.DiningTableDTO>;
 
+export function CreatePlatformMenu(arg1:main.CreatePlatformMenuInput):Promise<main.PlatformMenuDTO>;
+
 export function CreateRestaurant(arg1:main.CreateRestaurantInput):Promise<main.TenantDTO>;
 
 export function CreateRestaurantStore(arg1:string,arg2:main.CreateRestaurantStoreInput):Promise<main.RestaurantStoreDTO>;
@@ -57,6 +59,8 @@ export function CreateRestaurantStore(arg1:string,arg2:main.CreateRestaurantStor
 export function CreateShiftCashMovement(arg1:string,arg2:main.CreateShiftCashMovementInput):Promise<main.CashMovementDTO>;
 
 export function DeleteCatalogProduct(arg1:string):Promise<main.CatalogProductDTO>;
+
+export function DeletePlatformMenu(arg1:string):Promise<void>;
 
 export function GetAdminPermissionTree():Promise<main.AdminPermissionTreeDTO>;
 
@@ -121,6 +125,10 @@ export function ListDiningTables():Promise<main.DiningTableListDTO>;
 export function ListHandoverCandidates(arg1:string):Promise<Array<main.HandoverCandidateDTO>>;
 
 export function ListMenuPublications(arg1:number,arg2:number):Promise<main.MenuPublicationPageDTO>;
+
+export function ListPlatformMenuPermissionOptions():Promise<Array<main.PlatformPermissionOptionDTO>>;
+
+export function ListPlatformMenus():Promise<Array<main.PlatformMenuDTO>>;
 
 export function ListRestaurantStores(arg1:string):Promise<Array<main.RestaurantStoreDTO>>;
 
@@ -227,6 +235,8 @@ export function UpdateCatalogSKU(arg1:string,arg2:main.CatalogSKUInput):Promise<
 export function UpdateCatalogSpecGroup(arg1:string,arg2:main.CatalogSpecGroupInput):Promise<main.CatalogSpecGroupDTO>;
 
 export function UpdateCatalogSpecValue(arg1:string,arg2:main.CatalogSpecValueInput):Promise<main.CatalogSpecValueDTO>;
+
+export function UpdatePlatformMenu(arg1:string,arg2:main.UpdatePlatformMenuInput):Promise<main.PlatformMenuDTO>;
 
 export function UpdateRestaurant(arg1:string,arg2:main.UpdateRestaurantInput):Promise<main.TenantDTO>;
 

@@ -13,6 +13,8 @@ import AdminStoreSettings from './components/AdminStoreSettings.vue'
 import AdminShifts from './components/AdminShifts.vue'
 import AdminTables from './components/AdminTables.vue'
 import AdminCatalog from './components/AdminCatalog.vue'
+import AdminMenus from './components/AdminMenus.vue'
+import AppNavItems from './components/AppNavItems.vue'
 import ShiftHandover from './components/ShiftHandover.vue'
 import CashierFloor from './components/CashierFloor.vue'
 import { desktop } from './api/desktop'
@@ -33,7 +35,7 @@ import { Separator } from '@/components/ui/separator'
 import { DsStatusTag } from '@/design-system/components'
 
 const cashier = useCashierStore()
-const { canAccessView } = useMenu()
+const { canAccessView, firstAccessibleView, menus } = useMenu()
 const { hasPermission } = usePermission()
 const baseURL = ref('http://127.0.0.1:8000')
 const username = ref('')
@@ -54,11 +56,17 @@ const activeView = ref<AppView>('pos')
 
 const isPlatform = computed(() => cashier.isPlatform)
 const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && hasPermission('shift.close'))
+const knownViews = new Set(['pos', 'users', 'roles', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
+const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
 function fallbackView(): AppView {
-  const order: AppView[] = isPlatform.value
-    ? ['restaurants', 'users', 'roles', 'shifts']
-    : ['pos', 'tables', 'catalog', 'users', 'roles', 'settings', 'shifts']
-  return order.find((view) => canAccessView(view)) ?? (isPlatform.value ? 'restaurants' : 'pos')
+  return firstAccessibleView(isPlatform.value ? 'restaurants' : 'pos')
+}
+function isKnownView(view: AppView) {
+  return knownViews.has(view)
+}
+async function onMenusChanged() {
+  await cashier.refreshAuthorization()
+  if (!canAccessView(activeView.value)) activeView.value = fallbackView()
 }
 const categories = computed(() => cashier.snapshot?.categories ?? [])
 const filteredProducts = computed(() => cashier.products.filter((product) => {
@@ -137,7 +145,7 @@ async function submitLogin() {
   if (ok) {
     await persistLoginPreferences()
     if (!rememberCredentials.value) password.value = ''
-    if (cashier.isPlatform) activeView.value = 'restaurants'
+    if (cashier.isPlatform) activeView.value = fallbackView()
   }
 }
 async function submitStore() {
@@ -284,19 +292,14 @@ onMounted(async () => {
       </form>
     </section>
 
-    <section v-else-if="!isPlatform && !cashier.selectedStore && activeView !== 'users' && activeView !== 'roles'" class="flex min-h-full flex-col">
+    <section v-else-if="!isPlatform && !cashier.selectedStore && (activeView === 'pos' || !canAccessView(activeView))" class="flex min-h-full flex-col">
       <header class="flex h-[70px] shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
         <div class="flex items-center gap-2.5">
           <AppLogo :size="21" />
           <strong class="text-base text-fg">Nova POS</strong>
         </div>
         <nav class="flex min-w-0 flex-wrap items-center gap-1">
-          <Button v-menu="'tables'" variant="ghost" size="sm" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="16"/>桌台</Button>
-          <Button v-menu="'catalog'" variant="ghost" size="sm" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="16"/>商品</Button>
-          <Button v-menu="'users'" variant="ghost" size="sm" @click="navigate('users')"><Users :size="16"/>员工</Button>
-          <Button v-menu="'roles'" variant="ghost" size="sm" @click="navigate('roles')"><KeyRound :size="16"/>角色</Button>
-          <Button v-menu="'shifts'" variant="ghost" size="sm" @click="navigate('shifts')"><Clock3 :size="16"/>班次</Button>
-          <Button v-menu="'settings'" variant="ghost" size="sm" @click="navigate('settings')"><Store :size="16"/>门店</Button>
+          <AppNavItems :items="toolbarMenus" :active-view="activeView" variant="toolbar" @navigate="navigate" />
         </nav>
         <Button variant="ghost" size="sm" @click="cashier.logout"><LogOut :size="16" />退出</Button>
       </header>
@@ -346,15 +349,7 @@ onMounted(async () => {
           <strong class="text-[15px]">Nova POS</strong>
         </div>
         <nav class="flex flex-1 flex-col gap-0.5 px-3">
-          <Button v-menu="'restaurants'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='restaurants' && 'bg-primary-subtle text-primary'" @click="navigate('restaurants')"><UtensilsCrossed :size="18"/><span>餐厅</span></Button>
-          <Button v-menu="'users'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='users' && 'bg-primary-subtle text-primary'" @click="navigate('users')"><Users :size="18"/><span>员工</span></Button>
-          <Button disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><ClipboardList :size="18"/><span>订单</span></Button>
-          <Button v-menu="'tables'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="18"/><span>桌台</span></Button>
-          <Button v-menu="'catalog'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="18"/><span>商品</span></Button>
-          <Button v-menu="'roles'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='roles' && 'bg-primary-subtle text-primary'" @click="navigate('roles')"><KeyRound :size="18"/><span>角色</span></Button>
-          <Button v-menu="'shifts'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='shifts' && 'bg-primary-subtle text-primary'" @click="navigate('shifts')"><Clock3 :size="18"/><span>班次</span></Button>
-          <Button v-menu="'settings'" variant="ghost" class="h-10 justify-start gap-2" :class="activeView==='settings' && 'bg-primary-subtle text-primary'" @click="navigate('settings')"><Store :size="18"/><span>门店</span></Button>
-          <Button disabled variant="ghost" class="h-10 justify-start gap-2 text-fg-placeholder"><ScrollText :size="18"/><span>日志</span></Button>
+          <AppNavItems :items="menus" :active-view="activeView" variant="sidebar" @navigate="navigate" />
         </nav>
         <div class="mt-auto flex items-center gap-2.5 border-t border-border px-4 py-4">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-xs font-bold text-primary">{{ initials(cashier.session?.user.displayName) }}</span>
@@ -369,7 +364,7 @@ onMounted(async () => {
         <header class="flex h-[70px] shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
           <strong class="text-base text-fg">{{ isPlatform ? '平台管理' : '组织管理' }}</strong>
           <div class="flex items-center gap-3">
-            <div v-if="isPlatform && activeView !== 'restaurants'" class="flex items-center gap-2">
+            <div v-if="isPlatform && activeView !== 'restaurants' && activeView !== 'menus'" class="flex items-center gap-2">
               <Label class="text-xs text-fg-muted">管理租户</Label>
               <Select :model-value="cashier.selectedTenant?.id || undefined" :disabled="cashier.loading" @update:model-value="(v) => changeTenant(String(v ?? ''))">
                 <SelectTrigger class="h-9 w-[220px]">
@@ -393,6 +388,11 @@ onMounted(async () => {
           <AdminShifts v-else-if="activeView==='shifts' && canAccessView('shifts')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" :is-platform="isPlatform" :store-ready="!isPlatform && Boolean(cashier.selectedStore)" :current-shift-id="cashier.shift?.id || ''" @shift-changed="onShiftChanged"/>
           <AdminTables v-else-if="activeView==='tables' && canAccessView('tables')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
           <AdminCatalog v-else-if="activeView==='catalog' && canAccessView('catalog')" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" @catalog-changed="onCatalogChanged"/>
+          <AdminMenus v-else-if="activeView==='menus' && isPlatform && canAccessView('menus')" @menus-changed="onMenusChanged"/>
+          <div v-else-if="canAccessView(activeView) && !isKnownView(activeView)" class="flex min-h-[40vh] flex-col items-center justify-center gap-2 p-8 text-center">
+            <strong class="text-base text-fg">该功能即将开放</strong>
+            <p class="m-0 max-w-md text-sm text-fg-muted">菜单「{{ activeView }}」已配置并授权，对应页面还在建设中。不会影响其他已开放的功能。</p>
+          </div>
         </div>
       </main>
     </section>
@@ -408,12 +408,7 @@ onMounted(async () => {
             </div>
           </div>
           <nav class="flex flex-wrap items-center gap-1">
-            <Button v-menu="'tables'" variant="ghost" size="sm" :class="activeView==='tables' && 'bg-primary-subtle text-primary'" @click="navigate('tables')"><Armchair :size="16"/>桌台</Button>
-            <Button v-menu="'catalog'" variant="ghost" size="sm" :class="activeView==='catalog' && 'bg-primary-subtle text-primary'" @click="navigate('catalog')"><Package :size="16"/>商品</Button>
-            <Button v-menu="'users'" variant="ghost" size="sm" @click="navigate('users')"><Users :size="16"/>员工</Button>
-            <Button v-menu="'roles'" variant="ghost" size="sm" @click="navigate('roles')"><KeyRound :size="16"/>角色</Button>
-            <Button v-menu="'shifts'" variant="ghost" size="sm" @click="navigate('shifts')"><Clock3 :size="16"/>班次</Button>
-            <Button v-menu="'settings'" variant="ghost" size="sm" @click="navigate('settings')"><Store :size="16"/>门店</Button>
+            <AppNavItems :items="toolbarMenus" :active-view="activeView" variant="toolbar" @navigate="navigate" />
           </nav>
         </div>
         <div class="flex items-center gap-2">

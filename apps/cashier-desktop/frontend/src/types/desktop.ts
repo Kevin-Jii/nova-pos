@@ -320,6 +320,51 @@ export interface CreateAdminRoleInput { code: string; name: string; dataScope: s
 export interface UpdateAdminRoleInput { name: string; dataScope: string }
 
 
+
+export interface PlatformMenuDTO {
+  id: string
+  parentId?: string
+  code: string
+  name: string
+  route?: string
+  icon?: string
+  permissionCode?: string
+  type: string
+  sortOrder: number
+  visible: boolean
+  audience?: string
+  children?: PlatformMenuDTO[]
+}
+export interface CreatePlatformMenuInput {
+  name: string
+  route?: string
+  icon?: string
+  parentId?: string
+  menuType: string
+  sortOrder: number
+  visible: boolean
+  permissionCode?: string
+  audience: string
+}
+export interface UpdatePlatformMenuInput {
+  name: string
+  route?: string
+  icon?: string
+  parentId?: string
+  menuType: string
+  sortOrder: number
+  visible: boolean
+  permissionCode?: string
+  audience: string
+}
+export interface PlatformPermissionOptionDTO {
+  id: string
+  code: string
+  name: string
+  module: string
+  description: string
+}
+
 export interface RestaurantStoreDTO {
   id: string
   code: string

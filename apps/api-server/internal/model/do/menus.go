@@ -22,6 +22,7 @@ type Menus struct {
 	MenuType       any         // directory, page, action
 	SortOrder      any         //
 	Visible        any         //
+	Audience       any         // platform, tenant, all
 	CreatedAt      *gtime.Time //
 	UpdatedAt      *gtime.Time //
 }

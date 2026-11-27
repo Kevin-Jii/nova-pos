@@ -302,6 +302,7 @@ func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.M
 			ID: row.Id, ParentID: row.ParentId, Code: row.Code, Name: row.Name,
 			Route: row.Route, Icon: row.Icon, PermissionCode: row.PermissionCode,
 			Type: row.MenuType, SortOrder: row.SortOrder, Visible: row.Visible == activeStatus,
+			Audience: row.Audience,
 		})
 	}
 	return definitions, nil

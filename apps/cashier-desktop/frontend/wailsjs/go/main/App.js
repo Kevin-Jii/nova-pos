@@ -98,6 +98,10 @@ export function CreateDiningTable(arg1) {
   return window['go']['main']['App']['CreateDiningTable'](arg1);
 }
 
+export function CreatePlatformMenu(arg1) {
+  return window['go']['main']['App']['CreatePlatformMenu'](arg1);
+}
+
 export function CreateRestaurant(arg1) {
   return window['go']['main']['App']['CreateRestaurant'](arg1);
 }
@@ -112,6 +116,10 @@ export function CreateShiftCashMovement(arg1, arg2) {
 
 export function DeleteCatalogProduct(arg1) {
   return window['go']['main']['App']['DeleteCatalogProduct'](arg1);
+}
+
+export function DeletePlatformMenu(arg1) {
+  return window['go']['main']['App']['DeletePlatformMenu'](arg1);
 }
 
 export function GetAdminPermissionTree() {
@@ -240,6 +248,14 @@ export function ListHandoverCandidates(arg1) {
 
 export function ListMenuPublications(arg1, arg2) {
   return window['go']['main']['App']['ListMenuPublications'](arg1, arg2);
+}
+
+export function ListPlatformMenuPermissionOptions() {
+  return window['go']['main']['App']['ListPlatformMenuPermissionOptions']();
+}
+
+export function ListPlatformMenus() {
+  return window['go']['main']['App']['ListPlatformMenus']();
 }
 
 export function ListRestaurantStores(arg1) {
@@ -452,6 +468,10 @@ export function UpdateCatalogSpecGroup(arg1, arg2) {
 
 export function UpdateCatalogSpecValue(arg1, arg2) {
   return window['go']['main']['App']['UpdateCatalogSpecValue'](arg1, arg2);
+}
+
+export function UpdatePlatformMenu(arg1, arg2) {
+  return window['go']['main']['App']['UpdatePlatformMenu'](arg1, arg2);
 }
 
 export function UpdateRestaurant(arg1, arg2) {

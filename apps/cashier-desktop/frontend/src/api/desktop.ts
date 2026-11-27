@@ -3,7 +3,7 @@ import type {
   AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminRoleInput, CreateAdminUserInput,
   ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
   ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
-  TenantDTO, TenantPageDTO, UpdateAdminRoleInput, CreateRestaurantInput, CreateRestaurantStoreInput,
+  TenantDTO, TenantPageDTO, UpdateAdminRoleInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
@@ -26,6 +26,11 @@ interface DesktopApp {
   GetMe(): Promise<MeDTO>
   GetPermissions(): Promise<string[]>
   GetMyMenus(): Promise<AuthMenuNode[]>
+  ListPlatformMenus(): Promise<PlatformMenuDTO[]>
+  ListPlatformMenuPermissionOptions(): Promise<PlatformPermissionOptionDTO[]>
+  CreatePlatformMenu(input: CreatePlatformMenuInput): Promise<PlatformMenuDTO>
+  UpdatePlatformMenu(menuID: string, input: UpdatePlatformMenuInput): Promise<PlatformMenuDTO>
+  DeletePlatformMenu(menuID: string): Promise<void>
   ClearSession(): Promise<void>
   Logout(): Promise<void>
   LoadCashierData(): Promise<CashierDataDTO>
@@ -148,7 +153,7 @@ export const desktop = {
   listStores: () => app().ListStores(), getMyCurrentShift: () => app().GetMyCurrentShift(), selectStore: (storeID: string) => app().SelectStore(storeID),
   listTenants: (input: ListTenantsInput) => app().ListTenants(input), selectTenant: (tenantID: string) => app().SelectTenant(tenantID),
   getSession: () => app().GetSession(),
-  getMe: () => app().GetMe(), getPermissions: () => app().GetPermissions(), getMyMenus: () => app().GetMyMenus(), clearSession: () => app().ClearSession(),
+  getMe: () => app().GetMe(), getPermissions: () => app().GetPermissions(), getMyMenus: () => app().GetMyMenus(), listPlatformMenus: () => app().ListPlatformMenus(), listPlatformMenuPermissionOptions: () => app().ListPlatformMenuPermissionOptions(), createPlatformMenu: (input: CreatePlatformMenuInput) => app().CreatePlatformMenu(input), updatePlatformMenu: (id: string, input: UpdatePlatformMenuInput) => app().UpdatePlatformMenu(id, input), deletePlatformMenu: (id: string) => app().DeletePlatformMenu(id), clearSession: () => app().ClearSession(),
   logout: () => app().Logout(), loadCashierData: () => app().LoadCashierData(),
   openShift: (input: { drawerId: string; openingFloatAmount: number; note?: string }) => app().OpenShift(input),
   listShifts: (input: ListShiftsInput) => app().ListShifts(input),

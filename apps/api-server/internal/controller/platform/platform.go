@@ -13,6 +13,7 @@ type ProtectedControllerV1 struct {
 	authentication *identity.PlatformAuthenticationService
 	management     *identity.PlatformManagementService
 	roles          *identity.RoleManagementService
+	menus          *identity.MenuCatalogService
 }
 
 func NewPublicV1(authentication *identity.PlatformAuthenticationService) *PublicControllerV1 {
@@ -23,8 +24,9 @@ func NewProtectedV1(
 	authentication *identity.PlatformAuthenticationService,
 	management *identity.PlatformManagementService,
 	roles *identity.RoleManagementService,
+	menus *identity.MenuCatalogService,
 ) *ProtectedControllerV1 {
-	return &ProtectedControllerV1{authentication: authentication, management: management, roles: roles}
+	return &ProtectedControllerV1{authentication: authentication, management: management, roles: roles, menus: menus}
 }
 
 var (

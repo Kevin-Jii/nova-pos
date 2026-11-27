@@ -338,7 +338,7 @@ func (r *MySQLRepository) GetPermissionTree(ctx context.Context) (model.Permissi
 		modules[idx].Permissions = append(modules[idx].Permissions, permission)
 	}
 	var menus []model.ManagedMenu
-	if err := g.DB().GetScan(ctx, &menus, "SELECT id,COALESCE(parent_id,'') parent_id,code,name,route,icon,COALESCE(permission_code,'') permission_code,menu_type AS type,sort_order,visible FROM menus ORDER BY sort_order,code,id"); err != nil {
+	if err := g.DB().GetScan(ctx, &menus, "SELECT id,COALESCE(parent_id,'') parent_id,code,name,route,icon,COALESCE(permission_code,'') permission_code,menu_type AS type,sort_order,visible,COALESCE(NULLIF(audience,''),'all') audience FROM menus WHERE COALESCE(NULLIF(audience,''),'all') IN ('tenant','all') ORDER BY sort_order,code,id"); err != nil {
 		return model.PermissionTree{}, gerror.Wrap(err, "查询菜单定义")
 	}
 	if menus == nil {
@@ -453,7 +453,7 @@ func listRolePermissions(ctx context.Context, tenantID, roleID string) ([]model.
 
 func listRoleMenus(ctx context.Context, tenantID, roleID string) ([]model.ManagedMenu, error) {
 	var items []model.ManagedMenu
-	err := g.DB().GetScan(ctx, &items, "SELECT m.id,COALESCE(m.parent_id,'') parent_id,m.code,m.name,m.route,m.icon,COALESCE(m.permission_code,'') permission_code,m.menu_type AS type,m.sort_order,m.visible FROM menus m JOIN role_menus rm ON rm.menu_id=m.id WHERE rm.tenant_id=? AND rm.role_id=? ORDER BY m.sort_order,m.code,m.id", tenantID, roleID)
+	err := g.DB().GetScan(ctx, &items, "SELECT m.id,COALESCE(m.parent_id,'') parent_id,m.code,m.name,m.route,m.icon,COALESCE(m.permission_code,'') permission_code,m.menu_type AS type,m.sort_order,m.visible,COALESCE(NULLIF(m.audience,''),'all') audience FROM menus m JOIN role_menus rm ON rm.menu_id=m.id WHERE rm.tenant_id=? AND rm.role_id=? ORDER BY m.sort_order,m.code,m.id", tenantID, roleID)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询角色菜单")
 	}

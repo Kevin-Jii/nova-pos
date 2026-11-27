@@ -585,6 +585,11 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
 		case r.URL.Path == "/api/v1/platform/me":
 			fmt.Fprint(w, envelope(map[string]string{"id": "pa1", "username": "admin", "displayName": "平台超级管理员"}))
+		case r.URL.Path == "/api/v1/platform/me/menus":
+			fmt.Fprint(w, envelope(map[string]any{"menus": []AuthMenuNode{
+				{Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Type: "page"},
+				{Code: "menu.menus", Name: "菜单", Route: "menus", Type: "page"},
+			}}))
 		case r.URL.Path == "/api/v1/platform/tenants":
 			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}}, Page: 1, PageSize: 100, Total: 1}))
 		case r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
@@ -616,7 +621,7 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 		t.Fatalf("permissions=%v err=%v", grants, err)
 	}
 	menus, err := c.GetMyMenus(context.Background())
-	if err != nil || !reflect.DeepEqual(menus, platformAdminMenus) {
+	if err != nil || len(menus) != 2 || menus[0].Route != "restaurants" || menus[1].Route != "menus" {
 		t.Fatalf("menus=%v err=%v", menus, err)
 	}
 	stores, err := c.ListStores(context.Background())
@@ -658,6 +663,7 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 		"GET /api/v1/platform/tenants?page=1&pageSize=100&status=1",
 		"GET /api/v1/platform/tenants/" + tenantID,
 		"GET /api/v1/platform/me",
+		"GET /api/v1/platform/me/menus",
 		"GET /api/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
 		"GET /api/v1/platform/tenants?page=1&pageSize=100",
 		"GET /api/v1/platform/tenants/" + tenantID,

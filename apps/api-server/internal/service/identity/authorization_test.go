@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"api-server/internal/model"
@@ -116,4 +117,66 @@ func TestAuthorizationServiceReloadsAndAppliesEffectiveScope(t *testing.T) {
 	if err != nil || allowed {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", allowed, err)
 	}
+}
+
+func TestResolveAuthorizationExcludesPlatformAudienceMenus(t *testing.T) {
+	roles := []model.RoleGrant{{PermissionCodes: []string{"user.read", "order.read"}, MenuCodes: []string{"menu.users", "menu.pos", "menu.restaurants"}}}
+	menus := []model.MenuDefinition{
+		{ID: "org", Code: "menu.org", Name: "组织管理", Type: "directory", Visible: true, Audience: MenuAudienceAll},
+		{ID: "users", ParentID: "org", Code: "menu.users", Name: "员工", Route: "users", Type: "page", PermissionCode: "user.read", Visible: true, Audience: MenuAudienceAll},
+		{ID: "pos", Code: "menu.pos", Name: "收银", Route: "pos", Type: "page", PermissionCode: "order.read", Visible: true, Audience: MenuAudienceTenant},
+		{ID: "restaurants", Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Type: "page", Visible: true, Audience: MenuAudiencePlatform},
+	}
+	got := ResolveAuthorization(roles, menus, nil)
+	codes := make([]string, 0)
+	var walk func(nodes []*model.MenuNode)
+	walk = func(nodes []*model.MenuNode) {
+		for _, node := range nodes {
+			codes = append(codes, node.Code)
+			walk(node.Children)
+		}
+	}
+	walk(got.Menus)
+	joined := strings.Join(codes, ",")
+	if !containsAll(codes, "menu.org", "menu.users", "menu.pos") {
+		t.Fatalf("租户菜单缺少条目：%s", joined)
+	}
+	for _, code := range codes {
+		if code == "menu.restaurants" {
+			t.Fatalf("租户菜单不应包含平台菜单：%s", joined)
+		}
+	}
+}
+
+func TestBuildAudienceMenuTreeIncludesPlatformMenus(t *testing.T) {
+	menus := []model.MenuDefinition{
+		{ID: "restaurants", Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Type: "page", Visible: true, Audience: MenuAudiencePlatform, SortOrder: 1},
+		{ID: "menus", Code: "menu.menus", Name: "菜单", Route: "menus", Type: "page", Visible: true, Audience: MenuAudiencePlatform, SortOrder: 2},
+		{ID: "users", Code: "menu.users", Name: "员工", Route: "users", Type: "page", Visible: true, Audience: MenuAudienceAll, SortOrder: 3},
+		{ID: "pos", Code: "menu.pos", Name: "收银", Route: "pos", Type: "page", Visible: true, Audience: MenuAudienceTenant, SortOrder: 4},
+		{ID: "hidden", Code: "menu.hidden", Name: "隐藏", Route: "hidden", Type: "page", Visible: false, Audience: MenuAudiencePlatform, SortOrder: 5},
+	}
+	got := BuildAudienceMenuTree(menus, nil, nil, menuTreeOptions{
+		Audiences: []string{MenuAudiencePlatform, MenuAudienceAll},
+	})
+	codes := make([]string, 0, len(got))
+	for _, node := range got {
+		codes = append(codes, node.Code)
+	}
+	if !reflect.DeepEqual(codes, []string{"menu.restaurants", "menu.menus", "menu.users"}) {
+		t.Fatalf("平台菜单树=%v", codes)
+	}
+}
+
+func containsAll(values []string, required ...string) bool {
+	set := map[string]struct{}{}
+	for _, value := range values {
+		set[value] = struct{}{}
+	}
+	for _, item := range required {
+		if _, ok := set[item]; !ok {
+			return false
+		}
+	}
+	return true
 }

@@ -1743,6 +1743,34 @@ export namespace main {
 	        this.sortOrder = source["sortOrder"];
 	    }
 	}
+	export class CreatePlatformMenuInput {
+	    name: string;
+	    route?: string;
+	    icon?: string;
+	    parentId?: string;
+	    menuType: string;
+	    sortOrder: number;
+	    visible: boolean;
+	    permissionCode?: string;
+	    audience: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreatePlatformMenuInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.route = source["route"];
+	        this.icon = source["icon"];
+	        this.parentId = source["parentId"];
+	        this.menuType = source["menuType"];
+	        this.sortOrder = source["sortOrder"];
+	        this.visible = source["visible"];
+	        this.permissionCode = source["permissionCode"];
+	        this.audience = source["audience"];
+	    }
+	}
 	export class CreateRestaurantStoreInput {
 	    name: string;
 	    businessDayCutoff?: string;
@@ -2369,6 +2397,78 @@ export namespace main {
 	        this.status = source["status"];
 	    }
 	}
+	export class PlatformMenuDTO {
+	    id: string;
+	    parentId?: string;
+	    code: string;
+	    name: string;
+	    route?: string;
+	    icon?: string;
+	    permissionCode?: string;
+	    type: string;
+	    sortOrder: number;
+	    visible: boolean;
+	    audience?: string;
+	    children?: PlatformMenuDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PlatformMenuDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.parentId = source["parentId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.route = source["route"];
+	        this.icon = source["icon"];
+	        this.permissionCode = source["permissionCode"];
+	        this.type = source["type"];
+	        this.sortOrder = source["sortOrder"];
+	        this.visible = source["visible"];
+	        this.audience = source["audience"];
+	        this.children = this.convertValues(source["children"], PlatformMenuDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PlatformPermissionOptionDTO {
+	    id: string;
+	    code: string;
+	    name: string;
+	    module: string;
+	    description: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlatformPermissionOptionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.module = source["module"];
+	        this.description = source["description"];
+	    }
+	}
 	export class QuickSaleItem {
 	    skuId: string;
 	    quantity: number;
@@ -2895,6 +2995,34 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
 	        this.deviceId = source["deviceId"];
+	    }
+	}
+	export class UpdatePlatformMenuInput {
+	    name: string;
+	    route?: string;
+	    icon?: string;
+	    parentId?: string;
+	    menuType: string;
+	    sortOrder: number;
+	    visible: boolean;
+	    permissionCode?: string;
+	    audience: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdatePlatformMenuInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.route = source["route"];
+	        this.icon = source["icon"];
+	        this.parentId = source["parentId"];
+	        this.menuType = source["menuType"];
+	        this.sortOrder = source["sortOrder"];
+	        this.visible = source["visible"];
+	        this.permissionCode = source["permissionCode"];
+	        this.audience = source["audience"];
 	    }
 	}
 	export class UpdateRestaurantInput {

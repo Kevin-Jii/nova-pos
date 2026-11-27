@@ -375,7 +375,7 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", entries, want)
 	}
@@ -539,11 +539,34 @@ func TestDesktopMenuSeedsMigrationBackfillsRoleMenus(t *testing.T) {
 		"'menu.pos'", "'menu.tables'", "'menu.catalog'", "'menu.users'", "'menu.roles'",
 		"'menu.shifts'", "'menu.settings'", "'menu.restaurants'", "'menu.org'",
 		"'order.read'", "'dining.read'", "'catalog.read'", "'user.read'", "'role.read'",
-		"'shift.read'", "'store.read'", "'restaurant.read'",
-		"INSERT INTO role_menus", "JOIN permissions p", "-- +goose Down",
+		"'shift.read'", "'store.read'",
+		"menu_type", "INSERT INTO role_menus", "JOIN permissions p", "-- +goose Down",
 	} {
 		if !strings.Contains(sqlText, required) {
 			t.Errorf("桌面菜单迁移缺少：%q", required)
+		}
+	}
+	if strings.Contains(sqlText, "'restaurant.read'") {
+		t.Error("餐厅菜单不得绑定不存在的 restaurant.read 权限码")
+	}
+	if strings.Contains(sqlText, ", type,") || strings.Contains(sqlText, "type = VALUES(type)") {
+		t.Error("menus 表字段是 menu_type，迁移不得使用 type 列名")
+	}
+}
+
+func TestMenuAudienceMigrationSeedsPlatformCatalog(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00023_menu_audience_and_catalog.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"ADD COLUMN audience", "'platform'", "'tenant'", "'all'",
+		"'menu.menus'", "'menus'", "'menu.restaurants'", "'menu.pos'",
+		"-- +goose Down", "DROP COLUMN audience",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("菜单受众迁移缺少：%q", required)
 		}
 	}
 }

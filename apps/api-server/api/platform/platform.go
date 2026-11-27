@@ -44,4 +44,10 @@ type IProtectedV1 interface {
 	AddTenantRoleMember(context.Context, *v1.AddTenantRoleMemberReq) (*v1.AddTenantRoleMemberRes, error)
 	RemoveTenantRoleMember(context.Context, *v1.RemoveTenantRoleMemberReq) (*v1.RemoveTenantRoleMemberRes, error)
 	GetTenantPermissionTree(context.Context, *v1.GetTenantPermissionTreeReq) (*v1.GetTenantPermissionTreeRes, error)
+	MyMenus(context.Context, *v1.MyMenusReq) (*v1.MyMenusRes, error)
+	ListMenus(context.Context, *v1.ListMenusReq) (*v1.ListMenusRes, error)
+	ListMenuPermissionOptions(context.Context, *v1.ListMenuPermissionOptionsReq) (*v1.ListMenuPermissionOptionsRes, error)
+	CreateMenu(context.Context, *v1.CreateMenuReq) (*v1.CreateMenuRes, error)
+	UpdateMenu(context.Context, *v1.UpdateMenuReq) (*v1.UpdateMenuRes, error)
+	DeleteMenu(context.Context, *v1.DeleteMenuReq) (*v1.DeleteMenuRes, error)
 }

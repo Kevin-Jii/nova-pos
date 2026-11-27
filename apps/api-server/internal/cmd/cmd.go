@@ -77,6 +77,10 @@ var (
 			if platformManagement, err = identity.NewPlatformManagementService(repository); err != nil {
 				return err
 			}
+			var menuCatalog *identity.MenuCatalogService
+			if menuCatalog, err = identity.NewMenuCatalogService(identity.NewMenuCatalogMySQLRepository()); err != nil {
+				return err
+			}
 			if userManagement, err = identity.NewUserManagementService(repository, authorizationService); err != nil {
 				return err
 			}
@@ -115,7 +119,7 @@ var (
 				})
 				group.Group("/", func(platformProtected *ghttp.RouterGroup) {
 					platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
-					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
+					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
 				})
 			})
 

@@ -20,6 +20,7 @@ type Menus struct {
 	MenuType       string      `json:"menuType"       orm:"menu_type"       ` // directory, page, action
 	SortOrder      int         `json:"sortOrder"      orm:"sort_order"      ` //
 	Visible        int         `json:"visible"        orm:"visible"         ` //
+	Audience       string      `json:"audience"       orm:"audience"        ` // platform, tenant, all
 	CreatedAt      *gtime.Time `json:"createdAt"      orm:"created_at"      ` //
 	UpdatedAt      *gtime.Time `json:"updatedAt"      orm:"updated_at"      ` //
 }
