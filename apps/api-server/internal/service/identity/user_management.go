@@ -82,7 +82,7 @@ func (s *UserManagementService) ListUsers(ctx context.Context, actor ManagementA
 	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	if utf8.RuneCountInString(in.Keyword) > 128 || (in.Status != 0 && in.Status != 1 && in.Status != 2) {
-		return model.ManagedUserPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedUserPage{}, fail(consts.CodeInvalidRequest)
 	}
 	if in.Page == 0 {
 		in.Page = 1
@@ -91,7 +91,7 @@ func (s *UserManagementService) ListUsers(ctx context.Context, actor ManagementA
 		in.PageSize = 20
 	}
 	if in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
-		return model.ManagedUserPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedUserPage{}, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ListManagedUsers(ctx, actor.TenantID, in)
 }
@@ -101,7 +101,7 @@ func (s *UserManagementService) GetUser(ctx context.Context, actor ManagementAct
 		return nil, err
 	}
 	if !validManagedID(userID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.requireUser(ctx, actor.TenantID, userID)
 }
@@ -123,11 +123,11 @@ func (s *UserManagementService) CreateUser(ctx context.Context, actor Management
 		return nil, err
 	}
 	if !validUsername(in.Username) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) || !validIDList(in.RoleIDs) || !validIDList(in.StoreIDs) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	hash, err := HashPassword(in.Password)
 	if err != nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	value := model.ManagedUser{ID: s.newID(), Username: in.Username, DisplayName: in.DisplayName, Phone: in.Phone, Status: activeStatus, DepartmentID: departmentID, Roles: []model.ManagedRole{}, Stores: []model.ManagedStore{}}
 	return s.repository.CreateManagedUser(ctx, actor.TenantID, actor.UserID, value, hash, dedupe(in.RoleIDs), dedupe(in.StoreIDs), in.RequestID)
@@ -143,7 +143,7 @@ func (s *UserManagementService) UpdateUser(ctx context.Context, actor Management
 		return nil, err
 	}
 	if !validManagedID(userID) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.UpdateManagedUser(ctx, actor.TenantID, actor.UserID, userID, in.DisplayName, in.Phone, departmentID, in.RequestID)
 }
@@ -154,10 +154,10 @@ func (s *UserManagementService) SetStatus(ctx context.Context, actor ManagementA
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(userID) || (status != 1 && status != 2) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if actor.UserID == userID && status == 2 {
-		return nil, gerror.NewCode(consts.CodeConflict, "不能禁用当前用户")
+		return nil, fail(consts.CodeConflict, "不能禁用当前用户")
 	}
 	return s.repository.SetManagedUserStatus(ctx, actor.TenantID, actor.UserID, userID, status, requestID)
 }
@@ -167,11 +167,11 @@ func (s *UserManagementService) ResetPassword(ctx context.Context, actor Managem
 		return err
 	}
 	if !validManagedID(userID) || !validRequestID(strings.TrimSpace(requestID)) {
-		return gerror.NewCode(consts.CodeInvalidRequest)
+		return fail(consts.CodeInvalidRequest)
 	}
 	hash, err := HashPassword(password)
 	if err != nil {
-		return gerror.NewCode(consts.CodeInvalidRequest)
+		return fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ResetManagedUserPassword(ctx, actor.TenantID, actor.UserID, userID, hash, strings.TrimSpace(requestID))
 }
@@ -181,7 +181,7 @@ func (s *UserManagementService) ReplaceRoles(ctx context.Context, actor Manageme
 		return nil, err
 	}
 	if !validManagedID(userID) || !validIDList(roleIDs) || !validRequestID(strings.TrimSpace(requestID)) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ReplaceManagedUserRoles(ctx, actor.TenantID, actor.UserID, userID, dedupe(roleIDs), strings.TrimSpace(requestID))
 }
@@ -191,7 +191,7 @@ func (s *UserManagementService) ReplaceStores(ctx context.Context, actor Managem
 		return nil, err
 	}
 	if !validManagedID(userID) || !validIDList(storeIDs) || !validRequestID(strings.TrimSpace(requestID)) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ReplaceManagedUserStores(ctx, actor.TenantID, actor.UserID, userID, dedupe(storeIDs), strings.TrimSpace(requestID))
 }
@@ -211,14 +211,14 @@ func (s *UserManagementService) ListStores(ctx context.Context, actor Management
 
 func (s *UserManagementService) authorize(ctx context.Context, actor ManagementActor, permissions ...string) error {
 	if actor.TenantID == "" || actor.UserID == "" {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+		return fail(consts.CodeUnauthenticated)
 	}
 	authorization, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
 		return gerror.Wrap(err, "加载用户管理授权")
 	}
 	if authorization.DataScope != DataScopeTenant {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	granted := make(map[string]struct{}, len(authorization.Permissions))
 	for _, current := range authorization.Permissions {
@@ -226,7 +226,7 @@ func (s *UserManagementService) authorize(ctx context.Context, actor ManagementA
 	}
 	for _, permission := range permissions {
 		if _, ok := granted[permission]; !ok {
-			return gerror.NewCode(consts.CodeForbidden)
+			return fail(consts.CodeForbidden)
 		}
 	}
 	return nil
@@ -237,7 +237,7 @@ func (s *UserManagementService) requireUser(ctx context.Context, tenantID, userI
 		return nil, err
 	}
 	if user == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return user, nil
 }

@@ -8,7 +8,6 @@ import (
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 )
 
@@ -31,7 +30,7 @@ func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq
 		return nil, err
 	}
 	if req.Held == nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "held 不能为空")
+		return nil, fail(consts.CodeInvalidRequest, "held 不能为空")
 	}
 	result, err := c.service.SetOrderHeld(ctx, actor, req.StoreID, req.OrderID, *req.Held)
 	if err != nil {
@@ -99,11 +98,11 @@ func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemIn
 func (c *ControllerV1) selectedActor(ctx context.Context) (orderService.Actor, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok {
-		return orderService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return orderService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	tenant, ok := appMiddleware.TargetTenantFromContext(ctx)
 	if !ok || tenant.ID == "" || tenant.Status != 1 {
-		return orderService.Actor{}, gerror.NewCode(consts.CodeForbidden, "未建立可信目标租户上下文")
+		return orderService.Actor{}, fail(consts.CodeForbidden, "未建立可信目标租户上下文")
 	}
 	storeID := g.RequestFromCtx(ctx).GetRouter("storeId").String()
 	store, err := c.management.ResolveActiveStore(ctx, tenant.ID, storeID)

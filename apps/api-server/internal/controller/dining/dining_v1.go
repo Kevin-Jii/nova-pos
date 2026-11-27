@@ -7,7 +7,6 @@ import (
 	"api-server/internal/consts"
 	diningService "api-server/internal/service/dining"
 	appMiddleware "api-server/internal/service/middleware"
-	"github.com/gogf/gf/v2/errors/gerror"
 )
 
 func (c *ControllerV1) ListAreas(ctx context.Context, req *v1.ListAreasReq) (*v1.ListAreasRes, error) {
@@ -83,10 +82,10 @@ func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq
 func selectedActor(ctx context.Context) (diningService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
-		return diningService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return diningService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return diningService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
+		return diningService.Actor{}, fail(consts.CodeForbidden, "必须先选择门店")
 	}
 	return diningService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

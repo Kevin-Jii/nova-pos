@@ -7,8 +7,6 @@ import (
 	"api-server/internal/consts"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
-
-	"github.com/gogf/gf/v2/errors/gerror"
 )
 
 func (c *ControllerV1) GetOrder(ctx context.Context, req *v1.GetOrderReq) (*v1.GetOrderRes, error) {
@@ -99,7 +97,7 @@ func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq
 		return nil, err
 	}
 	if req.Held == nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "held 不能为空")
+		return nil, fail(consts.CodeInvalidRequest, "held 不能为空")
 	}
 	result, err := c.service.SetOrderHeld(ctx, actor, req.StoreID, req.OrderID, *req.Held)
 	if err != nil {
@@ -112,10 +110,10 @@ func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq
 func selectedActor(ctx context.Context) (orderService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
-		return orderService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return orderService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return orderService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
+		return orderService.Actor{}, fail(consts.CodeForbidden, "必须先选择门店")
 	}
 	return orderService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

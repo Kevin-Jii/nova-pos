@@ -136,14 +136,14 @@ func (s *MenuCatalogService) CreateMenu(ctx context.Context, in CreateManagedMen
 
 func (s *MenuCatalogService) UpdateMenu(ctx context.Context, menuID string, in UpdateManagedMenuInput) (*model.ManagedMenu, error) {
 	if !validManagedID(menuID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	current, err := s.repository.GetMenu(ctx, menuID)
 	if err != nil {
 		return nil, err
 	}
 	if current == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "菜单不存在")
+		return nil, fail(consts.CodeNotFound, "菜单不存在")
 	}
 	menu, err := s.normalizeMenu(ctx, menuID, in.Name, in.Route, in.Icon, in.ParentID, in.MenuType, in.SortOrder, in.Visible, in.PermissionCode, in.Audience)
 	if err != nil {
@@ -166,28 +166,28 @@ func (s *MenuCatalogService) UpdateMenu(ctx context.Context, menuID string, in U
 
 func (s *MenuCatalogService) DeleteMenu(ctx context.Context, menuID string) error {
 	if !validManagedID(menuID) {
-		return gerror.NewCode(consts.CodeInvalidRequest)
+		return fail(consts.CodeInvalidRequest)
 	}
 	current, err := s.repository.GetMenu(ctx, menuID)
 	if err != nil {
 		return err
 	}
 	if current == nil {
-		return gerror.NewCode(consts.CodeNotFound, "菜单不存在")
+		return fail(consts.CodeNotFound, "菜单不存在")
 	}
 	children, err := s.repository.CountChildren(ctx, menuID)
 	if err != nil {
 		return err
 	}
 	if children > 0 {
-		return gerror.NewCode(consts.CodeConflict, "请先删除或移走子菜单，再删除该菜单。")
+		return fail(consts.CodeConflict, "请先删除或移走子菜单，再删除该菜单。")
 	}
 	refs, err := s.repository.CountRoleReferences(ctx, menuID)
 	if err != nil {
 		return err
 	}
 	if refs > 0 {
-		return gerror.NewCode(consts.CodeConflict, "仍有角色正在使用该菜单，请先在角色授权中取消勾选后再删除。")
+		return fail(consts.CodeConflict, "仍有角色正在使用该菜单，请先在角色授权中取消勾选后再删除。")
 	}
 	return s.repository.DeleteMenu(ctx, menuID)
 }
@@ -196,16 +196,16 @@ func validateMenuHierarchy(parentType, menuType string) error {
 	switch parentType {
 	case menuTypeDirectory:
 		if menuType != menuTypeDirectory && menuType != menuTypePage {
-			return gerror.NewCode(consts.CodeInvalidRequest, "目录下面只能添加菜单或子目录")
+			return fail(consts.CodeInvalidRequest, "目录下面只能添加菜单或子目录")
 		}
 	case menuTypePage:
 		if menuType != menuTypeAction {
-			return gerror.NewCode(consts.CodeInvalidRequest, "菜单下面只能添加按钮")
+			return fail(consts.CodeInvalidRequest, "菜单下面只能添加按钮")
 		}
 	case menuTypeAction:
-		return gerror.NewCode(consts.CodeInvalidRequest, "按钮下面不能再添加子级")
+		return fail(consts.CodeInvalidRequest, "按钮下面不能再添加子级")
 	default:
-		return gerror.NewCode(consts.CodeInvalidRequest, "上级菜单类型无效")
+		return fail(consts.CodeInvalidRequest, "上级菜单类型无效")
 	}
 	return nil
 }
@@ -219,42 +219,42 @@ func (s *MenuCatalogService) normalizeMenu(ctx context.Context, menuID, name, ro
 	permissionCode = strings.TrimSpace(permissionCode)
 	audience = NormalizeMenuAudience(strings.TrimSpace(audience))
 	if name == "" || utf8.RuneCountInString(name) > 64 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "请填写不超过 64 个字的菜单名称")
+		return nil, fail(consts.CodeInvalidRequest, "请填写不超过 64 个字的菜单名称")
 	}
 	if utf8.RuneCountInString(route) > 128 || utf8.RuneCountInString(icon) > 64 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if menuType == "" {
 		menuType = menuTypePage
 	}
 	if menuType != menuTypeDirectory && menuType != menuTypePage && menuType != menuTypeAction {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "菜单类型仅支持 directory、page 或 action")
+		return nil, fail(consts.CodeInvalidRequest, "菜单类型仅支持 directory、page 或 action")
 	}
 	if menuType != menuTypeDirectory && route == "" {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "页面或按钮菜单需要填写路由")
+		return nil, fail(consts.CodeInvalidRequest, "页面或按钮菜单需要填写路由")
 	}
 	if sortOrder < 0 || sortOrder > 9999 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "排序值需在 0 到 9999 之间")
+		return nil, fail(consts.CodeInvalidRequest, "排序值需在 0 到 9999 之间")
 	}
 	if parentID != "" {
 		if !validManagedID(parentID) {
-			return nil, gerror.NewCode(consts.CodeInvalidRequest)
+			return nil, fail(consts.CodeInvalidRequest)
 		}
 		if menuID != "" && parentID == menuID {
-			return nil, gerror.NewCode(consts.CodeInvalidRequest, "不能将菜单设置为自己的上级")
+			return nil, fail(consts.CodeInvalidRequest, "不能将菜单设置为自己的上级")
 		}
 		parent, err := s.repository.GetMenu(ctx, parentID)
 		if err != nil {
 			return nil, err
 		}
 		if parent == nil {
-			return nil, gerror.NewCode(consts.CodeInvalidRequest, "指定的上级菜单不存在")
+			return nil, fail(consts.CodeInvalidRequest, "指定的上级菜单不存在")
 		}
 		if err := validateMenuHierarchy(parent.Type, menuType); err != nil {
 			return nil, err
 		}
 	} else if menuType == menuTypeAction {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "按钮必须挂在菜单下面")
+		return nil, fail(consts.CodeInvalidRequest, "按钮必须挂在菜单下面")
 	}
 	if permissionCode != "" {
 		ok, err := s.repository.PermissionExists(ctx, permissionCode)
@@ -262,7 +262,7 @@ func (s *MenuCatalogService) normalizeMenu(ctx context.Context, menuID, name, ro
 			return nil, err
 		}
 		if !ok {
-			return nil, gerror.NewCode(consts.CodeInvalidRequest, "关联权限码不存在")
+			return nil, fail(consts.CodeInvalidRequest, "关联权限码不存在")
 		}
 	}
 	return &model.ManagedMenu{
@@ -286,7 +286,7 @@ func (s *MenuCatalogService) rejectCycle(ctx context.Context, menuID, parentID s
 	seen := map[string]struct{}{menuID: {}}
 	for current != "" {
 		if _, ok := seen[current]; ok {
-			return gerror.NewCode(consts.CodeInvalidRequest, "不能将菜单移动到自己的子级下面")
+			return fail(consts.CodeInvalidRequest, "不能将菜单移动到自己的子级下面")
 		}
 		seen[current] = struct{}{}
 		item, err := s.repository.GetMenu(ctx, current)
@@ -294,7 +294,7 @@ func (s *MenuCatalogService) rejectCycle(ctx context.Context, menuID, parentID s
 			return err
 		}
 		if item == nil {
-			return gerror.NewCode(consts.CodeInvalidRequest, "指定的上级菜单不存在")
+			return fail(consts.CodeInvalidRequest, "指定的上级菜单不存在")
 		}
 		current = item.ParentID
 	}
@@ -316,7 +316,7 @@ func (s *MenuCatalogService) allocateMenuCode(ctx context.Context, route, name s
 			return code, nil
 		}
 	}
-	return "", gerror.NewCode(consts.CodeConflict, "无法生成唯一的菜单编码，请调整路由后再试")
+	return "", fail(consts.CodeConflict, "无法生成唯一的菜单编码，请调整路由后再试")
 }
 
 func generateMenuCodeBase(route, name string) string {

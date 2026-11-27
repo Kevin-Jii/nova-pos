@@ -131,10 +131,10 @@ func (r *MySQLRepository) UpdateManagedRole(ctx context.Context, actor Managemen
 			return e
 		}
 		if isBuiltInSuperAdmin(before.Code, before.BuiltIn) && dataScope != DataScopeTenant {
-			return gerror.NewCode(consts.CodeForbidden, "不能修改内置超级管理员的数据范围")
+			return fail(consts.CodeForbidden, "不能修改内置超级管理员的数据范围")
 		}
 		if isBuiltInStoreAdmin(before.Code, before.BuiltIn) && dataScope != DataScopeAssignedStores {
-			return gerror.NewCode(consts.CodeForbidden, "不能修改内置门店管理员的数据范围")
+			return fail(consts.CodeForbidden, "不能修改内置门店管理员的数据范围")
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE roles SET name=?,data_scope=? WHERE tenant_id=? AND id=?", name, dataScope, tenantID, roleID); e != nil {
 			return managementWriteError(e, "更新受管角色")
@@ -163,10 +163,10 @@ func (r *MySQLRepository) SetManagedRoleStatus(ctx context.Context, actor Manage
 			return e
 		}
 		if isBuiltInSuperAdmin(before.Code, before.BuiltIn) && status == 2 {
-			return gerror.NewCode(consts.CodeForbidden, "不能停用内置超级管理员角色")
+			return fail(consts.CodeForbidden, "不能停用内置超级管理员角色")
 		}
 		if isBuiltInStoreAdmin(before.Code, before.BuiltIn) && status == 2 {
-			return gerror.NewCode(consts.CodeForbidden, "不能停用内置门店管理员角色")
+			return fail(consts.CodeForbidden, "不能停用内置门店管理员角色")
 		}
 		if before.Status == status {
 			return insertRoleAudit(ctx, tx, tenantID, actor, "role.status.changed", roleID, requestID, before, before)
@@ -196,7 +196,7 @@ func (r *MySQLRepository) ReplaceManagedRoleGrants(ctx context.Context, actor Ma
 			return e
 		}
 		if isBuiltInSuperAdmin(before.Code, before.BuiltIn) {
-			return gerror.NewCode(consts.CodeForbidden, "不能修改内置超级管理员的权限")
+			return fail(consts.CodeForbidden, "不能修改内置超级管理员的权限")
 		}
 		if e = validatePermissionIDs(ctx, tx, permissionIDs); e != nil {
 			return e
@@ -253,7 +253,7 @@ func (r *MySQLRepository) AddManagedRoleMember(ctx context.Context, actor Manage
 			return e
 		}
 		if role.Status != 1 {
-			return gerror.NewCode(consts.CodeConflict, "不能向已停用角色添加成员")
+			return fail(consts.CodeConflict, "不能向已停用角色添加成员")
 		}
 		if e = requireActiveTenantUser(ctx, tx, tenantID, userID); e != nil {
 			return e
@@ -292,7 +292,7 @@ func (r *MySQLRepository) RemoveManagedRoleMember(ctx context.Context, actor Man
 			return gerror.Wrap(e, "检查角色成员")
 		}
 		if existing.UserID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到角色成员")
+			return fail(consts.CodeNotFound, "未找到角色成员")
 		}
 		if isBuiltInSuperAdmin(role.Code, role.BuiltIn) {
 			var count struct{ Total int }
@@ -304,7 +304,7 @@ func (r *MySQLRepository) RemoveManagedRoleMember(ctx context.Context, actor Man
 				return gerror.Wrap(e, "锁定角色成员")
 			}
 			if member.Status == 1 && count.Total <= 1 {
-				return gerror.NewCode(consts.CodeForbidden, "不能移出最后一个超级管理员")
+				return fail(consts.CodeForbidden, "不能移出最后一个超级管理员")
 			}
 		}
 		if _, e = tx.Ctx(ctx).Exec("DELETE FROM user_roles WHERE tenant_id=? AND role_id=? AND user_id=?", tenantID, roleID, userID); e != nil {
@@ -365,7 +365,7 @@ func lockManagedRole(ctx context.Context, tx gdb.TX, tenantID, roleID string) (r
 	}
 	err := tx.Ctx(ctx).GetScan(&row, "SELECT code,name,data_scope,built_in,status FROM roles WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, roleID)
 	if errors.Is(err, sql.ErrNoRows) || row.Code == "" {
-		return roleAuditData{}, gerror.NewCode(consts.CodeNotFound)
+		return roleAuditData{}, fail(consts.CodeNotFound)
 	}
 	if err != nil {
 		return roleAuditData{}, gerror.Wrap(err, "锁定受管角色")
@@ -377,7 +377,7 @@ func requireManagedRoleExists(ctx context.Context, tenantID, roleID string) erro
 	var row struct{ ID string }
 	err := g.DB().GetScan(ctx, &row, "SELECT id FROM roles WHERE tenant_id=? AND id=?", tenantID, roleID)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-		return gerror.NewCode(consts.CodeNotFound)
+		return fail(consts.CodeNotFound)
 	}
 	if err != nil {
 		return gerror.Wrap(err, "校验受管角色")
@@ -392,13 +392,13 @@ func requireActiveTenantUser(ctx context.Context, tx gdb.TX, tenantID, userID st
 	}
 	err := tx.Ctx(ctx).GetScan(&row, "SELECT id,status FROM users WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, userID)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-		return gerror.NewCode(consts.CodeNotFound, "未找到员工")
+		return fail(consts.CodeNotFound, "未找到员工")
 	}
 	if err != nil {
 		return gerror.Wrap(err, "校验角色成员")
 	}
 	if row.Status != 1 {
-		return gerror.NewCode(consts.CodeConflict, "只能将已启用员工加入角色")
+		return fail(consts.CodeConflict, "只能将已启用员工加入角色")
 	}
 	return nil
 }
@@ -468,7 +468,7 @@ func validatePermissionIDs(ctx context.Context, tx gdb.TX, ids []string) error {
 		var row struct{ ID string }
 		err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM permissions WHERE id=? FOR UPDATE", id)
 		if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到权限")
+			return fail(consts.CodeNotFound, "未找到权限")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "校验角色权限")
@@ -483,7 +483,7 @@ func resolveRoleMenuIDs(ctx context.Context, tx gdb.TX, permissionIDs, menuIDs [
 			var row struct{ ID string }
 			err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM menus WHERE id=? FOR UPDATE", id)
 			if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-				return nil, gerror.NewCode(consts.CodeNotFound, "未找到菜单")
+				return nil, fail(consts.CodeNotFound, "未找到菜单")
 			}
 			if err != nil {
 				return nil, gerror.Wrap(err, "校验角色菜单")

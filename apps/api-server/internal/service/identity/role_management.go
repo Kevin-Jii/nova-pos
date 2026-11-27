@@ -98,7 +98,7 @@ func (s *RoleManagementService) ListRoles(ctx context.Context, actor ManagementA
 	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	if utf8.RuneCountInString(in.Keyword) > 128 || (in.Status != 0 && in.Status != 1 && in.Status != 2) {
-		return model.ManagedRolePage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedRolePage{}, fail(consts.CodeInvalidRequest)
 	}
 	if in.Page == 0 {
 		in.Page = 1
@@ -107,7 +107,7 @@ func (s *RoleManagementService) ListRoles(ctx context.Context, actor ManagementA
 		in.PageSize = 20
 	}
 	if in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
-		return model.ManagedRolePage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedRolePage{}, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ListManagedRoleDetails(ctx, actor.TenantID, in)
 }
@@ -130,7 +130,7 @@ func (s *RoleManagementService) CreateRole(ctx context.Context, actor Management
 	}
 	in.Code, in.Name, in.DataScope, in.RequestID = strings.TrimSpace(in.Code), strings.TrimSpace(in.Name), strings.TrimSpace(in.DataScope), strings.TrimSpace(in.RequestID)
 	if !validRoleCode(in.Code) || !validText(in.Name, 1, 128) || !validDataScope(in.DataScope) || !validRequestID(in.RequestID) || !validGrantIDList(in.PermissionIDs) || !validGrantIDList(in.MenuIDs) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if err := s.assertAssignableScope(auth, in.DataScope); err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (s *RoleManagementService) UpdateRole(ctx context.Context, actor Management
 	}
 	in.Name, in.DataScope, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.DataScope), strings.TrimSpace(in.RequestID)
 	if !validManagedID(roleID) || !validText(in.Name, 1, 128) || !validDataScope(in.DataScope) || !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	role, err := s.loadRole(ctx, actor.TenantID, roleID)
 	if err != nil {
@@ -162,10 +162,10 @@ func (s *RoleManagementService) UpdateRole(ctx context.Context, actor Management
 		return nil, err
 	}
 	if isBuiltInSuperAdmin(role.Code, role.BuiltIn) && in.DataScope != DataScopeTenant {
-		return nil, gerror.NewCode(consts.CodeForbidden)
+		return nil, fail(consts.CodeForbidden)
 	}
 	if isBuiltInStoreAdmin(role.Code, role.BuiltIn) && in.DataScope != DataScopeAssignedStores {
-		return nil, gerror.NewCode(consts.CodeForbidden)
+		return nil, fail(consts.CodeForbidden)
 	}
 	return s.repository.UpdateManagedRole(ctx, actor, roleID, in.Name, in.DataScope, in.RequestID)
 }
@@ -177,7 +177,7 @@ func (s *RoleManagementService) SetStatus(ctx context.Context, actor ManagementA
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(roleID) || (status != 1 && status != 2) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	role, err := s.loadRole(ctx, actor.TenantID, roleID)
 	if err != nil {
@@ -196,7 +196,7 @@ func (s *RoleManagementService) ReplaceGrants(ctx context.Context, actor Managem
 	}
 	in.RequestID = strings.TrimSpace(in.RequestID)
 	if !validManagedID(roleID) || !validGrantIDList(in.PermissionIDs) || !validGrantIDList(in.MenuIDs) || !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	role, err := s.loadRole(ctx, actor.TenantID, roleID)
 	if err != nil {
@@ -225,7 +225,7 @@ func (s *RoleManagementService) ListMembers(ctx context.Context, actor Managemen
 	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	if utf8.RuneCountInString(in.Keyword) > 128 {
-		return model.ManagedRoleMemberPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedRoleMemberPage{}, fail(consts.CodeInvalidRequest)
 	}
 	page, pageSize, err := normalizeMemberPage(in)
 	if err != nil {
@@ -249,7 +249,7 @@ func (s *RoleManagementService) ListMemberCandidates(ctx context.Context, actor 
 	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	if utf8.RuneCountInString(in.Keyword) > 128 {
-		return model.ManagedRoleMemberPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedRoleMemberPage{}, fail(consts.CodeInvalidRequest)
 	}
 	page, pageSize, err := normalizeMemberPage(in)
 	if err != nil {
@@ -266,7 +266,7 @@ func (s *RoleManagementService) AddMember(ctx context.Context, actor ManagementA
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(roleID) || !validManagedID(userID) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	role, err := s.loadRole(ctx, actor.TenantID, roleID)
 	if err != nil {
@@ -285,7 +285,7 @@ func (s *RoleManagementService) RemoveMember(ctx context.Context, actor Manageme
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(roleID) || !validManagedID(userID) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	role, err := s.loadRole(ctx, actor.TenantID, roleID)
 	if err != nil {
@@ -328,7 +328,7 @@ func platformRoleAuthorization(actor ManagementActor) Authorization {
 
 func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementActor, permissions ...string) (*Authorization, error) {
 	if actor.TenantID == "" || actor.UserID == "" {
-		return nil, gerror.NewCode(consts.CodeUnauthenticated)
+		return nil, fail(consts.CodeUnauthenticated)
 	}
 	if actor.Platform {
 		authorization := platformRoleAuthorization(actor)
@@ -338,7 +338,7 @@ func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementA
 		}
 		for _, permission := range permissions {
 			if _, ok := granted[permission]; !ok {
-				return nil, gerror.NewCode(consts.CodeForbidden)
+				return nil, fail(consts.CodeForbidden)
 			}
 		}
 		return &authorization, nil
@@ -348,7 +348,7 @@ func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementA
 		return nil, gerror.Wrap(err, "加载角色管理授权")
 	}
 	if !canAdministerRoles(authorization.DataScope) {
-		return nil, gerror.NewCode(consts.CodeForbidden)
+		return nil, fail(consts.CodeForbidden)
 	}
 	granted := make(map[string]struct{}, len(authorization.Permissions))
 	for _, current := range authorization.Permissions {
@@ -356,7 +356,7 @@ func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementA
 	}
 	for _, permission := range permissions {
 		if _, ok := granted[permission]; !ok {
-			return nil, gerror.NewCode(consts.CodeForbidden)
+			return nil, fail(consts.CodeForbidden)
 		}
 	}
 	return &authorization, nil
@@ -364,14 +364,14 @@ func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementA
 
 func (s *RoleManagementService) loadRole(ctx context.Context, tenantID, roleID string) (*model.ManagedRoleDetail, error) {
 	if !validManagedID(roleID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	role, err := s.repository.GetManagedRole(ctx, tenantID, roleID)
 	if err != nil {
 		return nil, err
 	}
 	if role == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return role, nil
 }
@@ -388,20 +388,20 @@ func (s *RoleManagementService) assertRoleMutationsAllowed(auth *Authorization, 
 		return nil
 	}
 	if auth.DataScope != DataScopeTenant {
-		return gerror.NewCode(consts.CodeForbidden, "只有超级管理员可以配置门店管理员和超级管理员")
+		return fail(consts.CodeForbidden, "只有超级管理员可以配置门店管理员和超级管理员")
 	}
 	if isBuiltInSuperAdmin(role.Code, role.BuiltIn) && (mutation == mutationDisable || mutation == mutationGrants) {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	if isBuiltInStoreAdmin(role.Code, role.BuiltIn) && mutation == mutationDisable {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	return nil
 }
 
 func (s *RoleManagementService) assertAssignableScope(auth *Authorization, dataScope string) error {
 	if auth.DataScope != DataScopeTenant && dataScope == DataScopeTenant {
-		return gerror.NewCode(consts.CodeForbidden, "门店管理员不能分配全租户数据范围")
+		return fail(consts.CodeForbidden, "门店管理员不能分配全租户数据范围")
 	}
 	return nil
 }
@@ -417,7 +417,7 @@ func (s *RoleManagementService) assertAssignableGrants(ctx context.Context, auth
 	allowedPerms := permissionIDsForCodes(tree, auth.Permissions)
 	allowedMenus := menuIDsForCodes(tree, auth.Permissions)
 	if !containsOnlyAllowedOrExisting(permissionIDs, allowedPerms, existingPermissionIDs) || !containsOnlyAllowedOrExisting(menuIDs, allowedMenus, existingMenuIDs) {
-		return gerror.NewCode(consts.CodeForbidden, "只能把已拥有的权限分配给下级角色")
+		return fail(consts.CodeForbidden, "只能把已拥有的权限分配给下级角色")
 	}
 	return nil
 }
@@ -488,7 +488,7 @@ func normalizeMemberPage(in ListRoleMembersInput) (int, int, error) {
 		pageSize = 20
 	}
 	if page < 1 || pageSize < 1 || pageSize > 100 {
-		return 0, 0, gerror.NewCode(consts.CodeInvalidRequest)
+		return 0, 0, fail(consts.CodeInvalidRequest)
 	}
 	return page, pageSize, nil
 }

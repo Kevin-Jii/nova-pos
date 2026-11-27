@@ -7,8 +7,6 @@ import (
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
-
-	"github.com/gogf/gf/v2/errors/gerror"
 )
 
 // CashPayInput 是桌台结账里的现金收款。RequestID 与下单使用同一把幂等键，操作名不同，因此不会互相覆盖。
@@ -51,19 +49,19 @@ func (s *Service) CheckoutTable(ctx context.Context, actor Actor, storeID, reque
 		in.Items = []CreateOrderItemInput{}
 	}
 	if requestID == "" || utf8.RuneCountInString(requestID) > 128 || (in.OrderType != model.OrderTypeDineIn && in.OrderType != model.OrderTypeTakeaway) || in.SessionID == "" || utf8.RuneCountInString(in.SessionID) > 26 {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeInvalidRequest, "桌台结账的请求标识、就餐方式或会话无效")
+		return model.TableCheckoutResult{}, fail(consts.CodeInvalidRequest, "桌台结账的请求标识、就餐方式或会话无效")
 	}
 	if len(in.Items) == 0 && in.ActiveOrderID == "" {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeInvalidRequest, "请先添加商品")
+		return model.TableCheckoutResult{}, fail(consts.CodeInvalidRequest, "请先添加商品")
 	}
 	if len(in.Items) > 0 && in.PublicationID == "" {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeInvalidRequest, "请确认门店已发布菜单")
+		return model.TableCheckoutResult{}, fail(consts.CodeInvalidRequest, "请确认门店已发布菜单")
 	}
 	if in.Pay && in.ShiftID == "" {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeInvalidRequest, "请先开班")
+		return model.TableCheckoutResult{}, fail(consts.CodeInvalidRequest, "请先开班")
 	}
 	if in.Pay && payer == nil {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeInternal)
+		return model.TableCheckoutResult{}, fail(consts.CodeInternal)
 	}
 	if err := s.authorizeCheckout(ctx, actor, storeID, in); err != nil {
 		return model.TableCheckoutResult{}, err
@@ -96,14 +94,14 @@ func (s *Service) CheckoutTable(ctx context.Context, actor Actor, storeID, reque
 		}
 	}
 	if detail.Status == model.OrderStatusCanceled {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeConflict, "订单当前不可结账")
+		return model.TableCheckoutResult{}, fail(consts.CodeConflict, "订单当前不可结账")
 	}
 	result := model.TableCheckoutResult{Order: model.TableCheckoutOrder{ID: detail.ID, TotalAmount: detail.TotalAmount, Status: detail.Status}}
 	if !in.Pay {
 		return result, nil
 	}
 	if detail.TotalAmount <= 0 || in.ReceivedAmount < detail.TotalAmount {
-		return model.TableCheckoutResult{}, gerror.NewCode(consts.CodeInvalidRequest, "实收金额不能少于订单金额")
+		return model.TableCheckoutResult{}, fail(consts.CodeInvalidRequest, "实收金额不能少于订单金额")
 	}
 	payment, err := payer.PayCash(ctx, actor, storeID, CashPayInput{OrderID: orderID, ShiftID: in.ShiftID, RequestID: requestID, Amount: detail.TotalAmount, ReceivedAmount: in.ReceivedAmount})
 	if err != nil {

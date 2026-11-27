@@ -9,7 +9,6 @@ import (
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 )
 
@@ -110,7 +109,7 @@ func (c *ProtectedControllerV1) currentIdentity(
 		return nil, nil, identity.Authorization{}, err
 	}
 	if c.authorization == nil {
-		return nil, nil, identity.Authorization{}, gerror.NewCode(consts.CodeInternal)
+		return nil, nil, identity.Authorization{}, fail(consts.CodeInternal)
 	}
 	user, err := c.authentication.CurrentUser(ctx, claims)
 	if err != nil {
@@ -121,7 +120,7 @@ func (c *ProtectedControllerV1) currentIdentity(
 		return nil, nil, identity.Authorization{}, err
 	}
 	if claims.StoreID != "" && !containsStore(authorization.Stores, claims.StoreID) {
-		return nil, nil, identity.Authorization{}, gerror.NewCode(consts.CodeForbidden)
+		return nil, nil, identity.Authorization{}, fail(consts.CodeForbidden)
 	}
 	return claims, user, authorization, nil
 }
@@ -157,7 +156,7 @@ func menuResponses(menus []*model.MenuNode) []*v1.MenuNode {
 func verifiedClaims(ctx context.Context) (*identity.AccessClaims, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
-		return nil, gerror.NewCode(consts.CodeUnauthenticated)
+		return nil, fail(consts.CodeUnauthenticated)
 	}
 	return claims, nil
 }

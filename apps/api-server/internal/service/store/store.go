@@ -69,7 +69,7 @@ func (s *Service) GetStoreSettings(ctx context.Context, actor Actor, storeID str
 		return nil, preserveCode(err, "查询门店设置")
 	}
 	if store == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到门店")
+		return nil, fail(consts.CodeNotFound, "未找到门店")
 	}
 	return store, nil
 }
@@ -93,7 +93,7 @@ func (s *Service) UpdateStoreSettings(ctx context.Context, actor Actor, storeID 
 		return nil, preserveCode(err, "更新门店设置")
 	}
 	if updated == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到门店")
+		return nil, fail(consts.CodeNotFound, "未找到门店")
 	}
 	return updated, nil
 }
@@ -104,24 +104,24 @@ func (s *Service) SetStoreStatus(ctx context.Context, actor Actor, storeID strin
 	}
 	requestID = strings.TrimSpace(requestID)
 	if (status != model.StoreActive && status != model.StoreDisabled) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	updated, err := s.repository.SetStoreStatus(ctx, actor.TenantID, storeID, actor.UserID, status, requestID)
 	if err != nil {
 		return nil, preserveCode(err, "更新门店状态")
 	}
 	if updated == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到门店")
+		return nil, fail(consts.CodeNotFound, "未找到门店")
 	}
 	return updated, nil
 }
 
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	if actor.TenantID == "" || actor.UserID == "" {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+		return fail(consts.CodeUnauthenticated)
 	}
 	if actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
-		return gerror.NewCode(consts.CodeForbidden, "必须先选择要维护的门店")
+		return fail(consts.CodeForbidden, "必须先选择要维护的门店")
 	}
 	a, err := s.authorization.GetAuthorization(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 		}
 	}
 	if !storeOK || !permissionOK {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	return nil
 }
@@ -149,7 +149,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff, start, end, requestID string, err error) {
 	name, requestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.RequestID)
 	if !validText(name, 1, 128) || !validRequestID(requestID) {
-		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest)
+		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest)
 	}
 	timezone, err = normalizeTimezone(in.Timezone)
 	if err != nil {
@@ -157,15 +157,15 @@ func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff
 	}
 	cutoff, err = normalizeClock(in.BusinessDayCutoff, defaultBusinessDayCutoff)
 	if err != nil {
-		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业日切换时间无效")
+		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业日切换时间无效")
 	}
 	start, err = normalizeClock(in.BusinessHoursStart, defaultBusinessHoursOpen)
 	if err != nil {
-		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业开始时间无效")
+		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业开始时间无效")
 	}
 	end, err = normalizeClock(in.BusinessHoursEnd, defaultBusinessHoursClose)
 	if err != nil {
-		return "", "", "", "", "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业结束时间无效")
+		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业结束时间无效")
 	}
 	return name, timezone, cutoff, start, end, requestID, nil
 }
@@ -176,7 +176,7 @@ func normalizeTimezone(value string) (string, error) {
 		value = defaultStoreTimezone
 	}
 	if _, err := time.LoadLocation(value); err != nil {
-		return "", gerror.NewCode(consts.CodeInvalidRequest, "时区无效")
+		return "", fail(consts.CodeInvalidRequest, "时区无效")
 	}
 	return value, nil
 }
@@ -191,7 +191,7 @@ func normalizeClock(value, fallback string) (string, error) {
 			return parsed.Format("15:04:05"), nil
 		}
 	}
-	return "", gerror.NewCode(consts.CodeInvalidRequest, "时间格式无效")
+	return "", fail(consts.CodeInvalidRequest, "时间格式无效")
 }
 
 func validText(value string, min, max int) bool {

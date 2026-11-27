@@ -811,14 +811,14 @@ func catalogUpdateError(result rowsAffectedResult, err error, operation string) 
 		return catalogWriteError(err, operation)
 	}
 	if result == nil {
-		return gerror.NewCode(consts.CodeInternal, operation)
+		return fail(consts.CodeInternal, operation)
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {
 		return gerror.Wrap(err, operation)
 	}
 	if rows == 0 {
-		return gerror.NewCode(consts.CodeNotFound)
+		return fail(consts.CodeNotFound)
 	}
 	return nil
 }

@@ -9,7 +9,6 @@ import (
 	catalogService "api-server/internal/service/catalog"
 	appMiddleware "api-server/internal/service/middleware"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 )
 
@@ -353,11 +352,11 @@ func (c *ControllerV1) GetLatestPublishedMenu(ctx context.Context, req *v1.GetLa
 func (c *ControllerV1) selectedActor(ctx context.Context) (catalogService.Actor, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok {
-		return catalogService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return catalogService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	tenant, ok := appMiddleware.TargetTenantFromContext(ctx)
 	if !ok || tenant.ID == "" || tenant.Status != 1 {
-		return catalogService.Actor{}, gerror.NewCode(consts.CodeForbidden, "未建立可信目标租户上下文")
+		return catalogService.Actor{}, fail(consts.CodeForbidden, "未建立可信目标租户上下文")
 	}
 	request := g.RequestFromCtx(ctx)
 	storeID := request.GetRouter("storeId").String()

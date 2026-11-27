@@ -9,7 +9,6 @@ import (
 	financeService "api-server/internal/service/finance"
 	appMiddleware "api-server/internal/service/middleware"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
@@ -83,7 +82,7 @@ func (c *ControllerV1) GetCurrentShift(ctx context.Context, req *v1.GetCurrentSh
 		return nil, err
 	}
 	if value == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "当前没有开放班次")
+		return nil, fail(consts.CodeNotFound, "当前没有开放班次")
 	}
 	response := v1.GetCurrentShiftRes(*value)
 	return &response, nil
@@ -99,7 +98,7 @@ func (c *ControllerV1) GetMyCurrentShift(ctx context.Context, _ *v1.GetMyCurrent
 		return nil, err
 	}
 	if value == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "当前没有开放班次")
+		return nil, fail(consts.CodeNotFound, "当前没有开放班次")
 	}
 	response := v1.GetMyCurrentShiftRes(*value)
 	return &response, nil
@@ -242,7 +241,7 @@ func (c *ControllerV1) DecideCashRefund(ctx context.Context, req *v1.DecideCashR
 		return nil, err
 	}
 	if req.Approve == nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "approve 不能为空")
+		return nil, fail(consts.CodeInvalidRequest, "approve 不能为空")
 	}
 	result, err := c.service.DecideCashRefund(ctx, actor, req.StoreID, req.RefundID, financeService.DecideCashRefundInput{
 		Approve: *req.Approve, RejectionReason: req.RejectionReason, RequestID: req.IdempotencyKey,
@@ -273,14 +272,14 @@ func selectedActor(ctx context.Context) (financeService.Actor, error) {
 		return financeService.Actor{}, err
 	}
 	if actor.StoreID == "" {
-		return financeService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
+		return financeService.Actor{}, fail(consts.CodeForbidden, "必须先选择门店")
 	}
 	return actor, nil
 }
 func sessionActor(ctx context.Context) (financeService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok || claims.TenantID == "" || claims.UserID == "" {
-		return financeService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return financeService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	return financeService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

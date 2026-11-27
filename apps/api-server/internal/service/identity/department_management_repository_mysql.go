@@ -193,7 +193,7 @@ func lockManagedDepartment(ctx context.Context, tx gdb.TX, tenantID, departmentI
 	var row managedDepartmentRow
 	err := tx.Ctx(ctx).GetScan(&row, "SELECT id,COALESCE(parent_id,'') parent_id,code,name,sort_order,status,COALESCE(remark,'') remark,created_at,updated_at FROM departments WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, departmentID)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-		return model.ManagedDepartment{}, gerror.NewCode(consts.CodeNotFound, "部门不存在")
+		return model.ManagedDepartment{}, fail(consts.CodeNotFound, "部门不存在")
 	}
 	if err != nil {
 		return model.ManagedDepartment{}, gerror.Wrap(err, "锁定组织部门")

@@ -176,7 +176,7 @@ func (r *MySQLRepository) SetManagedUserStatus(ctx context.Context, tenantID, ac
 				return e
 			}
 			if protected {
-				return gerror.NewCode(consts.CodeForbidden, "不能禁用内置超级管理员")
+				return fail(consts.CodeForbidden, "不能禁用内置超级管理员")
 			}
 		}
 		if _, e = tx.Ctx(ctx).Exec("UPDATE users SET status=?,token_version=token_version+1 WHERE tenant_id=? AND id=?", status, tenantID, userID); e != nil {
@@ -242,7 +242,7 @@ func (r *MySQLRepository) ReplaceManagedUserRoles(ctx context.Context, tenantID,
 				keeps = keeps || row.ID != ""
 			}
 			if !keeps {
-				return gerror.NewCode(consts.CodeForbidden, "不能移除内置超级管理员角色")
+				return fail(consts.CodeForbidden, "不能移除内置超级管理员角色")
 			}
 		}
 		if sameIDs(before, roleIDs) {
@@ -333,7 +333,7 @@ func lockManagedUser(ctx context.Context, tx gdb.TX, tenantID, userID string) (u
 	}
 	err := tx.Ctx(ctx).GetScan(&row, "SELECT u.username,u.display_name,COALESCE(u.phone,'') phone,u.status,COALESCE(u.department_id,'') department_id FROM users u WHERE u.tenant_id=? AND u.id=? FOR UPDATE", tenantID, userID)
 	if errors.Is(err, sql.ErrNoRows) || row.Username == "" {
-		return userAuditData{}, gerror.NewCode(consts.CodeNotFound)
+		return userAuditData{}, fail(consts.CodeNotFound)
 	}
 	if err != nil {
 		return userAuditData{}, gerror.Wrap(err, "锁定受管用户")
@@ -354,10 +354,10 @@ func validateUserDepartmentID(ctx context.Context, tx gdb.TX, tenantID, departme
 		return gerror.Wrap(err, "校验员工部门")
 	}
 	if row.ID == "" {
-		return gerror.NewCode(consts.CodeNotFound, "部门不存在或不属于当前餐厅")
+		return fail(consts.CodeNotFound, "部门不存在或不属于当前餐厅")
 	}
 	if row.Status != DepartmentStatusEnabled && departmentID != currentID {
-		return gerror.NewCode(consts.CodeConflict, "不能将员工归属到已停用的部门")
+		return fail(consts.CodeConflict, "不能将员工归属到已停用的部门")
 	}
 	return nil
 }
@@ -369,7 +369,7 @@ func rejectSuperAdminAssignment(ctx context.Context, tx gdb.TX, tenantID string,
 			return gerror.Wrap(err, "检查受保护角色分配")
 		}
 		if row.ID != "" {
-			return gerror.NewCode(consts.CodeForbidden, "不能分配内置超级管理员角色")
+			return fail(consts.CodeForbidden, "不能分配内置超级管理员角色")
 		}
 	}
 	return nil
@@ -379,7 +379,7 @@ func validateRoleIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []stri
 		var row struct{ ID string }
 		err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM roles WHERE tenant_id=? AND id=? AND status=1 FOR UPDATE", tenantID, id)
 		if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到角色")
+			return fail(consts.CodeNotFound, "未找到角色")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "校验受管用户角色")
@@ -392,7 +392,7 @@ func validateStoreIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []str
 		var row struct{ ID string }
 		err := tx.Ctx(ctx).GetScan(&row, "SELECT id FROM stores WHERE tenant_id=? AND id=? AND status=1 FOR UPDATE", tenantID, id)
 		if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到门店")
+			return fail(consts.CodeNotFound, "未找到门店")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "校验受管用户门店")

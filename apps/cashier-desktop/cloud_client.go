@@ -99,20 +99,33 @@ type myMenusDTO struct {
 type APIError struct {
 	Status    int    `json:"status"`
 	Code      int    `json:"code"`
+	Module    string `json:"module,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 	Message   string `json:"message"`
+	Analysis  string `json:"analysis,omitempty"`
 	RequestID string `json:"requestId"`
 }
 
 func (e *APIError) Error() string {
-	if e.RequestID != "" {
-		return fmt.Sprintf("云端 API 错误（代码 %d，HTTP %d，请求 %s）：%s", e.Code, e.Status, e.RequestID, e.Message)
+	text := e.Analysis
+	if text == "" {
+		text = e.Message
 	}
-	return fmt.Sprintf("云端 API 错误（HTTP %d）：%s", e.Status, e.Message)
+	if text == "" {
+		text = "操作失败，请稍后重试"
+	}
+	if e.Code != 0 {
+		return fmt.Sprintf("%s（%d）", text, e.Code)
+	}
+	return text
 }
 
 type apiEnvelope struct {
 	Code      *int            `json:"code"`
 	Message   string          `json:"message"`
+	Analysis  string          `json:"analysis"`
+	Module    string          `json:"module"`
+	Reason    string          `json:"reason"`
 	Data      json.RawMessage `json:"data"`
 	RequestID string          `json:"requestId"`
 }
@@ -397,7 +410,7 @@ func (c *CloudClient) request(ctx context.Context, method, path string, body any
 		return fmt.Errorf("云端 API 返回的响应结构无效（HTTP %d）", resp.StatusCode)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || *env.Code != 0 {
-		return &APIError{Status: resp.StatusCode, Code: *env.Code, Message: env.Message, RequestID: env.RequestID}
+		return &APIError{Status: resp.StatusCode, Code: *env.Code, Module: env.Module, Reason: env.Reason, Message: env.Message, Analysis: env.Analysis, RequestID: env.RequestID}
 	}
 	if out != nil {
 		if err = json.Unmarshal(env.Data, out); err != nil {

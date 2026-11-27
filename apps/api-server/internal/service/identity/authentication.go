@@ -17,7 +17,7 @@ const (
 	dummyLoginPasswordHash = "$2a$12$fpmItMvkDkSkiDIO525PZ.eleLePdz7pJs8ABpd4e1MzdFpgXjRSi"
 )
 
-var ErrInvalidCredentials = gerror.NewCode(consts.CodeUnauthenticated)
+var ErrInvalidCredentials = fail(consts.CodeUnauthenticated)
 
 type IdentityRepository interface {
 	FindUsersByUsername(ctx context.Context, username string) ([]model.UserIdentity, error)
@@ -197,14 +197,14 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 	}
 	if claims.StoreID != "" {
 		if s.authorization == nil {
-			return nil, gerror.NewCode(consts.CodeInternal)
+			return nil, fail(consts.CodeInternal)
 		}
 		allowed, err := s.authorization.CanAccessStore(ctx, claims.TenantID, claims.UserID, claims.StoreID)
 		if err != nil {
 			return nil, err
 		}
 		if !allowed {
-			return nil, gerror.NewCode(consts.CodeForbidden)
+			return nil, fail(consts.CodeForbidden)
 		}
 	}
 	return claims, nil
@@ -244,7 +244,7 @@ func (s *AuthenticationService) IssueStoreAccessToken(
 	storeID string,
 ) (StoreAccessToken, error) {
 	if claims == nil || storeID == "" || s.authorization == nil {
-		return StoreAccessToken{}, gerror.NewCode(consts.CodeForbidden)
+		return StoreAccessToken{}, fail(consts.CodeForbidden)
 	}
 	user, err := s.CurrentUser(ctx, claims)
 	if err != nil {
@@ -264,7 +264,7 @@ func (s *AuthenticationService) IssueStoreAccessToken(
 		return StoreAccessToken{}, err
 	}
 	if !allowed {
-		return StoreAccessToken{}, gerror.NewCode(consts.CodeForbidden)
+		return StoreAccessToken{}, fail(consts.CodeForbidden)
 	}
 	now := s.now()
 	accessToken, err := s.tokens.IssueAccessToken(

@@ -7,7 +7,6 @@ import (
 	"api-server/internal/consts"
 	diningService "api-server/internal/service/dining"
 	appMiddleware "api-server/internal/service/middleware"
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 )
 
@@ -84,11 +83,11 @@ func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq
 func (c *ControllerV1) selectedActor(ctx context.Context) (diningService.Actor, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok {
-		return diningService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return diningService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	tenant, ok := appMiddleware.TargetTenantFromContext(ctx)
 	if !ok || tenant.ID == "" || tenant.Status != 1 {
-		return diningService.Actor{}, gerror.NewCode(consts.CodeForbidden, "未建立可信目标租户上下文")
+		return diningService.Actor{}, fail(consts.CodeForbidden, "未建立可信目标租户上下文")
 	}
 	storeID := g.RequestFromCtx(ctx).GetRouter("storeId").String()
 	store, err := c.management.ResolveActiveStore(ctx, tenant.ID, storeID)

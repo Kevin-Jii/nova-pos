@@ -168,7 +168,7 @@ func (s *Service) CreateDrawer(ctx context.Context, actor Actor, storeID string,
 	}
 	in.Name, in.DeviceID, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.DeviceID), strings.TrimSpace(in.RequestID)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 128 || utf8.RuneCountInString(in.DeviceID) > 128 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "钱箱字段和 requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "钱箱字段和 requestId 必须符合限制")
 	}
 	now := s.now().UTC()
 	value := model.CashDrawer{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, Name: in.Name, DeviceID: in.DeviceID, Status: model.CashDrawerActive, CreatedAt: now, UpdatedAt: now}
@@ -183,7 +183,7 @@ func (s *Service) UpdateDrawer(ctx context.Context, actor Actor, storeID, drawer
 	}
 	in.Name, in.DeviceID, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.DeviceID), strings.TrimSpace(in.RequestID)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 128 || utf8.RuneCountInString(in.DeviceID) > 128 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "钱箱字段和 requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "钱箱字段和 requestId 必须符合限制")
 	}
 	value, err := s.repository.UpdateDrawer(ctx, actor.TenantID, storeID, drawerID, in.Name, in.DeviceID, actor.UserID, actor.PlatformAdminID, in.RequestID)
 	if err != nil {
@@ -197,7 +197,7 @@ func (s *Service) SetDrawerStatus(ctx context.Context, actor Actor, storeID, dra
 	}
 	requestID = strings.TrimSpace(requestID)
 	if requestID == "" || utf8.RuneCountInString(requestID) > 128 || (status != model.CashDrawerActive && status != model.CashDrawerDisabled) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "钱箱状态和 requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "钱箱状态和 requestId 必须符合限制")
 	}
 	value, err := s.repository.SetDrawerStatus(ctx, actor.TenantID, storeID, drawerID, actor.UserID, actor.PlatformAdminID, status, requestID)
 	if err != nil {
@@ -211,7 +211,7 @@ func (s *Service) SetDefaultDrawer(ctx context.Context, actor Actor, storeID, dr
 	}
 	requestID = strings.TrimSpace(requestID)
 	if requestID == "" || utf8.RuneCountInString(requestID) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "requestId 必须符合限制")
 	}
 	value, err := s.repository.SetDefaultDrawer(ctx, actor.TenantID, storeID, drawerID, actor.UserID, actor.PlatformAdminID, requestID)
 	if err != nil {
@@ -234,7 +234,7 @@ func (s *Service) GetCurrentShift(ctx context.Context, actor Actor, storeID stri
 }
 func (s *Service) GetMyCurrentShift(ctx context.Context, actor Actor) (*model.Shift, error) {
 	if actor.TenantID == "" || actor.UserID == "" {
-		return nil, gerror.NewCode(consts.CodeUnauthenticated)
+		return nil, fail(consts.CodeUnauthenticated)
 	}
 	if actor.PlatformAdminID != "" {
 		return nil, nil
@@ -263,7 +263,7 @@ func (s *Service) OpenShift(ctx context.Context, actor Actor, storeID string, in
 	}
 	in.DrawerID, in.Note, in.RequestID = strings.TrimSpace(in.DrawerID), strings.TrimSpace(in.Note), strings.TrimSpace(in.RequestID)
 	if in.DrawerID == "" || utf8.RuneCountInString(in.DrawerID) > 26 || in.OpeningFloatAmount < 0 || utf8.RuneCountInString(in.Note) > 500 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "drawerId、openingFloatAmount、备注和 requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "drawerId、openingFloatAmount、备注和 requestId 必须符合限制")
 	}
 	if existing, err := s.repository.GetCurrentOpenShift(ctx, actor.TenantID, storeID, actor.UserID); err != nil {
 		return nil, preserveCode(err, "查询当前班次")
@@ -283,7 +283,7 @@ func (s *Service) CloseShift(ctx context.Context, actor Actor, storeID, shiftID 
 	}
 	shiftID, in.Note, in.RequestID = strings.TrimSpace(shiftID), strings.TrimSpace(in.Note), strings.TrimSpace(in.RequestID)
 	if shiftID == "" || utf8.RuneCountInString(shiftID) > 26 || in.ActualCashAmount < 0 || utf8.RuneCountInString(in.Note) > 500 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "shiftId、actualCashAmount、备注和 requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "shiftId、actualCashAmount、备注和 requestId 必须符合限制")
 	}
 	value, err := s.repository.CloseShift(ctx, actor.TenantID, storeID, shiftID, actor.UserID, actor.PlatformAdminID, in.ActualCashAmount, in.Note, in.RequestID, s.now().UTC())
 	if err != nil {
@@ -301,17 +301,17 @@ func (s *Service) ListHandoverCandidates(ctx context.Context, actor Actor, store
 	}
 	shiftID = strings.TrimSpace(shiftID)
 	if shiftID == "" || utf8.RuneCountInString(shiftID) > 26 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "shiftId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "shiftId 必须符合限制")
 	}
 	detail, err := s.repository.GetShift(ctx, actor.TenantID, storeID, shiftID)
 	if err != nil {
 		return nil, preserveCode(err, "查询班次")
 	}
 	if detail == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到班次")
+		return nil, fail(consts.CodeNotFound, "未找到班次")
 	}
 	if detail.Status != model.ShiftStatusOpen {
-		return nil, gerror.NewCode(consts.CodeConflict, "班次未处于开启状态")
+		return nil, fail(consts.CodeConflict, "班次未处于开启状态")
 	}
 	users, err := s.authorization.ListActiveUsers(ctx, actor.TenantID)
 	if err != nil {
@@ -355,45 +355,45 @@ func (s *Service) HandoverShift(ctx context.Context, actor Actor, storeID, shift
 		return nil, err
 	}
 	if actor.PlatformAdminID != "" || actor.UserID == "" {
-		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return nil, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	shiftID, in.SuccessorUserID, in.Note, in.RequestID = strings.TrimSpace(shiftID), strings.TrimSpace(in.SuccessorUserID), strings.TrimSpace(in.Note), strings.TrimSpace(in.RequestID)
 	if shiftID == "" || utf8.RuneCountInString(shiftID) > 26 || in.SuccessorUserID == "" || utf8.RuneCountInString(in.SuccessorUserID) > 26 || in.ActualCashAmount < 0 || utf8.RuneCountInString(in.Note) > 500 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "shiftId、successorUserId、actualCashAmount、备注和 requestId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "shiftId、successorUserId、actualCashAmount、备注和 requestId 必须符合限制")
 	}
 	if in.SuccessorUserID == actor.UserID {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "不能交班给自己")
+		return nil, fail(consts.CodeInvalidRequest, "不能交班给自己")
 	}
 	successor, err := s.authorization.FindActiveUser(ctx, actor.TenantID, in.SuccessorUserID)
 	if err != nil {
 		return nil, preserveCode(err, "查找接班同事")
 	}
 	if successor == nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "接班同事不可用或没有本门店开班权限")
+		return nil, fail(consts.CodeInvalidRequest, "接班同事不可用或没有本门店开班权限")
 	}
 	authorization, err := s.authorization.GetAuthorization(ctx, actor.TenantID, successor.ID)
 	if err != nil {
 		return nil, preserveCode(err, "加载接班同事授权信息")
 	}
 	if !authorizationHasPermission(authorization, PermissionShiftOpen) || !authorizationHasStore(authorization, storeID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "接班同事不可用或没有本门店开班权限")
+		return nil, fail(consts.CodeInvalidRequest, "接班同事不可用或没有本门店开班权限")
 	}
 	existing, err := s.repository.GetCurrentOpenShiftForUser(ctx, actor.TenantID, successor.ID)
 	if err != nil {
 		return nil, preserveCode(err, "查询接班同事当前班次")
 	}
 	if existing != nil {
-		return nil, gerror.NewCode(consts.CodeConflict, "该同事已有未关闭班次")
+		return nil, fail(consts.CodeConflict, "该同事已有未关闭班次")
 	}
 	detail, err := s.repository.GetShift(ctx, actor.TenantID, storeID, shiftID)
 	if err != nil {
 		return nil, preserveCode(err, "查询班次")
 	}
 	if detail == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到班次")
+		return nil, fail(consts.CodeNotFound, "未找到班次")
 	}
 	if detail.Status != model.ShiftStatusOpen {
-		return nil, gerror.NewCode(consts.CodeConflict, "班次未处于开启状态")
+		return nil, fail(consts.CodeConflict, "班次未处于开启状态")
 	}
 	result, err := s.repository.HandoverShift(ctx, HandoverShiftCommand{
 		TenantID: actor.TenantID, StoreID: storeID, ShiftID: shiftID,
@@ -413,7 +413,7 @@ func (s *Service) CreateCashPayment(ctx context.Context, actor Actor, storeID st
 	}
 	in.OrderID, in.ShiftID, in.RequestID = strings.TrimSpace(in.OrderID), strings.TrimSpace(in.ShiftID), strings.TrimSpace(in.RequestID)
 	if in.OrderID == "" || utf8.RuneCountInString(in.OrderID) > 26 || in.ShiftID == "" || utf8.RuneCountInString(in.ShiftID) > 26 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 || in.Amount <= 0 || in.ReceivedAmount < in.Amount {
-		return model.CashPaymentResult{}, gerror.NewCode(consts.CodeInvalidRequest, "orderId、shiftId、requestId 或现金金额无效")
+		return model.CashPaymentResult{}, fail(consts.CodeInvalidRequest, "orderId、shiftId、requestId 或现金金额无效")
 	}
 	canonical := struct {
 		TenantID        string `json:"tenantId"`
@@ -449,7 +449,7 @@ func (s *Service) ListAuditEvents(ctx context.Context, actor Actor, storeID stri
 	}
 	in.Action, in.ResourceType, in.ResourceID, in.RequestID = strings.TrimSpace(in.Action), strings.TrimSpace(in.ResourceType), strings.TrimSpace(in.ResourceID), strings.TrimSpace(in.RequestID)
 	if utf8.RuneCountInString(in.Action) > 128 || utf8.RuneCountInString(in.ResourceType) > 64 || utf8.RuneCountInString(in.ResourceID) > 64 || utf8.RuneCountInString(in.RequestID) > 128 || in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
-		return model.AuditEventPage{}, gerror.NewCode(consts.CodeInvalidRequest, "审计筛选条件或分页参数无效")
+		return model.AuditEventPage{}, fail(consts.CodeInvalidRequest, "审计筛选条件或分页参数无效")
 	}
 	result, err := s.repository.ListAuditEvents(ctx, actor.TenantID, storeID, in)
 	if err != nil {
@@ -467,7 +467,7 @@ func (s *Service) RequestCashRefund(ctx context.Context, actor Actor, storeID st
 	}
 	in.OrderID, in.PaymentTransactionID, in.Reason, in.RequestID = strings.TrimSpace(in.OrderID), strings.TrimSpace(in.PaymentTransactionID), strings.TrimSpace(in.Reason), strings.TrimSpace(in.RequestID)
 	if !validID(in.OrderID) || !validID(in.PaymentTransactionID) || in.Amount <= 0 || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 500 || !validRequestID(in.RequestID) {
-		return model.CashRefundResult{}, gerror.NewCode(consts.CodeInvalidRequest, "现金退款请求无效")
+		return model.CashRefundResult{}, fail(consts.CodeInvalidRequest, "现金退款请求无效")
 	}
 	digest, err := hashCanonical(struct {
 		TenantID, StoreID, OrderID, PaymentTransactionID string
@@ -492,7 +492,7 @@ func (s *Service) DecideCashRefund(ctx context.Context, actor Actor, storeID, re
 	}
 	refundID, in.RequestID, in.RejectionReason = strings.TrimSpace(refundID), strings.TrimSpace(in.RequestID), strings.TrimSpace(in.RejectionReason)
 	if !validID(refundID) || !validRequestID(in.RequestID) || (!in.Approve && (in.RejectionReason == "" || utf8.RuneCountInString(in.RejectionReason) > 500)) || (in.Approve && in.RejectionReason != "") {
-		return model.CashRefundResult{}, gerror.NewCode(consts.CodeInvalidRequest, "现金退款审批请求无效")
+		return model.CashRefundResult{}, fail(consts.CodeInvalidRequest, "现金退款审批请求无效")
 	}
 	digest, err := hashCanonical(struct {
 		TenantID, StoreID, RefundID string
@@ -516,7 +516,7 @@ func (s *Service) CompleteCashRefund(ctx context.Context, actor Actor, storeID, 
 	}
 	refundID, in.ShiftID, in.RequestID = strings.TrimSpace(refundID), strings.TrimSpace(in.ShiftID), strings.TrimSpace(in.RequestID)
 	if !validID(refundID) || !validID(in.ShiftID) || !validRequestID(in.RequestID) {
-		return model.CashRefundCompletionResult{}, gerror.NewCode(consts.CodeInvalidRequest, "现金退款完成请求无效")
+		return model.CashRefundCompletionResult{}, fail(consts.CodeInvalidRequest, "现金退款完成请求无效")
 	}
 	digest, err := hashCanonical(struct{ TenantID, StoreID, RefundID, ShiftID, ActorID, PlatformActorID string }{actor.TenantID, storeID, refundID, in.ShiftID, actor.UserID, actor.PlatformAdminID})
 	if err != nil {
@@ -552,7 +552,7 @@ func (s *Service) ListShifts(ctx context.Context, actor Actor, storeID string, i
 		in.PageSize = 20
 	}
 	if (in.Status != "" && in.Status != model.ShiftStatusOpen && in.Status != model.ShiftStatusClosed) || in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
-		return model.ShiftPage{}, gerror.NewCode(consts.CodeInvalidRequest, "班次状态或分页参数无效")
+		return model.ShiftPage{}, fail(consts.CodeInvalidRequest, "班次状态或分页参数无效")
 	}
 	result, err := s.repository.ListShifts(ctx, actor.TenantID, storeID, in)
 	if err != nil {
@@ -569,14 +569,14 @@ func (s *Service) GetShift(ctx context.Context, actor Actor, storeID, shiftID st
 	}
 	shiftID = strings.TrimSpace(shiftID)
 	if shiftID == "" || utf8.RuneCountInString(shiftID) > 26 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "shiftId 必须符合限制")
+		return nil, fail(consts.CodeInvalidRequest, "shiftId 必须符合限制")
 	}
 	value, err := s.repository.GetShift(ctx, actor.TenantID, storeID, shiftID)
 	if err != nil {
 		return nil, preserveCode(err, "查询班次明细")
 	}
 	if value == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到班次")
+		return nil, fail(consts.CodeNotFound, "未找到班次")
 	}
 	if value.Movements == nil {
 		value.Movements = make([]model.CashMovement, 0)
@@ -589,14 +589,14 @@ func (s *Service) CreateShiftCashMovement(ctx context.Context, actor Actor, stor
 	}
 	in.ShiftID, in.MovementType, in.Reason, in.RequestID = strings.TrimSpace(in.ShiftID), strings.TrimSpace(in.MovementType), strings.TrimSpace(in.Reason), strings.TrimSpace(in.RequestID)
 	if in.ShiftID == "" || utf8.RuneCountInString(in.ShiftID) > 26 || in.Amount <= 0 || utf8.RuneCountInString(in.Reason) == 0 || utf8.RuneCountInString(in.Reason) > 500 || in.RequestID == "" || utf8.RuneCountInString(in.RequestID) > 128 {
-		return model.CashMovement{}, gerror.NewCode(consts.CodeInvalidRequest, "shiftId、金额、原因和 requestId 必须符合限制")
+		return model.CashMovement{}, fail(consts.CodeInvalidRequest, "shiftId、金额、原因和 requestId 必须符合限制")
 	}
 	signed := in.Amount
 	switch in.MovementType {
 	case model.CashMovementCashOut, model.CashMovementCashDrop:
 		signed = -in.Amount
 	default:
-		return model.CashMovement{}, gerror.NewCode(consts.CodeInvalidRequest, "仅支持登记现金支出或缴款")
+		return model.CashMovement{}, fail(consts.CodeInvalidRequest, "仅支持登记现金支出或缴款")
 	}
 	now, id := s.now().UTC(), s.newID()
 	movement := model.CashMovement{
@@ -615,10 +615,10 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
 	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
 	if actor.TenantID == "" || (!isTenantUser && !isPlatformAdmin) {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+		return fail(consts.CodeUnauthenticated)
 	}
 	if actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
-		return gerror.NewCode(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
+		return fail(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
 	}
 	if isPlatformAdmin {
 		return nil
@@ -641,7 +641,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 		}
 	}
 	if !storeOK || !permissionOK {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	return nil
 }
@@ -688,5 +688,5 @@ func nextDrawerCode(existing []string) (string, error) {
 			return code, nil
 		}
 	}
-	return "", gerror.NewCode(consts.CodeConflict, "钱箱编码已用完")
+	return "", fail(consts.CodeConflict, "钱箱编码已用完")
 }

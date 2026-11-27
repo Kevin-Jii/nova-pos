@@ -61,7 +61,7 @@ func (s *PlatformManagementService) CreateTenant(ctx context.Context, platformAd
 	}
 	in.Name, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.RequestID)
 	if !validText(in.Name, 1, 128) || !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	name, cutoff, err := normalizeStoreNameAndCutoff(in.Store)
 	if err != nil {
@@ -92,7 +92,7 @@ func (s *PlatformManagementService) UpdateTenant(ctx context.Context, platformAd
 	}
 	in.Name, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.RequestID)
 	if !validText(in.Name, 1, 128) || !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.UpdatePlatformTenant(ctx, platformAdminID, tenantID, in.Name, in.RequestID)
 }
@@ -106,7 +106,7 @@ func (s *PlatformManagementService) SetTenantStatus(ctx context.Context, platfor
 	}
 	requestID = strings.TrimSpace(requestID)
 	if (status != 1 && status != 2) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.SetPlatformTenantStatus(ctx, platformAdminID, tenantID, status, requestID)
 }
@@ -128,7 +128,7 @@ func (s *PlatformManagementService) CreateStore(ctx context.Context, platformAdm
 	}
 	in.RequestID = strings.TrimSpace(in.RequestID)
 	if !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	name, cutoff, err := normalizeStoreNameAndCutoff(in)
 	if err != nil {
@@ -161,11 +161,11 @@ func (s *PlatformManagementService) UpdateStore(ctx context.Context, platformAdm
 		return nil, err
 	}
 	if !validManagedID(storeID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	in.RequestID = strings.TrimSpace(in.RequestID)
 	if !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	existing, err := s.restaurantStore(ctx, tenantID, storeID)
 	if err != nil {
@@ -189,7 +189,7 @@ func (s *PlatformManagementService) SetStoreStatus(ctx context.Context, platform
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(storeID) || (status != 1 && status != 2) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.SetPlatformStoreStatus(ctx, platformAdminID, tenantID, storeID, status, requestID)
 }
@@ -205,7 +205,7 @@ func (s *PlatformManagementService) restaurantStore(ctx context.Context, tenantI
 			return &copy, nil
 		}
 	}
-	return nil, gerror.NewCode(consts.CodeNotFound)
+	return nil, fail(consts.CodeNotFound)
 }
 
 func (s *PlatformManagementService) allocateRestaurantCode(ctx context.Context) (string, error) {
@@ -219,7 +219,7 @@ func (s *PlatformManagementService) allocateRestaurantCode(ctx context.Context) 
 			return "", err
 		}
 		if !validRestaurantCode(code) {
-			return "", gerror.NewCode(consts.CodeInvalidRequest)
+			return "", fail(consts.CodeInvalidRequest)
 		}
 		exists, err := s.repository.TenantCodeExists(ctx, code)
 		if err != nil {
@@ -229,12 +229,12 @@ func (s *PlatformManagementService) allocateRestaurantCode(ctx context.Context) 
 			return code, nil
 		}
 	}
-	return "", gerror.NewCode(consts.CodeConflict, "餐厅编码生成冲突，请重试")
+	return "", fail(consts.CodeConflict, "餐厅编码生成冲突，请重试")
 }
 
 func requirePlatformActor(platformAdminID string) error {
 	if !validManagedID(platformAdminID) {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+		return fail(consts.CodeUnauthenticated)
 	}
 	return nil
 }
@@ -273,17 +273,17 @@ func nextBoundStoreCode(tenantCode string, stores []model.ManagedStore) (string,
 			return code, nil
 		}
 	}
-	return "", gerror.NewCode(consts.CodeConflict, "门店编码已用完")
+	return "", fail(consts.CodeConflict, "门店编码已用完")
 }
 
 func normalizeStoreNameAndCutoff(in CreateManagedStoreInput) (string, string, error) {
 	name := strings.TrimSpace(in.Name)
 	if !validText(name, 1, 128) {
-		return "", "", gerror.NewCode(consts.CodeInvalidRequest)
+		return "", "", fail(consts.CodeInvalidRequest)
 	}
 	cutoff, ok := normalizeBusinessDayCutoff(in.BusinessDayCutoff)
 	if !ok {
-		return "", "", gerror.NewCode(consts.CodeInvalidRequest, "营业时间无效")
+		return "", "", fail(consts.CodeInvalidRequest, "营业时间无效")
 	}
 	return name, cutoff, nil
 }

@@ -181,7 +181,7 @@ func (r *MySQLRepository) BindSKUSpecValue(ctx context.Context, value model.Cata
 				"WHERE s.tenant_id=? AND s.id=? FOR UPDATE",
 			value.SpecValueID, value.TenantID, value.SKUID)
 		if errors.Is(err, sql.ErrNoRows) || target.ProductId == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到 SKU、规格值或商品规格绑定关系")
+			return fail(consts.CodeNotFound, "未找到 SKU、规格值或商品规格绑定关系")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "校验 SKU 规格值绑定关系")
@@ -199,7 +199,7 @@ func (r *MySQLRepository) BindSKUSpecValue(ctx context.Context, value model.Cata
 				return gerror.Wrap(err, "检查现有 SKU 规格值")
 			}
 			if existing.SpecValueId != "" && existing.SpecValueId != value.SpecValueID {
-				return gerror.NewCode(consts.CodeConflict, "单选规格组不能为同一 SKU 绑定多个规格值")
+				return fail(consts.CodeConflict, "单选规格组不能为同一 SKU 绑定多个规格值")
 			}
 		}
 		_, err = tx.Model(dao.CatalogSkuSpecValues.Table()).Safe().Ctx(ctx).Data(do.CatalogSkuSpecValues{
@@ -258,7 +258,7 @@ func (r *MySQLRepository) BindProductModifierGroup(ctx context.Context, value mo
 			"SELECT id,tenant_id,min_select,max_select FROM catalog_modifier_groups WHERE tenant_id=? AND id=? FOR UPDATE",
 			value.TenantID, value.ModifierGroupID)
 		if errors.Is(err, sql.ErrNoRows) || group.Id == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到加料组")
+			return fail(consts.CodeNotFound, "未找到加料组")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "查询加料组默认配置")
@@ -274,7 +274,7 @@ func (r *MySQLRepository) BindProductModifierGroup(ctx context.Context, value mo
 			maxSelect = *value.MaxSelect
 		}
 		if effectiveMax < effectiveMin {
-			return gerror.NewCode(consts.CodeInvalidRequest, "加料有效选择范围无效")
+			return fail(consts.CodeInvalidRequest, "加料有效选择范围无效")
 		}
 		_, err = tx.Model(dao.CatalogProductModifierGroups.Table()).Safe().Ctx(ctx).Data(do.CatalogProductModifierGroups{
 			TenantId: value.TenantID, ProductId: value.ProductID, ModifierGroupId: value.ModifierGroupID,
@@ -294,13 +294,13 @@ func (r *MySQLRepository) CreateCombo(ctx context.Context, value model.CatalogCo
 			"SELECT id,product_type FROM catalog_products WHERE tenant_id=? AND id=? FOR UPDATE",
 			value.TenantID, value.ProductID)
 		if errors.Is(err, sql.ErrNoRows) || product.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到套餐商品")
+			return fail(consts.CodeNotFound, "未找到套餐商品")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定套餐商品")
 		}
 		if product.ProductType != "combo" {
-			return gerror.NewCode(consts.CodeInvalidRequest, "套餐商品的 product_type 必须为 combo")
+			return fail(consts.CodeInvalidRequest, "套餐商品的 product_type 必须为 combo")
 		}
 		_, err = tx.Model(dao.CatalogCombos.Table()).Safe().Ctx(ctx).Data(do.CatalogCombos{
 			Id: value.ID, TenantId: value.TenantID, ProductId: value.ProductID,
@@ -331,7 +331,7 @@ func (r *MySQLRepository) CreateComboGroup(ctx context.Context, value model.Cata
 			"SELECT id FROM catalog_combos WHERE tenant_id=? AND id=? FOR UPDATE",
 			value.TenantID, value.ComboID)
 		if errors.Is(err, sql.ErrNoRows) || combo.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到套餐")
+			return fail(consts.CodeNotFound, "未找到套餐")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定套餐")
@@ -369,7 +369,7 @@ func (r *MySQLRepository) CreateComboOption(ctx context.Context, value model.Cat
 				"WHERE g.tenant_id=? AND g.id=? FOR UPDATE",
 			value.TenantID, value.ComboGroupID)
 		if errors.Is(err, sql.ErrNoRows) || group.ID == "" || group.ComboID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到套餐组或套餐")
+			return fail(consts.CodeNotFound, "未找到套餐组或套餐")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定套餐组及套餐")
@@ -381,7 +381,7 @@ func (r *MySQLRepository) CreateComboOption(ctx context.Context, value model.Cat
 			"SELECT id FROM catalog_skus WHERE tenant_id=? AND id=? FOR UPDATE",
 			value.TenantID, value.SKUID)
 		if errors.Is(err, sql.ErrNoRows) || sku.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到套餐选项 SKU")
+			return fail(consts.CodeNotFound, "未找到套餐选项 SKU")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定套餐选项 SKU")
@@ -442,7 +442,7 @@ func (r *MySQLRepository) PutStoreSKUOverride(ctx context.Context, value model.S
 		err := tx.Ctx(ctx).GetScan(&store,
 			"SELECT id FROM stores WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.StoreID)
 		if errors.Is(err, sql.ErrNoRows) || store.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到门店")
+			return fail(consts.CodeNotFound, "未找到门店")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定覆盖配置关联门店")
@@ -453,7 +453,7 @@ func (r *MySQLRepository) PutStoreSKUOverride(ctx context.Context, value model.S
 		err = tx.Ctx(ctx).GetScan(&sku,
 			"SELECT id FROM catalog_skus WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.SKUID)
 		if errors.Is(err, sql.ErrNoRows) || sku.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到 SKU")
+			return fail(consts.CodeNotFound, "未找到 SKU")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定覆盖配置关联 SKU")
@@ -802,7 +802,7 @@ func (t *mysqlPublishTransaction) LockCurrentVersion(ctx context.Context) (uint6
 	var row entity.StoreMenuStates
 	err = t.tx.Ctx(ctx).GetScan(&row, "SELECT tenant_id,store_id,current_version,updated_at FROM store_menu_states WHERE tenant_id=? AND store_id=? FOR UPDATE", t.tenantID, t.storeID)
 	if errors.Is(err, sql.ErrNoRows) || row.StoreId == "" {
-		return 0, gerror.NewCode(consts.CodeNotFound)
+		return 0, fail(consts.CodeNotFound)
 	}
 	if err != nil {
 		return 0, gerror.Wrap(err, "锁定门店菜单状态")
@@ -849,7 +849,7 @@ func (t *mysqlPublishTransaction) SetCurrentVersion(ctx context.Context, version
 		return gerror.Wrap(err, "读取菜单版本更新结果")
 	}
 	if rows != 1 {
-		return gerror.NewCode(consts.CodeConflict)
+		return fail(consts.CodeConflict)
 	}
 	return nil
 }

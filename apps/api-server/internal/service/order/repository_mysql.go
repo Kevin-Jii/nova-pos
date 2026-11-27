@@ -81,7 +81,7 @@ func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.Or
 		}
 		back := byItem[row.ID]
 		if uint64(back.Quantity) > uint64(row.Quantity) || back.Amount > row.TotalAmount || back.Amount < 0 || row.TotalAmount < 0 {
-			return nil, gerror.NewCode(consts.CodeConflict, "订单商品的已退数量或金额无效")
+			return nil, fail(consts.CodeConflict, "订单商品的已退数量或金额无效")
 		}
 		remainingQty := row.Quantity - back.Quantity
 		remainingAmount := row.TotalAmount - back.Amount
@@ -171,7 +171,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return gerror.Wrap(e, "锁定退菜请求")
 		}
 		if idem.StoreID != command.StoreID || idem.RequestSHA256 != command.RequestSHA256 {
-			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
+			return fail(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
@@ -181,7 +181,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != owner {
-			return gerror.NewCode(consts.CodeConflict, "退菜请求仍在处理中")
+			return fail(consts.CodeConflict, "退菜请求仍在处理中")
 		}
 		var orderRow struct {
 			ID             string `orm:"id"`
@@ -192,13 +192,13 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
+			return fail(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退菜订单")
 		}
 		if orderRow.Held || (orderRow.Status != model.OrderStatusConfirmed && orderRow.Status != model.OrderStatusPreparing && orderRow.Status != model.OrderStatusReady) {
-			return gerror.NewCode(consts.CodeConflict, "订单当前不允许退菜")
+			return fail(consts.CodeConflict, "订单当前不允许退菜")
 		}
 		var item struct {
 			ID          string `orm:"id"`
@@ -208,13 +208,13 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		e = tx.Ctx(ctx).GetScan(&item, "SELECT id,quantity,total_amount,status FROM order_items WHERE tenant_id=? AND store_id=? AND order_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID, command.OrderItemID)
 		if errors.Is(e, sql.ErrNoRows) || item.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单项")
+			return fail(consts.CodeNotFound, "未找到订单项")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退菜订单项")
 		}
 		if item.Status != model.OrderItemStatusActive && item.Status != "partially_returned" {
-			return gerror.NewCode(consts.CodeConflict, "订单项当前不允许退菜")
+			return fail(consts.CodeConflict, "订单项当前不允许退菜")
 		}
 		var returned struct {
 			Quantity uint  `orm:"quantity"`
@@ -226,7 +226,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		cumulative := uint64(returned.Quantity) + uint64(command.Quantity)
 		if cumulative > uint64(item.Quantity) {
-			return gerror.NewCode(consts.CodeConflict, "退菜数量超过已点数量")
+			return fail(consts.CodeConflict, "退菜数量超过已点数量")
 		}
 		targetAmount, e := proportionalAmount(item.TotalAmount, cumulative, uint64(item.Quantity))
 		if e != nil {
@@ -234,7 +234,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		}
 		returnAmount := targetAmount - returned.Amount
 		if returnAmount < 0 || returnAmount > orderRow.SubtotalAmount || returnAmount > orderRow.TotalAmount {
-			return gerror.NewCode(consts.CodeConflict, "退菜金额超过订单剩余金额")
+			return fail(consts.CodeConflict, "退菜金额超过订单剩余金额")
 		}
 		itemStatus := "partially_returned"
 		if cumulative == uint64(item.Quantity) {
@@ -276,7 +276,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return orderWriteError(e, "完成退菜请求")
 		}
 		if n, rowsErr := res.RowsAffected(); rowsErr != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "退菜请求完成状态丢失")
+			return fail(consts.CodeConflict, "退菜请求完成状态丢失")
 		}
 		return nil
 	})
@@ -285,7 +285,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 
 func proportionalAmount(total int64, cumulative, quantity uint64) (int64, error) {
 	if total < 0 || quantity == 0 || cumulative > quantity {
-		return 0, gerror.NewCode(consts.CodeConflict, "退菜金额计算基数无效")
+		return 0, fail(consts.CodeConflict, "退菜金额计算基数无效")
 	}
 	value := new(big.Int).Mul(big.NewInt(total), new(big.Int).SetUint64(cumulative))
 	value.Quo(value, new(big.Int).SetUint64(quantity))
@@ -309,7 +309,7 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 			return gerror.Wrap(e, "锁定加菜请求")
 		}
 		if idem.StoreID != command.StoreID || idem.RequestSHA256 != command.RequestSHA256 {
-			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
+			return fail(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
@@ -319,7 +319,7 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != owner {
-			return gerror.NewCode(consts.CodeConflict, "加菜请求仍在处理中")
+			return fail(consts.CodeConflict, "加菜请求仍在处理中")
 		}
 		var orderRow struct {
 			ID             string `orm:"id"`
@@ -330,13 +330,13 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 		}
 		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
+			return fail(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定加菜订单")
 		}
 		if orderRow.Held || (orderRow.Status != model.OrderStatusDraft && orderRow.Status != model.OrderStatusConfirmed) {
-			return gerror.NewCode(consts.CodeConflict, "订单当前不允许加菜")
+			return fail(consts.CodeConflict, "订单当前不允许加菜")
 		}
 		var numbering struct {
 			BatchNo uint `orm:"batch_no"`
@@ -398,7 +398,7 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 			return orderWriteError(e, "完成加菜请求")
 		}
 		if n, rowsErr := res.RowsAffected(); rowsErr != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "加菜请求完成状态丢失")
+			return fail(consts.CodeConflict, "加菜请求完成状态丢失")
 		}
 		return nil
 	})
@@ -431,16 +431,16 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 		}
 		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
+			return fail(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定订单")
 		}
 		if row.Held {
-			return gerror.NewCode(consts.CodeConflict, "挂起订单必须恢复后才能流转状态")
+			return fail(consts.CodeConflict, "挂起订单必须恢复后才能流转状态")
 		}
 		if !validOrderTransition(row.Status, command.ToStatus) {
-			return gerror.NewCode(consts.CodeConflict, "订单状态流转无效")
+			return fail(consts.CodeConflict, "订单状态流转无效")
 		}
 		query := "UPDATE orders SET status=?"
 		args := []any{command.ToStatus}
@@ -518,16 +518,16 @@ func (r *MySQLRepository) SetOrderHeld(ctx context.Context, command model.OrderH
 		}
 		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
+			return fail(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定订单")
 		}
 		if row.Status != model.OrderStatusDraft {
-			return gerror.NewCode(consts.CodeConflict, "只有草稿订单可以挂起或恢复")
+			return fail(consts.CodeConflict, "只有草稿订单可以挂起或恢复")
 		}
 		if row.Held == command.Held {
-			return gerror.NewCode(consts.CodeConflict, "订单已经处于请求的挂起状态")
+			return fail(consts.CodeConflict, "订单已经处于请求的挂起状态")
 		}
 		_, e = tx.Ctx(ctx).Exec("UPDATE orders SET held=? WHERE tenant_id=? AND store_id=? AND id=?", command.Held, command.TenantID, command.StoreID, command.OrderID)
 		if e != nil {
@@ -600,7 +600,7 @@ func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCo
 			return gerror.Wrap(e, "锁定幂等订单请求")
 		}
 		if row.RequestSHA256 != command.RequestSHA256 || row.StoreID != command.Order.StoreID {
-			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
+			return fail(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		switch row.Status {
 		case "completed":
@@ -618,7 +618,7 @@ func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCo
 				return nil
 			}
 			if row.LeaseExpired == 0 {
-				return gerror.NewCode(consts.CodeConflict, "幂等订单请求仍在处理中")
+				return fail(consts.CodeConflict, "幂等订单请求仍在处理中")
 			}
 			res, updateErr := tx.Ctx(ctx).Exec("UPDATE idempotency_requests SET lease_owner=?,lease_expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? SECOND),expires_at=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL ? HOUR) WHERE id=? AND status='processing'", owner, idempotencyLeaseSeconds, idempotencyTTLHours, row.ID)
 			if updateErr != nil {
@@ -626,12 +626,12 @@ func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCo
 			}
 			n, updateErr := res.RowsAffected()
 			if updateErr != nil || n != 1 {
-				return gerror.NewCode(consts.CodeConflict, "幂等订单请求租约获取失败")
+				return fail(consts.CodeConflict, "幂等订单请求租约获取失败")
 			}
 			claimed = true
 			return nil
 		default:
-			return gerror.NewCode(consts.CodeInternal, "幂等请求状态无效")
+			return fail(consts.CodeInternal, "幂等请求状态无效")
 		}
 	})
 	return
@@ -642,13 +642,13 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 		var idem idempotencyRow
 		e := tx.Ctx(ctx).GetScan(&idem, "SELECT id,store_id,request_sha256,status,lease_owner,response_body FROM idempotency_requests WHERE tenant_id=? AND operation=? AND request_id=? FOR UPDATE", command.Order.TenantID, createOrderOperation, command.RequestID)
 		if errors.Is(e, sql.ErrNoRows) || idem.ID == "" {
-			return gerror.NewCode(consts.CodeConflict, "幂等订单请求记录丢失")
+			return fail(consts.CodeConflict, "幂等订单请求记录丢失")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定已占用订单请求")
 		}
 		if idem.RequestSHA256 != command.RequestSHA256 || idem.StoreID != command.Order.StoreID {
-			return gerror.NewCode(consts.CodeConflict, "幂等订单请求已发生变化")
+			return fail(consts.CodeConflict, "幂等订单请求已发生变化")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
@@ -659,7 +659,7 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != owner {
-			return gerror.NewCode(consts.CodeConflict, "幂等订单请求租约不属于当前处理方")
+			return fail(consts.CodeConflict, "幂等订单请求租约不属于当前处理方")
 		}
 
 		orderValue := command.Order
@@ -673,32 +673,32 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			}
 			e = tx.Ctx(ctx).GetScan(&session, "SELECT id,status,service_mode FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", orderValue.TenantID, orderValue.StoreID, orderValue.DiningSessionID)
 			if errors.Is(e, sql.ErrNoRows) || session.ID == "" {
-				return gerror.NewCode(consts.CodeNotFound, "未找到就餐会话")
+				return fail(consts.CodeNotFound, "未找到就餐会话")
 			}
 			if e != nil {
 				return gerror.Wrap(e, "锁定就餐会话")
 			}
 			if session.Status != model.DiningSessionOpen {
-				return gerror.NewCode(consts.CodeConflict, "就餐会话未处于开启状态")
+				return fail(consts.CodeConflict, "就餐会话未处于开启状态")
 			}
 			switch orderValue.OrderType {
 			case model.OrderTypeDineIn:
 				if session.ServiceMode != model.DiningServiceDineIn {
-					return gerror.NewCode(consts.CodeConflict, "打包桌台不能开堂食订单")
+					return fail(consts.CodeConflict, "打包桌台不能开堂食订单")
 				}
 			case model.OrderTypeTakeaway:
 				if session.ServiceMode != model.DiningServiceTakeaway {
-					return gerror.NewCode(consts.CodeConflict, "堂食桌台不能开打包订单")
+					return fail(consts.CodeConflict, "堂食桌台不能开打包订单")
 				}
 			default:
-				return gerror.NewCode(consts.CodeInvalidRequest, "该订单类型不能绑定桌台")
+				return fail(consts.CodeInvalidRequest, "该订单类型不能绑定桌台")
 			}
 			sessionID = orderValue.DiningSessionID
 		}
 		var publication struct{ ID string }
 		e = tx.Ctx(ctx).GetScan(&publication, "SELECT id FROM store_menu_publications WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", orderValue.TenantID, orderValue.StoreID, orderValue.MenuPublicationID)
 		if errors.Is(e, sql.ErrNoRows) || publication.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到菜单发布记录")
+			return fail(consts.CodeNotFound, "未找到菜单发布记录")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定菜单发布记录")
@@ -759,7 +759,7 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 		}
 		n, e := res.RowsAffected()
 		if e != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "幂等订单请求完成状态丢失")
+			return fail(consts.CodeConflict, "幂等订单请求完成状态丢失")
 		}
 		return nil
 	})
@@ -788,7 +788,7 @@ func (r *MySQLRepository) markFailed(ctx context.Context, command model.OrderCre
 		return gerror.Wrap(err, "检查失败幂等订单请求更新结果")
 	}
 	if updated != 1 {
-		return gerror.NewCode(consts.CodeConflict, "幂等订单请求租约在记录失败结果前丢失")
+		return fail(consts.CodeConflict, "幂等订单请求租约在记录失败结果前丢失")
 	}
 	return nil
 }
@@ -807,7 +807,7 @@ func decodePersistedFailure(body string) error {
 	case consts.CodeConflict.Code():
 		code = consts.CodeConflict
 	}
-	return gerror.NewCode(code, failure.Message)
+	return fail(code, failure.Message)
 }
 
 func isPersistentBusinessError(err error) bool {

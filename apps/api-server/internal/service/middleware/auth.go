@@ -34,7 +34,7 @@ func Authenticator(authenticator AccessAuthenticator) ghttp.HandlerFunc {
 	return func(r *ghttp.Request) {
 		parts := strings.Fields(r.Header.Get("Authorization"))
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
-			r.SetError(gerror.NewCode(consts.CodeUnauthenticated))
+			r.SetError(fail(consts.CodeUnauthenticated))
 			return
 		}
 		claims, err := authenticator.Authenticate(r.Context(), parts[1])
@@ -63,7 +63,7 @@ func PlatformAuthenticator(authenticator PlatformAccessAuthenticator) ghttp.Hand
 	return func(r *ghttp.Request) {
 		parts := strings.Fields(r.Header.Get("Authorization"))
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
-			r.SetError(gerror.NewCode(consts.CodeUnauthenticated))
+			r.SetError(fail(consts.CodeUnauthenticated))
 			return
 		}
 		claims, err := authenticator.Authenticate(r.Context(), parts[1])

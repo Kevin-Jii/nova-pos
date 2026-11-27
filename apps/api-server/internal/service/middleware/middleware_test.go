@@ -51,8 +51,11 @@ func TestClientVisibleMessagePrefersExplicitBusinessText(t *testing.T) {
 }
 
 type responseEnvelope struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code     int    `json:"code"`
+	Message  string `json:"message"`
+	Analysis string `json:"analysis"`
+	Module   string `json:"module"`
+	Reason   string `json:"reason"`
 }
 
 func TestRecoverAndDeadlineUseStableCodes(t *testing.T) {
@@ -73,7 +76,7 @@ func TestRecoverAndDeadlineUseStableCodes(t *testing.T) {
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
 	client := &http.Client{Timeout: 2 * time.Second}
 	panicResponse := call(t, client, base+"/panic")
-	if panicResponse.status != http.StatusInternalServerError || panicResponse.envelope.Code != consts.CodeInternal.Code() || panicResponse.envelope.Message != consts.CodeInternal.Message() {
+	if panicResponse.status != http.StatusInternalServerError || panicResponse.envelope.Code != consts.CodeInternal.Code() || panicResponse.envelope.Message != consts.CodeInternal.Message() || panicResponse.envelope.Module != "common" || panicResponse.envelope.Analysis == "" || panicResponse.envelope.Analysis == "boom" {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", panicResponse.status, panicResponse.envelope)
 	}
 	slowResponse := call(t, client, base+"/slow")

@@ -107,7 +107,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 func (r *MySQLRepository) CreateKindTable(ctx context.Context, v model.DiningTable, kind, platformAdminID string) (model.DiningTable, error) {
 	spec, ok := tableKindByCode[kind]
 	if !ok {
-		return model.DiningTable{}, gerror.NewCode(consts.CodeInvalidRequest, "请选择大厅、包厢或打包")
+		return model.DiningTable{}, fail(consts.CodeInvalidRequest, "请选择大厅、包厢或打包")
 	}
 	err := dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		areaID, err := ensureKindArea(ctx, tx, v.TenantID, v.StoreID, spec, platformAdminID)
@@ -183,13 +183,13 @@ func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, 
 		}
 		err := tx.Ctx(ctx).GetScan(&area, "SELECT status FROM dining_areas WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", v.TenantID, v.StoreID, v.AreaID)
 		if errors.Is(err, sql.ErrNoRows) || area.Status == 0 {
-			return gerror.NewCode(consts.CodeNotFound, "未找到就餐区域")
+			return fail(consts.CodeNotFound, "未找到就餐区域")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定就餐区域")
 		}
 		if area.Status != model.DiningStatusActive {
-			return gerror.NewCode(consts.CodeConflict, "就餐区域已禁用")
+			return fail(consts.CodeConflict, "就餐区域已禁用")
 		}
 		token := v.QrToken
 		if token == "" {
@@ -213,13 +213,13 @@ func (r *MySQLRepository) OpenSession(ctx context.Context, v model.DiningSession
 		}
 		err := tx.Ctx(ctx).GetScan(&tableRow, "SELECT t.status,a.status area_status FROM dining_tables t JOIN dining_areas a ON a.tenant_id=t.tenant_id AND a.store_id=t.store_id AND a.id=t.area_id WHERE t.tenant_id=? AND t.store_id=? AND t.id=? FOR UPDATE", v.TenantID, v.StoreID, v.TableID)
 		if errors.Is(err, sql.ErrNoRows) || tableRow.Status == 0 {
-			return gerror.NewCode(consts.CodeNotFound, "未找到餐桌")
+			return fail(consts.CodeNotFound, "未找到餐桌")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定餐桌")
 		}
 		if tableRow.Status != model.DiningStatusActive || tableRow.AreaStatus != model.DiningStatusActive {
-			return gerror.NewCode(consts.CodeConflict, "餐桌或所属区域已禁用")
+			return fail(consts.CodeConflict, "餐桌或所属区域已禁用")
 		}
 		mode := v.ServiceMode
 		if mode == "" {
@@ -248,13 +248,13 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 		}
 		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,tenant_id,store_id,table_id,guest_count,service_mode,status,opened_by,platform_opened_by,opened_at,closed_by,closed_at,note FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, sessionID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到就餐会话")
+			return fail(consts.CodeNotFound, "未找到就餐会话")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定就餐会话")
 		}
 		if row.Status != model.DiningSessionOpen {
-			return gerror.NewCode(consts.CodeConflict, "就餐会话未处于开启状态")
+			return fail(consts.CodeConflict, "就餐会话未处于开启状态")
 		}
 		// 释放餐桌前先锁定有效订单，使关闭操作与后续订单状态转换串行执行，并防止新会话与尚有未完成工作的
 		// 旧会话共用餐桌。
@@ -266,7 +266,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 			return gerror.Wrap(e, "锁定就餐会话进行中的订单")
 		}
 		if len(activeOrders) != 0 {
-			return gerror.NewCode(consts.CodeConflict, "就餐会话仍有进行中的订单")
+			return fail(consts.CodeConflict, "就餐会话仍有进行中的订单")
 		}
 		_, e = tx.Model(dao.DiningSessions.Table()).Safe().Ctx(ctx).Where(do.DiningSessions{TenantId: tenantID, StoreId: storeID, Id: sessionID}).Data(g.Map{"status": model.DiningSessionClosed, "closed_by": nullableID(closedBy), "platform_closed_by": nullableID(platformClosedBy), "closed_at": gtime.New(closedAt)}).Update()
 		if e != nil {

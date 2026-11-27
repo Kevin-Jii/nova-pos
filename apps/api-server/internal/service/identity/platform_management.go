@@ -58,7 +58,7 @@ func NewPlatformManagementService(repository PlatformManagementRepository) (*Pla
 func (s *PlatformManagementService) ListTenants(ctx context.Context, in ListManagedTenantsInput) (model.ManagedTenantPage, error) {
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	if utf8.RuneCountInString(in.Keyword) > 128 || (in.Status != 0 && in.Status != 1 && in.Status != 2) {
-		return model.ManagedTenantPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedTenantPage{}, fail(consts.CodeInvalidRequest)
 	}
 	if in.Page == 0 {
 		in.Page = 1
@@ -67,21 +67,21 @@ func (s *PlatformManagementService) ListTenants(ctx context.Context, in ListMana
 		in.PageSize = 20
 	}
 	if in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
-		return model.ManagedTenantPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedTenantPage{}, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ListManagedTenants(ctx, in)
 }
 
 func (s *PlatformManagementService) GetTenant(ctx context.Context, tenantID string) (*model.ManagedTenant, error) {
 	if !validManagedID(tenantID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	tenant, err := s.repository.GetManagedTenant(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	if tenant == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return tenant, nil
 }
@@ -92,7 +92,7 @@ func (s *PlatformManagementService) ResolveActiveTenant(ctx context.Context, ten
 		return nil, err
 	}
 	if tenant.Status != activeStatus {
-		return nil, gerror.NewCode(consts.CodeForbidden, "目标租户未启用")
+		return nil, fail(consts.CodeForbidden, "目标租户未启用")
 	}
 	return tenant, nil
 }
@@ -103,7 +103,7 @@ func (s *PlatformManagementService) ListUsers(ctx context.Context, tenantID stri
 	}
 	in.Keyword = strings.TrimSpace(in.Keyword)
 	if utf8.RuneCountInString(in.Keyword) > 128 || (in.Status != 0 && in.Status != 1 && in.Status != 2) {
-		return model.ManagedUserPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedUserPage{}, fail(consts.CodeInvalidRequest)
 	}
 	if in.Page == 0 {
 		in.Page = 1
@@ -112,7 +112,7 @@ func (s *PlatformManagementService) ListUsers(ctx context.Context, tenantID stri
 		in.PageSize = 20
 	}
 	if in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
-		return model.ManagedUserPage{}, gerror.NewCode(consts.CodeInvalidRequest)
+		return model.ManagedUserPage{}, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ListManagedUsers(ctx, tenantID, in)
 }
@@ -122,14 +122,14 @@ func (s *PlatformManagementService) GetUser(ctx context.Context, tenantID, userI
 		return nil, err
 	}
 	if !validManagedID(userID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	user, err := s.repository.GetManagedUser(ctx, tenantID, userID)
 	if err != nil {
 		return nil, err
 	}
 	if user == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return user, nil
 }
@@ -144,11 +144,11 @@ func (s *PlatformManagementService) CreateUser(ctx context.Context, platformAdmi
 		return nil, err
 	}
 	if !validUsername(in.Username) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) || !validIDList(in.RoleIDs) || !validIDList(in.StoreIDs) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	hash, err := HashPassword(in.Password)
 	if err != nil {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	user := model.ManagedUser{ID: s.newID(), Username: in.Username, DisplayName: in.DisplayName, Phone: in.Phone, Status: activeStatus, DepartmentID: departmentID, Roles: []model.ManagedRole{}, Stores: []model.ManagedStore{}}
 	return s.repository.CreatePlatformManagedUser(ctx, tenantID, platformAdminID, user, hash, dedupe(in.RoleIDs), dedupe(in.StoreIDs), in.RequestID)
@@ -164,7 +164,7 @@ func (s *PlatformManagementService) UpdateUser(ctx context.Context, platformAdmi
 		return nil, err
 	}
 	if !validManagedID(userID) || !validText(in.DisplayName, 1, 128) || !validText(in.Phone, 0, 32) || !validRequestID(in.RequestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.UpdatePlatformManagedUser(ctx, tenantID, platformAdminID, userID, in.DisplayName, in.Phone, departmentID, in.RequestID)
 }
@@ -175,7 +175,7 @@ func (s *PlatformManagementService) SetUserStatus(ctx context.Context, platformA
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(userID) || (status != 1 && status != 2) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.SetPlatformManagedUserStatus(ctx, tenantID, platformAdminID, userID, status, requestID)
 }
@@ -186,11 +186,11 @@ func (s *PlatformManagementService) ResetUserPassword(ctx context.Context, platf
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(userID) || !validRequestID(requestID) {
-		return gerror.NewCode(consts.CodeInvalidRequest)
+		return fail(consts.CodeInvalidRequest)
 	}
 	hash, err := HashPassword(password)
 	if err != nil {
-		return gerror.NewCode(consts.CodeInvalidRequest)
+		return fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ResetPlatformManagedUserPassword(ctx, tenantID, platformAdminID, userID, hash, requestID)
 }
@@ -201,7 +201,7 @@ func (s *PlatformManagementService) ReplaceUserRoles(ctx context.Context, platfo
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(userID) || !validIDList(roleIDs) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ReplacePlatformManagedUserRoles(ctx, tenantID, platformAdminID, userID, dedupe(roleIDs), requestID)
 }
@@ -212,14 +212,14 @@ func (s *PlatformManagementService) ReplaceUserStores(ctx context.Context, platf
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(userID) || !validIDList(storeIDs) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	return s.repository.ReplacePlatformManagedUserStores(ctx, tenantID, platformAdminID, userID, dedupe(storeIDs), requestID)
 }
 
 func (s *PlatformManagementService) validatePlatformWrite(ctx context.Context, platformAdminID, tenantID string) error {
 	if !validManagedID(platformAdminID) {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+		return fail(consts.CodeUnauthenticated)
 	}
 	_, err := s.ResolveActiveTenant(ctx, tenantID)
 	return err
@@ -245,17 +245,17 @@ func (s *PlatformManagementService) ResolveActiveStore(ctx context.Context, tena
 		return nil, err
 	}
 	if !validManagedID(storeID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	store, err := s.repository.GetManagedStore(ctx, tenantID, storeID)
 	if err != nil {
 		return nil, err
 	}
 	if store == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	if store.Status != activeStatus {
-		return nil, gerror.NewCode(consts.CodeForbidden, "目标门店未启用")
+		return nil, fail(consts.CodeForbidden, "目标门店未启用")
 	}
 	return store, nil
 }

@@ -8,7 +8,6 @@ import (
 	appMiddleware "api-server/internal/service/middleware"
 	storeService "api-server/internal/service/store"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
@@ -57,10 +56,10 @@ func (c *ControllerV1) SetStoreStatus(ctx context.Context, req *v1.SetStoreStatu
 func selectedActor(ctx context.Context) (storeService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
-		return storeService.Actor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return storeService.Actor{}, fail(consts.CodeUnauthenticated)
 	}
 	if claims.StoreID == "" {
-		return storeService.Actor{}, gerror.NewCode(consts.CodeForbidden, "必须先选择门店")
+		return storeService.Actor{}, fail(consts.CodeForbidden, "必须先选择门店")
 	}
 	return storeService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }

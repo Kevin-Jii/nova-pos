@@ -83,13 +83,13 @@ func (r *MySQLRepository) ListDrawers(ctx context.Context, tenantID, storeID str
 }
 func (r *MySQLRepository) CreateDrawer(ctx context.Context, value *model.CashDrawer, actorID, platformActorID, requestID string) error {
 	if platformActorID != "" {
-		return gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var storeID string
 		if err := tx.Ctx(ctx).GetScan(&storeID, "SELECT id FROM stores WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.StoreID); err != nil || storeID == "" {
 			if storeID == "" || errors.Is(err, sql.ErrNoRows) {
-				return gerror.NewCode(consts.CodeNotFound, "未找到门店")
+				return fail(consts.CodeNotFound, "未找到门店")
 			}
 			return gerror.Wrap(err, "锁定门店")
 		}
@@ -122,7 +122,7 @@ func (r *MySQLRepository) CreateDrawer(ctx context.Context, value *model.CashDra
 }
 func (r *MySQLRepository) UpdateDrawer(ctx context.Context, tenantID, storeID, drawerID, name, deviceID, actorID, platformActorID, requestID string) (*model.CashDrawer, error) {
 	if platformActorID != "" {
-		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return nil, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	var updated *model.CashDrawer
 	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -145,7 +145,7 @@ func (r *MySQLRepository) UpdateDrawer(ctx context.Context, tenantID, storeID, d
 }
 func (r *MySQLRepository) SetDrawerStatus(ctx context.Context, tenantID, storeID, drawerID, actorID, platformActorID string, status uint, requestID string) (*model.CashDrawer, error) {
 	if platformActorID != "" {
-		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return nil, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	var updated *model.CashDrawer
 	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -164,7 +164,7 @@ func (r *MySQLRepository) SetDrawerStatus(ctx context.Context, tenantID, storeID
 				return err
 			}
 			if replacement == nil {
-				return gerror.NewCode(consts.CodeConflict, "至少需要保留一个默认钱箱")
+				return fail(consts.CodeConflict, "至少需要保留一个默认钱箱")
 			}
 			if _, err = tx.Ctx(ctx).Exec("UPDATE cash_drawers SET is_default=0 WHERE tenant_id=? AND store_id=? AND id=?", tenantID, storeID, drawerID); err != nil {
 				return financeWriteError(err, "取消默认钱箱")
@@ -191,7 +191,7 @@ func (r *MySQLRepository) SetDrawerStatus(ctx context.Context, tenantID, storeID
 }
 func (r *MySQLRepository) SetDefaultDrawer(ctx context.Context, tenantID, storeID, drawerID, actorID, platformActorID, requestID string) (*model.CashDrawer, error) {
 	if platformActorID != "" {
-		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return nil, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	var updated *model.CashDrawer
 	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -200,7 +200,7 @@ func (r *MySQLRepository) SetDefaultDrawer(ctx context.Context, tenantID, storeI
 			return err
 		}
 		if current.Status != model.CashDrawerActive {
-			return gerror.NewCode(consts.CodeConflict, "只能将启用中的钱箱设为默认")
+			return fail(consts.CodeConflict, "只能将启用中的钱箱设为默认")
 		}
 		before := *current
 		if _, err = tx.Ctx(ctx).Exec("UPDATE cash_drawers SET is_default=0 WHERE tenant_id=? AND store_id=? AND is_default=1", tenantID, storeID); err != nil {
@@ -236,7 +236,7 @@ func getCashDrawerForUpdate(ctx context.Context, tx gdb.TX, tenantID, storeID, d
 	var row cashDrawerRow
 	err := tx.Ctx(ctx).GetScan(&row, cashDrawerSelectSQL+" WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, drawerID)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到钱箱")
+		return nil, fail(consts.CodeNotFound, "未找到钱箱")
 	}
 	if err != nil {
 		return nil, gerror.Wrap(err, "锁定钱箱")
@@ -251,7 +251,7 @@ func scanCashDrawer(ctx context.Context, tx gdb.TX, tenantID, storeID, drawerID 
 		return nil, gerror.Wrap(err, "查询钱箱")
 	}
 	if row.ID == "" {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到钱箱")
+		return nil, fail(consts.CodeNotFound, "未找到钱箱")
 	}
 	value := row.toModel()
 	return &value, nil
@@ -312,7 +312,7 @@ func (r *MySQLRepository) GetCurrentOpenShiftForUser(ctx context.Context, tenant
 }
 func (r *MySQLRepository) OpenShift(ctx context.Context, value model.Shift, requestID string) error {
 	if value.PlatformOpenedBy != "" {
-		return gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	return dao.Shifts.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var drawer struct {
@@ -321,13 +321,13 @@ func (r *MySQLRepository) OpenShift(ctx context.Context, value model.Shift, requ
 		}
 		err := tx.Ctx(ctx).GetScan(&drawer, "SELECT id,status FROM cash_drawers WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", value.TenantID, value.StoreID, value.DrawerID)
 		if errors.Is(err, sql.ErrNoRows) || drawer.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到钱箱")
+			return fail(consts.CodeNotFound, "未找到钱箱")
 		}
 		if err != nil {
 			return gerror.Wrap(err, "锁定钱箱")
 		}
 		if drawer.Status != model.CashDrawerActive {
-			return gerror.NewCode(consts.CodeConflict, "钱箱已禁用")
+			return fail(consts.CodeConflict, "钱箱已禁用")
 		}
 		// 显式列按设计省略生成列 active_drawer_id。
 		_, err = tx.Ctx(ctx).Exec("INSERT INTO shifts (id,tenant_id,store_id,drawer_id,shift_no,status,opened_by,opened_at,opening_float_amount,note) VALUES (?,?,?,?,?,'open',?,?,?,?)", value.ID, value.TenantID, value.StoreID, value.DrawerID, value.ShiftNo, value.OpenedBy, value.OpenedAt, value.OpeningFloatAmount, value.Note)
@@ -345,7 +345,7 @@ func (r *MySQLRepository) OpenShift(ctx context.Context, value model.Shift, requ
 }
 func (r *MySQLRepository) CloseShift(ctx context.Context, tenantID, storeID, shiftID, actorID, platformActorID string, actual int64, note, requestID string, closedAt time.Time) (out *model.Shift, err error) {
 	if platformActorID != "" {
-		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return nil, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	err = dao.Shifts.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		closed, e := closeOpenShiftTx(ctx, tx, tenantID, storeID, shiftID, actorID, actual, note, requestID, closedAt)
@@ -360,7 +360,7 @@ func (r *MySQLRepository) CloseShift(ctx context.Context, tenantID, storeID, shi
 
 func (r *MySQLRepository) HandoverShift(ctx context.Context, command HandoverShiftCommand) (out *model.HandoverShiftResult, err error) {
 	if command.PlatformActorID != "" {
-		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return nil, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	err = dao.Shifts.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		closed, e := closeOpenShiftTx(ctx, tx, command.TenantID, command.StoreID, command.ShiftID, command.ActorID, command.Actual, command.Note, command.RequestID, command.At)
@@ -373,13 +373,13 @@ func (r *MySQLRepository) HandoverShift(ctx context.Context, command HandoverShi
 		}
 		e = tx.Ctx(ctx).GetScan(&drawer, "SELECT id,status FROM cash_drawers WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, closed.DrawerID)
 		if errors.Is(e, sql.ErrNoRows) || drawer.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到钱箱")
+			return fail(consts.CodeNotFound, "未找到钱箱")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定钱箱")
 		}
 		if drawer.Status != model.CashDrawerActive {
-			return gerror.NewCode(consts.CodeConflict, "钱箱已禁用")
+			return fail(consts.CodeConflict, "钱箱已禁用")
 		}
 		var successorOpen struct {
 			ID string `orm:"id"`
@@ -389,7 +389,7 @@ func (r *MySQLRepository) HandoverShift(ctx context.Context, command HandoverShi
 			return gerror.Wrap(e, "查询接班同事当前班次")
 		}
 		if successorOpen.ID != "" {
-			return gerror.NewCode(consts.CodeConflict, "该同事已有未关闭班次")
+			return fail(consts.CodeConflict, "该同事已有未关闭班次")
 		}
 		openedNote := handoverOpenedNote(closed.ShiftNo, command.Note)
 		opened := model.Shift{
@@ -427,13 +427,13 @@ func closeOpenShiftTx(ctx context.Context, tx gdb.TX, tenantID, storeID, shiftID
 	}
 	e := tx.Ctx(ctx).GetScan(&row, "SELECT id,tenant_id,store_id,drawer_id,shift_no,status,opened_by,opened_at,opening_float_amount,note,created_at,updated_at FROM shifts WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, shiftID)
 	if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
-		return nil, gerror.NewCode(consts.CodeNotFound, "未找到班次")
+		return nil, fail(consts.CodeNotFound, "未找到班次")
 	}
 	if e != nil {
 		return nil, gerror.Wrap(e, "锁定班次")
 	}
 	if row.Status != model.ShiftStatusOpen {
-		return nil, gerror.NewCode(consts.CodeConflict, "班次未处于开启状态")
+		return nil, fail(consts.CodeConflict, "班次未处于开启状态")
 	}
 	var aggregate struct {
 		Expected int64 `orm:"expected"`
@@ -469,7 +469,7 @@ func handoverOpenedNote(closedShiftNo, note string) string {
 }
 func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.CashPaymentCommand) (out model.CashPaymentResult, err error) {
 	if command.PlatformActorID != "" {
-		return out, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return out, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	err = dao.PaymentTransactions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		// 锁定顺序按设计为 idempotency -> order -> shift -> payment aggregate。
@@ -485,7 +485,7 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 			return gerror.Wrap(e, "锁定现金支付请求")
 		}
 		if idem.StoreID != command.StoreID || idem.RequestSHA256 != command.RequestSHA256 {
-			return gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
+			return fail(consts.CodeConflict, "幂等键已被其他请求使用")
 		}
 		if idem.Status == "completed" {
 			if e = json.Unmarshal([]byte(idem.ResponseBody), &out); e != nil {
@@ -495,7 +495,7 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 			return nil
 		}
 		if idem.Status != "processing" || idem.LeaseOwner != command.TransactionID {
-			return gerror.NewCode(consts.CodeConflict, "现金支付请求仍在处理中")
+			return fail(consts.CodeConflict, "现金支付请求仍在处理中")
 		}
 
 		var orderRow struct {
@@ -505,25 +505,25 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 		}
 		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
+			return fail(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定支付关联订单")
 		}
 		if orderRow.Held != 0 || (orderRow.Status != "confirmed" && orderRow.Status != "preparing" && orderRow.Status != "ready") {
-			return gerror.NewCode(consts.CodeConflict, "订单当前不可支付")
+			return fail(consts.CodeConflict, "订单当前不可支付")
 		}
 
 		var shift struct{ ID, Status, OpenedBy string }
 		e = tx.Ctx(ctx).GetScan(&shift, "SELECT id,status,opened_by FROM shifts WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.ShiftID)
 		if errors.Is(e, sql.ErrNoRows) || shift.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到班次")
+			return fail(consts.CodeNotFound, "未找到班次")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定支付关联班次")
 		}
 		if shift.Status != model.ShiftStatusOpen || shift.OpenedBy != command.ActorID {
-			return gerror.NewCode(consts.CodeConflict, "收银员没有本人开启的班次")
+			return fail(consts.CodeConflict, "收银员没有本人开启的班次")
 		}
 
 		var paymentRows []struct{ ID string }
@@ -539,7 +539,7 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 			return gerror.Wrap(e, "汇总支付金额")
 		}
 		if aggregate.Paid > orderRow.TotalAmount || command.Amount > orderRow.TotalAmount-aggregate.Paid {
-			return gerror.NewCode(consts.CodeConflict, "现金支付金额超过订单总额")
+			return fail(consts.CodeConflict, "现金支付金额超过订单总额")
 		}
 
 		change := command.ReceivedAmount - command.Amount
@@ -581,7 +581,7 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 		}
 		n, e := res.RowsAffected()
 		if e != nil || n != 1 {
-			return gerror.NewCode(consts.CodeConflict, "现金支付请求完成状态丢失")
+			return fail(consts.CodeConflict, "现金支付请求完成状态丢失")
 		}
 		return nil
 	})
@@ -623,13 +623,13 @@ func claimFinanceRequest(ctx context.Context, tx gdb.TX, operation, owner, tenan
 		return "", "", false, gerror.Wrap(err, "锁定资金操作请求")
 	}
 	if row.StoreID != storeID || row.RequestSHA256 != requestHash {
-		return "", "", false, gerror.NewCode(consts.CodeConflict, "幂等键已被其他请求使用")
+		return "", "", false, fail(consts.CodeConflict, "幂等键已被其他请求使用")
 	}
 	if row.Status == "completed" {
 		return row.ID, row.ResponseBody, true, nil
 	}
 	if row.Status != "processing" || row.LeaseOwner != owner {
-		return "", "", false, gerror.NewCode(consts.CodeConflict, "资金操作请求仍在处理中")
+		return "", "", false, fail(consts.CodeConflict, "资金操作请求仍在处理中")
 	}
 	return row.ID, "", false, nil
 }
@@ -645,7 +645,7 @@ func completeFinanceRequest(ctx context.Context, tx gdb.TX, idemID, owner, resou
 	}
 	n, err := result.RowsAffected()
 	if err != nil || n != 1 {
-		return gerror.NewCode(consts.CodeConflict, "资金操作请求完成状态丢失")
+		return fail(consts.CodeConflict, "资金操作请求完成状态丢失")
 	}
 	return nil
 }
@@ -661,7 +661,7 @@ func lockRefundAggregate(ctx context.Context, tx gdb.TX, tenantID, storeID, paym
 	var total int64
 	for _, row := range rows {
 		if row.RequestedAmount <= 0 || total > math.MaxInt64-row.RequestedAmount {
-			return 0, gerror.NewCode(consts.CodeConflict, "退款汇总数据无效")
+			return 0, fail(consts.CodeConflict, "退款汇总数据无效")
 		}
 		total += row.RequestedAmount
 	}
@@ -670,7 +670,7 @@ func lockRefundAggregate(ctx context.Context, tx gdb.TX, tenantID, storeID, paym
 
 func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.CashRefundCommand) (out model.CashRefundResult, err error) {
 	if command.PlatformActorID != "" {
-		return out, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return out, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	err = dao.Refunds.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		idemID, body, replay, e := claimFinanceRequest(ctx, tx, cashRefundRequestOperation, command.RefundID, command.TenantID, command.StoreID, command.RequestID, command.RequestSHA256)
@@ -687,7 +687,7 @@ func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.C
 		var order struct{ ID string }
 		e = tx.Ctx(ctx).GetScan(&order, "SELECT id FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || order.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到订单")
+			return fail(consts.CodeNotFound, "未找到订单")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款关联订单")
@@ -698,20 +698,20 @@ func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.C
 		}
 		e = tx.Ctx(ctx).GetScan(&payment, "SELECT id,order_id,channel,status,amount FROM payment_transactions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.PaymentTransactionID)
 		if errors.Is(e, sql.ErrNoRows) || payment.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到支付交易")
+			return fail(consts.CodeNotFound, "未找到支付交易")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款关联支付")
 		}
 		if payment.OrderID != command.OrderID || payment.Channel != "cash" || payment.Status != "succeeded" {
-			return gerror.NewCode(consts.CodeConflict, "支付当前不可退款")
+			return fail(consts.CodeConflict, "支付当前不可退款")
 		}
 		reserved, e := lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID)
 		if e != nil {
 			return e
 		}
 		if reserved > payment.Amount || command.Amount > payment.Amount-reserved {
-			return gerror.NewCode(consts.CodeConflict, "现金退款金额超过可退支付金额")
+			return fail(consts.CodeConflict, "现金退款金额超过可退支付金额")
 		}
 		refund := model.CashRefund{ID: command.RefundID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, PaymentTransactionID: payment.ID, RefundNo: "R-" + command.RefundID, RequestedAmount: command.Amount, Reason: command.Reason, Status: model.RefundStatusPending, RequestedBy: command.ActorID, RequestedAt: command.At}
 		_, e = tx.Model(dao.Refunds.Table()).Safe().Ctx(ctx).Data(do.Refunds{Id: refund.ID, TenantId: refund.TenantID, StoreId: refund.StoreID, OrderId: refund.OrderID, PaymentTransactionId: refund.PaymentTransactionID, RefundNo: refund.RefundNo, RequestedAmount: refund.RequestedAmount, Reason: refund.Reason, Status: refund.Status, RequestedBy: refund.RequestedBy, RequestedAt: gtime.New(refund.RequestedAt), RejectionReason: ""}).Insert()
@@ -729,14 +729,14 @@ func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.C
 
 func (r *MySQLRepository) DecideCashRefund(ctx context.Context, command model.CashRefundDecisionCommand) (out model.CashRefundResult, err error) {
 	if command.PlatformActorID != "" {
-		return out, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return out, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	var located struct{ OrderID, PaymentTransactionID string }
 	if err = dao.Refunds.Ctx(ctx).Fields("order_id,payment_transaction_id").Where(do.Refunds{TenantId: command.TenantID, StoreId: command.StoreID, Id: command.RefundID}).Scan(&located); err != nil {
 		return out, gerror.Wrap(err, "定位退款审批记录")
 	}
 	if located.OrderID == "" {
-		return out, gerror.NewCode(consts.CodeNotFound, "未找到退款")
+		return out, fail(consts.CodeNotFound, "未找到退款")
 	}
 	owner := ulid.Make().String()
 	err = dao.Refunds.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -759,13 +759,13 @@ func (r *MySQLRepository) DecideCashRefund(ctx context.Context, command model.Ca
 		var payment struct{ ID, OrderID string }
 		e = tx.Ctx(ctx).GetScan(&payment, "SELECT id,order_id FROM payment_transactions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, located.PaymentTransactionID)
 		if errors.Is(e, sql.ErrNoRows) || payment.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到支付交易")
+			return fail(consts.CodeNotFound, "未找到支付交易")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款审批关联支付")
 		}
 		if payment.OrderID != located.OrderID {
-			return gerror.NewCode(consts.CodeConflict, "退款归属已变更")
+			return fail(consts.CodeConflict, "退款归属已变更")
 		}
 		if _, e = lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, located.PaymentTransactionID); e != nil {
 			return e
@@ -776,10 +776,10 @@ func (r *MySQLRepository) DecideCashRefund(ctx context.Context, command model.Ca
 			return gerror.Wrap(e, "锁定退款审批记录")
 		}
 		if row.OrderID != located.OrderID || row.PaymentTransactionID != located.PaymentTransactionID {
-			return gerror.NewCode(consts.CodeConflict, "退款归属已变更")
+			return fail(consts.CodeConflict, "退款归属已变更")
 		}
 		if row.Status != model.RefundStatusPending {
-			return gerror.NewCode(consts.CodeConflict, "退款不处于待审批状态")
+			return fail(consts.CodeConflict, "退款不处于待审批状态")
 		}
 		before := refundModel(row)
 		var updateResult sql.Result
@@ -799,7 +799,7 @@ func (r *MySQLRepository) DecideCashRefund(ctx context.Context, command model.Ca
 			return financeWriteError(e, "更新退款审批结果")
 		}
 		if affected, rowsErr := updateResult.RowsAffected(); rowsErr != nil || affected != 1 {
-			return gerror.NewCode(consts.CodeConflict, "退款审批状态更新丢失")
+			return fail(consts.CodeConflict, "退款审批状态更新丢失")
 		}
 		out = model.CashRefundResult{Refund: refundModel(row)}
 		action := "refund.cash.rejected"
@@ -816,14 +816,14 @@ func (r *MySQLRepository) DecideCashRefund(ctx context.Context, command model.Ca
 
 func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.CashRefundCommand) (out model.CashRefundCompletionResult, err error) {
 	if command.PlatformActorID != "" {
-		return out, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return out, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	var located struct{ OrderID, PaymentTransactionID string }
 	if err = dao.Refunds.Ctx(ctx).Fields("order_id,payment_transaction_id").Where(do.Refunds{TenantId: command.TenantID, StoreId: command.StoreID, Id: command.RefundID}).Scan(&located); err != nil {
 		return out, gerror.Wrap(err, "定位退款完成记录")
 	}
 	if located.OrderID == "" {
-		return out, gerror.NewCode(consts.CodeNotFound, "未找到退款")
+		return out, fail(consts.CodeNotFound, "未找到退款")
 	}
 	err = dao.RefundTransactions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		idemID, body, replay, e := claimFinanceRequest(ctx, tx, cashRefundCompleteOperation, command.TransactionID, command.TenantID, command.StoreID, command.RequestID, command.RequestSHA256)
@@ -845,13 +845,13 @@ func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.
 		var shift struct{ ID, Status, OpenedBy string }
 		e = tx.Ctx(ctx).GetScan(&shift, "SELECT id,status,opened_by FROM shifts WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.ShiftID)
 		if errors.Is(e, sql.ErrNoRows) || shift.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到班次")
+			return fail(consts.CodeNotFound, "未找到班次")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款完成关联班次")
 		}
 		if shift.Status != model.ShiftStatusOpen || shift.OpenedBy != command.ActorID {
-			return gerror.NewCode(consts.CodeConflict, "收银员没有本人开启的班次")
+			return fail(consts.CodeConflict, "收银员没有本人开启的班次")
 		}
 		var payment struct {
 			ID, OrderID, Status, Channel string
@@ -859,16 +859,16 @@ func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.
 		}
 		e = tx.Ctx(ctx).GetScan(&payment, "SELECT id,order_id,status,channel,amount FROM payment_transactions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, located.PaymentTransactionID)
 		if errors.Is(e, sql.ErrNoRows) || payment.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到支付交易")
+			return fail(consts.CodeNotFound, "未找到支付交易")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款完成关联支付")
 		}
 		if payment.OrderID != located.OrderID {
-			return gerror.NewCode(consts.CodeConflict, "退款归属已变更")
+			return fail(consts.CodeConflict, "退款归属已变更")
 		}
 		if payment.Status != "succeeded" || payment.Channel != "cash" {
-			return gerror.NewCode(consts.CodeConflict, "支付当前不可退款")
+			return fail(consts.CodeConflict, "支付当前不可退款")
 		}
 		if _, e = lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID); e != nil {
 			return e
@@ -879,10 +879,10 @@ func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.
 			return gerror.Wrap(e, "锁定退款完成记录")
 		}
 		if row.OrderID != located.OrderID || row.PaymentTransactionID != located.PaymentTransactionID {
-			return gerror.NewCode(consts.CodeConflict, "退款归属已变更")
+			return fail(consts.CodeConflict, "退款归属已变更")
 		}
 		if row.Status != model.RefundStatusApproved {
-			return gerror.NewCode(consts.CodeConflict, "退款未获批准")
+			return fail(consts.CodeConflict, "退款未获批准")
 		}
 		before := refundModel(row)
 		transaction := model.CashRefundTransaction{ID: command.TransactionID, TenantID: command.TenantID, StoreID: command.StoreID, RefundID: command.RefundID, PaymentTransactionID: payment.ID, ShiftID: command.ShiftID, TransactionNo: "RT-" + command.TransactionID, Channel: "cash", Amount: row.RequestedAmount, Status: "succeeded", HandledBy: command.ActorID, ProcessedAt: command.At}
@@ -905,7 +905,7 @@ func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.
 			return financeWriteError(e, "完成退款")
 		}
 		if affected, rowsErr := updateResult.RowsAffected(); rowsErr != nil || affected != 1 {
-			return gerror.NewCode(consts.CodeConflict, "退款完成状态更新丢失")
+			return fail(consts.CodeConflict, "退款完成状态更新丢失")
 		}
 		row.Status = model.RefundStatusCompleted
 		row.CompletedAt = gtime.New(command.At)
@@ -1034,19 +1034,19 @@ func (r *MySQLRepository) GetShift(ctx context.Context, tenantID, storeID, shift
 
 func (r *MySQLRepository) CreateShiftCashMovement(ctx context.Context, tenantID, storeID, actorID, platformActorID string, movement model.CashMovement) (out model.CashMovement, err error) {
 	if platformActorID != "" {
-		return model.CashMovement{}, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
+		return model.CashMovement{}, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	err = dao.CashMovements.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var shift struct{ ID, Status string }
 		e := tx.Ctx(ctx).GetScan(&shift, "SELECT id,status FROM shifts WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, movement.ShiftID)
 		if errors.Is(e, sql.ErrNoRows) || shift.ID == "" {
-			return gerror.NewCode(consts.CodeNotFound, "未找到班次")
+			return fail(consts.CodeNotFound, "未找到班次")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定班次")
 		}
 		if shift.Status != model.ShiftStatusOpen {
-			return gerror.NewCode(consts.CodeConflict, "班次未处于开启状态")
+			return fail(consts.CodeConflict, "班次未处于开启状态")
 		}
 		var existing struct {
 			ID, TenantID, StoreID, ShiftID, MovementType, Reason, ActorUserID, PlatformActorID, RequestID string

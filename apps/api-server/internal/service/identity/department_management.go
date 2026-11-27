@@ -73,14 +73,14 @@ func (s *DepartmentManagementService) GetDepartment(ctx context.Context, actor M
 		return nil, err
 	}
 	if !validManagedID(departmentID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	department, err := s.repository.GetDepartment(ctx, actor.TenantID, departmentID)
 	if err != nil {
 		return nil, err
 	}
 	if department == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "部门不存在")
+		return nil, fail(consts.CodeNotFound, "部门不存在")
 	}
 	if department.Children == nil {
 		department.Children = []model.ManagedDepartment{}
@@ -94,10 +94,10 @@ func (s *DepartmentManagementService) CreateDepartment(ctx context.Context, acto
 	}
 	in.Name, in.ParentID, in.Remark, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.ParentID), strings.TrimSpace(in.Remark), strings.TrimSpace(in.RequestID)
 	if !validText(in.Name, 1, 128) || !validText(in.Remark, 0, 255) || !validRequestID(in.RequestID) || !validSortOrder(in.SortOrder) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if in.ParentID != "" && !validManagedID(in.ParentID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if err := s.ensureParentUsable(ctx, actor.TenantID, "", in.ParentID, true); err != nil {
 		return nil, err
@@ -120,20 +120,20 @@ func (s *DepartmentManagementService) UpdateDepartment(ctx context.Context, acto
 	}
 	in.Name, in.ParentID, in.Remark, in.RequestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.ParentID), strings.TrimSpace(in.Remark), strings.TrimSpace(in.RequestID)
 	if !validManagedID(departmentID) || !validText(in.Name, 1, 128) || !validText(in.Remark, 0, 255) || !validRequestID(in.RequestID) || !validSortOrder(in.SortOrder) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if in.ParentID != "" && !validManagedID(in.ParentID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	if in.ParentID == departmentID {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "不能将部门的上级设为自身")
+		return nil, fail(consts.CodeInvalidRequest, "不能将部门的上级设为自身")
 	}
 	current, err := s.repository.GetDepartment(ctx, actor.TenantID, departmentID)
 	if err != nil {
 		return nil, err
 	}
 	if current == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "部门不存在")
+		return nil, fail(consts.CodeNotFound, "部门不存在")
 	}
 	parentChanging := in.ParentID != strings.TrimSpace(current.ParentID)
 	if err = s.ensureParentUsable(ctx, actor.TenantID, departmentID, in.ParentID, parentChanging); err != nil {
@@ -145,7 +145,7 @@ func (s *DepartmentManagementService) UpdateDepartment(ctx context.Context, acto
 			return nil, listErr
 		}
 		if departmentWouldCycle(items, departmentID, in.ParentID) {
-			return nil, gerror.NewCode(consts.CodeInvalidRequest, "不能将上级设为当前部门的下级，否则会形成循环")
+			return nil, fail(consts.CodeInvalidRequest, "不能将上级设为当前部门的下级，否则会形成循环")
 		}
 	}
 	value := model.ManagedDepartment{
@@ -163,14 +163,14 @@ func (s *DepartmentManagementService) SetStatus(ctx context.Context, actor Manag
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(departmentID) || (status != DepartmentStatusEnabled && status != DepartmentStatusDisabled) || !validRequestID(requestID) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest)
+		return nil, fail(consts.CodeInvalidRequest)
 	}
 	current, err := s.repository.GetDepartment(ctx, actor.TenantID, departmentID)
 	if err != nil {
 		return nil, err
 	}
 	if current == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound, "部门不存在")
+		return nil, fail(consts.CodeNotFound, "部门不存在")
 	}
 	if status == DepartmentStatusDisabled {
 		enabledChildren, countErr := s.repository.CountEnabledDepartmentChildren(ctx, actor.TenantID, departmentID)
@@ -178,7 +178,7 @@ func (s *DepartmentManagementService) SetStatus(ctx context.Context, actor Manag
 			return nil, countErr
 		}
 		if enabledChildren > 0 {
-			return nil, gerror.NewCode(consts.CodeConflict, "该部门下仍有启用的子部门，请先停用子部门后再停用本部门")
+			return nil, fail(consts.CodeConflict, "该部门下仍有启用的子部门，请先停用子部门后再停用本部门")
 		}
 	}
 	if status == DepartmentStatusEnabled && current.ParentID != "" {
@@ -187,10 +187,10 @@ func (s *DepartmentManagementService) SetStatus(ctx context.Context, actor Manag
 			return nil, parentErr
 		}
 		if parent == nil {
-			return nil, gerror.NewCode(consts.CodeNotFound, "上级部门不存在")
+			return nil, fail(consts.CodeNotFound, "上级部门不存在")
 		}
 		if parent.Status != DepartmentStatusEnabled {
-			return nil, gerror.NewCode(consts.CodeConflict, "上级部门已停用，无法启用本部门")
+			return nil, fail(consts.CodeConflict, "上级部门已停用，无法启用本部门")
 		}
 	}
 	return s.repository.SetDepartmentStatus(ctx, actor, actor.TenantID, departmentID, status, requestID)
@@ -202,35 +202,35 @@ func (s *DepartmentManagementService) DeleteDepartment(ctx context.Context, acto
 	}
 	requestID = strings.TrimSpace(requestID)
 	if !validManagedID(departmentID) || !validRequestID(requestID) {
-		return gerror.NewCode(consts.CodeInvalidRequest)
+		return fail(consts.CodeInvalidRequest)
 	}
 	current, err := s.repository.GetDepartment(ctx, actor.TenantID, departmentID)
 	if err != nil {
 		return err
 	}
 	if current == nil {
-		return gerror.NewCode(consts.CodeNotFound, "部门不存在")
+		return fail(consts.CodeNotFound, "部门不存在")
 	}
 	children, err := s.repository.CountDepartmentChildren(ctx, actor.TenantID, departmentID)
 	if err != nil {
 		return err
 	}
 	if children > 0 {
-		return gerror.NewCode(consts.CodeConflict, "该部门下仍有子部门，无法删除")
+		return fail(consts.CodeConflict, "该部门下仍有子部门，无法删除")
 	}
 	users, err := s.repository.CountDepartmentUsers(ctx, actor.TenantID, departmentID)
 	if err != nil {
 		return err
 	}
 	if users > 0 {
-		return gerror.NewCode(consts.CodeConflict, "仍有员工归属该部门，无法删除")
+		return fail(consts.CodeConflict, "仍有员工归属该部门，无法删除")
 	}
 	return s.repository.DeleteDepartment(ctx, actor, actor.TenantID, departmentID, requestID)
 }
 
 func (s *DepartmentManagementService) authorize(ctx context.Context, actor ManagementActor, permission string) error {
 	if actor.TenantID == "" || actor.UserID == "" {
-		return gerror.NewCode(consts.CodeUnauthenticated)
+		return fail(consts.CodeUnauthenticated)
 	}
 	if actor.Platform {
 		return nil
@@ -240,14 +240,14 @@ func (s *DepartmentManagementService) authorize(ctx context.Context, actor Manag
 		return gerror.Wrap(err, "加载部门管理授权")
 	}
 	if authorization.DataScope != DataScopeTenant {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	for _, current := range authorization.Permissions {
 		if current == permission {
 			return nil
 		}
 	}
-	return gerror.NewCode(consts.CodeForbidden)
+	return fail(consts.CodeForbidden)
 }
 
 func (s *DepartmentManagementService) ensureParentUsable(ctx context.Context, tenantID, departmentID, parentID string, requireEnabled bool) error {
@@ -259,13 +259,13 @@ func (s *DepartmentManagementService) ensureParentUsable(ctx context.Context, te
 		return err
 	}
 	if parent == nil {
-		return gerror.NewCode(consts.CodeNotFound, "上级部门不存在")
+		return fail(consts.CodeNotFound, "上级部门不存在")
 	}
 	if departmentID != "" && parentID == departmentID {
-		return gerror.NewCode(consts.CodeInvalidRequest, "不能将部门的上级设为自身")
+		return fail(consts.CodeInvalidRequest, "不能将部门的上级设为自身")
 	}
 	if requireEnabled && parent.Status != DepartmentStatusEnabled {
-		return gerror.NewCode(consts.CodeConflict, "不能选择已停用的部门作为上级")
+		return fail(consts.CodeConflict, "不能选择已停用的部门作为上级")
 	}
 	return nil
 }
@@ -342,7 +342,7 @@ func normalizeUserDepartmentID(departmentID string) (string, error) {
 		return "", nil
 	}
 	if !validManagedID(departmentID) {
-		return "", gerror.NewCode(consts.CodeInvalidRequest)
+		return "", fail(consts.CodeInvalidRequest)
 	}
 	return departmentID, nil
 }

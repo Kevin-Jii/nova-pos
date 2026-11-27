@@ -242,12 +242,12 @@ func lockPlatformTenant(ctx context.Context, tx gdb.TX, tenantID string) (map[st
 	err := tx.Ctx(ctx).GetScan(&row, "SELECT code,name,status FROM tenants WHERE id=? FOR UPDATE", tenantID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, gerror.NewCode(consts.CodeNotFound)
+			return nil, fail(consts.CodeNotFound)
 		}
 		return nil, managementWriteError(err, "锁定餐厅租户")
 	}
 	if row.Code == "" {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return map[string]any{"code": row.Code, "name": row.Name, "status": row.Status}, nil
 }
@@ -257,12 +257,12 @@ func lockPlatformStore(ctx context.Context, tx gdb.TX, tenantID, storeID string)
 	err := tx.Ctx(ctx).GetScan(&row, storeSelectSQL+" WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, storeID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, gerror.NewCode(consts.CodeNotFound)
+			return nil, fail(consts.CodeNotFound)
 		}
 		return nil, managementWriteError(err, "锁定餐厅门店")
 	}
 	if row.ID == "" {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return storeAuditData(row), nil
 }

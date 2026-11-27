@@ -9,7 +9,6 @@ import (
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
@@ -256,7 +255,7 @@ func (c *ProtectedControllerV1) SetTenantStoreStatus(ctx context.Context, req *v
 func trustedPlatformAdmin(ctx context.Context) (string, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok || !validPlatformID(claims.PlatformAdminID) {
-		return "", gerror.NewCode(consts.CodeUnauthenticated)
+		return "", fail(consts.CodeUnauthenticated)
 	}
 	return claims.PlatformAdminID, nil
 }
@@ -276,7 +275,7 @@ func trustedPlatformWriteContextAllowDisabled(ctx context.Context) (string, *mod
 func trustedPlatformWriteContext(ctx context.Context) (string, *model.ManagedTenant, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok || !validPlatformID(claims.PlatformAdminID) {
-		return "", nil, gerror.NewCode(consts.CodeUnauthenticated)
+		return "", nil, fail(consts.CodeUnauthenticated)
 	}
 	tenant, err := trustedTargetTenant(ctx)
 	if err != nil {
@@ -297,7 +296,7 @@ func platformRequestID(ctx context.Context) string {
 func trustedTargetTenant(ctx context.Context) (*model.ManagedTenant, error) {
 	tenant, ok := appMiddleware.TargetTenantFromContext(ctx)
 	if !ok {
-		return nil, gerror.NewCode(consts.CodeForbidden, "未建立可信目标租户上下文")
+		return nil, fail(consts.CodeForbidden, "未建立可信目标租户上下文")
 	}
 	return tenant, nil
 }

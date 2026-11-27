@@ -8,7 +8,6 @@ import (
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 )
 
@@ -61,7 +60,7 @@ func (c *ProtectedControllerV1) Me(ctx context.Context, _ *v1.MeReq) (*v1.MeRes,
 func platformClaims(ctx context.Context) (*identity.PlatformAccessClaims, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok {
-		return nil, gerror.NewCode(consts.CodeUnauthenticated)
+		return nil, fail(consts.CodeUnauthenticated)
 	}
 	return claims, nil
 }

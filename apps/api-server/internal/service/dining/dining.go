@@ -105,7 +105,7 @@ func (s *Service) CreateArea(ctx context.Context, actor Actor, storeID string, i
 	}
 	in.Code, in.Name = strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
 	if in.Code == "" || in.Name == "" || utf8.RuneCountInString(in.Code) > 64 || utf8.RuneCountInString(in.Name) > 128 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "区域编码和名称不能为空且不能超过长度限制")
+		return nil, fail(consts.CodeInvalidRequest, "区域编码和名称不能为空且不能超过长度限制")
 	}
 	now := s.now()
 	v := model.DiningArea{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, Code: in.Code, Name: in.Name, SortOrder: in.SortOrder, Status: model.DiningStatusActive, CreatedAt: now, UpdatedAt: now}
@@ -119,7 +119,7 @@ func (s *Service) ListTables(ctx context.Context, actor Actor, storeID, areaID s
 		return nil, err
 	}
 	if utf8.RuneCountInString(areaID) > 26 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "areaId 超出长度限制")
+		return nil, fail(consts.CodeInvalidRequest, "areaId 超出长度限制")
 	}
 	values, err := s.repository.ListTables(ctx, actor.TenantID, storeID, areaID)
 	if err != nil {
@@ -140,7 +140,7 @@ func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, 
 	in.Kind = strings.TrimSpace(in.Kind)
 	if in.Kind != "" {
 		if _, ok := tableKindByCode[in.Kind]; !ok || in.Capacity == 0 || in.Capacity > 65535 {
-			return nil, gerror.NewCode(consts.CodeInvalidRequest, "请选择大厅、包厢或打包，并填写正数容量")
+			return nil, fail(consts.CodeInvalidRequest, "请选择大厅、包厢或打包，并填写正数容量")
 		}
 		token, err := newTableQRToken()
 		if err != nil {
@@ -156,7 +156,7 @@ func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, 
 	}
 	in.AreaID, in.Code, in.Name = strings.TrimSpace(in.AreaID), strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
 	if in.AreaID == "" || utf8.RuneCountInString(in.AreaID) > 26 || in.Code == "" || utf8.RuneCountInString(in.Code) > 64 || in.Name == "" || utf8.RuneCountInString(in.Name) > 128 || in.Capacity == 0 || in.Capacity > 65535 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "areaId、编码、名称和正数容量必须符合长度限制")
+		return nil, fail(consts.CodeInvalidRequest, "areaId、编码、名称和正数容量必须符合长度限制")
 	}
 	token, err := newTableQRToken()
 	if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID
 		in.ServiceMode = model.DiningServiceDineIn
 	}
 	if strings.TrimSpace(tableID) == "" || utf8.RuneCountInString(tableID) > 26 || in.GuestCount == 0 || in.GuestCount > 65535 || utf8.RuneCountInString(in.Note) > 500 || (in.ServiceMode != model.DiningServiceDineIn && in.ServiceMode != model.DiningServiceTakeaway) {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "必须提供 tableId、正数 guestCount、堂食或打包模式，以及有效备注")
+		return nil, fail(consts.CodeInvalidRequest, "必须提供 tableId、正数 guestCount、堂食或打包模式，以及有效备注")
 	}
 	v := model.DiningSession{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, TableID: tableID, GuestCount: in.GuestCount, ServiceMode: in.ServiceMode, Status: model.DiningSessionOpen, OpenedBy: actor.UserID, PlatformOpenedBy: actor.PlatformAdminID, OpenedAt: s.now(), Note: in.Note}
 	if err := s.repository.OpenSession(ctx, v); err != nil {
@@ -191,25 +191,25 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 		return nil, err
 	}
 	if strings.TrimSpace(sessionID) == "" || utf8.RuneCountInString(sessionID) > 26 {
-		return nil, gerror.NewCode(consts.CodeInvalidRequest, "必须提供有效的 sessionId")
+		return nil, fail(consts.CodeInvalidRequest, "必须提供有效的 sessionId")
 	}
 	v, err := s.repository.CloseSession(ctx, actor.TenantID, storeID, sessionID, actor.UserID, actor.PlatformAdminID, s.now())
 	if err != nil {
 		return nil, preserveCode(err, "关闭就餐会话")
 	}
 	if v == nil {
-		return nil, gerror.NewCode(consts.CodeNotFound)
+		return nil, fail(consts.CodeNotFound)
 	}
 	return v, nil
 }
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	if actor.TenantID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
-		return gerror.NewCode(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
+		return fail(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
 	}
 	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
 	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
 	if !isTenantUser && !isPlatformAdmin {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	if isPlatformAdmin {
 		return nil
@@ -232,7 +232,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 		}
 	}
 	if !storeOK || !permissionOK {
-		return gerror.NewCode(consts.CodeForbidden)
+		return fail(consts.CodeForbidden)
 	}
 	return nil
 }
@@ -255,7 +255,7 @@ var tableKindByCode = map[string]tableKindSpec{
 func nextKindLabel(kind string, taken []string) (string, int, error) {
 	spec, ok := tableKindByCode[kind]
 	if !ok {
-		return "", 0, gerror.NewCode(consts.CodeInvalidRequest, "请选择大厅、包厢或打包")
+		return "", 0, fail(consts.CodeInvalidRequest, "请选择大厅、包厢或打包")
 	}
 	maxNumber := 0
 	for _, item := range taken {
@@ -270,7 +270,7 @@ func nextKindLabel(kind string, taken []string) (string, int, error) {
 	}
 	next := maxNumber + 1
 	if next > 9999 {
-		return "", 0, gerror.NewCode(consts.CodeConflict, "该类型桌台数量已达上限")
+		return "", 0, fail(consts.CodeConflict, "该类型桌台数量已达上限")
 	}
 	label := fmt.Sprintf(spec.format, next)
 	return label, spec.sortBase + next, nil

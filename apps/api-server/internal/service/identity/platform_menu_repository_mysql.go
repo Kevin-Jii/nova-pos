@@ -83,7 +83,7 @@ func (r *MenuCatalogMySQLRepository) UpdateMenu(ctx context.Context, menu model.
 		return managementWriteError(err, "更新菜单")
 	}
 	if affected, _ := result.RowsAffected(); affected == 0 {
-		return gerror.NewCode(consts.CodeNotFound, "菜单不存在")
+		return fail(consts.CodeNotFound, "菜单不存在")
 	}
 	return nil
 }
@@ -110,7 +110,7 @@ func (r *MenuCatalogMySQLRepository) DeleteMenu(ctx context.Context, menuID stri
 		return managementWriteError(err, "删除菜单")
 	}
 	if affected, _ := result.RowsAffected(); affected == 0 {
-		return gerror.NewCode(consts.CodeNotFound, "菜单不存在")
+		return fail(consts.CodeNotFound, "菜单不存在")
 	}
 	return nil
 }

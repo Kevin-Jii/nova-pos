@@ -8,7 +8,6 @@ import (
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 
-	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
@@ -131,7 +130,7 @@ func (c *ControllerV1) ListStoreOptions(ctx context.Context, _ *v1.ListStoreOpti
 func managementActor(ctx context.Context) (identity.ManagementActor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
-		return identity.ManagementActor{}, gerror.NewCode(consts.CodeUnauthenticated)
+		return identity.ManagementActor{}, fail(consts.CodeUnauthenticated)
 	}
 	return identity.ManagementActor{TenantID: claims.TenantID, UserID: claims.UserID}, nil
 }

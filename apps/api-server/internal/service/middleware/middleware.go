@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"api-server/internal/apperr"
 	"api-server/internal/consts"
 
 	"github.com/gogf/gf/v2/errors/gcode"
@@ -22,10 +23,13 @@ const RequestDeadline = 15 * time.Second
 
 const requestIDHeader = "X-Request-ID"
 
-// Response 是云端 API 返回的稳定 JSON 包装结构。
+// Response 是云端 API 返回的稳定 JSON 包装结构。失败时附带模块、原因和分析，成功时这三个字段为空。
 type Response struct {
 	Code      int         `json:"code"`
 	Message   string      `json:"message"`
+	Analysis  string      `json:"analysis,omitempty"`
+	Module    string      `json:"module,omitempty"`
+	Reason    string      `json:"reason,omitempty"`
 	Data      interface{} `json:"data"`
 	RequestID string      `json:"requestId"`
 }
@@ -49,7 +53,7 @@ func Deadline(limit time.Duration) ghttp.HandlerFunc {
 		r.SetCtx(ctx)
 		r.Middleware.Next()
 		if r.GetError() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			r.SetError(gerror.NewCode(consts.CodeDeadline))
+			r.SetError(fail(consts.CodeDeadline))
 		}
 	}
 }
@@ -62,7 +66,7 @@ func HandlerResponse(r *ghttp.Request) {
 	if panicError := r.GetError(); panicError != nil && gerror.Code(panicError).Code() == gcode.CodeInternalPanic.Code() {
 		g.Log().Errorf(r.Context(), "请求 %s 发生 panic：%+v", r.Header.Get(requestIDHeader), panicError)
 		r.Response.ClearBuffer()
-		r.SetError(gerror.NewCode(consts.CodeInternal))
+		r.SetError(fail(consts.CodeInternal))
 	}
 	if r.Response.BufferLength() > 0 {
 		return
@@ -76,7 +80,7 @@ func HandlerResponse(r *ghttp.Request) {
 		status             = http.StatusOK
 	)
 	if err == nil && (r.Router == nil || r.Response.Status == http.StatusNotFound) {
-		err = gerror.NewCode(consts.CodeNotFound)
+		err = fail(consts.CodeNotFound)
 		r.SetError(err)
 	}
 	if err != nil {
@@ -90,12 +94,24 @@ func HandlerResponse(r *ghttp.Request) {
 				code = consts.CodeInternal
 			}
 		}
-		message = clientVisibleMessage(err, code)
-		status = httpStatus(code.Code())
-		if code.Code() == consts.CodeInternal.Code() {
+		failure := explain(err, code)
+		message = failure.Message
+		status = httpStatus(failure.Code)
+		if failure.Code == consts.CodeInternal.Code() {
 			g.Log().Error(r.Context(), err)
 		}
 		data = nil
+		r.Response.Status = status
+		r.Response.WriteJson(Response{
+			Code:      failure.Code,
+			Message:   message,
+			Analysis:  failure.Analysis,
+			Module:    failure.Module,
+			Reason:    failure.Reason,
+			Data:      data,
+			RequestID: r.Header.Get(requestIDHeader),
+		})
+		return
 	}
 
 	r.Response.Status = status
@@ -105,6 +121,13 @@ func HandlerResponse(r *ghttp.Request) {
 		Data:      data,
 		RequestID: r.Header.Get(requestIDHeader),
 	})
+}
+
+func explain(err error, code gcode.Code) apperr.Failure {
+	if failure, ok := apperr.From(err); ok {
+		return failure
+	}
+	return apperr.Describe("common", "接口", code, clientVisibleMessage(err, code))
 }
 
 func httpStatus(code int) int {
