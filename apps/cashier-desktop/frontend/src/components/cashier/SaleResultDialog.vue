@@ -1,0 +1,27 @@
+<script setup lang="ts">
+import { Check } from '@lucide/vue'
+
+const cashier = useCashierStore()
+</script>
+
+<template>
+  <Dialog :open="Boolean(cashier.lastSale)" @update:open="(v: boolean) => { if (!v) cashier.lastSale = null }">
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader class="items-center text-center">
+        <div class="mb-2 grid h-14 w-14 place-items-center rounded-full bg-success-subtle text-success">
+          <Check :size="28" />
+        </div>
+        <DialogTitle>收款成功</DialogTitle>
+        <DialogDescription>订单 {{ cashier.lastSale?.order.id }}</DialogDescription>
+      </DialogHeader>
+      <div class="space-y-3 rounded-ds-md bg-surface-secondary p-4">
+        <div class="flex justify-between text-sm"><span class="text-fg-secondary">订单金额</span><strong class="tabular-nums text-fg">{{ money(cashier.lastSale?.order.totalAmount) }}</strong></div>
+        <div class="flex justify-between text-sm"><span class="text-fg-secondary">现金实收</span><strong class="tabular-nums text-fg">{{ money(cashier.lastSale?.payment.receivedAmount) }}</strong></div>
+        <div class="flex justify-between text-sm"><span class="text-fg-secondary">找零</span><strong class="tabular-nums text-success">{{ money(cashier.lastSale?.payment.changeAmount) }}</strong></div>
+      </div>
+      <DialogFooter>
+        <Button class="w-full" @click="cashier.lastSale = null">开始下一单</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+</template>

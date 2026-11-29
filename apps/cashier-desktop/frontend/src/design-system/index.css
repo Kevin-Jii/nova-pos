@@ -37,3 +37,8 @@
   font-variant-numeric: tabular-nums;
   color: var(--discount);
 }
+
+@keyframes loading-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(390%); }
+}

@@ -1,0 +1,183 @@
+<script setup lang="ts">
+import {
+  AlertTriangle, ArrowRightLeft, ChevronLeft, CircleDollarSign, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
+} from '@lucide/vue'
+import { DsStatusTag } from '@/design-system/components'
+
+const shell = useAppShell()
+const cashier = useCashierStore()
+</script>
+
+<template>
+  <section class="flex h-full min-h-0 flex-col">
+    <header class="flex h-[70px] shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5">
+      <div class="flex min-w-0 flex-1 items-center gap-3">
+        <div class="flex shrink-0 items-center gap-2.5">
+          <AppLogo :size="21" />
+          <div>
+            <strong class="block text-sm font-semibold text-fg">Nova POS</strong>
+            <small class="text-[11px] text-fg-muted">{{ cashier.selectedStore?.name }}</small>
+          </div>
+        </div>
+        <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
+          <AppNavItems :items="shell.toolbarMenus" :active-view="shell.activeView" variant="toolbar" @navigate="shell.navigate" />
+        </nav>
+      </div>
+      <div class="flex items-center gap-2">
+        <Badge variant="secondary" class="gap-1.5 bg-success-subtle text-success"><Wifi :size="14" />在线</Badge>
+        <Button variant="outline" size="icon" class="h-9 w-9" title="刷新收银数据" :disabled="cashier.loading" @click="shell.refresh">
+          <RefreshCw :class="{ 'animate-spin motion-reduce:animate-none': cashier.loading }" :size="16" />
+        </Button>
+        <Button v-if="shell.canHandover" variant="outline" size="sm" :disabled="cashier.loading" @click="shell.openHandover">
+          <ArrowRightLeft :size="16" />交接班
+        </Button>
+        <div class="ml-1 flex items-center gap-2 border-l border-border pl-3">
+          <span class="grid h-8 w-8 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ shell.initials(cashier.cashierData?.me.displayName) }}</span>
+          <div class="hidden leading-tight sm:block">
+            <strong class="block text-xs text-fg">{{ cashier.cashierData?.me.displayName || cashier.cashierData?.me.username }}</strong>
+            <small class="truncate text-[10px] text-fg-muted">{{ shell.accountContextLabel }}</small>
+          </div>
+        </div>
+        <Button variant="ghost" size="icon" class="h-9 w-9" title="退出" @click="cashier.logout"><LogOut :size="16" /></Button>
+      </div>
+    </header>
+
+    <div v-if="cashier.error" class="flex min-h-10 shrink-0 items-center gap-2 border-b border-danger/20 bg-danger-subtle px-5 text-sm text-danger">
+      <AlertTriangle :size="16" />
+      <span class="flex-1">{{ cashier.error }}</span>
+      <Button variant="ghost" size="sm" class="text-danger" @click="shell.clearError">关闭</Button>
+    </div>
+
+    <div class="grid min-h-0 flex-1" :class="cashier.orderingTable ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
+      <CashierFloor v-if="!cashier.orderingTable" @shift="shell.prepareShift" />
+      <main v-else class="min-w-0 overflow-auto p-6">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <h1 class="m-0 text-xl font-semibold tracking-tight text-fg">{{ cashier.orderingTable.code }} {{ cashier.orderingTable.name }}</h1>
+            <p class="mt-1 text-sm text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }} · {{ cashier.orderingTable.openSession?.guestCount }} 人</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <Button variant="outline" size="sm" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</Button>
+            <Button v-if="!cashier.shift" variant="outline" size="sm" class="border-warning/40 bg-warning-subtle text-warning" @click="shell.prepareShift">
+              <AlertTriangle :size="16" />开班
+            </Button>
+            <DsStatusTag v-else tone="success"><ShieldCheck :size="14" />班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
+          </div>
+        </div>
+        <div class="relative mt-5 max-w-xl">
+          <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
+          <Input v-model="shell.query" class="pl-9" placeholder="搜索商品、商品编码或 SKU" />
+        </div>
+        <div class="mt-4 flex gap-2 overflow-auto pb-1">
+          <Button size="sm" :variant="shell.activeCategory === 'all' ? 'default' : 'outline'" @click="shell.activeCategory = 'all'">全部</Button>
+          <Button v-for="category in shell.categories" :key="category.id" size="sm" :variant="shell.activeCategory === category.id ? 'default' : 'outline'" @click="shell.activeCategory = category.id">{{ category.name }}</Button>
+        </div>
+        <div v-if="shell.filteredProducts.length" class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
+          <button
+            v-for="product in shell.filteredProducts"
+            :key="product.id"
+            type="button"
+            class="flex flex-col gap-3 rounded-ds-lg border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="!product.enabled"
+            :title="product.unavailableReason"
+            @click="cashier.add(product)"
+          >
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-fg-muted">{{ product.code }}</span>
+              <Plus v-if="product.enabled" :size="16" class="text-primary" />
+            </div>
+            <div>
+              <small class="text-xs text-fg-muted">{{ product.categoryName }}</small>
+              <h3 class="m-0 mt-0.5 text-sm font-semibold text-fg">{{ product.name }}</h3>
+              <p class="m-0 mt-1 text-xs text-fg-secondary">{{ product.enabled ? product.sku?.name : product.unavailableReason }}</p>
+            </div>
+            <strong class="mt-auto text-base text-fg">{{ product.sku ? money(product.sku.finalPriceAmount) : '不可售' }}</strong>
+          </button>
+        </div>
+        <div v-else class="mt-16 flex flex-col items-center gap-2 text-center text-fg-muted">
+          <Search :size="28" class="text-fg-placeholder" />
+          <strong class="text-fg">{{ cashier.cashierData?.menu.id ? '没有匹配的商品' : '门店尚未发布菜单' }}</strong>
+          <span class="text-sm">{{ cashier.cashierData?.menu.id ? '请尝试其他关键词或分类。' : '这张桌还没有可售商品。请先在后台发布菜单后再刷新。' }}</span>
+        </div>
+      </main>
+
+      <aside v-if="cashier.orderingTable" class="flex min-h-0 flex-col border-l border-border bg-surface">
+        <div class="flex items-center justify-between border-b border-border px-5 py-4">
+          <div>
+            <h2 class="m-0 text-lg font-semibold text-fg">{{ cashier.orderingTable.code }} 收银台</h2>
+            <p class="m-0 mt-0.5 text-xs text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }}</p>
+          </div>
+          <Badge variant="secondary">{{ (cashier.placedOrder?.items.length ?? 0) + cashier.itemCount }} 件</Badge>
+        </div>
+        <div class="min-h-0 flex-1 overflow-auto px-5 py-3">
+          <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">已下单</p>
+          <p v-if="!cashier.placedOrder?.items.length" class="mb-4 text-sm text-fg-muted">这桌还没有下单</p>
+          <div v-for="item in cashier.placedOrder?.items ?? []" :key="item.id" class="mb-3 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <strong class="block text-sm text-fg">{{ item.productName }}</strong>
+              <span class="text-xs text-fg-muted">{{ item.skuName }}<template v-if="item.note"> · {{ item.note }}</template></span>
+            </div>
+            <b class="shrink-0 text-xs text-fg-secondary">× {{ item.quantity }}</b>
+            <strong class="shrink-0 text-sm tabular-nums text-fg">{{ money(item.amount) }}</strong>
+          </div>
+          <Separator class="my-3" />
+          <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">本次加菜</p>
+          <p v-if="!cashier.cart.length" class="text-sm text-fg-muted">从左侧选择商品，或直接结账</p>
+          <div v-for="item in cashier.cart" :key="item.product.sku!.id" class="mb-3 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <strong class="block text-sm text-fg">{{ item.product.name }}</strong>
+              <span class="text-xs text-fg-muted">{{ item.product.sku?.name }} · {{ money(item.product.sku?.finalPriceAmount) }}</span>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button variant="outline" size="icon" class="h-7 w-7" @click="cashier.changeQuantity(item.product.sku!.id, -1)"><Minus :size="14" /></Button>
+              <b class="w-5 text-center text-sm">{{ item.quantity }}</b>
+              <Button variant="outline" size="icon" class="h-7 w-7" @click="cashier.changeQuantity(item.product.sku!.id, 1)"><Plus :size="14" /></Button>
+            </div>
+            <strong class="shrink-0 text-sm tabular-nums text-fg">{{ money((item.product.sku?.finalPriceAmount ?? 0) * item.quantity) }}</strong>
+          </div>
+        </div>
+        <div class="border-t border-border bg-surface-secondary p-5">
+          <div class="mb-4 grid gap-2">
+            <Label for="order-note">订单备注</Label>
+            <Input id="order-note" v-model="shell.orderNote" maxlength="200" placeholder="可选" />
+          </div>
+          <div class="flex items-end justify-between gap-3">
+            <span class="text-sm text-fg-secondary">应收合计</span>
+            <strong class="text-amount text-fg tabular-nums">{{ money(shell.tableDue) }}</strong>
+          </div>
+          <div class="mt-2 flex items-end justify-between gap-3">
+            <span class="text-sm text-fg-secondary">优惠金额</span>
+            <strong class="ds-amount-discount">{{ money(shell.discountAmount) }}</strong>
+          </div>
+          <div class="mt-3 flex items-center justify-between gap-3">
+            <span class="text-sm text-fg-secondary">支付方式</span>
+            <Badge class="bg-primary-subtle text-primary">现金</Badge>
+          </div>
+          <div class="mt-4 grid gap-2">
+            <Label for="received-amount">现金实收（元）</Label>
+            <div class="relative">
+              <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">¥</span>
+              <Input id="received-amount" v-model="shell.received" class="pl-8 text-lg font-semibold tabular-nums" inputmode="decimal" placeholder="0.00" />
+            </div>
+          </div>
+          <div class="mt-2 flex items-end justify-between gap-3">
+            <span class="text-sm text-fg-secondary">实收金额</span>
+            <strong class="text-amount-lg text-fg tabular-nums">{{ money(shell.receivedCents ?? 0) }}</strong>
+          </div>
+          <p v-if="shell.received && shell.receivedCents === null" class="mt-2 text-sm text-danger">请输入最多两位小数的有效金额</p>
+          <div v-else-if="shell.receivedCents !== null && shell.receivedCents >= shell.tableDue && shell.tableDue" class="mt-2 flex items-center justify-between text-sm">
+            <span class="text-fg-secondary">预计找零</span>
+            <strong class="tabular-nums text-success">{{ money(shell.receivedCents - shell.tableDue) }}</strong>
+          </div>
+          <Button variant="outline" class="mt-4 w-full" :disabled="!shell.canPlace" @click="shell.submitTableOrder">确认下单</Button>
+          <Button v-if="!cashier.shift" class="mt-2 h-12 w-full" :disabled="!cashier.canOpenShift" @click="shell.prepareShift">
+            <WalletCards :size="18" />{{ cashier.canOpenShift ? '先开班再收款' : '无开班权限' }}
+          </Button>
+          <Button v-else class="mt-2 h-12 w-full text-base" :disabled="!shell.canPay" @click="shell.submitPayment">
+            <CircleDollarSign :size="19" />{{ cashier.canCheckout ? '确认支付' : '无结账权限' }}
+          </Button>
+        </div>
+      </aside>
+    </div>
+  </section>
+</template>

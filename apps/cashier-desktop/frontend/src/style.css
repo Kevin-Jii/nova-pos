@@ -6,29 +6,3 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
 .app-logo { display: block; flex-shrink: 0; }
-
-.loading-bar {
-  position: fixed;
-  z-index: 100;
-  top: 0;
-  left: 0;
-  height: 3px;
-  width: 35%;
-  background: var(--primary);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--primary) 50%, transparent);
-  animation: loading 1.2s infinite ease-in-out;
-}
-@keyframes loading {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(390%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-bar {
-    animation: none;
-    width: 100%;
-    box-shadow: none;
-    transform: none;
-    opacity: 0.7;
-  }
-}

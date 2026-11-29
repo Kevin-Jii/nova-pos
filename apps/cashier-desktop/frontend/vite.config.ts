@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import AutoImport from 'unplugin-auto-import/vite'
+import Components from 'unplugin-vue-components/vite'
 import path from 'node:path'
 
 // Vite 3 cannot resolve @fontsource/inter v5 package "exports" for "*.css" subpaths
@@ -13,7 +15,25 @@ const interCss = Object.fromEntries(
 )
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    AutoImport({
+      imports: [
+        'vue',
+        'pinia',
+        { from: '@/lib/money', imports: ['money', 'parseYuan'] },
+      ],
+      dirs: ['src/composables', 'src/stores'],
+      dts: 'src/auto-imports.d.ts',
+      vueTemplate: true,
+    }),
+    Components({
+      dirs: ['src/components'],
+      extensions: ['vue'],
+      deep: true,
+      dts: 'src/components.d.ts',
+    }),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

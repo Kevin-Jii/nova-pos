@@ -20,5 +20,5 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 </script>
 
 <template>
-  <input v-model="modelValue" :class="cn('flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50', props.class)">
+  <input v-model="modelValue" :class="cn('box-border m-0 flex h-10 w-full appearance-none rounded-ds-md border border-solid border-border bg-surface px-3 py-2 font-sans text-sm text-fg shadow-none [outline:none] placeholder:text-fg-placeholder hover:border-border-strong focus:border-primary focus:[outline:none] focus:ring-2 focus:ring-brand-100 focus:ring-offset-0 focus-visible:border-primary focus-visible:[outline:none] focus-visible:ring-2 focus-visible:ring-brand-100 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:text-fg-muted disabled:opacity-100 [&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_var(--surface)] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--text-primary)]', props.class)">
 </template>

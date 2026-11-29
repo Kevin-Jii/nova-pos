@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { AlertTriangle, ChevronRight, LoaderCircle, Wifi } from '@lucide/vue'
+import { AlertTriangle, ChevronRight, Eye, EyeOff, LoaderCircle, Wifi } from '@lucide/vue'
 import gsap from 'gsap'
 import AppLogo from './AppLogo.vue'
 import { desktop } from '../api/desktop'
@@ -19,6 +19,7 @@ const root = ref<HTMLElement | null>(null)
 const baseURL = ref('http://127.0.0.1:8000')
 const username = ref('')
 const password = ref('')
+const passwordVisible = ref(false)
 const rememberCredentials = ref(false)
 
 let media: gsap.MatchMedia | undefined
@@ -326,12 +327,24 @@ onUnmounted(() => {
           </div>
           <div class="login-field grid gap-2">
             <Label for="login-password">密码</Label>
-            <Input id="login-password" v-model="password" type="password" required autocomplete="current-password" placeholder="请输入密码" />
+            <div class="relative">
+              <Input id="login-password" v-model="password" :type="passwordVisible ? 'text' : 'password'" required autocomplete="current-password" placeholder="请输入密码" class="pr-10" />
+              <button
+                type="button"
+                class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:text-foreground"
+                :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+                :aria-pressed="passwordVisible"
+                @click="passwordVisible = !passwordVisible"
+              >
+                <EyeOff v-if="passwordVisible" :size="16" />
+                <Eye v-else :size="16" />
+              </button>
+            </div>
           </div>
-          <label class="login-field opacity-0 flex items-center gap-2 text-sm text-fg-secondary">
-            <Checkbox :checked="rememberCredentials" @update:checked="(v: boolean | 'indeterminate') => { rememberCredentials = v === true; onRememberChange() }" />
-            <span>记住账号密码</span>
-          </label>
+          <div class="login-field opacity-0 flex items-center gap-2 text-sm text-fg-secondary">
+            <Checkbox id="login-remember" :checked="rememberCredentials" @update:checked="(v: boolean | 'indeterminate') => { rememberCredentials = v === true; onRememberChange() }" />
+            <Label for="login-remember" class="cursor-pointer font-normal text-fg-secondary">记住账号密码</Label>
+          </div>
           <Alert v-if="cashier.error" variant="destructive">
             <AlertTriangle :size="16" />
             <AlertDescription>{{ cashier.error }}</AlertDescription>

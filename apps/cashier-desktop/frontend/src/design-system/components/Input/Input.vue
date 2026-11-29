@@ -38,11 +38,12 @@ const inputAttrs = computed(() => {
 
 const inputClass = computed(() =>
   cn(
-    'w-full h-10 px-3 font-sans text-body text-fg bg-surface rounded-ds-md',
-    'border border-border transition-colors duration-150',
+    'box-border m-0 w-full h-10 appearance-none px-3 font-sans text-body text-fg bg-surface rounded-ds-md shadow-none [outline:none]',
+    'border border-solid border-border transition-colors duration-150',
     'placeholder:text-fg-placeholder',
     'hover:border-border-strong',
-    'focus:outline-none focus:border-primary focus:ring-2 focus:ring-brand-100',
+    'focus:[outline:none] focus:border-primary focus:ring-2 focus:ring-brand-100 focus:ring-offset-0',
+    '[&:-webkit-autofill]:shadow-[inset_0_0_0_1000px_var(--surface)] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--text-primary)]',
     'disabled:bg-surface-secondary disabled:text-fg-muted disabled:cursor-not-allowed disabled:hover:border-border',
     props.error && 'border-danger focus:border-danger focus:ring-danger-subtle',
   ),
