@@ -1,3 +1,4 @@
+<!-- 已冻结：不要在新的业务页引入。经营数字不要套用本组件的 uppercase eyebrow 样式。 -->
 <script setup lang="ts">
 defineProps<{ label: string; value: string; detail: string; tone?: string }>()
 </script>

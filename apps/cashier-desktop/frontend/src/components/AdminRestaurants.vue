@@ -189,29 +189,28 @@ onMounted(() => { void load(1) })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold tracking-tight">餐厅管理</h1>
-        <p class="mt-1 mb-0 text-sm text-fg-secondary">创建餐厅租户、维护门店，并启用或停用它们。只有平台管理员可以进入此页面。</p>
-      </div>
-      <Button :disabled="saving" @click="createRestaurant"><Plus :size="16"/>创建餐厅</Button>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="relative min-w-[240px] flex-1">
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">餐厅管理</h1>
+    </header>
+    <div class="flex flex-nowrap items-center gap-2">
+      <div class="relative w-64 max-w-full shrink-0">
         <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
         <Input v-model="keyword" class="pl-9" placeholder="搜索餐厅名称或编码" />
       </div>
       <Select :model-value="String(status)" @update:model-value="(v) => (status = Number(v))">
-        <SelectTrigger class="w-[140px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-[140px] shrink-0"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="0">全部状态</SelectItem>
           <SelectItem value="1">已启用</SelectItem>
           <SelectItem value="2">已停用</SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="outline" size="icon" class="h-10 w-10" title="刷新" :disabled="listLoading" @click="load()">
-        <RefreshCw :size="16" :class="{'animate-spin': listLoading}"/>
-      </Button>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <Button variant="outline" :disabled="listLoading" @click="load()">
+          <RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': listLoading}"/>刷新
+        </Button>
+        <Button :disabled="saving" @click="createRestaurant"><Plus :size="16"/>新建餐厅</Button>
+      </div>
     </div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
@@ -245,8 +244,11 @@ onMounted(() => { void load(1) })
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入餐厅…</div>
-      <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><UtensilsCrossed/>还没有餐厅，请先创建一个。</div>
+      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入餐厅…</div>
+      <div v-else-if="!page.items.length" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
+        <UtensilsCrossed />
+        <span>{{ keyword || status ? '没有符合条件的餐厅，试试清除筛选。' : '还没有餐厅。' }}</span>
+      </div>
     </div>
     <footer class="flex items-center justify-between text-sm text-fg-muted">
       <span>共 {{ page.total }} 家餐厅 · 第 {{ page.page }}/{{ pages }} 页</span>
@@ -256,12 +258,9 @@ onMounted(() => { void load(1) })
       </div>
     </footer>
     <template v-if="selected">
-      <div class="mt-2 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 class="m-0 text-xl font-semibold tracking-tight">{{ selected.name }} 的门店</h2>
-          <p class="mt-1 mb-0 text-sm text-fg-secondary">可以为餐厅创建多个门店。停用门店后，该门店将不能再被分配给员工或用于收银。门店编码会按餐厅编码自动生成，不可修改。</p>
-        </div>
-        <Button :disabled="saving" @click="createStore(selected)"><Plus :size="16"/>添加门店</Button>
+      <div class="mt-2 flex flex-nowrap items-center justify-between gap-3">
+        <h2 class="m-0 text-lg font-semibold tracking-tight">{{ selected.name }} 的门店</h2>
+        <Button :disabled="saving" @click="createStore(selected)"><Plus :size="16"/>新建门店</Button>
       </div>
       <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
         <Table>
@@ -295,7 +294,7 @@ onMounted(() => { void load(1) })
             </TableRow>
           </TableBody>
         </Table>
-        <div v-if="storesLoading && !stores.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入门店…</div>
+        <div v-if="storesLoading && !stores.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入门店…</div>
         <div v-else-if="!stores.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Store/>这家餐厅还没有门店。</div>
       </div>
     </template>
@@ -303,7 +302,7 @@ onMounted(() => { void load(1) })
       <DialogContent class="sm:max-w-md">
         <form class="grid gap-4" @submit.prevent="submitDialog">
           <DialogHeader>
-            <DialogTitle>{{ dialog==='create'?'创建餐厅':dialog==='edit'?'编辑餐厅':dialog==='create-store'?'添加门店':'编辑门店' }}</DialogTitle>
+            <DialogTitle>{{ dialog==='create'?'新建餐厅':dialog==='edit'?'编辑餐厅':dialog==='create-store'?'新建门店':'编辑门店' }}</DialogTitle>
             <DialogDescription v-if="dialog==='create'">餐厅编码由系统生成 8 位数字，创建时必须同时建立默认门店，门店编码与餐厅编码相同。创建后会自动初始化「超级管理员」和「收银员」角色。</DialogDescription>
           </DialogHeader>
           <template v-if="dialog==='create' || dialog==='edit'">

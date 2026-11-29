@@ -135,34 +135,33 @@ onMounted(() => { void load(1); void loadOptions() })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold tracking-tight">员工管理</h1>
-        <p class="mt-1 mb-0 text-sm text-fg-secondary">{{ tenantName ? `正在管理 ${tenantName} 的员工账号、角色与门店。` : '维护租户员工账号、访问角色与可用门店。' }}</p>
-      </div>
-      <Button v-permission="'user.create'" :disabled="saving || optionsLoading || tenantReady!==true || tenantDisabled" @click="createUser">
-        <Plus :size="16"/>创建员工
-      </Button>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="relative min-w-[240px] flex-1">
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">员工管理</h1>
+    </header>
+    <div class="flex flex-nowrap items-center gap-2">
+      <div class="relative w-64 max-w-full shrink-0">
         <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
         <Input v-model="keyword" class="pl-9" placeholder="搜索用户名、姓名或手机号" />
       </div>
       <Select :model-value="String(status)" @update:model-value="(v) => (status = Number(v))">
-        <SelectTrigger class="w-[140px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-[140px] shrink-0"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="0">全部状态</SelectItem>
           <SelectItem value="1">已启用</SelectItem>
           <SelectItem value="2">已停用</SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="outline" size="icon" class="h-10 w-10" title="刷新" :disabled="listLoading" @click="load()">
-        <RefreshCw :size="16" :class="{'animate-spin': listLoading}"/>
-      </Button>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <Button variant="outline" :disabled="listLoading" @click="load()">
+          <RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': listLoading}"/>刷新
+        </Button>
+        <Button v-permission="'user.create'" :disabled="saving || optionsLoading || tenantReady!==true || tenantDisabled" @click="createUser">
+          <Plus :size="16"/>新建员工
+        </Button>
+      </div>
     </div>
-    <Alert v-if="tenantReady!==true" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和创建员工。</AlertDescription></Alert>
-    <Alert v-else-if="tenantDisabled" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理员工。</AlertDescription></Alert>
+    <Alert v-if="tenantReady!==true"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和新建员工。</AlertDescription></Alert>
+    <Alert v-else-if="tenantDisabled"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理员工。</AlertDescription></Alert>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
@@ -217,8 +216,11 @@ onMounted(() => { void load(1); void loadOptions() })
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入员工…</div>
-      <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><UserRoundCog/>没有符合条件的员工</div>
+      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入员工…</div>
+      <div v-else-if="!page.items.length" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
+        <UserRoundCog />
+        <span>{{ keyword || status ? '没有符合条件的员工，试试清除筛选。' : '还没有员工。' }}</span>
+      </div>
     </div>
     <footer class="flex items-center justify-between text-sm text-fg-muted">
       <span>共 {{ page.total }} 位员工 · 第 {{ page.page }}/{{ pages }} 页</span>
@@ -231,7 +233,7 @@ onMounted(() => { void load(1); void loadOptions() })
       <DialogContent class="sm:max-w-lg">
         <form class="grid gap-4" @submit.prevent="dialog==='create'?saveCreate():dialog==='password'?savePassword():saveProfile()">
           <DialogHeader>
-            <DialogTitle>{{ dialog==='create'?'创建员工':dialog==='password'?'重置密码':'管理员工' }}</DialogTitle>
+            <DialogTitle>{{ dialog==='create'?'新建员工':dialog==='password'?'重置密码':'管理员工' }}</DialogTitle>
             <DialogDescription v-if="dialog==='create'">请为收银员分配「收银员」角色和可用门店，否则登录后无法操作收银台。不要把员工管理权限交给普通收银账号。</DialogDescription>
             <DialogDescription v-else-if="selected">{{ selected.displayName }} · @{{ selected.username }}</DialogDescription>
           </DialogHeader>
@@ -265,7 +267,7 @@ onMounted(() => { void load(1); void loadOptions() })
               <Label>初始密码</Label>
               <Input v-model="form.password" type="password" required minlength="10" maxlength="72" autocomplete="new-password" />
             </div>
-            <div v-if="optionsLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入分配选项…</div>
+            <div v-if="optionsLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入分配选项…</div>
             <div v-else class="grid gap-4 sm:grid-cols-2">
               <fieldset v-permission="'user.role.assign'" class="rounded-ds-md border border-border p-3">
                 <legend class="px-1 text-sm font-medium">角色</legend>

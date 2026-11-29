@@ -57,5 +57,12 @@ export function useMenu() {
     return page ? menuViewOf(page) : fallback
   }
 
-  return { menus, flatMenus, pageMenus, hasMenu, canAccessView, firstAccessibleView }
+  function menuNameOf(view: AppView): string {
+    const key = String(view || '').trim()
+    if (!key) return ''
+    const page = pageMenus.value.find((node) => menuViewOf(node) === key || node.code === key || node.route === key)
+    return page?.name || ''
+  }
+
+  return { menus, flatMenus, pageMenus, hasMenu, canAccessView, firstAccessibleView, menuNameOf }
 }

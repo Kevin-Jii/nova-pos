@@ -299,7 +299,7 @@ onUnmounted(() => {
         <div class="login-brand-mark mb-8 opacity-0 flex h-16 w-16 items-center justify-center rounded-ds-lg border border-brand-100 bg-primary-subtle text-primary shadow-card will-change-transform">
           <AppLogo :size="32" label="Nova POS" />
         </div>
-        <p class="login-kicker opacity-0 text-xs font-semibold uppercase tracking-[0.16em] text-fg-muted">Nova Retail</p>
+        <p class="login-kicker opacity-0 text-xs font-semibold uppercase tracking-[0.16em] text-fg-muted">Nova POS</p>
         <h1 class="login-title opacity-0 mt-3 mb-5 text-[clamp(36px,4.6vw,64px)] font-semibold leading-[1.08] tracking-tight text-fg">
           专注每一次<br><span class="text-primary">快速结账</span>
         </h1>
@@ -337,7 +337,7 @@ onUnmounted(() => {
             <AlertDescription>{{ cashier.error }}</AlertDescription>
           </Alert>
           <Button type="submit" class="login-submit opacity-0 mt-2 h-12 w-full will-change-transform" :disabled="cashier.loading">
-            <LoaderCircle v-if="cashier.loading" class="animate-spin" :size="18" />
+            <LoaderCircle v-if="cashier.loading" class="animate-spin motion-reduce:animate-none" :size="18" />
             <span>{{ cashier.loading ? '正在连接…' : '登录并连接' }}</span>
             <ChevronRight v-if="!cashier.loading" :size="18" />
           </Button>

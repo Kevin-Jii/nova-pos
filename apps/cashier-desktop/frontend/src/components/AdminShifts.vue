@@ -167,30 +167,26 @@ onMounted(() => { void load(1) })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold tracking-tight">班次与交接班</h1>
-        <p v-if="storeName" class="mt-1 mb-0 text-sm text-fg-secondary">正在查看 {{ storeName }} 的当前班次、历史记录和现金核对。</p>
-        <p v-else class="mt-1 mb-0 text-sm text-fg-secondary">查询当前开放班次与历史，登记支出和缴款，并在关班时核对预期现金与实盘差异。</p>
-      </div>
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">班次与交接班</h1>
       <Button variant="outline" :disabled="loading || isPlatform || !storeReady" @click="load(page.page)">
-        <RefreshCw :size="16" :class="{ 'animate-spin': loading }"/>刷新
+        <RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }"/>刷新
       </Button>
-    </div>
-    <Alert v-if="isPlatform" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ platformMessage }}</AlertDescription></Alert>
-    <Alert v-else-if="!storeReady" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>请先选择门店后再查看班次。</AlertDescription></Alert>
+    </header>
+    <Alert v-if="isPlatform"><AlertTriangle :size="16" /><AlertDescription>{{ platformMessage }}</AlertDescription></Alert>
+    <Alert v-else-if="!storeReady"><AlertTriangle :size="16" /><AlertDescription>请先选择门店后再查看班次。</AlertDescription></Alert>
     <Alert v-else-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <template v-if="!isPlatform && storeReady">
-      <div v-if="currentOpen" class="flex flex-wrap items-center justify-between gap-4 rounded-ds-lg border border-primary/20 bg-primary-subtle p-5">
+      <div v-if="currentOpen" class="flex flex-wrap items-end justify-between gap-4 rounded-ds-lg border border-border bg-surface p-4">
         <div>
-          <p class="m-0 text-xs font-medium text-primary">{{ currentOpen.id === currentShiftId ? '我的当前班次' : '开放班次' }}</p>
-          <h2 class="m-0 mt-1 text-xl font-semibold text-fg">{{ currentOpen.shiftNo }}</h2>
+          <p class="m-0 text-xs text-fg-muted">{{ currentOpen.id === currentShiftId ? '我的当前班次' : '开放班次' }}</p>
+          <h2 class="m-0 mt-1 text-lg font-semibold text-fg">{{ currentOpen.shiftNo }}</h2>
           <p class="m-0 mt-1 text-sm text-fg-secondary">开班时间 {{ formatTime(currentOpen.openedAt) }} · 备用金 {{ money(currentOpen.openingFloatAmount) }}</p>
         </div>
         <div class="text-right">
-          <p class="m-0 text-amount-lg text-fg tabular-nums">{{ money(detail && detail.id === currentOpen.id ? expectedCents : (currentOpen.expectedCashAmount ?? currentOpen.openingFloatAmount)) }}</p>
-          <p class="m-0 mt-1 text-xs text-fg-muted">预期现金</p>
+          <p class="m-0 text-xs text-fg-muted">预期现金</p>
+          <p class="m-0 mt-1 text-lg font-semibold tabular-nums text-fg">{{ money(detail && detail.id === currentOpen.id ? expectedCents : (currentOpen.expectedCashAmount ?? currentOpen.openingFloatAmount)) }}</p>
         </div>
       </div>
       <div v-else class="flex items-center gap-3 rounded-ds-lg border border-dashed border-border bg-surface p-5 text-fg-secondary">
@@ -200,35 +196,35 @@ onMounted(() => { void load(1) })
           <p class="m-0 mt-1 text-sm">可在收银台开班。开班后即可在此登记支出、缴款并关班核对。</p>
         </div>
       </div>
-      <div v-if="detail" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
-          <span class="text-xs text-fg-muted">备用金</span>
-          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.openingFloatAmount) }}</strong>
-        </article>
-        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
-          <span class="text-xs text-fg-muted">现金收入</span>
-          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashSalesAmount + detail.summary.cashInAmount) }}</strong>
-        </article>
-        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
-          <span class="text-xs text-fg-muted">现金退款</span>
-          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashRefundAmount) }}</strong>
-        </article>
-        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
-          <span class="text-xs text-fg-muted">支出</span>
-          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashOutAmount) }}</strong>
-        </article>
-        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
-          <span class="text-xs text-fg-muted">缴款</span>
-          <strong class="mt-1 block text-sm tabular-nums text-fg">{{ money(detail.summary.cashDropAmount) }}</strong>
-        </article>
-        <article class="rounded-ds-md border border-border bg-surface p-3 shadow-card">
-          <span class="text-xs text-fg-muted">预期现金</span>
-          <strong class="mt-1 block text-amount text-fg">{{ money(detail.summary.expectedCashAmount) }}</strong>
-        </article>
-        <article v-if="detail.status === 'closed'" class="rounded-ds-md border border-border bg-surface p-3 shadow-card sm:col-span-2">
-          <span class="text-xs text-fg-muted">实盘 / 差异</span>
-          <strong class="mt-1 block text-sm tabular-nums" :class="(detail.varianceAmount ?? 0) > 0 ? 'text-warning' : (detail.varianceAmount ?? 0) < 0 ? 'text-danger' : 'text-fg'">{{ money(detail.actualCashAmount) }} · {{ varianceText(detail.varianceAmount ?? 0) }}</strong>
-        </article>
+      <div v-if="detail" class="grid grid-cols-3 gap-x-4 gap-y-3 rounded-ds-md bg-surface-secondary px-4 py-3 sm:grid-cols-4 lg:grid-cols-7">
+        <div>
+          <p class="m-0 text-xs text-fg-muted">备用金</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(detail.summary.openingFloatAmount) }}</p>
+        </div>
+        <div>
+          <p class="m-0 text-xs text-fg-muted">现金收入</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(detail.summary.cashSalesAmount + detail.summary.cashInAmount) }}</p>
+        </div>
+        <div>
+          <p class="m-0 text-xs text-fg-muted">现金退款</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(detail.summary.cashRefundAmount) }}</p>
+        </div>
+        <div>
+          <p class="m-0 text-xs text-fg-muted">支出</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(detail.summary.cashOutAmount) }}</p>
+        </div>
+        <div>
+          <p class="m-0 text-xs text-fg-muted">缴款</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(detail.summary.cashDropAmount) }}</p>
+        </div>
+        <div>
+          <p class="m-0 text-xs text-fg-muted">预期现金</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-fg">{{ money(detail.summary.expectedCashAmount) }}</p>
+        </div>
+        <div v-if="detail.status === 'closed'">
+          <p class="m-0 text-xs text-fg-muted">实盘 / 差异</p>
+          <p class="m-0 mt-1 text-sm font-semibold tabular-nums" :class="(detail.varianceAmount ?? 0) > 0 ? 'text-warning' : (detail.varianceAmount ?? 0) < 0 ? 'text-danger' : 'text-fg'">{{ money(detail.actualCashAmount) }} · {{ varianceText(detail.varianceAmount ?? 0) }}</p>
+        </div>
       </div>
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="grid gap-2">
@@ -274,8 +270,8 @@ onMounted(() => { void load(1) })
               </TableRow>
             </TableBody>
           </Table>
-          <div v-if="loading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入班次…</div>
-          <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted"><Clock3/>暂无班次记录</div>
+          <div v-if="loading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入班次…</div>
+          <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Clock3/>暂无班次记录</div>
           <div v-if="page.total > page.pageSize" class="flex items-center justify-between border-t border-border px-3 py-2 text-sm">
             <Button variant="outline" size="sm" :disabled="page.page <= 1 || loading" @click="load(page.page - 1)">上一页</Button>
             <span class="text-fg-muted">{{ page.page }} / {{ totalPages }}</span>
@@ -301,8 +297,8 @@ onMounted(() => { void load(1) })
               </TableRow>
             </TableBody>
           </Table>
-          <div v-if="!detail" class="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted"><Clock3/>请选择一个班次查看流水</div>
-          <div v-else-if="!detail.movements.length" class="px-4 py-10 text-center text-sm text-fg-muted">该班次还没有现金流水</div>
+          <div v-if="!detail" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Clock3/>请选择一个班次查看流水</div>
+          <div v-else-if="!detail.movements.length" class="px-4 py-12 text-center text-sm text-fg-muted">该班次还没有现金流水</div>
         </div>
       </div>
     </template>

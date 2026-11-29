@@ -117,7 +117,7 @@ async function submit() {
   try {
     if (mode.value === 'close') {
       const closed = await desktop.closeShift(props.shift.id, { actualCashAmount: actualCents.value, note: note.value.trim() })
-      emit('completed', `班次 ${closed.shiftNo} 已结束，${varianceText(closed.varianceAmount ?? 0)}。关班结果已保存，小票打印将在验收点 17 处理。`)
+      emit('completed', `班次 ${closed.shiftNo} 已结束，${varianceText(closed.varianceAmount ?? 0)}。关班结果已保存。`)
     } else {
       const candidate = selectedCandidate.value
       const result = await desktop.handoverShift(props.shift.id, {
@@ -155,7 +155,7 @@ async function submit() {
           <AlertDescription>{{ error }}</AlertDescription>
         </Alert>
         <div v-else-if="loading" class="flex items-center gap-2 text-sm text-fg-muted">
-          <LoaderCircle class="animate-spin" :size="18"/>正在载入班次信息…
+          <LoaderCircle class="animate-spin motion-reduce:animate-none" :size="18"/>正在载入班次信息…
         </div>
         <div class="grid grid-cols-3 gap-3 rounded-ds-md bg-surface-secondary p-4">
           <div>

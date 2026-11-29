@@ -22,3 +22,13 @@ button:disabled { cursor: not-allowed; }
   from { transform: translateX(-100%); }
   to { transform: translateX(390%); }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar {
+    animation: none;
+    width: 100%;
+    box-shadow: none;
+    transform: none;
+    opacity: 0.7;
+  }
+}

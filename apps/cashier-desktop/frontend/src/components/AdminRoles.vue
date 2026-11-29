@@ -263,35 +263,32 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold tracking-tight">角色与权限</h1>
-        <p v-if="tenantName" class="mt-1 mb-0 text-sm text-fg-secondary">正在管理 {{ tenantName }} 的角色、权限与菜单。</p>
-        <p v-else-if="isTenantAdmin" class="mt-1 mb-0 text-sm text-fg-secondary">先为门店管理员分配权限，被授权的门店管理员才能再把这些权限分给下级角色。</p>
-        <p v-else class="mt-1 mb-0 text-sm text-fg-secondary">你只能把已拥有的权限分配给下级角色，不能修改超级管理员和门店管理员。</p>
-      </div>
-      <Button v-permission="'role.create'" :disabled="saving || treeLoading || tenantReady!==true || tenantDisabled" @click="createRole">
-        <Plus :size="16"/>创建角色
-      </Button>
-    </div>
-    <Alert v-if="tenantReady!==true" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和配置角色权限。</AlertDescription></Alert>
-    <Alert v-else-if="tenantDisabled" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理角色。</AlertDescription></Alert>
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="relative min-w-[240px] flex-1">
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">角色与权限</h1>
+    </header>
+    <Alert v-if="tenantReady!==true"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和配置角色权限。</AlertDescription></Alert>
+    <Alert v-else-if="tenantDisabled"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理角色。</AlertDescription></Alert>
+    <div class="flex flex-nowrap items-center gap-2">
+      <div class="relative w-64 max-w-full shrink-0">
         <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
         <Input v-model="keyword" class="pl-9" placeholder="搜索角色编码或名称" />
       </div>
       <Select :model-value="String(status)" @update:model-value="(v) => (status = Number(v))">
-        <SelectTrigger class="w-[140px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-[140px] shrink-0"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="0">全部状态</SelectItem>
           <SelectItem value="1">已启用</SelectItem>
           <SelectItem value="2">已停用</SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="outline" size="icon" class="h-10 w-10" title="刷新" :disabled="listLoading" @click="load()">
-        <RefreshCw :size="16" :class="{'animate-spin': listLoading}"/>
-      </Button>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <Button variant="outline" :disabled="listLoading" @click="load()">
+          <RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': listLoading}"/>刷新
+        </Button>
+        <Button v-permission="'role.create'" :disabled="saving || treeLoading || tenantReady!==true || tenantDisabled" @click="createRole">
+          <Plus :size="16"/>新建角色
+        </Button>
+      </div>
     </div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
@@ -332,8 +329,11 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入角色…</div>
-      <div v-else-if="!page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Shield/>没有符合条件的角色</div>
+      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入角色…</div>
+      <div v-else-if="!page.items.length" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
+        <Shield />
+        <span>{{ keyword || status ? '没有符合条件的角色，试试清除筛选。' : '还没有角色。' }}</span>
+      </div>
     </div>
     <footer class="flex items-center justify-between text-sm text-fg-muted">
       <span>共 {{ page.total }} 个角色 · 第 {{ page.page }}/{{ pages }} 页</span>
@@ -347,7 +347,7 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
       <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <form class="grid gap-4" @submit.prevent="dialog==='create'?saveCreate():saveProfile()">
           <DialogHeader>
-            <DialogTitle>{{ dialog==='create'?'创建角色':'管理角色' }}</DialogTitle>
+            <DialogTitle>{{ dialog==='create'?'新建角色':'管理角色' }}</DialogTitle>
             <DialogDescription v-if="selected">{{ selected.name }} · {{ selected.code }}<template v-if="selected.builtIn"> · 内置</template></DialogDescription>
           </DialogHeader>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -372,11 +372,11 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           <p v-if="isSuperAdminRole(selected)" class="m-0 text-xs text-fg-muted">内置超级管理员的数据范围和权限不可修改，且不能停用；至少保留一名启用中的成员。</p>
           <p v-else-if="isStoreAdminRole(selected) && isTenantAdmin" class="m-0 text-xs text-fg-muted">门店管理员是内置角色，数据范围不能改为全租户，也不能停用。请先为该角色分配权限，被授权的门店管理员才能再把这些权限分给下级。</p>
           <p v-else-if="!isTenantAdmin" class="m-0 text-xs text-fg-muted">你只能把已拥有的权限分配给下级角色，不能修改超级管理员和门店管理员。</p>
-          <div v-if="treeLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入权限树…</div>
+          <div v-if="treeLoading" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入权限树…</div>
           <fieldset v-else class="rounded-ds-md border border-border p-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
             <legend class="px-1 text-sm font-medium">菜单与路由权限</legend>
             <p class="m-0 mb-2 text-xs text-fg-muted">按目录、菜单、按钮三级勾选，每一级都可以折叠。未勾选时该角色看不到对应菜单，也无法进入该页面；按钮项控制该页里对应入口是否授权。</p>
-            <em v-if="!menuForest.length" class="text-xs text-fg-muted">暂无菜单定义。请先执行数据库迁移：在 api-server 目录运行 go run ./cmd/migrate up</em>
+            <em v-if="!menuForest.length" class="text-xs text-fg-muted">还没有菜单定义，请联系平台管理员。</em>
             <RoleMenuTree v-else :nodes="menuForest" :is-checked="isMenuChecked" :is-indeterminate="isMenuIndeterminate" :disabled="grantsLocked" @toggle="onToggleMenu" />
           </fieldset>
           <div v-if="!treeLoading" class="grid gap-3" :class="{ 'pointer-events-none opacity-60': grantsLocked }">
@@ -446,7 +446,7 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
               </TableRow>
             </TableBody>
           </Table>
-          <div v-if="membersLoading && !members.items.length" class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入成员…</div>
+          <div v-if="membersLoading && !members.items.length" class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入成员…</div>
           <div v-else-if="!members.items.length" class="px-4 py-8 text-center text-sm text-fg-muted">暂无成员</div>
         </div>
         <footer class="flex items-center justify-between text-sm text-fg-muted">
@@ -487,7 +487,7 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
                 </TableRow>
               </TableBody>
             </Table>
-            <div v-if="candidatesLoading && !candidates.items.length" class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入候选员工…</div>
+            <div v-if="candidatesLoading && !candidates.items.length" class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入候选员工…</div>
             <div v-else-if="!candidates.items.length" class="px-4 py-8 text-center text-sm text-fg-muted">没有可加入的员工</div>
           </div>
           <footer class="flex items-center justify-between text-sm text-fg-muted">

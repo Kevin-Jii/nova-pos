@@ -549,8 +549,8 @@ async function viewVersion(version: number) {
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="m-0 text-2xl font-semibold tracking-tight">商品</h1>
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">商品</h1>
       <Button v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</Button>
     </header>
     <Tabs :model-value="tab" @update:model-value="(v) => (tab = String(v) as typeof tab)">
@@ -564,34 +564,31 @@ async function viewVersion(version: number) {
     </Tabs>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-    <p v-if="tab!=='products' && !canWrite" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录。新建、编辑、停用、门店覆盖和沽清需要商品维护权限。</p>
-    <p v-else-if="tab==='menu' && !canPublish" class="m-0 text-sm text-fg-muted">预览草稿和查看版本不需要发布权限。发布菜单需要 catalog.publish。</p>
-    <div v-if="tab!=='menu'" class="flex flex-wrap items-center gap-2">
-      <div class="relative w-64 max-w-full shrink-0">
+    <p v-if="!canWrite && tab!=='menu'" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录，但不能新建或编辑。</p>
+    <p v-else-if="tab==='menu' && !canPublish" class="m-0 text-sm text-fg-muted">当前账号可以预览草稿和查看版本，但不能发布菜单。</p>
+    <div v-if="tab!=='menu'" class="flex flex-nowrap items-center gap-2">
+      <div class="relative w-64 min-w-0 max-w-full shrink">
         <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
         <Input v-model="keyword" class="pl-9" :placeholder="tab==='products' ? '搜索名称、编码或条码' : '搜索名称或编码'" @keydown.enter.prevent="page=1; load()" />
       </div>
       <Select v-if="tab==='products'" :model-value="categoryFilter || 'all'" @update:model-value="(v) => (categoryFilter = v === 'all' ? '' : String(v ?? ''))">
-        <SelectTrigger class="w-[160px]"><SelectValue placeholder="全部分类" /></SelectTrigger>
+        <SelectTrigger class="w-[160px] shrink-0"><SelectValue placeholder="全部分类" /></SelectTrigger>
         <SelectContent>
           <SelectItem value="all">全部分类</SelectItem>
           <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
         </SelectContent>
       </Select>
       <Select :model-value="String(statusFilter)" @update:model-value="(v) => (statusFilter = Number(v))">
-        <SelectTrigger class="w-[128px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-[128px] shrink-0"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="0">全部状态</SelectItem>
           <SelectItem value="1">已启用</SelectItem>
           <SelectItem value="2">已停用</SelectItem>
         </SelectContent>
       </Select>
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</Button>
-        <div v-if="tab==='products'" class="flex flex-col items-end gap-1">
-          <Button :disabled="saving || !canWrite" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
-          <p v-if="!canWrite" class="m-0 max-w-[18rem] text-right text-xs text-fg-muted">当前账号只有查看权限。新建、编辑和删除需要店长或管理员账号。</p>
-        </div>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</Button>
+        <Button v-if="tab==='products' && canWrite" :disabled="saving" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
         <Button v-else-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
         <Button v-else-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
         <Button v-else-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
@@ -627,12 +624,12 @@ async function viewVersion(version: number) {
             </TableRow>
           </TableBody>
         </Table>
-        <div v-if="!categories.length && !loading" class="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-fg-muted">
+        <div v-if="!categories.length && !loading" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
           <template v-if="canWrite">
-            <span>还没有分类，先创建一个分类再添加商品。</span>
+            <span>还没有分类，先新建一个分类再添加商品。</span>
             <Button :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</Button>
           </template>
-          <span v-else>还没有分类。当前账号没有商品维护权限，请使用店长或管理员账号添加。</span>
+          <span v-else>还没有分类。当前账号只能查看，不能新建。</span>
         </div>
       </div>
       <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
@@ -708,12 +705,11 @@ async function viewVersion(version: number) {
             </TableRow>
           </TableBody>
         </Table>
-        <div v-if="loading && !products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入商品…</div>
+        <div v-if="loading && !products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入商品…</div>
         <div v-else-if="!products.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
           <Package :size="18" />
-          <span>还没有商品。创建后请继续添加 SKU 和售价。</span>
-          <Button :disabled="saving || !canWrite" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
-          <p v-if="!canWrite" class="m-0 text-xs">店长或管理员账号才有商品维护权限。</p>
+          <span>{{ keyword || statusFilter ? '没有符合条件的商品，试试清除筛选。' : '还没有商品。新建后请继续添加 SKU 和售价。' }}</span>
+          <Button v-if="canWrite && !keyword && !statusFilter" :disabled="saving" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
         </div>
         <footer v-if="productTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
           <span>共 {{ productTotal }} 个商品 · 第 {{ page }}/{{ productPages }} 页</span>
@@ -759,8 +755,11 @@ async function viewVersion(version: number) {
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !specGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入规格…</div>
-      <div v-else-if="!specGroups.length" class="px-4 py-12 text-center text-sm text-fg-muted">还没有规格组。</div>
+      <div v-if="loading && !specGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入规格…</div>
+      <div v-else-if="!specGroups.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
+        <span>还没有规格组。</span>
+        <Button v-if="canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
+      </div>
     </div>
 
     <div v-else-if="tab==='modifiers'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
@@ -805,8 +804,11 @@ async function viewVersion(version: number) {
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !modifierGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入加料…</div>
-      <div v-else-if="!modifierGroups.length" class="px-4 py-12 text-center text-sm text-fg-muted">还没有加料组。</div>
+      <div v-if="loading && !modifierGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入加料…</div>
+      <div v-else-if="!modifierGroups.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
+        <span>还没有加料组。</span>
+        <Button v-if="canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
+      </div>
     </div>
 
     <div v-else-if="tab==='combos'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
@@ -849,8 +851,11 @@ async function viewVersion(version: number) {
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !combos.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入套餐…</div>
-      <div v-else-if="!combos.length" class="px-4 py-12 text-center text-sm text-fg-muted">还没有套餐。请先创建类型为套餐的商品，再在这里关联分组和选项。</div>
+      <div v-if="loading && !combos.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入套餐…</div>
+      <div v-else-if="!combos.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
+        <span>还没有套餐。请先新建类型为套餐的商品，再在这里关联分组和选项。</span>
+        <Button v-if="canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
+      </div>
       <footer v-if="comboTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
         <span>共 {{ comboTotal }} 个套餐 · 第 {{ page }}/{{ comboPages }} 页</span>
         <div class="flex gap-2">
@@ -866,7 +871,7 @@ async function viewVersion(version: number) {
           <h2 class="m-0 text-base font-semibold">草稿预览</h2>
           <p class="m-0 mt-1 text-sm text-fg-muted">以下是当前草稿菜单，发布前不会出现在收银台。</p>
         </header>
-        <div v-if="loading && !draft" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入草稿…</div>
+        <div v-if="loading && !draft" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入草稿…</div>
         <div v-else-if="!draftCategories.length" class="py-10 text-center text-sm text-fg-muted">草稿中还没有可发布的分类或商品。</div>
         <div v-else class="grid gap-4">
           <article v-for="category in draftCategories" :key="category.id">

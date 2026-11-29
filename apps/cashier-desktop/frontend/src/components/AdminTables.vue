@@ -169,13 +169,10 @@ onUnmounted(() => stopQRProgress?.())
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold tracking-tight">桌台</h1>
-        <p class="mt-1 mb-0 text-sm text-fg-secondary">这里维护区域和桌台。每张桌对应一张桌码，扫码菜单和收银台用的是同一套已发布菜单。</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" />刷新</Button>
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">桌台</h1>
+      <div class="flex shrink-0 items-center gap-2">
+        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</Button>
         <Button v-if="canManage" variant="outline" :disabled="saving" @click="openArea"><Plus :size="16" />新建区域</Button>
         <Button v-if="canManage" :disabled="saving" @click="openTable"><Plus :size="16" />新建桌台</Button>
       </div>
@@ -220,7 +217,7 @@ onUnmounted(() => stopQRProgress?.())
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !tables.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入桌台…</div>
+      <div v-if="loading && !tables.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入桌台…</div>
       <div v-else-if="!tables.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><QrCode :size="18" />还没有桌台。选择大厅、包厢或打包后，系统会按顺序生成名称和桌码。</div>
     </div>
     <Dialog :open="Boolean(qrSave)" @update:open="() => {}">

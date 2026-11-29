@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { AlertTriangle, ChevronDown, ChevronRight, LoaderCircle, PanelLeft, Plus, RefreshCw, Trash2 } from '@lucide/vue'
+import { AlertTriangle, ChevronDown, ChevronRight, LoaderCircle, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import AppNavIcon from './AppNavIcon.vue'
 import type { CreatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO } from '../types/desktop'
@@ -275,23 +275,20 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <section class="flex min-h-full flex-col gap-4 p-6">
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="m-0 flex items-center gap-2 text-lg font-semibold text-fg"><PanelLeft :size="20" />菜单与路由</h1>
-        <p class="m-0 mt-1 max-w-2xl text-sm text-fg-muted">这里按「目录 → 菜单 → 按钮」配置系统菜单，全平台共用一份。目录下面挂菜单，菜单下面挂按钮，每一级都可以折叠。名称、图标、路由和排序会直接反映到登录后的左侧栏；按钮不会出现在侧栏。租户账号能否看到某一项，还要在「角色」里勾选。</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="expandAll">全部展开</Button>
-        <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="collapseAll">全部折叠</Button>
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin': loading }" />刷新</Button>
-        <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建</Button>
-      </div>
+  <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">菜单与路由</h1>
+      <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</Button>
     </header>
-    <Alert v-if="notice" class="border-border bg-surface"><AlertDescription>{{ notice }}</AlertDescription></Alert>
+    <div class="flex flex-nowrap items-center justify-end gap-2">
+      <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="expandAll">全部展开</Button>
+      <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="collapseAll">全部折叠</Button>
+      <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新</Button>
+    </div>
+    <Alert v-if="notice" class="border-success/20 bg-success-subtle text-success"><AlertDescription>{{ notice }}</AlertDescription></Alert>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-    <div v-if="loading && !allFlatMenus.length" class="flex items-center gap-2 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入菜单定义…</div>
-    <div v-else class="overflow-x-auto rounded-ds-md border border-border bg-surface">
+    <div v-if="loading && !allFlatMenus.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入菜单定义…</div>
+    <div v-else class="overflow-x-auto rounded-ds-lg border border-border bg-surface shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
@@ -307,7 +304,12 @@ onMounted(() => { void load() })
         </TableHeader>
         <TableBody>
           <TableRow v-if="!allFlatMenus.length">
-            <TableCell colspan="8" class="py-8 text-center text-sm text-fg-muted">还没有菜单定义。请先创建，或确认数据库迁移已执行。</TableCell>
+            <TableCell colspan="8">
+              <div class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
+                <span>还没有菜单定义。</span>
+                <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</Button>
+              </div>
+            </TableCell>
           </TableRow>
           <TableRow v-for="item in visibleMenus" :key="item.id">
             <TableCell>

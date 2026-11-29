@@ -35,7 +35,7 @@ import { Separator } from '@/components/ui/separator'
 import { DsStatusTag } from '@/design-system/components'
 
 const cashier = useCashierStore()
-const { canAccessView, firstAccessibleView, menus } = useMenu()
+const { canAccessView, firstAccessibleView, menus, menuNameOf } = useMenu()
 const { hasPermission } = usePermission()
 const showLogin = ref(true)
 const selectedStoreId = ref('')
@@ -53,6 +53,11 @@ const activeView = ref<AppView>('pos')
 
 const isPlatform = computed(() => cashier.isPlatform)
 const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && hasPermission('shift.close'))
+const accountContextLabel = computed(() => {
+  if (isPlatform.value) return '平台管理员'
+  return cashier.selectedStore?.name || '未选择门店'
+})
+const upcomingMenuName = computed(() => menuNameOf(activeView.value) || '该功能')
 const knownViews = new Set(['pos', 'users', 'roles', 'departments', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
 const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
 function fallbackView(): AppView {
@@ -209,20 +214,20 @@ onMounted(async () => {
       <header class="flex h-[70px] shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
         <div class="flex items-center gap-2.5">
           <AppLogo :size="21" />
-          <strong class="text-base text-fg">Nova POS</strong>
+          <strong class="text-sm font-semibold text-fg">Nova POS</strong>
         </div>
-        <nav class="flex min-w-0 flex-wrap items-center gap-1">
+        <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
           <AppNavItems :items="toolbarMenus" :active-view="activeView" variant="toolbar" @navigate="navigate" />
         </nav>
         <Button variant="ghost" size="sm" @click="cashier.logout"><LogOut :size="16" />退出</Button>
       </header>
       <main class="flex flex-1 items-center justify-center p-8">
-        <Card class="w-[min(430px,92%)] rounded-ds-xl border-border shadow-dropdown">
+        <Card class="w-[min(430px,92%)] rounded-ds-lg border-border shadow-card">
           <CardHeader>
             <div class="mb-2 flex h-12 w-12 items-center justify-center rounded-ds-md bg-primary-subtle text-primary">
               <Store :size="24" />
             </div>
-            <CardTitle>选择本次收银门店</CardTitle>
+            <CardTitle class="text-xl tracking-tight">选择本次收银门店</CardTitle>
             <CardDescription>登录账号：{{ cashier.session?.user.displayName || cashier.session?.user.username }}</CardDescription>
           </CardHeader>
           <CardContent class="flex flex-col gap-4">
@@ -237,7 +242,7 @@ onMounted(async () => {
                 </SelectContent>
               </Select>
             </div>
-            <p v-if="!cashier.stores.length" class="text-sm text-fg-muted">当前账号没有可用门店。</p>
+            <p v-if="!cashier.stores.length" class="text-sm text-fg-muted">当前账号没有可用门店。请联系店长或管理员分配门店。</p>
             <Alert v-if="cashier.error" variant="destructive">
               <AlertTriangle :size="16" />
               <AlertDescription>{{ cashier.error }}</AlertDescription>
@@ -255,11 +260,11 @@ onMounted(async () => {
       <aside class="flex w-[220px] shrink-0 flex-col border-r border-border bg-surface">
         <button v-if="!isPlatform" type="button" class="flex items-center gap-2.5 border-0 bg-transparent px-5 py-5 text-left text-fg" @click="navigate('pos')">
           <AppLogo :size="21"/>
-          <strong class="text-[15px]">Nova POS</strong>
+          <strong class="text-sm font-semibold">Nova POS</strong>
         </button>
         <div v-else class="flex items-center gap-2.5 px-5 py-5 text-fg">
           <AppLogo :size="21"/>
-          <strong class="text-[15px]">Nova POS</strong>
+          <strong class="text-sm font-semibold">Nova POS</strong>
         </div>
         <nav class="flex flex-1 flex-col gap-0.5 px-3">
           <AppNavItems :items="menus" :active-view="activeView" variant="sidebar" @navigate="navigate" />
@@ -268,7 +273,7 @@ onMounted(async () => {
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-xs font-bold text-primary">{{ initials(cashier.session?.user.displayName) }}</span>
           <div class="min-w-0 flex-1">
             <strong class="block truncate text-xs text-fg">{{ cashier.session?.user.displayName || cashier.session?.user.username }}</strong>
-            <small class="text-[10px] text-fg-muted">{{ cashier.permissions.length }} 项权限</small>
+            <small class="truncate text-[10px] text-fg-muted">{{ accountContextLabel }}</small>
           </div>
           <Button variant="ghost" size="icon" class="h-8 w-8 shrink-0" title="退出登录" @click="cashier.logout"><LogOut :size="16"/></Button>
         </div>
@@ -305,30 +310,30 @@ onMounted(async () => {
           <AdminMenus v-else-if="activeView==='menus' && isPlatform && canAccessView('menus')" @menus-changed="onMenusChanged"/>
           <div v-else-if="canAccessView(activeView) && !isKnownView(activeView)" class="flex min-h-[40vh] flex-col items-center justify-center gap-2 p-8 text-center">
             <strong class="text-base text-fg">该功能即将开放</strong>
-            <p class="m-0 max-w-md text-sm text-fg-muted">菜单「{{ activeView }}」已配置并授权，对应页面还在建设中。不会影响其他已开放的功能。</p>
+            <p class="m-0 max-w-md text-sm text-fg-muted">「{{ upcomingMenuName }}」已配置并授权，对应页面还在建设中。不会影响其他已开放的功能。</p>
           </div>
         </div>
       </main>
     </section>
 
     <section v-else class="flex h-full min-h-0 flex-col">
-      <header class="flex h-[70px] shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-5">
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-          <div class="flex items-center gap-2.5">
+      <header class="flex h-[70px] shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <div class="flex shrink-0 items-center gap-2.5">
             <AppLogo :size="21" />
             <div>
-              <strong class="block text-sm text-fg">Nova POS</strong>
+              <strong class="block text-sm font-semibold text-fg">Nova POS</strong>
               <small class="text-[11px] text-fg-muted">{{ cashier.selectedStore?.name }}</small>
             </div>
           </div>
-          <nav class="flex flex-wrap items-center gap-1">
+          <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
             <AppNavItems :items="toolbarMenus" :active-view="activeView" variant="toolbar" @navigate="navigate" />
           </nav>
         </div>
         <div class="flex items-center gap-2">
           <Badge variant="secondary" class="gap-1.5 bg-success-subtle text-success"><Wifi :size="14" />在线</Badge>
           <Button variant="outline" size="icon" class="h-9 w-9" title="刷新收银数据" :disabled="cashier.loading" @click="refresh">
-            <RefreshCw :class="{ 'animate-spin': cashier.loading }" :size="16" />
+            <RefreshCw :class="{ 'animate-spin motion-reduce:animate-none': cashier.loading }" :size="16" />
           </Button>
           <Button v-if="canHandover" variant="outline" size="sm" :disabled="cashier.loading" @click="openHandover">
             <ArrowRightLeft :size="16" />交接班
@@ -337,7 +342,7 @@ onMounted(async () => {
             <span class="grid h-8 w-8 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ initials(cashier.cashierData?.me.displayName) }}</span>
             <div class="hidden leading-tight sm:block">
               <strong class="block text-xs text-fg">{{ cashier.cashierData?.me.displayName || cashier.cashierData?.me.username }}</strong>
-              <small class="text-[10px] text-fg-muted">{{ cashier.cashierData?.permissions.length ?? 0 }} 项权限</small>
+              <small class="truncate text-[10px] text-fg-muted">{{ accountContextLabel }}</small>
             </div>
           </div>
           <Button variant="ghost" size="icon" class="h-9 w-9" title="退出" @click="cashier.logout"><LogOut :size="16" /></Button>
@@ -355,13 +360,13 @@ onMounted(async () => {
         <main v-else class="min-w-0 overflow-auto p-6">
           <div class="flex items-center justify-between gap-4">
             <div>
-              <h1 class="m-0 text-2xl font-semibold tracking-tight text-fg">{{ cashier.orderingTable.code }} {{ cashier.orderingTable.name }}</h1>
+              <h1 class="m-0 text-xl font-semibold tracking-tight text-fg">{{ cashier.orderingTable.code }} {{ cashier.orderingTable.name }}</h1>
               <p class="mt-1 text-sm text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }} · {{ cashier.orderingTable.openSession?.guestCount }} 人</p>
             </div>
             <div class="flex items-center gap-2">
               <Button variant="outline" size="sm" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</Button>
               <Button v-if="!cashier.shift" variant="outline" size="sm" class="border-warning/40 bg-warning-subtle text-warning" @click="prepareShift">
-                <AlertTriangle :size="16" />尚未开班
+                <AlertTriangle :size="16" />开班
               </Button>
               <DsStatusTag v-else tone="success"><ShieldCheck :size="14" />班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
             </div>
@@ -519,7 +524,7 @@ onMounted(async () => {
           </div>
           <Alert v-if="!cashier.canOpenShift" variant="destructive">
             <AlertTriangle :size="16" />
-            <AlertDescription>当前账号缺少开班权限（shift.open）。</AlertDescription>
+            <AlertDescription>当前账号不能开班。</AlertDescription>
           </Alert>
           <Alert v-else-if="!cashier.activeDrawers.length" variant="destructive">
             <AlertTriangle :size="16" />

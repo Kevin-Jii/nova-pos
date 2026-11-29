@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DsStatusTag } from '@/design-system/components'
 import type { DiningTableDTO } from '../types/desktop'
@@ -107,11 +106,11 @@ function enterTable(table: DiningTableDTO) {
 <template>
   <main class="flex min-h-0 flex-1 flex-col overflow-auto bg-background p-6 text-fg">
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <h1 class="m-0 text-2xl font-semibold tracking-tight text-fg">桌台</h1>
+      <h1 class="m-0 text-xl font-semibold tracking-tight text-fg">桌台</h1>
       <div class="flex items-center gap-2">
-        <Badge variant="secondary">空闲 {{ stats.idle }}</Badge>
-        <Badge class="bg-primary-subtle text-primary">使用中 {{ stats.opened }}</Badge>
-        <Button v-if="!cashier.shift" variant="outline" size="sm" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">尚未开班</Button>
+        <span class="text-sm text-fg-secondary">空闲 {{ stats.idle }}</span>
+        <span class="text-sm text-fg-secondary">使用中 {{ stats.opened }}</span>
+        <Button v-if="!cashier.shift" variant="outline" size="sm" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">开班</Button>
         <DsStatusTag v-else tone="success">班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
       </div>
     </div>

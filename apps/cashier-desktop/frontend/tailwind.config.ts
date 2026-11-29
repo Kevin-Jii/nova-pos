@@ -3,11 +3,9 @@ import animate from 'tailwindcss-animate'
 
 /**
  * Nova POS design tokens live in src/design-system/tokens.
- * Default Tailwind scales (text-sm, rounded-lg, etc.) are left intact
- * so existing cashier / admin pages that already use utility classes
- * are not restyled by this change.
- *
- * Design-system radius: rounded-ds-sm | rounded-ds-md | rounded-ds-lg | rounded-ds-xl
+ * Type scale (text-xs … text-2xl) maps onto those tokens so page utilities
+ * match typography.css. Radius utilities stay on the rounded-ds-* names:
+ * rounded-ds-sm | rounded-ds-md | rounded-ds-lg | rounded-ds-xl
  */
 export default {
   content: ['./index.html', './src/**/*.{vue,ts,tsx}'],
@@ -109,6 +107,13 @@ export default {
         ],
       },
       fontSize: {
+        xs: ['var(--text-xs)', { lineHeight: 'var(--text-xs-leading)' }],
+        sm: ['var(--text-sm)', { lineHeight: 'var(--text-sm-leading)' }],
+        base: ['var(--text-md)', { lineHeight: 'var(--text-md-leading)' }],
+        lg: ['var(--text-lg)', { lineHeight: 'var(--text-lg-leading)' }],
+        xl: ['var(--text-xl)', { lineHeight: 'var(--text-xl-leading)' }],
+        '2xl': ['var(--text-2xl)', { lineHeight: 'var(--text-2xl-leading)' }],
+        '3xl': ['var(--text-3xl)', { lineHeight: 'var(--text-3xl-leading)' }],
         body: ['var(--text-body)', { lineHeight: 'var(--text-body-leading)' }],
         amount: ['var(--text-amount)', { lineHeight: 'var(--text-amount-leading)', fontWeight: '600', letterSpacing: '-0.02em' }],
         'amount-lg': ['var(--text-amount-lg)', { lineHeight: 'var(--text-amount-lg-leading)', fontWeight: '700', letterSpacing: '-0.03em' }],

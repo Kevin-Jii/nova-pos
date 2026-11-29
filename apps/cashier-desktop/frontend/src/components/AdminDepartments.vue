@@ -203,23 +203,17 @@ onMounted(() => { void load() })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 flex items-center gap-2 text-2xl font-semibold tracking-tight"><Network :size="22" />部门管理</h1>
-        <p class="mt-1 mb-0 max-w-2xl text-sm text-fg-secondary">
-          {{ tenantName ? `正在管理 ${tenantName} 的组织部门。` : '维护本餐厅的组织架构，员工可以归属到某个部门。' }}
-          编码由系统自动生成，创建后只读。停用父级前需先停用全部启用中的子部门；有子部门或仍有员工归属时不能删除。
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button variant="outline" :disabled="loading || saving || !allRows.length" @click="expandAll"><ChevronsUpDown :size="16" />全部展开</Button>
-        <Button variant="outline" :disabled="loading || saving || !allRows.length" @click="collapseAll"><ChevronsDownUp :size="16" />全部折叠</Button>
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin': loading }" />刷新</Button>
-        <Button v-permission="'department.create'" :disabled="loading || saving || tenantReady!==true || tenantDisabled" @click="openCreate()"><Plus :size="16" />新建部门</Button>
-      </div>
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 text-xl font-semibold tracking-tight">部门管理</h1>
+      <Button v-permission="'department.create'" :disabled="loading || saving || tenantReady!==true || tenantDisabled" @click="openCreate()"><Plus :size="16" />新建部门</Button>
     </header>
-    <Alert v-if="tenantReady!==true" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和创建部门。</AlertDescription></Alert>
-    <Alert v-else-if="tenantDisabled" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理部门。</AlertDescription></Alert>
+    <div class="flex flex-nowrap items-center justify-end gap-2">
+      <Button variant="outline" :disabled="loading || saving || !allRows.length" @click="expandAll"><ChevronsUpDown :size="16" />全部展开</Button>
+      <Button variant="outline" :disabled="loading || saving || !allRows.length" @click="collapseAll"><ChevronsDownUp :size="16" />全部折叠</Button>
+      <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新</Button>
+    </div>
+    <Alert v-if="tenantReady!==true"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和新建部门。</AlertDescription></Alert>
+    <Alert v-else-if="tenantDisabled"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理部门。</AlertDescription></Alert>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <div class="overflow-x-auto rounded-ds-lg border border-border bg-surface shadow-card">
@@ -270,7 +264,7 @@ onMounted(() => { void load() })
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin" />正在载入部门…</div>
+      <div v-if="loading && !items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入部门…</div>
       <div v-else-if="!items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Network :size="16" />还没有部门，请先创建。</div>
     </div>
 

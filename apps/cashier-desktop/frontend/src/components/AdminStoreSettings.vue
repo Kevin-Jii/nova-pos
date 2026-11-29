@@ -214,25 +214,23 @@ onMounted(() => { load() })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="m-0 text-2xl font-semibold tracking-tight">{{ settings?.name || storeName || '门店设置' }}</h1>
-        <p class="mt-1 mb-0 text-sm text-fg-secondary">维护门店名称、时区、营业时间和营业日切换时间，并管理这间门店的钱箱。门店编码创建后不可修改。</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button variant="outline" :disabled="loading||saving" @click="load"><RefreshCw :size="16"/>刷新</Button>
+    <header class="flex flex-nowrap items-center justify-between gap-3">
+      <h1 class="m-0 min-w-0 truncate text-xl font-semibold tracking-tight">{{ settings?.name || storeName || '门店设置' }}</h1>
+      <div class="flex shrink-0 items-center gap-2">
+        <Button variant="outline" :disabled="loading||saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}"/>刷新</Button>
         <Button v-if="canDisable && settings" variant="outline" :disabled="saving" @click="toggleStore">{{ settings.status===1?'停用门店':'启用门店' }}</Button>
         <Button v-if="canUpdate" :disabled="saving||loading||!settings" @click="saveSettings">保存资料</Button>
       </div>
     </header>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-    <div v-if="loading && !settings" class="flex items-center justify-center gap-2 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入门店设置…</div>
+    <div v-if="loading && !settings" class="flex items-center justify-center gap-2 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入门店设置…</div>
     <form v-else-if="settings" class="grid gap-4 rounded-ds-lg border border-border bg-surface p-5 shadow-card" @submit.prevent="saveSettings">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div class="grid gap-2">
           <Label>门店编码</Label>
           <Input :model-value="settings.code" disabled />
+          <p class="m-0 text-xs text-fg-muted">门店编码由系统生成，创建后不可修改。</p>
         </div>
         <div class="grid gap-2">
           <Label>门店名称</Label>
@@ -266,10 +264,9 @@ onMounted(() => { load() })
 
     <div class="mt-2 flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h2 class="m-0 text-xl font-semibold tracking-tight">默认钱箱与设备</h2>
-        <p class="mt-1 mb-0 text-sm text-fg-secondary">每间门店在创建时会自动带一个默认钱箱，开班时会优先选中它。编码由系统生成。停用默认钱箱时，系统会改指定一个仍在使用的钱箱。</p>
+        <h2 class="m-0 text-lg font-semibold tracking-tight">默认钱箱与设备</h2>
       </div>
-      <Button v-if="canCreateDrawer" :disabled="drawerSaving" @click="openCreateDrawer"><Plus :size="16"/>新增钱箱</Button>
+      <Button v-if="canCreateDrawer" :disabled="drawerSaving" @click="openCreateDrawer"><Plus :size="16"/>新建钱箱</Button>
     </div>
     <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
       <Table>
@@ -306,7 +303,7 @@ onMounted(() => { load() })
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !drawers.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin"/>正在载入钱箱…</div>
+      <div v-if="loading && !drawers.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入钱箱…</div>
       <div v-else-if="!drawers.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><Store/>这间门店还没有钱箱。</div>
     </div>
     <Dialog :open="Boolean(dialog)" @update:open="(v: boolean) => { if (!v) closeDialog() }">
