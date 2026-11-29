@@ -49,6 +49,7 @@ const inputClass = computed(() =>
   ),
 )
 
+/** 处理输入框内容变化并同步到外部。 */
 function onInput(event: Event) {
   emit('update:modelValue', (event.target as HTMLInputElement).value)
 }

@@ -26,6 +26,7 @@ type businessError struct {
 	failure Failure
 }
 
+// Code 返回该业务错误携带的 GoFrame 错误码。
 func (e businessError) Code() gcode.Code {
 	return gerror.Code(e.error)
 }
@@ -66,6 +67,7 @@ func From(err error) (Failure, bool) {
 	return failure, true
 }
 
+// find 沿错误链查找 businessError，找到则返回其 Failure。
 func find(err error) (Failure, bool) {
 	for err != nil {
 		if business, ok := err.(businessError); ok {
@@ -76,6 +78,7 @@ func find(err error) (Failure, bool) {
 	return Failure{}, false
 }
 
+// reason 将模块名与错误码组合成 module.name 形式的机器可读原因。
 func reason(module string, code gcode.Code) string {
 	name := "internal"
 	switch code.Code() {
@@ -95,6 +98,7 @@ func reason(module string, code gcode.Code) string {
 	return module + "." + name
 }
 
+// analysis 根据错误码和文案生成给前端看的模块分析说明；若文案已是默认提示则不再重复拼接。
 func analysis(label string, code gcode.Code, message string) string {
 	switch code.Code() {
 	case consts.CodeInvalidRequest.Code():

@@ -33,14 +33,21 @@ const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value
 const memberPages = computed(() => Math.max(1, Math.ceil(members.value.total / members.value.pageSize)))
 const candidatePages = computed(() => Math.max(1, Math.ceil(candidates.value.total / candidates.value.pageSize)))
 const scopeLabel: Record<string, string> = { self: '本人', assigned_stores: '指定门店', tenant: '全租户' }
+/** 判断角色是否为内置超级管理员。 */
 function isSuperAdminRole(role?: { code: string; builtIn: boolean } | null) { return Boolean(role && role.builtIn && role.code === 'super_admin') }
+/** 判断角色是否为内置门店管理员。 */
 function isStoreAdminRole(role?: { code: string; builtIn: boolean } | null) { return Boolean(role && role.builtIn && role.code === 'store_admin') }
+/** 判断角色是否受保护、不可随意删除或改编码。 */
 function isProtected(role?: { code: string; builtIn: boolean } | null) { return isSuperAdminRole(role) || (isStoreAdminRole(role) && !isTenantAdmin.value) }
+/** 判断角色的数据范围是否被锁定。 */
 function isScopeLocked(role?: { code: string; builtIn: boolean } | null) { return isSuperAdminRole(role) || isStoreAdminRole(role) }
+/** 判断当前用户是否可以停用该角色。 */
 function canDisable(role?: { code: string; builtIn: boolean } | null) { return can('role.disable') && !isSuperAdminRole(role) && !isStoreAdminRole(role) }
 const grantsLocked = computed(() => isProtected(selected.value) || !can('role.permission.assign'))
 const visiblePermissionIds = computed(() => new Set(tree.value.modules.flatMap((module) => module.permissions.map((item) => item.id))))
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
+/** 在权限变更可能影响自己时刷新或作废会话。 */
 function maybeInvalidate(role: AdminRoleDetailDTO | null, membersPage?: AdminRoleMemberPageDTO) {
   const list = membersPage?.items ?? members.value.items
   if (list.some((item) => item.id === props.currentUserId) || (role && role.code === 'super_admin' && role.builtIn)) {
@@ -50,6 +57,7 @@ function maybeInvalidate(role: AdminRoleDetailDTO | null, membersPage?: AdminRol
 }
 
 let listGeneration = 0
+/** 加载当前页面所需的列表或详情数据。 */
 async function load(target = page.value.page) {
   if (props.tenantReady !== true || props.tenantDisabled) {
     page.value = { items: [], page: 1, pageSize: page.value.pageSize, total: 0 }
@@ -63,6 +71,7 @@ async function load(target = page.value.page) {
   } catch (cause) { if (generation === listGeneration) error.value = messageOf(cause) }
   finally { if (generation === listGeneration) listLoading.value = false }
 }
+/** 加载权限和菜单树。 */
 async function loadTree() {
   if (props.tenantReady !== true || props.tenantDisabled) { tree.value = { modules: [], menus: [] }; return }
   if (!can('role.read')) return
@@ -71,12 +80,14 @@ async function loadTree() {
   catch (cause) { error.value = messageOf(cause) }
   finally { treeLoading.value = false }
 }
+/** 加载角色成员列表。 */
 async function loadMembers(roleId: string, target = 1) {
   membersLoading.value = true
   try { members.value = await desktop.listAdminRoleMembers(roleId, { keyword: memberKeyword.value.trim(), page: target, pageSize: members.value.pageSize }) }
   catch (cause) { error.value = messageOf(cause) }
   finally { membersLoading.value = false }
 }
+/** 加载可加入角色的用户列表。 */
 async function loadCandidates(roleId: string, target = 1) {
   if (!can('role.member.assign')) return
   candidatesLoading.value = true
@@ -84,10 +95,15 @@ async function loadCandidates(roleId: string, target = 1) {
   catch (cause) { error.value = messageOf(cause) }
   finally { candidatesLoading.value = false }
 }
+/** 保存当前角色管理表单。 */
 async function save(operation: () => Promise<void>) { saving.value = true; error.value = ''; try { await operation() } catch (cause) { error.value = messageOf(cause) } finally { saving.value = false } }
+/** 重置表单到空白或默认状态。 */
 function resetForm() { form.code = ''; form.name = ''; form.dataScope = 'assigned_stores'; form.permissionIds = []; form.menuIds = [] }
+/** 关闭当前对话框。 */
 function closeDialog() { dialog.value = null }
+/** 打开并准备新建角色。 */
 function createRole() { resetForm(); selected.value = null; dialog.value = 'create' }
+/** 打开并填充要编辑的角色。 */
 async function editRole(role: AdminRoleDetailDTO) {
   error.value = ''
   try {
@@ -100,6 +116,7 @@ async function editRole(role: AdminRoleDetailDTO) {
     await loadMembers(selected.value.id, 1)
   } catch (cause) { error.value = messageOf(cause) }
 }
+/** 提交新建表单。 */
 async function saveCreate() {
   if (!can('role.create')) return
   notice.value = ''
@@ -108,6 +125,7 @@ async function saveCreate() {
     closeDialog(); await load(1); notice.value = '角色创建成功'
   })
 }
+/** 保存角色或用户的基础资料。 */
 async function saveProfile() {
   if (!selected.value || !can('role.update')) return
   notice.value = ''
@@ -120,6 +138,7 @@ async function saveProfile() {
     if (invalidate) emit('session-invalidated')
   })
 }
+/** 保存角色的权限和菜单分配。 */
 async function savePermissions() {
   if (!selected.value || !can('role.permission.assign') || isProtected(selected.value)) return
   const targetID = selected.value.id
@@ -133,6 +152,7 @@ async function savePermissions() {
     if (invalidate) emit('session-invalidated')
   })
 }
+/** 切换当前记录的启用或停用状态。 */
 async function toggleStatus(role: AdminRoleDetailDTO) {
   if (!canDisable(role)) return
   const next = role.status === 1 ? 2 : 1
@@ -151,12 +171,14 @@ async function toggleStatus(role: AdminRoleDetailDTO) {
     }
   })
 }
+/** 打开角色成员管理对话框。 */
 async function openMembers(role: AdminRoleDetailDTO) {
   error.value = ''; selected.value = await desktop.getAdminRole(role.id)
   memberKeyword.value = ''; candidateKeyword.value = ''
   await loadMembers(selected.value.id, 1); await loadCandidates(selected.value.id, 1)
   memberDialog.value = true
 }
+/** 把选中的用户加入角色。 */
 async function addMember(userId: string) {
   if (!selected.value || !can('role.member.assign')) return
   const roleId = selected.value.id
@@ -168,6 +190,7 @@ async function addMember(userId: string) {
     if (userId === props.currentUserId) { memberDialog.value = false; closeDialog(); emit('session-invalidated') }
   })
 }
+/** 把用户从角色中移除。 */
 async function removeMember(userId: string) {
   if (!selected.value || !can('role.member.assign')) return
   const roleId = selected.value.id
@@ -179,11 +202,13 @@ async function removeMember(userId: string) {
     if (userId === props.currentUserId) { memberDialog.value = false; closeDialog(); emit('session-invalidated') }
   })
 }
+/** 展开或收起权限模块。 */
 function toggleModule(modulePermissions: string[], checked: boolean) {
   const set = new Set(form.permissionIds)
   for (const id of modulePermissions) { if (checked) set.add(id); else set.delete(id) }
   form.permissionIds = Array.from(set)
 }
+/** 在模块全选状态变化时同步其子权限。 */
 function onModuleChange(ids: string[], event: Event) {
   const target = event.target as HTMLInputElement
   toggleModule(ids, target.checked)
@@ -205,10 +230,12 @@ const menuForest = computed(() => {
   return roots
 })
 
+/** 收集当前已勾选的菜单 ID。 */
 function collectMenuIds(node: MenuTreeNode): string[] {
   return [node.id, ...node.children.flatMap(collectMenuIds)]
 }
 
+/** 返回指定菜单的全部祖先 ID。 */
 function menuAncestors(id: string): string[] {
   const byId = new Map(tree.value.menus.map((item) => [item.id, item]))
   const ancestors: string[] = []
@@ -220,10 +247,12 @@ function menuAncestors(id: string): string[] {
   return ancestors
 }
 
+/** 判断菜单是否被完全勾选。 */
 function isMenuChecked(id: string) {
   return form.menuIds.includes(id)
 }
 
+/** 判断菜单是否处于半选状态。 */
 function isMenuIndeterminate(node: MenuTreeNode) {
   const descendantIds = collectMenuIds(node).slice(1)
   if (!descendantIds.length) return false
@@ -231,10 +260,12 @@ function isMenuIndeterminate(node: MenuTreeNode) {
   return selectedCount > 0 && selectedCount < descendantIds.length
 }
 
+/** 处理菜单勾选变化并同步祖先和子级。 */
 function onToggleMenu(node: MenuTreeNode, event: Event) {
   const target = event.target as HTMLInputElement | null
   toggleMenu(node, Boolean(target?.checked))
 }
+/** 切换菜单的勾选状态。 */
 function toggleMenu(node: MenuTreeNode, checked: boolean) {
   if (grantsLocked.value) return
   const related = new Set([...collectMenuIds(node), ...menuAncestors(node.id)])
@@ -246,6 +277,7 @@ function toggleMenu(node: MenuTreeNode, checked: boolean) {
   form.menuIds = form.menuIds.filter((id) => !drop.has(id))
 }
 
+/** 判断权限模块是否全部勾选。 */
 function moduleChecked(ids: string[]) { return ids.length > 0 && ids.every((id) => form.permissionIds.includes(id)) }
 
 let timer = 0; let memberTimer = 0; let candidateTimer = 0

@@ -17,6 +17,7 @@ type tableQRSaveProgress struct {
 	Label   string `json:"label"`
 }
 
+// SaveTableQR 弹出保存对话框，把桌码 PNG 数据地址保存为本地图片文件。
 func (a *App) SaveTableQR(filename, dataURL string) (string, error) {
 	name := sanitizeQRFilename(filename)
 	payload, err := decodePNGDataURL(dataURL)
@@ -82,6 +83,7 @@ func (a *App) SaveTableQR(filename, dataURL string) (string, error) {
 	return selected, nil
 }
 
+// emitQRProgress 向界面发送桌码保存进度事件，进度会被限制在 0 到 100。
 func (a *App) emitQRProgress(percent int, label string) {
 	if percent < 0 {
 		percent = 0
@@ -92,6 +94,7 @@ func (a *App) emitQRProgress(percent int, label string) {
 	runtime.EventsEmit(a.ctx, tableQRSaveProgressEvent, tableQRSaveProgress{Percent: percent, Label: label})
 }
 
+// sanitizeQRFilename 清理桌码文件名中的非法字符，并确保以 .png 结尾。
 func sanitizeQRFilename(name string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -105,6 +108,7 @@ func sanitizeQRFilename(name string) string {
 	return name
 }
 
+// decodePNGDataURL 解码 PNG 的 data URL，格式不正确时返回错误。
 func decodePNGDataURL(value string) ([]byte, error) {
 	value = strings.TrimSpace(value)
 	const prefix = "data:image/png;base64,"

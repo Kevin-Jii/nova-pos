@@ -26,12 +26,14 @@ withDefaults(
   },
 )
 
+/** 返回表格单元格的对齐样式类名。 */
 function alignClass(align?: DsTableAlign) {
   if (align === 'center') return 'text-center'
   if (align === 'right') return 'text-right'
   return 'text-left'
 }
 
+/** 把单元格值格式化为展示文本。 */
 function cellText(row: Record<string, unknown>, key: string) {
   const value = row[key]
   if (value === null || value === undefined || value === '') return '—'

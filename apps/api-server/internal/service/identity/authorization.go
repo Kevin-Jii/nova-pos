@@ -30,10 +30,15 @@ type ActiveUser struct {
 }
 
 type AuthorizationRepository interface {
+	// FindActiveRoleGrants 查询用户当前有效的角色授权。
 	FindActiveRoleGrants(ctx context.Context, tenantID, userID string) ([]model.RoleGrant, error)
+	// FindAllMenuDefinitions 查询全部菜单定义。
 	FindAllMenuDefinitions(ctx context.Context) ([]model.MenuDefinition, error)
+	// FindAccessibleStores 按数据范围查询用户可访问的门店。
 	FindAccessibleStores(ctx context.Context, tenantID, userID, dataScope string) ([]model.StoreScope, error)
+	// ListActiveUsers 列出租户下的在职用户，没有数据时返回空列表。
 	ListActiveUsers(ctx context.Context, tenantID string) ([]ActiveUser, error)
+	// FindActiveUser 按 ID 查找租户下的在职用户。
 	FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error)
 }
 
@@ -41,6 +46,7 @@ type AuthorizationService struct {
 	repository AuthorizationRepository
 }
 
+// NewAuthorizationService 构造授权服务，注入授权仓储。
 func NewAuthorizationService(repository AuthorizationRepository) (*AuthorizationService, error) {
 	if repository == nil {
 		return nil, gerror.New("授权存储库不能为空")
@@ -69,6 +75,7 @@ func (s *AuthorizationService) GetAuthorization(ctx context.Context, tenantID, u
 	return resolved, nil
 }
 
+// ListActiveUsers 列出租户下的在职用户，没有数据时返回空列表。
 func (s *AuthorizationService) ListActiveUsers(ctx context.Context, tenantID string) ([]ActiveUser, error) {
 	users, err := s.repository.ListActiveUsers(ctx, tenantID)
 	if err != nil {
@@ -80,6 +87,7 @@ func (s *AuthorizationService) ListActiveUsers(ctx context.Context, tenantID str
 	return users, nil
 }
 
+// FindActiveUser 按 ID 查找租户下的在职用户。
 func (s *AuthorizationService) FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error) {
 	user, err := s.repository.FindActiveUser(ctx, tenantID, userID)
 	if err != nil {
@@ -88,6 +96,7 @@ func (s *AuthorizationService) FindActiveUser(ctx context.Context, tenantID, use
 	return user, nil
 }
 
+// CanAccessStore 判断用户授权范围是否包含指定门店。
 func (s *AuthorizationService) CanAccessStore(ctx context.Context, tenantID, userID, storeID string) (bool, error) {
 	authorization, err := s.GetAuthorization(ctx, tenantID, userID)
 	if err != nil {
@@ -151,6 +160,7 @@ type menuTreeOptions struct {
 	Audiences        []string
 }
 
+// NormalizeMenuAudience 把菜单受众规范为平台、租户或全部，未知值视为全部。
 func NormalizeMenuAudience(audience string) string {
 	switch audience {
 	case MenuAudiencePlatform, MenuAudienceTenant, MenuAudienceAll:
@@ -160,6 +170,7 @@ func NormalizeMenuAudience(audience string) string {
 	}
 }
 
+// menuAudienceAllowed 判断当前菜单受众是否在允许列表中，列表为空时视为全部允许。
 func menuAudienceAllowed(audience string, allowed []string) bool {
 	if len(allowed) == 0 {
 		return true
@@ -183,6 +194,7 @@ func BuildAudienceMenuTree(
 	return buildMenuTree(definitions, allowedMenus, permissions, opts)
 }
 
+// buildMenuTree 按允许的菜单编码把菜单定义组装成树。
 func buildMenuTree(
 	definitions []model.MenuDefinition,
 	allowedMenus map[string]struct{},
@@ -241,6 +253,7 @@ func buildMenuTree(
 	return roots
 }
 
+// sortMenuNodes 按菜单定义中的排序号对菜单树各层节点排序。
 func sortMenuNodes(nodes []*model.MenuNode, definitions []model.MenuDefinition) {
 	order := make(map[string]int, len(definitions))
 	for _, definition := range definitions {
@@ -261,6 +274,7 @@ func sortMenuNodes(nodes []*model.MenuNode, definitions []model.MenuDefinition) 
 	sortLevel(nodes)
 }
 
+// scopeRank 返回数据范围的权重，租户范围最高，指定门店次之。
 func scopeRank(scope string) int {
 	switch scope {
 	case DataScopeTenant:
@@ -272,6 +286,7 @@ func scopeRank(scope string) int {
 	}
 }
 
+// sortedKeys 返回映射中排好序的键列表。
 func sortedKeys(values map[string]struct{}) []string {
 	result := make([]string, 0, len(values))
 	for value := range values {

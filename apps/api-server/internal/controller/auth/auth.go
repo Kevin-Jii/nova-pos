@@ -14,10 +14,12 @@ type ProtectedControllerV1 struct {
 	authorization  *identity.AuthorizationService
 }
 
+// NewPublicV1 构造公开认证模块 v1 控制器，负责登录和刷新令牌。
 func NewPublicV1(authentication *identity.AuthenticationService) *PublicControllerV1 {
 	return &PublicControllerV1{authentication: authentication}
 }
 
+// NewProtectedV1 构造需登录的认证模块 v1 控制器，可选注入授权服务。
 func NewProtectedV1(
 	authentication *identity.AuthenticationService,
 	authorization ...*identity.AuthorizationService,

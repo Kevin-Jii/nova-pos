@@ -21,18 +21,21 @@ type BindingMeta = {
 
 const META = '__novaAuthDirective' as const
 
+/** 从指令参数或修饰符中解析出要检查的权限键。 */
 function resolveKey(value: DirectiveValue): string {
   if (!value) return ''
   if (typeof value === 'string') return value.trim()
   return (value.code || value.route || '').trim()
 }
 
+/** 判断当前会话是否具备指定权限。 */
 function isAllowed(kind: 'permission' | 'menu', key: string): boolean {
   if (!key) return false
   if (kind === 'permission') return usePermission().hasPermission(key)
   return useMenu().hasMenu(key)
 }
 
+/** 按是否有权限显示或隐藏绑定的元素。 */
 function applyState(el: HTMLElement, allowed: boolean, disable: boolean) {
   const meta = (el as HTMLElement & { [META]?: BindingMeta })[META] ?? {}
   ;(el as HTMLElement & { [META]?: BindingMeta })[META] = meta
@@ -60,17 +63,21 @@ function applyState(el: HTMLElement, allowed: boolean, disable: boolean) {
   restore(el, meta)
 }
 
+/** 恢复元素在绑定权限指令之前的显示状态。 */
 function restore(el: HTMLElement, meta: BindingMeta) {
   if (meta.placeholder?.parentNode) {
     meta.placeholder.parentNode.replaceChild(el, meta.placeholder)
   }
 }
 
+/** 把权限指令绑定到元素上。 */
 function bind(kind: 'permission' | 'menu'): ObjectDirective<HTMLElement, DirectiveValue> {
+  /** 根据最新权限重新应用指令效果。 */
   const run = (el: HTMLElement, binding: DirectiveBinding<DirectiveValue>) => {
     const cashier = useCashierStore()
     const meta = (el as HTMLElement & { [META]?: BindingMeta })[META] ?? {}
     meta.stop?.()
+    /** 在权限键变化时更新指令绑定。 */
     const update = () => {
       applyState(el, isAllowed(kind, resolveKey(binding.value)), Boolean(binding.modifiers.disable))
     }
@@ -93,6 +100,7 @@ function bind(kind: 'permission' | 'menu'): ObjectDirective<HTMLElement, Directi
   }
 }
 
+/** 向 Vue 应用注册权限相关指令。 */
 export function registerPermissionDirectives(app: App) {
   app.directive('permission', bind('permission'))
   app.directive('menu', bind('menu'))

@@ -17,6 +17,7 @@ import { registerPermissionDirectives } from './directives/permission'
 
 installThemes()
 
+/** 启动 Vue 应用并挂载收银台界面。 */
 async function boot() {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('floorPreview')) {
     const { installFloorPreview } = await import('./dev/floorPreview')

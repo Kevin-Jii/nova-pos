@@ -19,6 +19,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// TestMySQLRepositoryLifecycle 在测试库上验证身份仓储的登录会话生命周期；未配置 DSN 时跳过。
 func TestMySQLRepositoryLifecycle(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -132,6 +133,7 @@ func TestMySQLRepositoryLifecycle(t *testing.T) {
 	}
 }
 
+// TestMySQLAuthorizationRepository 在测试库上验证授权仓储的角色、权限和门店查询；未配置 DSN 时跳过。
 func TestMySQLAuthorizationRepository(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -320,6 +322,7 @@ func TestMySQLAuthorizationRepository(t *testing.T) {
 	}
 }
 
+// TestMySQLUserManagementRepository 在测试库上验证用户管理仓储的增改与绑定；未配置 DSN 时跳过。
 func TestMySQLUserManagementRepository(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {

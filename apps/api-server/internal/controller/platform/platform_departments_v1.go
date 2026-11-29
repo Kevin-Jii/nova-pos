@@ -7,6 +7,7 @@ import (
 	"api-server/internal/service/identity"
 )
 
+// ListTenantDepartments 列出目标租户下的部门。
 func (c *ProtectedControllerV1) ListTenantDepartments(ctx context.Context, _ *v1.ListTenantDepartmentsReq) (*v1.ListTenantDepartmentsRes, error) {
 	actor, err := c.platformRoleActor(ctx, false)
 	if err != nil {
@@ -20,6 +21,7 @@ func (c *ProtectedControllerV1) ListTenantDepartments(ctx context.Context, _ *v1
 	return &response, nil
 }
 
+// GetTenantDepartment 获取目标租户中指定部门的详情。
 func (c *ProtectedControllerV1) GetTenantDepartment(ctx context.Context, req *v1.GetTenantDepartmentReq) (*v1.GetTenantDepartmentRes, error) {
 	actor, err := c.platformRoleActor(ctx, false)
 	if err != nil {
@@ -33,6 +35,7 @@ func (c *ProtectedControllerV1) GetTenantDepartment(ctx context.Context, req *v1
 	return &response, nil
 }
 
+// CreateTenantDepartment 在目标租户下创建部门。写操作要求租户启用。
 func (c *ProtectedControllerV1) CreateTenantDepartment(ctx context.Context, req *v1.CreateTenantDepartmentReq) (*v1.CreateTenantDepartmentRes, error) {
 	actor, err := c.platformRoleActor(ctx, true)
 	if err != nil {
@@ -48,6 +51,7 @@ func (c *ProtectedControllerV1) CreateTenantDepartment(ctx context.Context, req 
 	return &response, nil
 }
 
+// UpdateTenantDepartment 更新目标租户中的部门信息。写操作要求租户启用。
 func (c *ProtectedControllerV1) UpdateTenantDepartment(ctx context.Context, req *v1.UpdateTenantDepartmentReq) (*v1.UpdateTenantDepartmentRes, error) {
 	actor, err := c.platformRoleActor(ctx, true)
 	if err != nil {
@@ -63,6 +67,7 @@ func (c *ProtectedControllerV1) UpdateTenantDepartment(ctx context.Context, req 
 	return &response, nil
 }
 
+// SetTenantDepartmentStatus 更新目标租户中部门的启用状态。写操作要求租户启用。
 func (c *ProtectedControllerV1) SetTenantDepartmentStatus(ctx context.Context, req *v1.SetTenantDepartmentStatusReq) (*v1.SetTenantDepartmentStatusRes, error) {
 	actor, err := c.platformRoleActor(ctx, true)
 	if err != nil {
@@ -76,6 +81,7 @@ func (c *ProtectedControllerV1) SetTenantDepartmentStatus(ctx context.Context, r
 	return &response, nil
 }
 
+// DeleteTenantDepartment 删除目标租户中的指定部门。写操作要求租户启用。
 func (c *ProtectedControllerV1) DeleteTenantDepartment(ctx context.Context, req *v1.DeleteTenantDepartmentReq) (*v1.DeleteTenantDepartmentRes, error) {
 	actor, err := c.platformRoleActor(ctx, true)
 	if err != nil {

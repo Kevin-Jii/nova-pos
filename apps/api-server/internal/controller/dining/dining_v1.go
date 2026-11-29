@@ -9,6 +9,7 @@ import (
 	appMiddleware "api-server/internal/service/middleware"
 )
 
+// ListAreas 校验已选门店后列出用餐区域。
 func (c *ControllerV1) ListAreas(ctx context.Context, req *v1.ListAreasReq) (*v1.ListAreasRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -20,6 +21,7 @@ func (c *ControllerV1) ListAreas(ctx context.Context, req *v1.ListAreasReq) (*v1
 	}
 	return &v1.ListAreasRes{Items: items}, nil
 }
+// CreateArea 校验已选门店后创建用餐区域。
 func (c *ControllerV1) CreateArea(ctx context.Context, req *v1.CreateAreaReq) (*v1.CreateAreaRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -32,6 +34,7 @@ func (c *ControllerV1) CreateArea(ctx context.Context, req *v1.CreateAreaReq) (*
 	res := v1.CreateAreaRes(*value)
 	return &res, nil
 }
+// ListTables 校验已选门店后列出桌台，可按区域过滤。
 func (c *ControllerV1) ListTables(ctx context.Context, req *v1.ListTablesReq) (*v1.ListTablesRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -43,6 +46,7 @@ func (c *ControllerV1) ListTables(ctx context.Context, req *v1.ListTablesReq) (*
 	}
 	return &v1.ListTablesRes{Items: items}, nil
 }
+// CreateTable 校验已选门店后创建桌台。
 func (c *ControllerV1) CreateTable(ctx context.Context, req *v1.CreateTableReq) (*v1.CreateTableRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -55,6 +59,7 @@ func (c *ControllerV1) CreateTable(ctx context.Context, req *v1.CreateTableReq) 
 	res := v1.CreateTableRes(*value)
 	return &res, nil
 }
+// OpenSession 校验已选门店后为指定桌台开台。
 func (c *ControllerV1) OpenSession(ctx context.Context, req *v1.OpenSessionReq) (*v1.OpenSessionRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -67,6 +72,7 @@ func (c *ControllerV1) OpenSession(ctx context.Context, req *v1.OpenSessionReq) 
 	res := v1.OpenSessionRes(*value)
 	return &res, nil
 }
+// CloseSession 校验已选门店后关闭指定用餐会话。
 func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq) (*v1.CloseSessionRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -79,6 +85,7 @@ func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq
 	res := v1.CloseSessionRes(*value)
 	return &res, nil
 }
+// selectedActor 从上下文取出已登录且已选门店的桌台操作者，否则返回未登录或禁止访问。
 func selectedActor(ctx context.Context) (diningService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {

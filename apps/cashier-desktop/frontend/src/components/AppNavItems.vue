@@ -11,6 +11,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (event: 'navigate', view: AppView): void }>()
 
+/** 根据当前路由计算导航项的样式类名。 */
 function navClass(view: string) {
   const active = props.activeView === view
   if (props.variant === 'sidebar') {

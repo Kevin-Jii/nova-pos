@@ -18,6 +18,7 @@ type fakeAuthorization struct {
 	calls  int
 }
 
+// GetAuthorization 测试用授权：记录调用次数并返回预设授权。
 func (f *fakeAuthorization) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
 	f.calls++
 	return f.result, nil
@@ -46,6 +47,7 @@ type fakeRepository struct {
 	orderItemSKUs        map[string]int
 }
 
+// newFakeRepository 测试辅助：构造带空集合的内存目录仓储。
 func newFakeRepository() *fakeRepository {
 	return &fakeRepository{
 		categories:        make(map[string]model.CatalogCategory),
@@ -63,10 +65,12 @@ func newFakeRepository() *fakeRepository {
 	}
 }
 
+// CreateCategory 测试仓储：把分类保存到内存。
 func (f *fakeRepository) CreateCategory(_ context.Context, value model.CatalogCategory) error {
 	f.categories[value.TenantID+value.ID] = value
 	return nil
 }
+// GetCategory 测试仓储：按 ID 从内存中查询分类。
 func (f *fakeRepository) GetCategory(_ context.Context, tenantID, id string) (*model.CatalogCategory, error) {
 	value, ok := f.categories[tenantID+id]
 	if !ok {
@@ -74,10 +78,12 @@ func (f *fakeRepository) GetCategory(_ context.Context, tenantID, id string) (*m
 	}
 	return &value, nil
 }
+// CreateProduct 测试仓储：把商品保存到内存。
 func (f *fakeRepository) CreateProduct(_ context.Context, value model.CatalogProduct) error {
 	f.products[value.TenantID+value.ID] = value
 	return nil
 }
+// GetProduct 测试仓储：按 ID 从内存中查询商品。
 func (f *fakeRepository) GetProduct(_ context.Context, tenantID, id string) (*model.CatalogProduct, error) {
 	value, ok := f.products[tenantID+id]
 	if !ok {
@@ -85,10 +91,12 @@ func (f *fakeRepository) GetProduct(_ context.Context, tenantID, id string) (*mo
 	}
 	return &value, nil
 }
+// CreateSKU 测试仓储：把 SKU 保存到内存。
 func (f *fakeRepository) CreateSKU(_ context.Context, value model.CatalogSKU) error {
 	f.skus[value.TenantID+value.ID] = value
 	return nil
 }
+// GetSKU 测试仓储：按 ID 从内存中查询 SKU。
 func (f *fakeRepository) GetSKU(_ context.Context, tenantID, id string) (*model.CatalogSKU, error) {
 	value, ok := f.skus[tenantID+id]
 	if !ok {
@@ -96,10 +104,12 @@ func (f *fakeRepository) GetSKU(_ context.Context, tenantID, id string) (*model.
 	}
 	return &value, nil
 }
+// CreateSpecGroup 测试仓储：把规格组保存到内存。
 func (f *fakeRepository) CreateSpecGroup(_ context.Context, value model.CatalogSpecGroup) error {
 	f.specGroups[value.TenantID+value.ID] = value
 	return nil
 }
+// GetSpecGroup 测试仓储：按 ID 从内存中查询规格组。
 func (f *fakeRepository) GetSpecGroup(_ context.Context, tenantID, id string) (*model.CatalogSpecGroup, error) {
 	value, ok := f.specGroups[tenantID+id]
 	if !ok {
@@ -107,10 +117,12 @@ func (f *fakeRepository) GetSpecGroup(_ context.Context, tenantID, id string) (*
 	}
 	return &value, nil
 }
+// CreateSpecValue 测试仓储：把规格值保存到内存。
 func (f *fakeRepository) CreateSpecValue(_ context.Context, value model.CatalogSpecValue) error {
 	f.specValues[value.TenantID+value.ID] = value
 	return nil
 }
+// GetSpecValue 测试仓储：按 ID 从内存中查询规格值。
 func (f *fakeRepository) GetSpecValue(_ context.Context, tenantID, id string) (*model.CatalogSpecValue, error) {
 	value, ok := f.specValues[tenantID+id]
 	if !ok {
@@ -118,18 +130,22 @@ func (f *fakeRepository) GetSpecValue(_ context.Context, tenantID, id string) (*
 	}
 	return &value, nil
 }
+// BindProductSpecGroup 测试仓储：记录商品与规格组的绑定。
 func (f *fakeRepository) BindProductSpecGroup(_ context.Context, value model.CatalogProductSpecGroup) error {
 	f.productSpecGroups = append(f.productSpecGroups, value)
 	return nil
 }
+// BindSKUSpecValue 测试仓储：记录 SKU 与规格值的绑定。
 func (f *fakeRepository) BindSKUSpecValue(_ context.Context, value model.CatalogSKUSpecValue) error {
 	f.skuSpecValues = append(f.skuSpecValues, value)
 	return nil
 }
+// CreateModifierGroup 测试仓储：把加料分组保存到内存。
 func (f *fakeRepository) CreateModifierGroup(_ context.Context, value model.CatalogModifierGroup) error {
 	f.modifierGroups[value.TenantID+value.ID] = value
 	return nil
 }
+// GetModifierGroup 测试仓储：按 ID 从内存中查询加料分组。
 func (f *fakeRepository) GetModifierGroup(_ context.Context, tenantID, id string) (*model.CatalogModifierGroup, error) {
 	value, ok := f.modifierGroups[tenantID+id]
 	if !ok {
@@ -137,10 +153,12 @@ func (f *fakeRepository) GetModifierGroup(_ context.Context, tenantID, id string
 	}
 	return &value, nil
 }
+// CreateModifier 测试仓储：把加料项保存到内存。
 func (f *fakeRepository) CreateModifier(_ context.Context, value model.CatalogModifier) error {
 	f.modifiers[value.TenantID+value.ID] = value
 	return nil
 }
+// GetModifier 测试仓储：按 ID 从内存中查询加料项。
 func (f *fakeRepository) GetModifier(_ context.Context, tenantID, id string) (*model.CatalogModifier, error) {
 	value, ok := f.modifiers[tenantID+id]
 	if !ok {
@@ -148,14 +166,17 @@ func (f *fakeRepository) GetModifier(_ context.Context, tenantID, id string) (*m
 	}
 	return &value, nil
 }
+// BindProductModifierGroup 测试仓储：记录商品与加料分组的绑定。
 func (f *fakeRepository) BindProductModifierGroup(_ context.Context, value model.CatalogProductModifierGroup) error {
 	f.productModifierGroups = append(f.productModifierGroups, value)
 	return nil
 }
+// CreateCombo 测试仓储：把套餐保存到内存。
 func (f *fakeRepository) CreateCombo(_ context.Context, value model.CatalogCombo) error {
 	f.combos[value.TenantID+value.ID] = value
 	return nil
 }
+// GetCombo 测试仓储：按 ID 从内存中查询套餐。
 func (f *fakeRepository) GetCombo(_ context.Context, tenantID, id string) (*model.CatalogCombo, error) {
 	value, ok := f.combos[tenantID+id]
 	if !ok {
@@ -163,10 +184,12 @@ func (f *fakeRepository) GetCombo(_ context.Context, tenantID, id string) (*mode
 	}
 	return &value, nil
 }
+// CreateComboGroup 测试仓储：把套餐分组保存到内存。
 func (f *fakeRepository) CreateComboGroup(_ context.Context, value model.CatalogComboGroup) error {
 	f.comboGroups[value.TenantID+value.ID] = value
 	return nil
 }
+// GetComboGroup 测试仓储：按 ID 从内存中查询套餐分组。
 func (f *fakeRepository) GetComboGroup(_ context.Context, tenantID, id string) (*model.CatalogComboGroup, error) {
 	value, ok := f.comboGroups[tenantID+id]
 	if !ok {
@@ -174,10 +197,12 @@ func (f *fakeRepository) GetComboGroup(_ context.Context, tenantID, id string) (
 	}
 	return &value, nil
 }
+// CreateComboOption 测试仓储：把套餐选项保存到内存。
 func (f *fakeRepository) CreateComboOption(_ context.Context, value model.CatalogComboOption) error {
 	f.comboOptions[value.TenantID+value.ID] = value
 	return nil
 }
+// GetComboOption 测试仓储：按 ID 从内存中查询套餐选项。
 func (f *fakeRepository) GetComboOption(_ context.Context, tenantID, id string) (*model.CatalogComboOption, error) {
 	value, ok := f.comboOptions[tenantID+id]
 	if !ok {
@@ -185,6 +210,7 @@ func (f *fakeRepository) GetComboOption(_ context.Context, tenantID, id string) 
 	}
 	return &value, nil
 }
+// GetStoreSKUOverride 测试仓储：按门店和 SKU 查询内存中的覆盖配置。
 func (f *fakeRepository) GetStoreSKUOverride(_ context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error) {
 	value, ok := f.storeSKUOverrides[tenantID+storeID+skuID]
 	if !ok {
@@ -192,14 +218,17 @@ func (f *fakeRepository) GetStoreSKUOverride(_ context.Context, tenantID, storeI
 	}
 	return &value, nil
 }
+// PutStoreSKUOverride 测试仓储：保存或更新内存中的门店 SKU 覆盖。
 func (f *fakeRepository) PutStoreSKUOverride(_ context.Context, value model.StoreSKUOverride) error {
 	f.overrideWrites++
 	f.storeSKUOverrides[value.TenantID+value.StoreID+value.SKUID] = value
 	return nil
 }
+// FindDraftMenu 测试仓储：返回预设的草稿菜单。
 func (f *fakeRepository) FindDraftMenu(context.Context, string, string) (model.DraftMenu, error) {
 	return f.draft, nil
 }
+// FindLatestPublication 测试仓储：返回内存中最新的菜单发布记录。
 func (f *fakeRepository) FindLatestPublication(context.Context, string, string) (*model.MenuPublication, error) {
 	if len(f.publications) == 0 {
 		return nil, nil
@@ -207,12 +236,14 @@ func (f *fakeRepository) FindLatestPublication(context.Context, string, string) 
 	value := f.publications[len(f.publications)-1]
 	return &value, nil
 }
+// WithinPublishTransaction 测试仓储：在假发布事务中执行回调。
 func (f *fakeRepository) WithinPublishTransaction(ctx context.Context, _, _ string, fn func(MenuPublishTransaction) error) error {
 	return fn((*fakePublishTransaction)(f))
 }
 
 type fakePublishTransaction fakeRepository
 
+// FindPublicationByIdempotency 测试发布事务：按幂等键查找已有发布记录。
 func (f *fakePublishTransaction) FindPublicationByIdempotency(_ context.Context, key string) (*model.MenuPublication, error) {
 	for _, publication := range f.publications {
 		if publication.IdempotencyKey == key {
@@ -222,25 +253,31 @@ func (f *fakePublishTransaction) FindPublicationByIdempotency(_ context.Context,
 	}
 	return nil, nil
 }
+// LockCurrentVersion 测试发布事务：返回并锁定当前菜单版本号。
 func (f *fakePublishTransaction) LockCurrentVersion(context.Context) (uint64, error) {
 	return f.version, nil
 }
+// FindDraftMenu 测试发布事务：返回仓储中的草稿菜单。
 func (f *fakePublishTransaction) FindDraftMenu(context.Context) (model.DraftMenu, error) {
 	return f.draft, nil
 }
+// InsertPublication 测试发布事务：把发布记录保存到内存。
 func (f *fakePublishTransaction) InsertPublication(_ context.Context, value model.MenuPublication) error {
 	f.publications = append(f.publications, value)
 	return nil
 }
+// InsertPlatformPublishAudit 测试发布事务：记录平台发布审计。
 func (f *fakePublishTransaction) InsertPlatformPublishAudit(_ context.Context, value model.MenuPublication) error {
 	f.platformAudits = append(f.platformAudits, value)
 	return nil
 }
+// SetCurrentVersion 测试发布事务：更新内存中的当前菜单版本。
 func (f *fakePublishTransaction) SetCurrentVersion(_ context.Context, version uint64) error {
 	f.version = version
 	return nil
 }
 
+// newAuthorizedService 测试辅助：构造具备默认目录权限的服务和内存仓储。
 func newAuthorizedService(t *testing.T, permissions ...string) (*Service, *fakeRepository, *fakeAuthorization) {
 	t.Helper()
 	repository := newFakeRepository()
@@ -258,6 +295,7 @@ func newAuthorizedService(t *testing.T, permissions ...string) (*Service, *fakeR
 	return service, repository, authorization
 }
 
+// TestCatalogCreateReadUsesTenantAndFreshAuthorization 验证创建和查询目录都使用租户上下文，并且每次都会刷新授权。
 func TestCatalogCreateReadUsesTenantAndFreshAuthorization(t *testing.T) {
 	service, _, authorization := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -280,6 +318,7 @@ func TestCatalogCreateReadUsesTenantAndFreshAuthorization(t *testing.T) {
 	}
 }
 
+// TestCatalogRejectsStoreClaimMismatchAndMissingPermission 验证门店不一致或缺少权限时拒绝访问目录接口。
 func TestCatalogRejectsStoreClaimMismatchAndMissingPermission(t *testing.T) {
 	service, _, _ := newAuthorizedService(t, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -293,6 +332,7 @@ func TestCatalogRejectsStoreClaimMismatchAndMissingPermission(t *testing.T) {
 	}
 }
 
+// TestPlatformActorUsesTrustedTenantStoreWithoutTenantAuthorization 验证平台管理员使用受信任的租户门店上下文，且不走租户授权。
 func TestPlatformActorUsesTrustedTenantStoreWithoutTenantAuthorization(t *testing.T) {
 	service, _, authorization := newAuthorizedService(t)
 	actor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
@@ -305,6 +345,7 @@ func TestPlatformActorUsesTrustedTenantStoreWithoutTenantAuthorization(t *testin
 	}
 }
 
+// TestPlatformActorPublishesWithExplicitActorAndAudit 验证平台管理员发布菜单时会记录明确的平台操作者和审计。
 func TestPlatformActorPublishesWithExplicitActorAndAudit(t *testing.T) {
 	service, repository, authorization := newAuthorizedService(t)
 	repository.draft = model.DraftMenu{}
@@ -324,6 +365,7 @@ func TestPlatformActorPublishesWithExplicitActorAndAudit(t *testing.T) {
 	}
 }
 
+// TestCatalogActorIdentityBranchesAreStrictlyExclusive 验证缺少身份或身份混用的操作者都会被拒绝。
 func TestCatalogActorIdentityBranchesAreStrictlyExclusive(t *testing.T) {
 	service, _, authorization := newAuthorizedService(t, PermissionRead)
 	tests := []Actor{
@@ -343,6 +385,7 @@ func TestCatalogActorIdentityBranchesAreStrictlyExclusive(t *testing.T) {
 	}
 }
 
+// TestProductAndSKUCreateReadUseInt64Money 验证创建和查询商品、SKU 时金额以 int64 分存储和返回。
 func TestProductAndSKUCreateReadUseInt64Money(t *testing.T) {
 	service, _, authorization := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -382,6 +425,7 @@ func TestProductAndSKUCreateReadUseInt64Money(t *testing.T) {
 	}
 }
 
+// TestSpecificationCreateReadBindAndValidation 验证规格组、规格值的创建查询、绑定和入参校验。
 func TestSpecificationCreateReadBindAndValidation(t *testing.T) {
 	service, repository, authorization := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -427,6 +471,7 @@ func TestSpecificationCreateReadBindAndValidation(t *testing.T) {
 	}
 }
 
+// TestModifierCreateReadBindAndValidation 验证加料分组、加料项的创建查询、绑定和入参校验。
 func TestModifierCreateReadBindAndValidation(t *testing.T) {
 	service, repository, authorization := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -479,6 +524,7 @@ func TestModifierCreateReadBindAndValidation(t *testing.T) {
 	}
 }
 
+// TestComboCreateReadValidationAndFreshAuthorization 验证套餐创建查询与校验，并且每次操作都会刷新授权。
 func TestComboCreateReadValidationAndFreshAuthorization(t *testing.T) {
 	service, repository, authorization := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -526,6 +572,7 @@ func TestComboCreateReadValidationAndFreshAuthorization(t *testing.T) {
 	}
 }
 
+// TestStoreSKUOverrideNullableValuesValidationAndStoreAuthorization 验证门店 SKU 覆盖支持空值，并校验门店授权。
 func TestStoreSKUOverrideNullableValuesValidationAndStoreAuthorization(t *testing.T) {
 	service, repository, authorization := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -562,6 +609,7 @@ func TestStoreSKUOverrideNullableValuesValidationAndStoreAuthorization(t *testin
 	}
 }
 
+// validV2DraftMenu 测试辅助：构造一份可发布的第 2 版草稿菜单。
 func validV2DraftMenu() model.DraftMenu {
 	return model.DraftMenu{StoreID: "store-1", Categories: []model.DraftMenuCategory{{
 		ID: "category-1", Code: "drink", Name: "Drinks", Products: []model.DraftMenuProduct{{
@@ -579,6 +627,7 @@ func validV2DraftMenu() model.DraftMenu {
 	}}}
 }
 
+// TestPublishMenuCreatesImmutableV2SnapshotAndIsIdempotent 验证发布菜单会生成不可变的第 2 版快照，并且相同幂等键可回放。
 func TestPublishMenuCreatesImmutableV2SnapshotAndIsIdempotent(t *testing.T) {
 	service, repository, authorization := newAuthorizedService(t, PermissionPublish, PermissionRead)
 	repository.draft = validV2DraftMenu()
@@ -629,6 +678,7 @@ func TestPublishMenuCreatesImmutableV2SnapshotAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestPublishMenuRejectsIncompleteCombos 验证套餐定义不完整时拒绝发布菜单。
 func TestPublishMenuRejectsIncompleteCombos(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -660,6 +710,7 @@ func TestPublishMenuRejectsIncompleteCombos(t *testing.T) {
 	}
 }
 
+// TestLatestPublicationNotFound 验证没有发布记录时查询最新已发布菜单返回未找到。
 func TestLatestPublicationNotFound(t *testing.T) {
 	service, _, _ := newAuthorizedService(t, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}

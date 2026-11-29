@@ -80,12 +80,15 @@ const draftCategories = computed(() => {
   return Array.isArray(categories) ? categories : []
 })
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
+/** 把以分为单位的金额格式化为展示文本。 */
 function money(cents: number | undefined | null) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`
 }
+/** 把元为单位的输入解析为分。 */
 function parseYuan(value: string): number | null {
   const normalized = value.trim()
   if (!normalized) return null
@@ -95,58 +98,72 @@ function parseYuan(value: string): number | null {
   const cents = Number(yuan) * 100 + Number(fraction.padEnd(2, '0'))
   return Number.isSafeInteger(cents) ? cents : null
 }
+/** 把分转换为元的输入值。 */
 function fenToYuan(value?: number | null) {
   return ((value ?? 0) / 100).toFixed(2)
 }
+/** 返回状态对应的中文标签。 */
 function statusLabel(status: number) {
   return status === 1 ? '启用中' : '已停用'
 }
+/** 返回商品类型的中文标签。 */
 function typeLabel(type: string) {
   return type === 'combo' ? '套餐' : '普通商品'
 }
+/** 格式化日期时间为展示文本。 */
 function formatTime(value?: string) {
   if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { hour12: false })
 }
+/** 判断 SKU 当前是否可售。 */
 function skuAvailable(sku: CatalogSKUDTO) {
   if (sku.storeOverride?.isAvailable === false) return false
   if (sku.storeOverride?.isAvailable === true) return true
   return sku.status === 1
 }
+/** 计算 SKU 的最终售价。 */
 function skuFinalPrice(sku: CatalogSKUDTO) {
   return sku.storeOverride?.priceAmount ?? sku.priceAmount
 }
+/** 组装目录列表查询参数。 */
 function listInput(extra: Partial<CatalogListInput> = {}): CatalogListInput {
   return { keyword: keyword.value, status: statusFilter.value, page: page.value, pageSize, ...extra }
 }
+/** 返回分类的显示名称。 */
 function categoryName(id: string) {
   return categories.value.find((item) => item.id === id)?.name || '未分类'
 }
 
+/** 加载商品分类列表。 */
 async function loadCategories() {
   const result = await desktop.listCatalogCategories({ keyword: '', status: 0, page: 1, pageSize: 100 })
   categories.value = result.items ?? []
 }
+/** 加载商品列表。 */
 async function loadProducts() {
   const result = await desktop.listCatalogProducts(listInput({ categoryId: categoryFilter.value || undefined, page: page.value }))
   products.value = result.items ?? []
   productTotal.value = result.total
   page.value = result.page || 1
 }
+/** 加载规格组列表。 */
 async function loadSpecs() {
   const result = await desktop.listCatalogSpecGroups(listInput({ page: 1, pageSize: 100 }))
   specGroups.value = result.items ?? []
 }
+/** 加载加料分组列表。 */
 async function loadModifiers() {
   const result = await desktop.listCatalogModifierGroups(listInput({ page: 1, pageSize: 100 }))
   modifierGroups.value = result.items ?? []
 }
+/** 加载套餐列表。 */
 async function loadCombos() {
   const result = await desktop.listCatalogCombos(listInput({ page: page.value }))
   combos.value = result.items ?? []
   comboTotal.value = result.total
 }
+/** 加载草稿或已发布菜单。 */
 async function loadMenu() {
   draft.value = await desktop.getDraftMenu()
   const result = await desktop.listMenuPublications(publicationPage.value, pageSize)
@@ -154,6 +171,7 @@ async function loadMenu() {
   publicationTotal.value = result.total
 }
 
+/** 加载分类、商品、规格、加料、套餐和菜单等目录数据。 */
 async function load() {
   loading.value = true
   error.value = ''
@@ -183,10 +201,12 @@ watch([tab, statusFilter, categoryFilter], () => {
 onMounted(() => { void load() })
 
 
+/** 加载供绑定使用的商品或 SKU 选项。 */
 async function loadProductOptions() {
   const result = await desktop.listCatalogProducts({ keyword: '', status: 1, page: 1, pageSize: 100 })
   if (result.items?.length) products.value = result.items
 }
+/** 打开规格或加料绑定对话框。 */
 async function openBind(productId: string) {
   error.value = ''
   try {
@@ -197,6 +217,7 @@ async function openBind(productId: string) {
     error.value = messageOf(err)
   }
 }
+/** 把规格组绑定到商品。 */
 async function bindSpec(groupId: string) {
   if (!bindProduct.value) return
   saving.value = true
@@ -211,6 +232,7 @@ async function bindSpec(groupId: string) {
     saving.value = false
   }
 }
+/** 把加料分组绑定到商品。 */
 async function bindModifier(groupId: string) {
   if (!bindProduct.value) return
   saving.value = true
@@ -226,6 +248,7 @@ async function bindModifier(groupId: string) {
   }
 }
 
+/** 打开分类编辑对话框。 */
 function openCategory(item?: CatalogCategoryDTO) {
   editingId.value = item?.id || ''
   categoryForm.parentId = item?.parentId || ''
@@ -235,6 +258,7 @@ function openCategory(item?: CatalogCategoryDTO) {
   categoryForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'category'
 }
+/** 打开商品编辑对话框。 */
 function openProduct(item?: CatalogProductListItemDTO | CatalogProductDetailDTO) {
   editingId.value = item?.id || ''
   productForm.categoryId = item?.categoryId || categoryFilter.value || categories.value[0]?.id || ''
@@ -246,6 +270,7 @@ function openProduct(item?: CatalogProductListItemDTO | CatalogProductDetailDTO)
   dialog.value = 'product'
 }
 
+/** 开始创建新商品。 */
 function requestCreateProduct() {
   if (!canWrite.value) return
   if (!categories.value.length) {
@@ -257,6 +282,7 @@ function requestCreateProduct() {
   pendingCreateProduct.value = false
   openProduct()
 }
+/** 打开 SKU 编辑对话框。 */
 function openSKU(productId: string, item?: CatalogSKUDTO) {
   editingId.value = item?.id || ''
   skuForm.productId = productId
@@ -269,12 +295,14 @@ function openSKU(productId: string, item?: CatalogSKUDTO) {
   skuForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'sku'
 }
+/** 打开门店 SKU 覆盖设置。 */
 function openOverride(sku: CatalogSKUDTO) {
   overrideForm.skuId = sku.id
   overrideForm.inheritPrice = sku.storeOverride?.priceAmount == null
   overrideForm.price = sku.storeOverride?.priceAmount == null ? fenToYuan(sku.priceAmount) : fenToYuan(sku.storeOverride.priceAmount)
   dialog.value = 'override'
 }
+/** 打开规格组编辑对话框。 */
 function openSpec(item?: CatalogSpecGroupDTO) {
   editingId.value = item?.id || ''
   specForm.code = item?.code || ''
@@ -285,6 +313,7 @@ function openSpec(item?: CatalogSpecGroupDTO) {
   specForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'spec'
 }
+/** 打开规格值编辑对话框。 */
 function openSpecValue(groupId: string, item?: { id: string; code: string; name: string; sortOrder: number }) {
   editingId.value = item?.id || ''
   specValueForm.specGroupId = groupId
@@ -293,6 +322,7 @@ function openSpecValue(groupId: string, item?: { id: string; code: string; name:
   specValueForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'specValue'
 }
+/** 打开加料分组编辑对话框。 */
 function openModifierGroup(item?: CatalogModifierGroupDTO) {
   editingId.value = item?.id || ''
   modifierGroupForm.code = item?.code || ''
@@ -303,6 +333,7 @@ function openModifierGroup(item?: CatalogModifierGroupDTO) {
   modifierGroupForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'modifierGroup'
 }
+/** 打开加料项编辑对话框。 */
 function openModifier(groupId: string, item?: { id: string; code: string; name: string; priceAmount: number; sortOrder: number }) {
   editingId.value = item?.id || ''
   modifierForm.modifierGroupId = groupId
@@ -312,6 +343,7 @@ function openModifier(groupId: string, item?: { id: string; code: string; name: 
   modifierForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'modifier'
 }
+/** 打开套餐编辑对话框。 */
 function openCombo(item?: CatalogComboDTO) {
   void loadProductOptions()
 
@@ -321,6 +353,7 @@ function openCombo(item?: CatalogComboDTO) {
   comboForm.name = item?.name || ''
   dialog.value = 'combo'
 }
+/** 打开套餐分组编辑对话框。 */
 function openComboGroup(comboId: string, item?: { id: string; name: string; minSelect: number; maxSelect: number; sortOrder: number }) {
   editingId.value = item?.id || ''
   comboGroupForm.comboId = comboId
@@ -330,6 +363,7 @@ function openComboGroup(comboId: string, item?: { id: string; name: string; minS
   comboGroupForm.sortOrder = String(item?.sortOrder ?? 0)
   dialog.value = 'comboGroup'
 }
+/** 打开套餐选项编辑对话框。 */
 function openComboOption(groupId: string, item?: { id: string; skuId: string; priceDeltaAmount: number; isDefault: boolean; sortOrder: number }) {
   void loadProductOptions()
 
@@ -342,6 +376,7 @@ function openComboOption(groupId: string, item?: { id: string; skuId: string; pr
   dialog.value = 'comboOption'
 }
 
+/** 执行指定的目录管理请求并处理结果。 */
 async function run(action: () => Promise<void>, success: string, changed = false) {
   saving.value = true
   error.value = ''
@@ -359,6 +394,7 @@ async function run(action: () => Promise<void>, success: string, changed = false
   }
 }
 
+/** 保存商品分类。 */
 function saveCategory() {
   const sortOrder = Number(categoryForm.sortOrder || 0)
   const input = { parentId: categoryForm.parentId || undefined, code: categoryForm.code.trim(), name: categoryForm.name.trim(), description: categoryForm.description, sortOrder }
@@ -374,6 +410,7 @@ function saveCategory() {
     }
   })
 }
+/** 保存商品。 */
 async function saveProduct() {
   const input = { categoryId: productForm.categoryId, code: productForm.code.trim(), name: productForm.name.trim(), description: productForm.description, productType: productForm.productType, sortOrder: Number(productForm.sortOrder || 0) }
   if (editingId.value) {
@@ -395,6 +432,7 @@ async function saveProduct() {
     saving.value = false
   }
 }
+/** 保存 SKU。 */
 function saveSKU() {
   const priceAmount = parseYuan(skuForm.price)
   const costAmount = skuForm.cost.trim() === '' ? null : parseYuan(skuForm.cost)
@@ -408,6 +446,7 @@ function saveSKU() {
     else await desktop.createCatalogSKU(input)
   }, editingId.value ? 'SKU 已更新' : 'SKU 已创建')
 }
+/** 保存门店 SKU 覆盖配置。 */
 function saveOverride() {
   let priceAmount: number | null | undefined
   if (!overrideForm.inheritPrice) {
@@ -423,6 +462,7 @@ function saveOverride() {
     await desktop.putStoreSKUOverride(overrideForm.skuId, { priceAmount })
   }, '门店售价已保存', true)
 }
+/** 保存规格组。 */
 function saveSpec() {
   const input = { code: specForm.code.trim(), name: specForm.name.trim(), selectionMode: specForm.selectionMode, minSelect: Number(specForm.minSelect || 0), maxSelect: Number(specForm.maxSelect || 0), sortOrder: Number(specForm.sortOrder || 0) }
   return run(async () => {
@@ -430,6 +470,7 @@ function saveSpec() {
     else await desktop.createCatalogSpecGroup(input)
   }, '规格组已保存')
 }
+/** 保存规格值。 */
 function saveSpecValue() {
   const input = { specGroupId: specValueForm.specGroupId, code: specValueForm.code.trim(), name: specValueForm.name.trim(), sortOrder: Number(specValueForm.sortOrder || 0) }
   return run(async () => {
@@ -437,6 +478,7 @@ function saveSpecValue() {
     else await desktop.createCatalogSpecValue(input)
   }, '规格值已保存')
 }
+/** 保存加料分组。 */
 function saveModifierGroup() {
   const input = { code: modifierGroupForm.code.trim(), name: modifierGroupForm.name.trim(), minSelect: Number(modifierGroupForm.minSelect || 0), maxSelect: Number(modifierGroupForm.maxSelect || 0), allowRepeat: modifierGroupForm.allowRepeat, sortOrder: Number(modifierGroupForm.sortOrder || 0) }
   return run(async () => {
@@ -444,6 +486,7 @@ function saveModifierGroup() {
     else await desktop.createCatalogModifierGroup(input)
   }, '加料组已保存')
 }
+/** 保存加料项。 */
 function saveModifier() {
   const priceAmount = parseYuan(modifierForm.price)
   if (priceAmount == null) {
@@ -456,6 +499,7 @@ function saveModifier() {
     else await desktop.createCatalogModifier(input)
   }, '加料项已保存')
 }
+/** 保存套餐。 */
 function saveCombo() {
   const input = { productId: comboForm.productId, code: comboForm.code.trim(), name: comboForm.name.trim() }
   return run(async () => {
@@ -463,6 +507,7 @@ function saveCombo() {
     else await desktop.createCatalogCombo(input)
   }, '套餐已保存')
 }
+/** 保存套餐分组。 */
 function saveComboGroup() {
   const input = { name: comboGroupForm.name.trim(), minSelect: Number(comboGroupForm.minSelect || 0), maxSelect: Number(comboGroupForm.maxSelect || 0), sortOrder: Number(comboGroupForm.sortOrder || 0) }
   return run(async () => {
@@ -470,6 +515,7 @@ function saveComboGroup() {
     else await desktop.createCatalogComboGroup(comboGroupForm.comboId, input)
   }, '套餐分组已保存')
 }
+/** 保存套餐选项。 */
 function saveComboOption() {
   const priceDeltaAmount = parseYuan(comboOptionForm.priceDelta)
   if (priceDeltaAmount == null) {
@@ -483,13 +529,16 @@ function saveComboOption() {
   }, '套餐选项已保存')
 }
 
+/** 打开删除商品确认。 */
 function askDeleteProduct(product: CatalogProductListItemDTO) {
   error.value = ''
   deletingProduct.value = product
 }
+/** 关闭删除商品确认。 */
 function closeDeleteProduct() {
   deletingProduct.value = null
 }
+/** 确认删除商品。 */
 async function confirmDeleteProduct() {
   if (!deletingProduct.value) return
   const target = deletingProduct.value
@@ -508,6 +557,7 @@ async function confirmDeleteProduct() {
   }
 }
 
+/** 切换当前记录的启用或停用状态。 */
 function toggleStatus(kind: 'category' | 'product' | 'sku' | 'spec' | 'specValue' | 'modifierGroup' | 'modifier' | 'combo' | 'comboOption', id: string, status: number) {
   const next = status === 1 ? 2 : 1
   const label = next === 2 ? '已停用' : '已启用'
@@ -524,18 +574,21 @@ function toggleStatus(kind: 'category' | 'product' | 'sku' | 'spec' | 'specValue
   }
   return run(async () => { await actions[kind](id, next) }, label)
 }
+/** 将指定 SKU 标记为沽清或恢复可售。 */
 function soldOut(sku: CatalogSKUDTO, available: boolean) {
   return run(async () => {
     if (available) await desktop.restoreStoreSKUAvailability(sku.id)
     else await desktop.markStoreSKUSoldOut(sku.id)
   }, available ? '已恢复可售，收银台将立即生效' : '已临时沽清，收银台将立即生效', true)
 }
+/** 发布当前草稿菜单。 */
 function publish() {
   return run(async () => {
     const result = await desktop.publishMenu()
     notice.value = `菜单已发布为第 ${result.version} 版`
   }, '菜单发布成功', true)
 }
+/** 查看指定版本的已发布菜单。 */
 async function viewVersion(version: number) {
   error.value = ''
   try {

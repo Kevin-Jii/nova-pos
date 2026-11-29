@@ -29,12 +29,15 @@ const successorId = ref('')
 const candidates = ref<HandoverCandidateDTO[]>([])
 const detail = ref<ShiftDetailDTO | null>(null)
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
+/** 把以分为单位的金额格式化为展示文本。 */
 function money(cents: number | undefined | null) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`
 }
+/** 把元为单位的输入解析为分。 */
 function parseYuan(value: string): number | null {
   const normalized = value.trim()
   if (!normalized) return null
@@ -44,6 +47,7 @@ function parseYuan(value: string): number | null {
   const cents = Number(yuan) * 100 + Number(fraction.padEnd(2, '0'))
   return Number.isSafeInteger(cents) ? cents : null
 }
+/** 生成现金差异的展示文案。 */
 function varianceText(amount: number) {
   if (amount > 0) return `长款 ${money(amount)}`
   if (amount < 0) return `短款 ${money(-amount)}`
@@ -60,6 +64,7 @@ const canSubmit = computed(() => {
   return true
 })
 
+/** 加载班次详情。 */
 async function loadDetail() {
   if (!props.shift) return
   loading.value = true
@@ -75,6 +80,7 @@ async function loadDetail() {
   }
 }
 
+/** 加载可加入角色的用户列表。 */
 async function loadCandidates() {
   if (!props.shift) return
   loading.value = true
@@ -105,11 +111,13 @@ watch(mode, (value) => {
   if (props.open && value === 'handover' && !candidates.value.length && !loading.value) void loadCandidates()
 })
 
+/** 关闭交班面板。 */
 function close() {
   if (saving.value) return
   emit('close')
 }
 
+/** 提交交班。 */
 async function submit() {
   if (!props.shift || !canSubmit.value || actualCents.value === null) return
   saving.value = true

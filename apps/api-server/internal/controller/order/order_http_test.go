@@ -19,6 +19,7 @@ import (
 
 type orderHTTPAuthenticator struct{}
 
+// Authenticate 测试用认证：有效令牌返回固定用户；token 为 unselected 时表示未选门店。
 func (orderHTTPAuthenticator) Authenticate(_ context.Context, token string) (*identity.AccessClaims, error) {
 	claims := &identity.AccessClaims{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 	if token == "unselected" {
@@ -34,6 +35,7 @@ type orderHTTPAuthorization struct {
 	returns     bool
 }
 
+// GetAuthorization 测试用授权：按开关返回下单、改单、流转和退货等权限。
 func (a *orderHTTPAuthorization) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
 	permissions := []string{}
 	if a.allowed {
@@ -56,29 +58,37 @@ type orderHTTPRepository struct {
 	commands    []model.OrderCreateCommand
 }
 
+// LoadPublication 测试仓储：返回内存中的菜单发布版本。
 func (r *orderHTTPRepository) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
 	return r.publication, nil
 }
+// GetOrder 测试仓储：返回固定的空订单详情。
 func (r *orderHTTPRepository) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
 	return &model.OrderDetail{ID: "order-1", Items: []model.OrderLine{}}, nil
 }
+// CreateOrder 测试仓储：记录建单命令并回填订单号。
 func (r *orderHTTPRepository) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	r.commands = append(r.commands, command)
 	command.Order.OrderNo = "O-" + command.Order.ID
 	return model.OrderCreateResult{Order: command.Order}, nil
 }
+// SetOrderHeld 测试仓储：按命令返回挂单或取消挂单结果。
 func (r *orderHTTPRepository) SetOrderHeld(_ context.Context, command model.OrderHeldCommand) (model.OrderHeldResult, error) {
 	return model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}, nil
 }
+// TransitionOrder 测试仓储：按命令返回从草稿转到目标状态的结果。
 func (r *orderHTTPRepository) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
 	return model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: model.OrderStatusDraft, ToStatus: command.ToStatus}, nil
 }
+// LoadOrderModificationContext 测试仓储：返回固定的草稿订单改单上下文。
 func (r *orderHTTPRepository) LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error) {
 	return &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft}, nil
 }
+// AddOrderItems 测试仓储：按命令返回加菜结果，批次号固定为 2。
 func (r *orderHTTPRepository) AddOrderItems(_ context.Context, command model.OrderAddItemsCommand) (model.OrderAddItemsResult, error) {
 	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items}, nil
 }
+// ReturnOrderItem 测试仓储：按命令返回退菜结果及固定金额。
 func (r *orderHTTPRepository) ReturnOrderItem(_ context.Context, command model.OrderReturnItemCommand) (model.OrderReturnItemResult, error) {
 	return model.OrderReturnItemResult{ReturnID: "return-1", OrderID: command.OrderID, OrderItemID: command.OrderItemID, Quantity: command.Quantity, CumulativeQuantity: command.Quantity, ReturnAmount: 250, ItemStatus: "returned"}, nil
 }
@@ -88,6 +98,7 @@ type orderHTTPEnvelope struct {
 	Data json.RawMessage `json:"data"`
 }
 
+// TestOrderHTTPCreateAuthenticationHeaderAndMapping 验证创建订单接口的认证、请求头映射和入参转换。
 func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
 	snapshot := model.MenuSnapshot{SchemaVersion: 2, StoreID: "store-1", Version: 1, Categories: []model.DraftMenuCategory{{Products: []model.DraftMenuProduct{{
 		ID: "product-1", Code: "coffee", Name: "Coffee", ProductType: "standard",
@@ -218,6 +229,7 @@ func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
 	}
 }
 
+// orderHTTPReturnItem 测试辅助：发起退菜 HTTP 请求，可选带幂等键。
 func orderHTTPReturnItem(t *testing.T, base, storeID, orderID, itemID, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/items/"+itemID+"/returns", bytes.NewBufferString(body))
@@ -245,6 +257,7 @@ func orderHTTPReturnItem(t *testing.T, base, storeID, orderID, itemID, token, ke
 	return response.StatusCode, envelope
 }
 
+// orderHTTPAddItems 测试辅助：发起加菜 HTTP 请求，可选带幂等键。
 func orderHTTPAddItems(t *testing.T, base, storeID, orderID, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/items", bytes.NewBufferString(body))
@@ -272,16 +285,19 @@ func orderHTTPAddItems(t *testing.T, base, storeID, orderID, token, key, body st
 	return response.StatusCode, envelope
 }
 
+// orderHTTPStatusPatch 测试辅助：发起订单状态变更的 PATCH 请求。
 func orderHTTPStatusPatch(t *testing.T, base, storeID, orderID, token string, body []byte) (int, orderHTTPEnvelope) {
 	t.Helper()
 	return orderHTTPPatchAt(t, base, storeID, orderID, "status", token, body)
 }
 
+// orderHTTPPatch 测试辅助：发起订单挂起状态的 PATCH 请求。
 func orderHTTPPatch(t *testing.T, base, storeID, orderID, token string, body []byte) (int, orderHTTPEnvelope) {
 	t.Helper()
 	return orderHTTPPatchAt(t, base, storeID, orderID, "held", token, body)
 }
 
+// orderHTTPPatchAt 测试辅助：对订单指定动作路径发起 PATCH 请求并解析响应。
 func orderHTTPPatchAt(t *testing.T, base, storeID, orderID, action, token string, body []byte) (int, orderHTTPEnvelope) {
 	t.Helper()
 	request, err := http.NewRequest(http.MethodPatch, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/"+action, bytes.NewReader(body))
@@ -308,11 +324,13 @@ func orderHTTPPatchAt(t *testing.T, base, storeID, orderID, action, token string
 	return response.StatusCode, envelope
 }
 
+// orderHTTPCall 测试辅助：向默认门店发起创建订单请求。
 func orderHTTPCall(t *testing.T, base, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
 	return orderHTTPCallAt(t, base, "store-1", token, key, body)
 }
 
+// orderHTTPCallAt 测试辅助：向指定门店发起创建订单请求，可选带幂等键。
 func orderHTTPCallAt(t *testing.T, base, storeID, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders", bytes.NewBufferString(body))

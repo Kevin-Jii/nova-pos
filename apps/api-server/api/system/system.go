@@ -11,5 +11,6 @@ import (
 )
 
 type ISystemV1 interface {
+	// Health 返回 API 存活状态和固定的服务名。
 	Health(ctx context.Context, req *v1.HealthReq) (res *v1.HealthRes, err error)
 }

@@ -9,6 +9,7 @@ import (
 	"api-server/internal/model"
 )
 
+// TestResolveAuthorizationMergesRolesAndBuildsMenuTree 验证解析授权会合并多个角色的权限并组装菜单树。
 func TestResolveAuthorizationMergesRolesAndBuildsMenuTree(t *testing.T) {
 	roles := []model.RoleGrant{
 		{DataScope: DataScopeSelf, PermissionCodes: []string{"order.read"}, MenuCodes: []string{"workbench", "orders"}},
@@ -37,6 +38,7 @@ func TestResolveAuthorizationMergesRolesAndBuildsMenuTree(t *testing.T) {
 	}
 }
 
+// TestResolveAuthorizationIncludesAncestorWithoutExplicitGrant 验证授权菜单树会包含未显式授权的祖先节点。
 func TestResolveAuthorizationIncludesAncestorWithoutExplicitGrant(t *testing.T) {
 	roles := []model.RoleGrant{{PermissionCodes: []string{"order.read"}, MenuCodes: []string{"orders"}}}
 	menus := []model.MenuDefinition{
@@ -59,15 +61,18 @@ type fakeAuthorizationRepository struct {
 	lastStoreDataScope string
 }
 
+// FindActiveRoleGrants 测试仓储：返回预设的有效角色授权。
 func (f *fakeAuthorizationRepository) FindActiveRoleGrants(_ context.Context, tenantID, userID string) ([]model.RoleGrant, error) {
 	f.lastTenantID, f.lastUserID = tenantID, userID
 	return f.roles, nil
 }
 
+// FindAllMenuDefinitions 测试仓储：返回预设的菜单定义。
 func (f *fakeAuthorizationRepository) FindAllMenuDefinitions(context.Context) ([]model.MenuDefinition, error) {
 	return f.menus, nil
 }
 
+// FindAccessibleStores 测试仓储：返回预设的可访问门店。
 func (f *fakeAuthorizationRepository) FindAccessibleStores(_ context.Context, tenantID, userID, dataScope string) ([]model.StoreScope, error) {
 	f.lastTenantID, f.lastUserID, f.lastStoreDataScope = tenantID, userID, dataScope
 	if dataScope == DataScopeTenant {
@@ -76,14 +81,17 @@ func (f *fakeAuthorizationRepository) FindAccessibleStores(_ context.Context, te
 	return f.assignedStores, nil
 }
 
+// ListActiveUsers 测试仓储：返回预设的在职用户列表。
 func (f *fakeAuthorizationRepository) ListActiveUsers(context.Context, string) ([]ActiveUser, error) {
 	return []ActiveUser{}, nil
 }
 
+// FindActiveUser 测试仓储：按 ID 返回预设的在职用户。
 func (f *fakeAuthorizationRepository) FindActiveUser(context.Context, string, string) (*ActiveUser, error) {
 	return nil, nil
 }
 
+// TestAuthorizationServiceReloadsAndAppliesEffectiveScope 验证授权服务会重新加载并应用生效的数据范围。
 func TestAuthorizationServiceReloadsAndAppliesEffectiveScope(t *testing.T) {
 	repository := &fakeAuthorizationRepository{
 		roles: []model.RoleGrant{
@@ -119,6 +127,7 @@ func TestAuthorizationServiceReloadsAndAppliesEffectiveScope(t *testing.T) {
 	}
 }
 
+// TestResolveAuthorizationExcludesPlatformAudienceMenus 验证解析租户授权时会排除仅平台可见的菜单。
 func TestResolveAuthorizationExcludesPlatformAudienceMenus(t *testing.T) {
 	roles := []model.RoleGrant{{PermissionCodes: []string{"user.read", "order.read"}, MenuCodes: []string{"menu.users", "menu.pos", "menu.restaurants"}}}
 	menus := []model.MenuDefinition{
@@ -148,6 +157,7 @@ func TestResolveAuthorizationExcludesPlatformAudienceMenus(t *testing.T) {
 	}
 }
 
+// TestBuildAudienceMenuTreeIncludesPlatformMenus 验证按平台受众构建菜单树时会包含平台菜单。
 func TestBuildAudienceMenuTreeIncludesPlatformMenus(t *testing.T) {
 	menus := []model.MenuDefinition{
 		{ID: "restaurants", Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Type: "page", Visible: true, Audience: MenuAudiencePlatform, SortOrder: 1},
@@ -168,6 +178,7 @@ func TestBuildAudienceMenuTreeIncludesPlatformMenus(t *testing.T) {
 	}
 }
 
+// containsAll 测试辅助：判断切片是否包含全部期望值。
 func containsAll(values []string, required ...string) bool {
 	set := map[string]struct{}{}
 	for _, value := range values {

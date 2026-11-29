@@ -19,6 +19,7 @@ type fakeAuthorization struct {
 	calls  int
 }
 
+// GetAuthorization 测试用授权：按用户返回预设授权，否则返回默认值，并记录调用次数。
 func (f *fakeAuthorization) GetAuthorization(_ context.Context, _, userID string) (identity.Authorization, error) {
 	f.calls++
 	if f.byUser != nil {
@@ -29,10 +30,12 @@ func (f *fakeAuthorization) GetAuthorization(_ context.Context, _, userID string
 	return f.value, nil
 }
 
+// ListActiveUsers 测试用授权：返回内存中的在职用户列表。
 func (f *fakeAuthorization) ListActiveUsers(context.Context, string) ([]identity.ActiveUser, error) {
 	return append([]identity.ActiveUser(nil), f.users...), nil
 }
 
+// FindActiveUser 测试用授权：按 ID 查找在职用户，找不到时返回空。
 func (f *fakeAuthorization) FindActiveUser(_ context.Context, _, userID string) (*identity.ActiveUser, error) {
 	for _, user := range f.users {
 		if user.ID == userID {
@@ -57,6 +60,7 @@ type fakeRepository struct {
 	movementActor, movementPlatform  string
 }
 
+// ListShifts 测试仓储：按租户、门店和状态过滤后返回班次分页。
 func (r *fakeRepository) ListShifts(_ context.Context, tenantID, storeID string, in ListShiftsInput) (model.ShiftPage, error) {
 	items := make([]model.Shift, 0)
 	for _, shift := range r.shifts {
@@ -66,6 +70,7 @@ func (r *fakeRepository) ListShifts(_ context.Context, tenantID, storeID string,
 	}
 	return model.ShiftPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: len(items)}, nil
 }
+// GetShift 测试仓储：按 ID 返回班次详情，优先使用预设详情表。
 func (r *fakeRepository) GetShift(_ context.Context, tenantID, storeID, shiftID string) (*model.ShiftDetail, error) {
 	if r.details != nil {
 		if detail, ok := r.details[shiftID]; ok && detail.TenantID == tenantID && detail.StoreID == storeID {
@@ -83,6 +88,7 @@ func (r *fakeRepository) GetShift(_ context.Context, tenantID, storeID, shiftID 
 	}
 	return nil, nil
 }
+// CreateShiftCashMovement 测试仓储：记录操作者并保存现金出入，序号为空时设为 2。
 func (r *fakeRepository) CreateShiftCashMovement(_ context.Context, _, _, actorID, platformActorID string, movement model.CashMovement) (model.CashMovement, error) {
 	r.movementActor, r.movementPlatform, r.movement = actorID, platformActorID, movement
 	if movement.SequenceNo == 0 {
@@ -90,12 +96,15 @@ func (r *fakeRepository) CreateShiftCashMovement(_ context.Context, _, _, actorI
 	}
 	return movement, nil
 }
+// ListAuditEvents 测试仓储：返回一条与查询条件对应的审计事件。
 func (*fakeRepository) ListAuditEvents(_ context.Context, tenantID, storeID string, in ListAuditEventsInput) (model.AuditEventPage, error) {
 	return model.AuditEventPage{Items: []model.AuditEvent{{ID: "audit-1", TenantID: tenantID, StoreID: storeID, Action: in.Action}}, Page: in.Page, PageSize: in.PageSize, Total: 1}, nil
 }
+// ListDrawers 测试仓储：返回空的钱箱列表。
 func (*fakeRepository) ListDrawers(context.Context, string, string) ([]model.CashDrawer, error) {
 	return nil, nil
 }
+// CreateDrawer 测试仓储：记录操作者；编码为空时自动设为 D01。
 func (r *fakeRepository) CreateDrawer(_ context.Context, value *model.CashDrawer, actorID, platformActorID, _ string) error {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	if value != nil && value.Code == "" {
@@ -103,18 +112,22 @@ func (r *fakeRepository) CreateDrawer(_ context.Context, value *model.CashDrawer
 	}
 	return nil
 }
+// UpdateDrawer 测试仓储：记录操作者并返回更新后的钱箱。
 func (r *fakeRepository) UpdateDrawer(_ context.Context, _, _, drawerID, name, deviceID, actorID, platformActorID, _ string) (*model.CashDrawer, error) {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	return &model.CashDrawer{ID: drawerID, Name: name, DeviceID: deviceID, Status: model.CashDrawerActive}, nil
 }
+// SetDrawerStatus 测试仓储：记录操作者并返回更新状态后的钱箱。
 func (r *fakeRepository) SetDrawerStatus(_ context.Context, _, _, drawerID, actorID, platformActorID string, status uint, _ string) (*model.CashDrawer, error) {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	return &model.CashDrawer{ID: drawerID, Status: status}, nil
 }
+// SetDefaultDrawer 测试仓储：记录操作者并把指定钱箱标为默认。
 func (r *fakeRepository) SetDefaultDrawer(_ context.Context, _, _, drawerID, actorID, platformActorID, _ string) (*model.CashDrawer, error) {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	return &model.CashDrawer{ID: drawerID, IsDefault: true, Status: model.CashDrawerActive}, nil
 }
+// GetCurrentOpenShift 测试仓储：返回指定用户在该门店的开放班次。
 func (r *fakeRepository) GetCurrentOpenShift(_ context.Context, tenantID, storeID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
 	if r.opened.ID != "" && r.opened.TenantID == tenantID && r.opened.StoreID == storeID && r.opened.OpenedBy == openedBy && r.opened.Status == model.ShiftStatusOpen {
@@ -131,6 +144,7 @@ func (r *fakeRepository) GetCurrentOpenShift(_ context.Context, tenantID, storeI
 	}
 	return current, nil
 }
+// GetCurrentOpenShiftForUser 测试仓储：返回指定用户最新的开放班次，不限定门店。
 func (r *fakeRepository) GetCurrentOpenShiftForUser(_ context.Context, tenantID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
 	if r.opened.ID != "" && r.opened.TenantID == tenantID && r.opened.OpenedBy == openedBy && r.opened.Status == model.ShiftStatusOpen {
@@ -147,14 +161,17 @@ func (r *fakeRepository) GetCurrentOpenShiftForUser(_ context.Context, tenantID,
 	}
 	return current, nil
 }
+// OpenShift 测试仓储：保存新开启的班次。
 func (r *fakeRepository) OpenShift(_ context.Context, value model.Shift, _ string) error {
 	r.opened = value
 	return nil
 }
+// CloseShift 测试仓储：记录关班操作者并返回已关闭班次。
 func (r *fakeRepository) CloseShift(_ context.Context, tenantID, storeID, shiftID, actorID, platformActorID string, actual int64, note, requestID string, _ time.Time) (*model.Shift, error) {
 	r.closedActor, r.closedPlatformActor = actorID, platformActorID
 	return &model.Shift{ID: shiftID, TenantID: tenantID, StoreID: storeID, Status: model.ShiftStatusClosed, ClosedBy: actorID, PlatformClosedBy: platformActorID}, nil
 }
+// HandoverShift 测试仓储：关闭当前班次并为继任者开启新班次；平台写入会被拒绝。
 func (r *fakeRepository) HandoverShift(_ context.Context, command HandoverShiftCommand) (*model.HandoverShiftResult, error) {
 	if command.PlatformActorID != "" {
 		return nil, gerror.NewCode(consts.CodeForbidden, "平台资金写入仓储尚未启用")
@@ -208,14 +225,17 @@ func (r *fakeRepository) HandoverShift(_ context.Context, command HandoverShiftC
 	r.shifts = append(r.shifts, closed, opened)
 	return &model.HandoverShiftResult{ClosedShift: closed, OpenedShift: opened}, nil
 }
+// CreateCashPayment 测试仓储：记录收款命令并返回对应支付结果。
 func (r *fakeRepository) CreateCashPayment(_ context.Context, command model.CashPaymentCommand) (model.CashPaymentResult, error) {
 	r.payment = command
 	return model.CashPaymentResult{Payment: model.CashPaymentTransaction{ID: command.TransactionID, Amount: command.Amount, ReceivedAmount: command.ReceivedAmount, ChangeAmount: command.ReceivedAmount - command.Amount}}, nil
 }
+// RequestCashRefund 测试仓储：记录退款申请命令并返回待审批结果。
 func (r *fakeRepository) RequestCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundResult, error) {
 	r.refund = command
 	return model.CashRefundResult{Refund: model.CashRefund{ID: command.RefundID, Status: model.RefundStatusPending, RequestedAmount: command.Amount}}, nil
 }
+// DecideCashRefund 测试仓储：记录审批命令并返回批准或驳回后的退款。
 func (r *fakeRepository) DecideCashRefund(_ context.Context, command model.CashRefundDecisionCommand) (model.CashRefundResult, error) {
 	r.decision = command
 	status := model.RefundStatusRejected
@@ -224,11 +244,13 @@ func (r *fakeRepository) DecideCashRefund(_ context.Context, command model.CashR
 	}
 	return model.CashRefundResult{Refund: model.CashRefund{ID: command.RefundID, Status: status}}, nil
 }
+// CompleteCashRefund 测试仓储：记录完成退款命令并返回已完成结果。
 func (r *fakeRepository) CompleteCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundCompletionResult, error) {
 	r.completion = command
 	return model.CashRefundCompletionResult{Refund: model.CashRefund{ID: command.RefundID, Status: model.RefundStatusCompleted}, Transaction: model.CashRefundTransaction{ID: command.TransactionID}}, nil
 }
 
+// TestFinancePlatformActorPropagationAndHashSeparation 验证平台管理员身份会传递到资金写入，且与租户操作使用不同的幂等哈希。
 func TestFinancePlatformActorPropagationAndHashSeparation(t *testing.T) {
 	auth := &fakeAuthorization{}
 	repository := &fakeRepository{}
@@ -298,6 +320,7 @@ func TestFinancePlatformActorPropagationAndHashSeparation(t *testing.T) {
 	}
 }
 
+// TestFinanceAuthorizationAndValidation 验证资金操作的权限校验与入参校验，缺少权限或参数非法时拒绝。
 func TestFinanceAuthorizationAndValidation(t *testing.T) {
 	auth := &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionCashManage, PermissionCashDrawerCreate, PermissionCashDrawerUpdate, PermissionCashDrawerDisable, PermissionShiftOpen, PermissionShiftClose, PermissionShiftRead, PermissionCashPaymentCreate, PermissionCashRefundCreate, PermissionRefundApprove, PermissionAuditRead}}}
 	repository := &fakeRepository{}
@@ -390,6 +413,7 @@ func TestFinanceAuthorizationAndValidation(t *testing.T) {
 	}
 }
 
+// TestCashDrawerUpdateStatusAndDefaultRequirePermissions 验证更新、停用和设置默认钱箱都必须具备对应权限。
 func TestCashDrawerUpdateStatusAndDefaultRequirePermissions(t *testing.T) {
 	auth := &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionCashDrawerCreate, PermissionCashDrawerUpdate, PermissionCashDrawerDisable}}}
 	service, err := NewService(&fakeRepository{}, auth)
@@ -422,6 +446,7 @@ func TestCashDrawerUpdateStatusAndDefaultRequirePermissions(t *testing.T) {
 	}
 }
 
+// TestNextDrawerCodeIgnoresClientValuesAndSequences 验证钱箱编码由系统按序生成，会跳过已占用编码并忽略自定义值。
 func TestNextDrawerCodeIgnoresClientValuesAndSequences(t *testing.T) {
 	code, err := nextDrawerCode(nil)
 	if err != nil || code != "D01" {
@@ -440,6 +465,7 @@ func TestNextDrawerCodeIgnoresClientValuesAndSequences(t *testing.T) {
 	}
 }
 
+// TestGetCurrentShiftReturnsOpenShiftForCurrentUser 验证 GetCurrentShift 只返回当前用户在所选门店的开放班次。
 func TestGetCurrentShiftReturnsOpenShiftForCurrentUser(t *testing.T) {
 	repository := &fakeRepository{opened: model.Shift{ID: "shift-1", TenantID: "tenant-1", StoreID: "store-1", DrawerID: "drawer-1", ShiftNo: "S-1", Status: model.ShiftStatusOpen, OpenedBy: "user-1", OpeningFloatAmount: 1000}}
 	service, err := NewService(repository, &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionShiftRead, PermissionShiftOpen}}})
@@ -461,6 +487,7 @@ func TestGetCurrentShiftReturnsOpenShiftForCurrentUser(t *testing.T) {
 	}
 }
 
+// TestGetMyCurrentShiftReturnsLatestOpenShiftWithoutSelectedStore 验证 GetMyCurrentShift 不依赖已选门店，返回用户最新开放班次。
 func TestGetMyCurrentShiftReturnsLatestOpenShiftWithoutSelectedStore(t *testing.T) {
 	repository := &fakeRepository{opened: model.Shift{ID: "shift-2", TenantID: "tenant-1", StoreID: "store-2", DrawerID: "drawer-1", ShiftNo: "S-2", Status: model.ShiftStatusOpen, OpenedBy: "user-1"}}
 	service, err := NewService(repository, &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}, {StoreID: "store-2"}}, Permissions: []string{PermissionShiftOpen}}})
@@ -485,6 +512,7 @@ func TestGetMyCurrentShiftReturnsLatestOpenShiftWithoutSelectedStore(t *testing.
 	}
 }
 
+// TestShiftHistoryAndCashMovements 验证班次历史查询和现金出入登记的权限与结果汇总。
 func TestShiftHistoryAndCashMovements(t *testing.T) {
 	expected := int64(700)
 	repository := &fakeRepository{
@@ -541,6 +569,7 @@ func TestShiftHistoryAndCashMovements(t *testing.T) {
 	}
 }
 
+// TestHandoverCandidatesAndShift 验证交班候选人过滤规则，以及将班次交接给继任者的流程。
 func TestHandoverCandidatesAndShift(t *testing.T) {
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 	successor := identity.ActiveUser{ID: "user-2", Username: "cashier.b", DisplayName: "李四"}

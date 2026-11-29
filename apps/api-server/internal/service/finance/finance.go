@@ -89,49 +89,89 @@ type CreateShiftCashMovementInput struct {
 }
 
 type Port interface {
+	// ListDrawers 列出当前门店的钱箱。
 	ListDrawers(context.Context, Actor, string) ([]model.CashDrawer, error)
+	// CreateDrawer 创建钱箱。
 	CreateDrawer(context.Context, Actor, string, CreateDrawerInput) (*model.CashDrawer, error)
+	// UpdateDrawer 更新钱箱名称和设备。
 	UpdateDrawer(context.Context, Actor, string, string, UpdateDrawerInput) (*model.CashDrawer, error)
+	// SetDrawerStatus 启用或停用钱箱。
 	SetDrawerStatus(context.Context, Actor, string, string, uint, string) (*model.CashDrawer, error)
+	// SetDefaultDrawer 将指定钱箱设为默认钱箱。
 	SetDefaultDrawer(context.Context, Actor, string, string, string) (*model.CashDrawer, error)
+	// GetCurrentShift 查询指定用户在该门店的当前开放班次。
 	GetCurrentShift(context.Context, Actor, string) (*model.Shift, error)
+	// GetMyCurrentShift 查询指定用户最新的开放班次。
 	GetMyCurrentShift(context.Context, Actor) (*model.Shift, error)
+	// ListShifts 按条件分页列出班次。
 	ListShifts(context.Context, Actor, string, ListShiftsInput) (model.ShiftPage, error)
+	// GetShift 查询班次详情。
 	GetShift(context.Context, Actor, string, string) (*model.ShiftDetail, error)
+	// OpenShift 开启新的收银班次。
 	OpenShift(context.Context, Actor, string, OpenShiftInput) (*model.Shift, error)
+	// CloseShift 关闭指定开放班次。
 	CloseShift(context.Context, Actor, string, string, CloseShiftInput) (*model.Shift, error)
+	// ListHandoverCandidates 列出可接收该班次的候选人。
 	ListHandoverCandidates(context.Context, Actor, string, string) ([]model.HandoverCandidate, error)
+	// HandoverShift 将班次交接给继任者。
 	HandoverShift(context.Context, Actor, string, string, HandoverShiftInput) (*model.HandoverShiftResult, error)
+	// CreateShiftCashMovement 为开放班次登记现金出入。
 	CreateShiftCashMovement(context.Context, Actor, string, CreateShiftCashMovementInput) (model.CashMovement, error)
+	// CreateCashPayment 校验已选门店后为订单创建现金收款，幂等键作为请求 ID。
 	CreateCashPayment(context.Context, Actor, string, CreateCashPaymentInput) (model.CashPaymentResult, error)
+	// RequestCashRefund 校验已选门店后按幂等键发起现金退款申请。
 	RequestCashRefund(context.Context, Actor, string, RequestCashRefundInput) (model.CashRefundResult, error)
+	// DecideCashRefund 校验已选门店后审批现金退款；approve 为空时返回参数错误。
 	DecideCashRefund(context.Context, Actor, string, string, DecideCashRefundInput) (model.CashRefundResult, error)
+	// CompleteCashRefund 校验已选门店后在指定班次上完成现金退款。
 	CompleteCashRefund(context.Context, Actor, string, string, CompleteCashRefundInput) (model.CashRefundCompletionResult, error)
+	// ListAuditEvents 校验已选门店后分页查询收银相关审计事件。
 	ListAuditEvents(context.Context, Actor, string, ListAuditEventsInput) (model.AuditEventPage, error)
 }
 type AuthorizationProvider interface {
+	// GetAuthorization 查询指定用户在租户下的授权结果。
 	GetAuthorization(context.Context, string, string) (identity.Authorization, error)
+	// ListActiveUsers 列出租户下的在职用户，没有数据时返回空列表。
 	ListActiveUsers(context.Context, string) ([]identity.ActiveUser, error)
+	// FindActiveUser 按 ID 查找租户下的在职用户。
 	FindActiveUser(context.Context, string, string) (*identity.ActiveUser, error)
 }
 type Repository interface {
+	// ListDrawers 列出当前门店的钱箱。
 	ListDrawers(context.Context, string, string) ([]model.CashDrawer, error)
+	// CreateDrawer 创建钱箱。
 	CreateDrawer(context.Context, *model.CashDrawer, string, string, string) error
+	// UpdateDrawer 更新钱箱名称和设备。
 	UpdateDrawer(context.Context, string, string, string, string, string, string, string, string) (*model.CashDrawer, error)
+	// SetDrawerStatus 启用或停用钱箱。
 	SetDrawerStatus(context.Context, string, string, string, string, string, uint, string) (*model.CashDrawer, error)
+	// SetDefaultDrawer 将指定钱箱设为默认钱箱。
 	SetDefaultDrawer(context.Context, string, string, string, string, string, string) (*model.CashDrawer, error)
+	// GetCurrentOpenShift 查询指定用户在该门店的当前开放班次。
 	GetCurrentOpenShift(context.Context, string, string, string) (*model.Shift, error)
+	// GetCurrentOpenShiftForUser 查询指定用户最新的开放班次，不限定门店。
 	GetCurrentOpenShiftForUser(context.Context, string, string) (*model.Shift, error)
+	// ListShifts 按条件分页列出班次。
 	ListShifts(context.Context, string, string, ListShiftsInput) (model.ShiftPage, error)
+	// GetShift 查询班次详情。
 	GetShift(context.Context, string, string, string) (*model.ShiftDetail, error)
+	// OpenShift 开启新的收银班次。
 	OpenShift(context.Context, model.Shift, string) error
+	// CloseShift 关闭指定开放班次。
 	CloseShift(context.Context, string, string, string, string, string, int64, string, string, time.Time) (*model.Shift, error)
+	// HandoverShift 将班次交接给继任者。
 	HandoverShift(context.Context, HandoverShiftCommand) (*model.HandoverShiftResult, error)
+	// CreateShiftCashMovement 为开放班次登记现金出入。
 	CreateShiftCashMovement(context.Context, string, string, string, string, model.CashMovement) (model.CashMovement, error)
+	// CreateCashPayment 校验已选门店后为订单创建现金收款，幂等键作为请求 ID。
 	CreateCashPayment(context.Context, model.CashPaymentCommand) (model.CashPaymentResult, error)
+	// RequestCashRefund 校验已选门店后按幂等键发起现金退款申请。
 	RequestCashRefund(context.Context, model.CashRefundCommand) (model.CashRefundResult, error)
+	// DecideCashRefund 校验已选门店后审批现金退款；approve 为空时返回参数错误。
 	DecideCashRefund(context.Context, model.CashRefundDecisionCommand) (model.CashRefundResult, error)
+	// CompleteCashRefund 校验已选门店后在指定班次上完成现金退款。
 	CompleteCashRefund(context.Context, model.CashRefundCommand) (model.CashRefundCompletionResult, error)
+	// ListAuditEvents 校验已选门店后分页查询收银相关审计事件。
 	ListAuditEvents(context.Context, string, string, ListAuditEventsInput) (model.AuditEventPage, error)
 }
 type Service struct {
@@ -143,12 +183,14 @@ type Service struct {
 
 var _ Port = (*Service)(nil)
 
+// NewService 构造资金服务，注入仓储与授权，并设置默认的当前时间和 ID 生成器。
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("资金存储库和授权提供方不能为空")
 	}
 	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
 }
+// ListDrawers 校验班次读权限后列出当前门店的钱箱，没有数据时返回空列表。
 func (s *Service) ListDrawers(ctx context.Context, actor Actor, storeID string) ([]model.CashDrawer, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftRead); err != nil {
 		return nil, err
@@ -162,6 +204,7 @@ func (s *Service) ListDrawers(ctx context.Context, actor Actor, storeID string) 
 	}
 	return values, nil
 }
+// CreateDrawer 校验钱箱创建权限并校验名称后创建钱箱，编码由系统自动分配。
 func (s *Service) CreateDrawer(ctx context.Context, actor Actor, storeID string, in CreateDrawerInput) (*model.CashDrawer, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashDrawerCreate); err != nil {
 		return nil, err
@@ -177,6 +220,7 @@ func (s *Service) CreateDrawer(ctx context.Context, actor Actor, storeID string,
 	}
 	return &value, nil
 }
+// UpdateDrawer 校验钱箱更新权限后修改钱箱名称和绑定设备。
 func (s *Service) UpdateDrawer(ctx context.Context, actor Actor, storeID, drawerID string, in UpdateDrawerInput) (*model.CashDrawer, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashDrawerUpdate); err != nil {
 		return nil, err
@@ -191,6 +235,7 @@ func (s *Service) UpdateDrawer(ctx context.Context, actor Actor, storeID, drawer
 	}
 	return value, nil
 }
+// SetDrawerStatus 校验停用权限后将钱箱设置为启用或停用。
 func (s *Service) SetDrawerStatus(ctx context.Context, actor Actor, storeID, drawerID string, status uint, requestID string) (*model.CashDrawer, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashDrawerDisable); err != nil {
 		return nil, err
@@ -205,6 +250,7 @@ func (s *Service) SetDrawerStatus(ctx context.Context, actor Actor, storeID, dra
 	}
 	return value, nil
 }
+// SetDefaultDrawer 校验更新权限后将指定钱箱设为门店默认钱箱。
 func (s *Service) SetDefaultDrawer(ctx context.Context, actor Actor, storeID, drawerID, requestID string) (*model.CashDrawer, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashDrawerUpdate); err != nil {
 		return nil, err
@@ -219,6 +265,7 @@ func (s *Service) SetDefaultDrawer(ctx context.Context, actor Actor, storeID, dr
 	}
 	return value, nil
 }
+// GetCurrentShift 校验班次读权限后返回当前用户在该门店的开放班次；非租户用户返回空。
 func (s *Service) GetCurrentShift(ctx context.Context, actor Actor, storeID string) (*model.Shift, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftRead); err != nil {
 		return nil, err
@@ -232,6 +279,7 @@ func (s *Service) GetCurrentShift(ctx context.Context, actor Actor, storeID stri
 	}
 	return value, nil
 }
+// GetMyCurrentShift 返回当前用户最新的开放班次，不要求已选择门店；平台管理员不查询。
 func (s *Service) GetMyCurrentShift(ctx context.Context, actor Actor) (*model.Shift, error) {
 	if actor.TenantID == "" || actor.UserID == "" {
 		return nil, fail(consts.CodeUnauthenticated)
@@ -257,6 +305,7 @@ func (s *Service) GetMyCurrentShift(ctx context.Context, actor Actor) (*model.Sh
 	}
 	return nil, nil
 }
+// OpenShift 校验开班权限并校验钱箱与备用金后开启新班次。
 func (s *Service) OpenShift(ctx context.Context, actor Actor, storeID string, in OpenShiftInput) (*model.Shift, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftOpen); err != nil {
 		return nil, err
@@ -277,6 +326,7 @@ func (s *Service) OpenShift(ctx context.Context, actor Actor, storeID string, in
 	}
 	return &value, nil
 }
+// CloseShift 校验交班权限后关闭指定开放班次。
 func (s *Service) CloseShift(ctx context.Context, actor Actor, storeID, shiftID string, in CloseShiftInput) (*model.Shift, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftClose); err != nil {
 		return nil, err
@@ -292,6 +342,7 @@ func (s *Service) CloseShift(ctx context.Context, actor Actor, storeID, shiftID 
 	return value, nil
 }
 
+// ListHandoverCandidates 校验交班权限后列出可接收该班次的在职同事；平台管理员返回空列表。
 func (s *Service) ListHandoverCandidates(ctx context.Context, actor Actor, storeID, shiftID string) ([]model.HandoverCandidate, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftClose); err != nil {
 		return nil, err
@@ -350,6 +401,7 @@ func (s *Service) ListHandoverCandidates(ctx context.Context, actor Actor, store
 	return candidates, nil
 }
 
+// HandoverShift 校验交班权限后将班次交接给指定继任者；平台管理员不可执行写入。
 func (s *Service) HandoverShift(ctx context.Context, actor Actor, storeID, shiftID string, in HandoverShiftInput) (*model.HandoverShiftResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftClose); err != nil {
 		return nil, err
@@ -407,6 +459,7 @@ func (s *Service) HandoverShift(ctx context.Context, actor Actor, storeID, shift
 	return result, nil
 }
 
+// CreateCashPayment 校验收款权限并校验金额后为订单登记现金支付。
 func (s *Service) CreateCashPayment(ctx context.Context, actor Actor, storeID string, in CreateCashPaymentInput) (model.CashPaymentResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashPaymentCreate); err != nil {
 		return model.CashPaymentResult{}, err
@@ -443,6 +496,7 @@ func (s *Service) CreateCashPayment(ctx context.Context, actor Actor, storeID st
 	return result, nil
 }
 
+// ListAuditEvents 校验审计读权限后按条件分页查询资金审计事件。
 func (s *Service) ListAuditEvents(ctx context.Context, actor Actor, storeID string, in ListAuditEventsInput) (model.AuditEventPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionAuditRead); err != nil {
 		return model.AuditEventPage{}, err
@@ -461,6 +515,7 @@ func (s *Service) ListAuditEvents(ctx context.Context, actor Actor, storeID stri
 	return result, nil
 }
 
+// RequestCashRefund 校验退款申请权限后提交现金退款申请。
 func (s *Service) RequestCashRefund(ctx context.Context, actor Actor, storeID string, in RequestCashRefundInput) (model.CashRefundResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashRefundCreate); err != nil {
 		return model.CashRefundResult{}, err
@@ -486,6 +541,7 @@ func (s *Service) RequestCashRefund(ctx context.Context, actor Actor, storeID st
 	return result, nil
 }
 
+// DecideCashRefund 校验审批权限后批准或驳回现金退款申请。
 func (s *Service) DecideCashRefund(ctx context.Context, actor Actor, storeID, refundID string, in DecideCashRefundInput) (model.CashRefundResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRefundApprove); err != nil {
 		return model.CashRefundResult{}, err
@@ -510,6 +566,7 @@ func (s *Service) DecideCashRefund(ctx context.Context, actor Actor, storeID, re
 	return result, nil
 }
 
+// CompleteCashRefund 校验退款权限后在指定班次完成已批准的现金退款。
 func (s *Service) CompleteCashRefund(ctx context.Context, actor Actor, storeID, refundID string, in CompleteCashRefundInput) (model.CashRefundCompletionResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashRefundCreate); err != nil {
 		return model.CashRefundCompletionResult{}, err
@@ -529,8 +586,11 @@ func (s *Service) CompleteCashRefund(ctx context.Context, actor Actor, storeID, 
 	return result, nil
 }
 
+// validID 判断 ID 是否非空且不超过 26 个字符。
 func validID(value string) bool        { return value != "" && utf8.RuneCountInString(value) <= 26 }
+// validRequestID 判断请求 ID 是否非空且不超过 128 个字符。
 func validRequestID(value string) bool { return value != "" && utf8.RuneCountInString(value) <= 128 }
+// hashCanonical 把规范化后的请求编码为 SHA-256，用于幂等比对。
 func hashCanonical(value any) (string, error) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
@@ -540,6 +600,7 @@ func hashCanonical(value any) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
+// ListShifts 校验班次读权限后按状态分页列出班次。
 func (s *Service) ListShifts(ctx context.Context, actor Actor, storeID string, in ListShiftsInput) (model.ShiftPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftRead); err != nil {
 		return model.ShiftPage{}, err
@@ -563,6 +624,7 @@ func (s *Service) ListShifts(ctx context.Context, actor Actor, storeID string, i
 	}
 	return result, nil
 }
+// GetShift 校验班次读权限后查询班次详情，不存在时返回空。
 func (s *Service) GetShift(ctx context.Context, actor Actor, storeID, shiftID string) (*model.ShiftDetail, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionShiftRead); err != nil {
 		return nil, err
@@ -583,6 +645,7 @@ func (s *Service) GetShift(ctx context.Context, actor Actor, storeID, shiftID st
 	}
 	return value, nil
 }
+// CreateShiftCashMovement 校验现金管理权限后为开放班次登记现金出入记录。
 func (s *Service) CreateShiftCashMovement(ctx context.Context, actor Actor, storeID string, in CreateShiftCashMovementInput) (model.CashMovement, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashManage); err != nil {
 		return model.CashMovement{}, err
@@ -611,6 +674,7 @@ func (s *Service) CreateShiftCashMovement(ctx context.Context, actor Actor, stor
 	}
 	return saved, nil
 }
+// authorize 校验请求门店与当前选择一致，且当前身份具备指定权限；平台管理员直接通过。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
 	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
@@ -645,6 +709,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 	}
 	return nil
 }
+// authorizationHasPermission 判断授权结果是否包含指定权限。
 func authorizationHasPermission(authorization identity.Authorization, permission string) bool {
 	for _, value := range authorization.Permissions {
 		if value == permission {
@@ -654,6 +719,7 @@ func authorizationHasPermission(authorization identity.Authorization, permission
 	return false
 }
 
+// authorizationHasStore 判断授权结果是否包含指定门店。
 func authorizationHasStore(authorization identity.Authorization, storeID string) bool {
 	for _, store := range authorization.Stores {
 		if store.StoreID == storeID {
@@ -663,6 +729,7 @@ func authorizationHasStore(authorization identity.Authorization, storeID string)
 	return false
 }
 
+// preserveCode 包装错误时保留已有业务错误码，其余视为内部错误。
 func preserveCode(err error, message string) error {
 	if err == nil {
 		return nil
@@ -677,6 +744,7 @@ func preserveCode(err error, message string) error {
 
 const maxDrawerSequence = 99
 
+// nextDrawerCode 在已占用编码中生成下一个 D01 形式的钱箱编码，超出上限时返回冲突。
 func nextDrawerCode(existing []string) (string, error) {
 	used := make(map[string]struct{}, len(existing))
 	for _, code := range existing {

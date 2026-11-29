@@ -17,10 +17,12 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
+// escapeLike 转义 LIKE 查询中的反斜杠、百分号和下划线。
 func escapeLike(v string) string {
 	return strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(v)
 }
 
+// ListStoreSKUOverrides 列出指定门店的全部 SKU 价格或可售覆盖。
 func (r *MySQLRepository) ListStoreSKUOverrides(ctx context.Context, tenantID, storeID string) ([]model.StoreSKUOverride, error) {
 	var rows []struct {
 		StoreID     string `orm:"store_id"`
@@ -47,6 +49,7 @@ func (r *MySQLRepository) ListStoreSKUOverrides(ctx context.Context, tenantID, s
 	return items, nil
 }
 
+// UpdateCategory 按租户和 ID 更新分类字段，空的上级分类写入 SQL NULL。
 func (r *MySQLRepository) UpdateCategory(ctx context.Context, value model.CatalogCategory) error {
 	parentID := any(nil)
 	if value.ParentID != "" {
@@ -58,11 +61,13 @@ func (r *MySQLRepository) UpdateCategory(ctx context.Context, value model.Catalo
 	return catalogUpdateError(result, err, "更新商品分类")
 }
 
+// SetCategoryStatus 更新指定分类的启用状态。
 func (r *MySQLRepository) SetCategoryStatus(ctx context.Context, tenantID, categoryID string, status uint8) error {
 	result, err := dao.CatalogCategories.Ctx(ctx).Where(do.CatalogCategories{TenantId: tenantID, Id: categoryID}).Data(do.CatalogCategories{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新商品分类状态")
 }
 
+// ListCategories 按状态和关键字分页查询商品分类。
 func (r *MySQLRepository) ListCategories(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error) {
 	where, args := "WHERE tenant_id=?", []any{tenantID}
 	if query.Status != 0 {
@@ -90,6 +95,7 @@ func (r *MySQLRepository) ListCategories(ctx context.Context, tenantID string, q
 	return model.CatalogCategoryPage{Items: items, Page: query.Page, PageSize: query.PageSize, Total: count.Total}, nil
 }
 
+// UpdateProduct 按租户和 ID 更新商品分类、编码、名称等信息。
 func (r *MySQLRepository) UpdateProduct(ctx context.Context, value model.CatalogProduct) error {
 	result, err := dao.CatalogProducts.Ctx(ctx).Where(do.CatalogProducts{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogProducts{
 		CategoryId: value.CategoryID, Code: value.Code, Name: value.Name, Description: value.Description,
@@ -98,11 +104,13 @@ func (r *MySQLRepository) UpdateProduct(ctx context.Context, value model.Catalog
 	return catalogUpdateError(result, err, "更新商品")
 }
 
+// SetProductStatus 更新指定商品的启用状态。
 func (r *MySQLRepository) SetProductStatus(ctx context.Context, tenantID, productID string, status uint8) error {
 	result, err := dao.CatalogProducts.Ctx(ctx).Where(do.CatalogProducts{TenantId: tenantID, Id: productID}).Data(do.CatalogProducts{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新商品状态")
 }
 
+// ListProducts 按状态、分类和关键字分页查询商品，并附带 SKU 摘要。
 func (r *MySQLRepository) ListProducts(ctx context.Context, tenantID, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error) {
 	where, args := "WHERE p.tenant_id=?", []any{tenantID}
 	if query.Status != 0 {
@@ -146,6 +154,7 @@ func (r *MySQLRepository) ListProducts(ctx context.Context, tenantID, storeID st
 	return model.CatalogProductPage{Items: items, Page: query.Page, PageSize: query.PageSize, Total: count.Total}, nil
 }
 
+// GetProductDetail 查询商品及其 SKU、规格和加料等管理详情。
 func (r *MySQLRepository) GetProductDetail(ctx context.Context, tenantID, storeID, productID string) (*model.CatalogProductDetail, error) {
 	product, err := r.GetProduct(ctx, tenantID, productID)
 	if err != nil || product == nil {
@@ -184,6 +193,7 @@ func (r *MySQLRepository) GetProductDetail(ctx context.Context, tenantID, storeI
 	return detail, nil
 }
 
+// UpdateSKU 更新 SKU 的名称、价格、成本和条码等信息。
 func (r *MySQLRepository) UpdateSKU(ctx context.Context, value model.CatalogSKU) error {
 	var cost any
 	if value.CostAmount != nil {
@@ -200,11 +210,13 @@ func (r *MySQLRepository) UpdateSKU(ctx context.Context, value model.CatalogSKU)
 	return catalogUpdateError(result, err, "更新商品 SKU")
 }
 
+// SetSKUStatus 更新指定 SKU 的启用状态。
 func (r *MySQLRepository) SetSKUStatus(ctx context.Context, tenantID, skuID string, status uint8) error {
 	result, err := dao.CatalogSkus.Ctx(ctx).Where(do.CatalogSkus{TenantId: tenantID, Id: skuID}).Data(do.CatalogSkus{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新商品 SKU 状态")
 }
 
+// UpdateSpecGroup 更新规格组的编码、名称和选择规则。
 func (r *MySQLRepository) UpdateSpecGroup(ctx context.Context, value model.CatalogSpecGroup) error {
 	result, err := dao.CatalogSpecGroups.Ctx(ctx).Where(do.CatalogSpecGroups{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogSpecGroups{
 		Code: value.Code, Name: value.Name, SelectionMode: value.SelectionMode, MinSelect: value.MinSelect, MaxSelect: value.MaxSelect, SortOrder: value.SortOrder,
@@ -212,11 +224,13 @@ func (r *MySQLRepository) UpdateSpecGroup(ctx context.Context, value model.Catal
 	return catalogUpdateError(result, err, "更新规格组")
 }
 
+// SetSpecGroupStatus 更新指定规格组的启用状态。
 func (r *MySQLRepository) SetSpecGroupStatus(ctx context.Context, tenantID, groupID string, status uint8) error {
 	result, err := dao.CatalogSpecGroups.Ctx(ctx).Where(do.CatalogSpecGroups{TenantId: tenantID, Id: groupID}).Data(do.CatalogSpecGroups{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新规格组状态")
 }
 
+// ListSpecGroups 按状态和关键字分页查询规格组及其规格值。
 func (r *MySQLRepository) ListSpecGroups(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogSpecGroupPage, error) {
 	where, args := "WHERE tenant_id=?", []any{tenantID}
 	if query.Status != 0 {
@@ -261,6 +275,7 @@ func (r *MySQLRepository) ListSpecGroups(ctx context.Context, tenantID string, q
 	return model.CatalogSpecGroupPage{Items: items, Page: query.Page, PageSize: query.PageSize, Total: count.Total}, nil
 }
 
+// UpdateSpecValue 更新规格值的编码、名称和排序。
 func (r *MySQLRepository) UpdateSpecValue(ctx context.Context, value model.CatalogSpecValue) error {
 	result, err := dao.CatalogSpecValues.Ctx(ctx).Where(do.CatalogSpecValues{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogSpecValues{
 		Code: value.Code, Name: value.Name, SortOrder: value.SortOrder,
@@ -268,11 +283,13 @@ func (r *MySQLRepository) UpdateSpecValue(ctx context.Context, value model.Catal
 	return catalogUpdateError(result, err, "更新规格值")
 }
 
+// SetSpecValueStatus 更新指定规格值的启用状态。
 func (r *MySQLRepository) SetSpecValueStatus(ctx context.Context, tenantID, valueID string, status uint8) error {
 	result, err := dao.CatalogSpecValues.Ctx(ctx).Where(do.CatalogSpecValues{TenantId: tenantID, Id: valueID}).Data(do.CatalogSpecValues{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新规格值状态")
 }
 
+// UpdateModifierGroup 更新加料分组的编码、名称和选择规则。
 func (r *MySQLRepository) UpdateModifierGroup(ctx context.Context, value model.CatalogModifierGroup) error {
 	result, err := dao.CatalogModifierGroups.Ctx(ctx).Where(do.CatalogModifierGroups{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogModifierGroups{
 		Code: value.Code, Name: value.Name, MinSelect: value.MinSelect, MaxSelect: value.MaxSelect, AllowRepeat: value.AllowRepeat, SortOrder: value.SortOrder,
@@ -280,11 +297,13 @@ func (r *MySQLRepository) UpdateModifierGroup(ctx context.Context, value model.C
 	return catalogUpdateError(result, err, "更新加料组")
 }
 
+// SetModifierGroupStatus 更新指定加料分组的启用状态。
 func (r *MySQLRepository) SetModifierGroupStatus(ctx context.Context, tenantID, groupID string, status uint8) error {
 	result, err := dao.CatalogModifierGroups.Ctx(ctx).Where(do.CatalogModifierGroups{TenantId: tenantID, Id: groupID}).Data(do.CatalogModifierGroups{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新加料组状态")
 }
 
+// ListModifierGroups 按状态和关键字分页查询加料分组及其加料项。
 func (r *MySQLRepository) ListModifierGroups(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogModifierGroupPage, error) {
 	where, args := "WHERE tenant_id=?", []any{tenantID}
 	if query.Status != 0 {
@@ -329,6 +348,7 @@ func (r *MySQLRepository) ListModifierGroups(ctx context.Context, tenantID strin
 	return model.CatalogModifierGroupPage{Items: items, Page: query.Page, PageSize: query.PageSize, Total: count.Total}, nil
 }
 
+// UpdateModifier 更新加料项的编码、名称、加价和排序。
 func (r *MySQLRepository) UpdateModifier(ctx context.Context, value model.CatalogModifier) error {
 	result, err := dao.CatalogModifiers.Ctx(ctx).Where(do.CatalogModifiers{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogModifiers{
 		Code: value.Code, Name: value.Name, PriceAmount: value.PriceAmount, SortOrder: value.SortOrder,
@@ -336,11 +356,13 @@ func (r *MySQLRepository) UpdateModifier(ctx context.Context, value model.Catalo
 	return catalogUpdateError(result, err, "更新加料项")
 }
 
+// SetModifierStatus 更新指定加料项的启用状态。
 func (r *MySQLRepository) SetModifierStatus(ctx context.Context, tenantID, modifierID string, status uint8) error {
 	result, err := dao.CatalogModifiers.Ctx(ctx).Where(do.CatalogModifiers{TenantId: tenantID, Id: modifierID}).Data(do.CatalogModifiers{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新加料项状态")
 }
 
+// UpdateCombo 更新套餐的编码和名称。
 func (r *MySQLRepository) UpdateCombo(ctx context.Context, value model.CatalogCombo) error {
 	result, err := dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogCombos{
 		Code: value.Code, Name: value.Name,
@@ -348,11 +370,13 @@ func (r *MySQLRepository) UpdateCombo(ctx context.Context, value model.CatalogCo
 	return catalogUpdateError(result, err, "更新商品套餐")
 }
 
+// SetComboStatus 更新指定套餐的启用状态。
 func (r *MySQLRepository) SetComboStatus(ctx context.Context, tenantID, comboID string, status uint8) error {
 	result, err := dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: tenantID, Id: comboID}).Data(do.CatalogCombos{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新商品套餐状态")
 }
 
+// ListCombos 按状态和关键字分页查询套餐。
 func (r *MySQLRepository) ListCombos(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogComboPage, error) {
 	where, args := "WHERE c.tenant_id=?", []any{tenantID}
 	if query.Status != 0 {
@@ -388,6 +412,7 @@ func (r *MySQLRepository) ListCombos(ctx context.Context, tenantID string, query
 	return model.CatalogComboPage{Items: items, Page: query.Page, PageSize: query.PageSize, Total: count.Total}, nil
 }
 
+// GetComboDetail 查询套餐及其分组和选项的完整详情。
 func (r *MySQLRepository) GetComboDetail(ctx context.Context, tenantID, comboID string) (*model.CatalogComboDetail, error) {
 	combo, err := r.GetCombo(ctx, tenantID, comboID)
 	if err != nil || combo == nil {
@@ -422,6 +447,7 @@ func (r *MySQLRepository) GetComboDetail(ctx context.Context, tenantID, comboID 
 	return detail, nil
 }
 
+// UpdateComboGroup 更新套餐分组的名称、选择规则和排序。
 func (r *MySQLRepository) UpdateComboGroup(ctx context.Context, value model.CatalogComboGroup) error {
 	result, err := dao.CatalogComboGroups.Ctx(ctx).Where(do.CatalogComboGroups{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogComboGroups{
 		Name: value.Name, MinSelect: value.MinSelect, MaxSelect: value.MaxSelect, SortOrder: value.SortOrder,
@@ -429,6 +455,7 @@ func (r *MySQLRepository) UpdateComboGroup(ctx context.Context, value model.Cata
 	return catalogUpdateError(result, err, "更新套餐选项组")
 }
 
+// UpdateComboOption 更新套餐选项的 SKU、加价和默认标记。
 func (r *MySQLRepository) UpdateComboOption(ctx context.Context, value model.CatalogComboOption) error {
 	result, err := dao.CatalogComboOptions.Ctx(ctx).Where(do.CatalogComboOptions{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogComboOptions{
 		SkuId: value.SKUID, PriceDeltaAmount: value.PriceDeltaAmount, IsDefault: value.IsDefault, SortOrder: value.SortOrder,
@@ -436,11 +463,13 @@ func (r *MySQLRepository) UpdateComboOption(ctx context.Context, value model.Cat
 	return catalogUpdateError(result, err, "更新套餐选项")
 }
 
+// SetComboOptionStatus 更新指定套餐选项的启用状态。
 func (r *MySQLRepository) SetComboOptionStatus(ctx context.Context, tenantID, optionID string, status uint8) error {
 	result, err := dao.CatalogComboOptions.Ctx(ctx).Where(do.CatalogComboOptions{TenantId: tenantID, Id: optionID}).Data(do.CatalogComboOptions{Status: status}).Update()
 	return catalogUpdateError(result, err, "更新套餐选项状态")
 }
 
+// ListComboOptionsByGroup 列出指定套餐分组下的全部选项。
 func (r *MySQLRepository) ListComboOptionsByGroup(ctx context.Context, tenantID, groupID string) ([]model.CatalogComboOption, error) {
 	var rows []entity.CatalogComboOptions
 	if err := dao.CatalogComboOptions.Ctx(ctx).Where(do.CatalogComboOptions{TenantId: tenantID, ComboGroupId: groupID}).OrderAsc(dao.CatalogComboOptions.Columns().SortOrder).OrderAsc(dao.CatalogComboOptions.Columns().Id).Scan(&rows); err != nil {
@@ -453,6 +482,7 @@ func (r *MySQLRepository) ListComboOptionsByGroup(ctx context.Context, tenantID,
 	return items, nil
 }
 
+// ListComboOptionUsagesBySKU 列出指定 SKU 作为套餐选项时的分组引用情况。
 func (r *MySQLRepository) ListComboOptionUsagesBySKU(ctx context.Context, tenantID, skuID string) ([]ComboOptionUsage, error) {
 	var rows []struct {
 		entity.CatalogComboOptions
@@ -495,6 +525,7 @@ func (r *MySQLRepository) ListComboOptionUsagesBySKU(ctx context.Context, tenant
 	return usages, nil
 }
 
+// ListSKUIDsByProduct 列出指定商品下全部 SKU 的 ID。
 func (r *MySQLRepository) ListSKUIDsByProduct(ctx context.Context, tenantID, productID string) ([]string, error) {
 	var rows []struct {
 		ID string `orm:"id"`
@@ -509,6 +540,7 @@ func (r *MySQLRepository) ListSKUIDsByProduct(ctx context.Context, tenantID, pro
 	return ids, nil
 }
 
+// ListProductIDsByCategory 列出指定分类下全部商品的 ID。
 func (r *MySQLRepository) ListProductIDsByCategory(ctx context.Context, tenantID, categoryID string) ([]string, error) {
 	var rows []struct {
 		ID string `orm:"id"`
@@ -523,6 +555,7 @@ func (r *MySQLRepository) ListProductIDsByCategory(ctx context.Context, tenantID
 	return ids, nil
 }
 
+// GetComboByProductID 按商品 ID 查询对应套餐，不存在时返回空。
 func (r *MySQLRepository) GetComboByProductID(ctx context.Context, tenantID, productID string) (*model.CatalogCombo, error) {
 	var row entity.CatalogCombos
 	err := dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: tenantID, ProductId: productID}).Scan(&row)
@@ -535,6 +568,7 @@ func (r *MySQLRepository) GetComboByProductID(ctx context.Context, tenantID, pro
 	return comboFromEntity(row), nil
 }
 
+// ListPublications 分页查询门店的菜单发布记录。
 func (r *MySQLRepository) ListPublications(ctx context.Context, tenantID, storeID string, page, pageSize int) (model.MenuPublicationPage, error) {
 	where, args := "WHERE tenant_id=? AND store_id=?", []any{tenantID, storeID}
 	var count struct{ Total int }
@@ -560,6 +594,7 @@ func (r *MySQLRepository) ListPublications(ctx context.Context, tenantID, storeI
 	return model.MenuPublicationPage{Items: items, Page: page, PageSize: pageSize, Total: count.Total}, nil
 }
 
+// GetPublicationByVersion 按版本号查询已发布菜单，不存在时返回空。
 func (r *MySQLRepository) GetPublicationByVersion(ctx context.Context, tenantID, storeID string, version uint64) (*model.MenuPublication, error) {
 	var row entity.StoreMenuPublications
 	err := dao.StoreMenuPublications.Ctx(ctx).Where(do.StoreMenuPublications{TenantId: tenantID, StoreId: storeID, Version: version}).Scan(&row)
@@ -586,6 +621,7 @@ type skuRow struct {
 	Status      uint    `orm:"status"`
 }
 
+// skuFromRow 把 SKU 查询行转换为业务模型。
 func skuFromRow(row skuRow) model.CatalogSKU {
 	barcode := ""
 	if row.Barcode != nil {
@@ -598,6 +634,7 @@ func skuFromRow(row skuRow) model.CatalogSKU {
 	}
 }
 
+// loadSKUViews 按商品 ID 批量加载 SKU 摘要视图。
 func (r *MySQLRepository) loadSKUViews(ctx context.Context, tenantID, storeID string, productIDs []string) (map[string][]model.CatalogSKUView, error) {
 	result := map[string][]model.CatalogSKUView{}
 	if len(productIDs) == 0 {
@@ -641,6 +678,7 @@ func (r *MySQLRepository) loadSKUViews(ctx context.Context, tenantID, storeID st
 	return result, nil
 }
 
+// loadProductSpecDetails 加载商品已绑定的规格组及规格值详情。
 func (r *MySQLRepository) loadProductSpecDetails(ctx context.Context, tenantID, productID string, detail *model.CatalogProductDetail) error {
 	var bindings []entity.CatalogProductSpecGroups
 	if err := dao.CatalogProductSpecGroups.Ctx(ctx).Where(do.CatalogProductSpecGroups{TenantId: tenantID, ProductId: productID}).OrderAsc(dao.CatalogProductSpecGroups.Columns().SortOrder).Scan(&bindings); err != nil {
@@ -684,6 +722,7 @@ func (r *MySQLRepository) loadProductSpecDetails(ctx context.Context, tenantID, 
 	return nil
 }
 
+// loadProductModifierDetails 加载商品已绑定的加料分组及加料项详情。
 func (r *MySQLRepository) loadProductModifierDetails(ctx context.Context, tenantID, productID string, detail *model.CatalogProductDetail) error {
 	var bindings []struct {
 		ProductID       string `orm:"product_id"`
@@ -736,10 +775,12 @@ func (r *MySQLRepository) loadProductModifierDetails(ctx context.Context, tenant
 }
 
 type rowsAffectedResult interface {
+	// RowsAffected 返回最近一次写操作影响的行数。
 	RowsAffected() (int64, error)
 }
 
 
+// CountOrderItemsBySKUs 统计指定 SKU 在订单明细中出现的次数。
 func (r *MySQLRepository) CountOrderItemsBySKUs(ctx context.Context, tenantID string, skuIDs []string) (int, error) {
 	if len(skuIDs) == 0 {
 		return 0, nil
@@ -751,6 +792,7 @@ func (r *MySQLRepository) CountOrderItemsBySKUs(ctx context.Context, tenantID st
 	return count, nil
 }
 
+// DeleteProduct 在事务中删除商品及其 SKU、规格绑定、加料绑定和套餐定义。
 func (r *MySQLRepository) DeleteProduct(ctx context.Context, tenantID, productID string) error {
 	return dao.CatalogProducts.Transaction(ctx, func(ctx context.Context, _ gdb.TX) error {
 		skuIDs, err := r.ListSKUIDsByProduct(ctx, tenantID, productID)
@@ -806,6 +848,7 @@ func (r *MySQLRepository) DeleteProduct(ctx context.Context, tenantID, productID
 	})
 }
 
+// catalogUpdateError 把更新失败或未影响到行的结果映射为对应业务错误。
 func catalogUpdateError(result rowsAffectedResult, err error, operation string) error {
 	if err != nil {
 		return catalogWriteError(err, operation)

@@ -35,6 +35,7 @@ type platformSessionRow struct {
 	RevokedAt        *gtime.Time `orm:"revoked_at"`
 }
 
+// FindPlatformAdminByUsername 按用户名查询平台管理员，不存在时返回空。
 func (r *MySQLRepository) FindPlatformAdminByUsername(ctx context.Context, username string) (*model.PlatformAdminIdentity, error) {
 	var row platformAdminRow
 	err := g.DB().Model("platform_admins").Ctx(ctx).Where("username", username).Scan(&row)
@@ -47,6 +48,7 @@ func (r *MySQLRepository) FindPlatformAdminByUsername(ctx context.Context, usern
 	return platformAdminFromRow(row), nil
 }
 
+// FindPlatformAdminByID 按 ID 查询平台管理员，不存在时返回空。
 func (r *MySQLRepository) FindPlatformAdminByID(ctx context.Context, platformAdminID string) (*model.PlatformAdminIdentity, error) {
 	var row platformAdminRow
 	err := g.DB().Model("platform_admins").Ctx(ctx).Where("id", platformAdminID).Scan(&row)
@@ -59,6 +61,7 @@ func (r *MySQLRepository) FindPlatformAdminByID(ctx context.Context, platformAdm
 	return platformAdminFromRow(row), nil
 }
 
+// CreatePlatformLoginSession 在事务中锁定管理员后创建平台登录会话。
 func (r *MySQLRepository) CreatePlatformLoginSession(ctx context.Context, session model.PlatformAuthSession, loginAt time.Time) error {
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var admin platformAdminRow
@@ -83,14 +86,17 @@ func (r *MySQLRepository) CreatePlatformLoginSession(ctx context.Context, sessio
 	})
 }
 
+// FindPlatformSessionByRefreshHash 按刷新令牌哈希查询平台认证会话。
 func (r *MySQLRepository) FindPlatformSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.PlatformAuthSession, error) {
 	return findPlatformSession(ctx, "refresh_token_hash", refreshHash)
 }
 
+// FindPlatformSessionByID 按会话 ID 查询平台认证会话。
 func (r *MySQLRepository) FindPlatformSessionByID(ctx context.Context, sessionID string) (*model.PlatformAuthSession, error) {
 	return findPlatformSession(ctx, "id", sessionID)
 }
 
+// findPlatformSession 按指定字段查询平台认证会话，不存在时返回空。
 func findPlatformSession(ctx context.Context, field, value string) (*model.PlatformAuthSession, error) {
 	var row platformSessionRow
 	err := g.DB().Model("platform_auth_sessions").Ctx(ctx).Where(field, value).Scan(&row)
@@ -115,6 +121,7 @@ func findPlatformSession(ctx context.Context, field, value string) (*model.Platf
 	return session, nil
 }
 
+// RotatePlatformRefreshToken 仅在旧哈希匹配时轮换平台会话的刷新令牌，成功则返回 true。
 func (r *MySQLRepository) RotatePlatformRefreshToken(
 	ctx context.Context,
 	sessionID, oldHash, newHash string,
@@ -135,6 +142,7 @@ func (r *MySQLRepository) RotatePlatformRefreshToken(
 	return rows == 1, nil
 }
 
+// RevokePlatformSession 把尚未撤销的平台认证会话标记为已撤销。
 func (r *MySQLRepository) RevokePlatformSession(ctx context.Context, sessionID string, revokedAt time.Time) error {
 	_, err := g.DB().Model("platform_auth_sessions").Ctx(ctx).
 		Where("id", sessionID).WhereNull("revoked_at").Data(g.Map{"revoked_at": gtime.New(revokedAt)}).Update()
@@ -144,6 +152,7 @@ func (r *MySQLRepository) RevokePlatformSession(ctx context.Context, sessionID s
 	return nil
 }
 
+// platformAdminFromRow 把平台管理员查询行转换为业务模型。
 func platformAdminFromRow(row platformAdminRow) *model.PlatformAdminIdentity {
 	return &model.PlatformAdminIdentity{
 		ID: row.ID, Username: row.Username, DisplayName: row.DisplayName,

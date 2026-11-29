@@ -32,10 +32,12 @@ const (
 
 type MySQLRepository struct{}
 
+// NewMySQLRepository 构造订单模块的 MySQL 仓储。
 func NewMySQLRepository() *MySQLRepository { return &MySQLRepository{} }
 
 var _ Repository = (*MySQLRepository)(nil)
 
+// LoadOrderModificationContext 加载订单改单上下文，包含发布菜单、状态和挂单标记。
 func (r *MySQLRepository) LoadOrderModificationContext(ctx context.Context, tenantID, storeID, orderID string) (*model.OrderModificationContext, error) {
 	var row struct {
 		ID                string `orm:"id"`
@@ -69,6 +71,7 @@ type returnedLine struct {
 	Amount      int64  `orm:"amount"`
 }
 
+// payableOrderLines 过滤已取消和已退菜的订单行，只保留仍需计费的行。
 func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.OrderLine, error) {
 	byItem := make(map[string]returnedLine, len(returned))
 	for _, line := range returned {
@@ -93,6 +96,7 @@ func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.Or
 	return items, nil
 }
 
+// GetOrder 查询订单头信息及明细行。
 func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, orderID string) (*model.OrderDetail, error) {
 	var header struct {
 		ID          string `orm:"id"`
@@ -124,6 +128,7 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 	return &model.OrderDetail{ID: header.ID, OrderNo: header.OrderNo, Status: header.Status, TotalAmount: header.TotalAmount, Items: items}, nil
 }
 
+// LoadPublication 按发布记录 ID 加载门店菜单快照，记录不存在时返回空。
 func (r *MySQLRepository) LoadPublication(ctx context.Context, tenantID, storeID, publicationID string) (*model.MenuPublication, error) {
 	var row entity.StoreMenuPublications
 	err := dao.StoreMenuPublications.Ctx(ctx).Where(do.StoreMenuPublications{TenantId: tenantID, StoreId: storeID, Id: publicationID}).Scan(&row)
@@ -157,6 +162,7 @@ type persistedFailure struct {
 	Message string `json:"message"`
 }
 
+// ReturnOrderItem 在事务中占用幂等键并按比例计算退菜金额，写入退菜记录。
 func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.OrderReturnItemCommand) (out model.OrderReturnItemResult, err error) {
 	owner := ulid.Make().String()
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -283,6 +289,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 	return
 }
 
+// proportionalAmount 按累计数量占总数量的比例分摊金额，基数无效或溢出时返回错误。
 func proportionalAmount(total int64, cumulative, quantity uint64) (int64, error) {
 	if total < 0 || quantity == 0 || cumulative > quantity {
 		return 0, fail(consts.CodeConflict, "退菜金额计算基数无效")
@@ -295,6 +302,7 @@ func proportionalAmount(total int64, cumulative, quantity uint64) (int64, error)
 	return value.Int64(), nil
 }
 
+// AddOrderItems 在事务中占用幂等键，向已有订单追加菜品并更新金额。
 func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.OrderAddItemsCommand) (out model.OrderAddItemsResult, err error) {
 	owner := ulid.Make().String()
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -405,6 +413,7 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 	return
 }
 
+// insertOrderItem 把规格、加料和套餐快照编码后插入一条订单明细。
 func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID string, batchNo uint, item model.OrderItem) error {
 	spec, err := json.Marshal(item.SpecSnapshot)
 	if err != nil {
@@ -422,6 +431,7 @@ func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID 
 	return orderWriteError(err, "写入订单项")
 }
 
+// TransitionOrder 锁定订单后按合法状态图迁移状态，并写入订单事件。
 func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.OrderTransitionCommand) (out model.OrderTransitionResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
@@ -484,6 +494,7 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 	return
 }
 
+// validOrderTransition 判断订单是否允许从当前状态迁移到目标状态。
 func validOrderTransition(from, to string) bool {
 	switch from {
 	case model.OrderStatusDraft:
@@ -499,6 +510,7 @@ func validOrderTransition(from, to string) bool {
 	}
 }
 
+// nextOrderEventSequence 在事务中分配下一个订单事件序号。
 func nextOrderEventSequence(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID string) (uint64, error) {
 	var next struct {
 		Sequence uint64 `orm:"next_sequence"`
@@ -509,6 +521,7 @@ func nextOrderEventSequence(ctx context.Context, tx gdb.TX, tenantID, storeID, o
 	return next.Sequence, nil
 }
 
+// SetOrderHeld 锁定订单后设置或取消挂单标记，并写入相应事件。
 func (r *MySQLRepository) SetOrderHeld(ctx context.Context, command model.OrderHeldCommand) (out model.OrderHeldResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
@@ -564,6 +577,7 @@ func (r *MySQLRepository) SetOrderHeld(ctx context.Context, command model.OrderH
 	return
 }
 
+// CreateOrder 先占用创建订单的幂等请求，未占用到则回放已有结果，否则落库新订单。
 func (r *MySQLRepository) CreateOrder(ctx context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	owner := ulid.Make().String()
 	claimed, replay, err := r.claim(ctx, command, owner)
@@ -585,6 +599,7 @@ func (r *MySQLRepository) CreateOrder(ctx context.Context, command model.OrderCr
 	return model.OrderCreateResult{}, err
 }
 
+// claim 插入或续租创建订单的幂等请求，成功占用则返回可写入，否则返回已有回放结果。
 func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCommand, owner string) (claimed bool, replay model.OrderCreateResult, err error) {
 	id := ulid.Make().String()
 	err = dao.IdempotencyRequests.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -637,6 +652,7 @@ func (r *MySQLRepository) claim(ctx context.Context, command model.OrderCreateCo
 	return
 }
 
+// complete 在事务中写入订单、明细和事件，并把幂等请求标记为成功。
 func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreateCommand, owner string) (out model.OrderCreateResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var idem idempotencyRow
@@ -766,6 +782,7 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 	return
 }
 
+// markFailed 把可持久化的业务失败写入幂等请求，供后续相同请求回放。
 func (r *MySQLRepository) markFailed(ctx context.Context, command model.OrderCreateCommand, owner string, cause error) error {
 	failure := persistedFailure{Code: gerror.Code(cause).Code(), Message: cause.Error()}
 	body, err := json.Marshal(failure)
@@ -793,6 +810,7 @@ func (r *MySQLRepository) markFailed(ctx context.Context, command model.OrderCre
 	return nil
 }
 
+// decodePersistedFailure 从已保存的幂等失败响应中还原对应业务错误。
 func decodePersistedFailure(body string) error {
 	var failure persistedFailure
 	if err := json.Unmarshal([]byte(body), &failure); err != nil {
@@ -810,6 +828,7 @@ func decodePersistedFailure(body string) error {
 	return fail(code, failure.Message)
 }
 
+// isPersistentBusinessError 判断错误是否应写入幂等失败；死锁、重复键等瞬时冲突不持久化。
 func isPersistentBusinessError(err error) bool {
 	// 锁超时、死锁和生成标识符重复均可在租约到期后安全重试，无需使幂等键失效。
 	var my *mysqlDriver.MySQLError
@@ -820,6 +839,7 @@ func isPersistentBusinessError(err error) bool {
 	return code == consts.CodeInvalidRequest.Code() || code == consts.CodeNotFound.Code() || code == consts.CodeConflict.Code()
 }
 
+// nullableOrderActor 空的操作者 ID 转为 SQL NULL，否则返回原值。
 func nullableOrderActor(value string) any {
 	if value == "" {
 		return nil
@@ -827,6 +847,7 @@ func nullableOrderActor(value string) any {
 	return value
 }
 
+// insertPlatformOrderAudit 当存在平台管理员 ID 时写入平台订单审计事件，否则跳过。
 func insertPlatformOrderAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenantID, action, resourceType, resourceID, requestID, storeID string) error {
 	if platformAdminID == "" {
 		return nil
@@ -838,6 +859,7 @@ func insertPlatformOrderAudit(ctx context.Context, tx gdb.TX, platformAdminID, t
 	return orderWriteError(err, "写入平台订单审计")
 }
 
+// orderWriteError 把 MySQL 唯一冲突、死锁和锁等待等错误映射为对应业务错误。
 func orderWriteError(err error, message string) error {
 	if err == nil {
 		return nil

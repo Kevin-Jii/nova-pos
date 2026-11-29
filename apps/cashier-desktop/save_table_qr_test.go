@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// TestDecodePNGDataURLRejectsOtherImages 验证只能解码 PNG 的 data URL，其他图片格式会被拒绝。
 func TestDecodePNGDataURLRejectsOtherImages(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString([]byte("png-bytes"))
 	got, err := decodePNGDataURL("data:image/png;base64," + payload)
@@ -16,6 +17,7 @@ func TestDecodePNGDataURLRejectsOtherImages(t *testing.T) {
 	}
 }
 
+// TestSanitizeQRFilenameKeepsPNGSuffix 验证桌码文件名会替换非法字符并保留或补上 .png 后缀。
 func TestSanitizeQRFilenameKeepsPNGSuffix(t *testing.T) {
 	if got := sanitizeQRFilename("大厅/1:桌码"); got != "大厅-1-桌码.png" {
 		t.Fatalf("测试未通过：参数1=%s", got)

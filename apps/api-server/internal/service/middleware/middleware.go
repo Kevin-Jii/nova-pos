@@ -123,6 +123,7 @@ func HandlerResponse(r *ghttp.Request) {
 	})
 }
 
+// explain 把错误转成 Failure；已有业务说明则直接返回，否则按接口模块生成。
 func explain(err error, code gcode.Code) apperr.Failure {
 	if failure, ok := apperr.From(err); ok {
 		return failure
@@ -130,6 +131,7 @@ func explain(err error, code gcode.Code) apperr.Failure {
 	return apperr.Describe("common", "接口", code, clientVisibleMessage(err, code))
 }
 
+// httpStatus 将业务错误码映射为对应的 HTTP 状态码，未知码视为 500。
 func httpStatus(code int) int {
 	switch code {
 	case consts.CodeInvalidRequest.Code():

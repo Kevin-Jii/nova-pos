@@ -20,6 +20,7 @@ type CashPayInput struct {
 
 // CashPayer 由资金服务实现。结账在收款成功之后才把订单走到已完成；重放时由资金服务返回已成功的收款，不再记第二笔。
 type CashPayer interface {
+	// PayCash 为订单登记现金支付。
 	PayCash(context.Context, Actor, string, CashPayInput) (model.CashPaymentResult, error)
 }
 
@@ -37,6 +38,7 @@ type CheckoutTableInput struct {
 	Pay            bool
 }
 
+// CheckoutTable 校验结账权限后创建或沿用桌台订单，收款后将状态推进到已完成；已完成订单则回放结果。
 func (s *Service) CheckoutTable(ctx context.Context, actor Actor, storeID, requestID string, in CheckoutTableInput, payer CashPayer) (model.TableCheckoutResult, error) {
 	requestID = strings.TrimSpace(requestID)
 	in.OrderType = strings.TrimSpace(in.OrderType)
@@ -125,6 +127,7 @@ func (s *Service) CheckoutTable(ctx context.Context, actor Actor, storeID, reque
 	return model.TableCheckoutResult{Order: model.TableCheckoutOrder{ID: detail.ID, TotalAmount: detail.TotalAmount, Status: detail.Status}, Payment: payment.Payment}, nil
 }
 
+// authorizeCheckout 按结账入参校验读、创建、改单和完成等所需权限。
 func (s *Service) authorizeCheckout(ctx context.Context, actor Actor, storeID string, in CheckoutTableInput) error {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionRead); err != nil {
 		return err
@@ -156,6 +159,7 @@ func (s *Service) authorizeCheckout(ctx context.Context, actor Actor, storeID st
 	return nil
 }
 
+// forwardTableStatuses 返回从当前状态推进到已完成所需经过的中间状态列表。
 func forwardTableStatuses(from string) []string {
 	switch from {
 	case model.OrderStatusConfirmed:

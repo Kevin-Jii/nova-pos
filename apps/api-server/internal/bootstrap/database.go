@@ -40,6 +40,7 @@ func CheckDatabaseConnection(ctx context.Context, successOutput io.Writer) error
 	})
 }
 
+// checkDatabaseConnection 执行 ping，成功则向输出写入提示，失败则返回已脱敏的连接错误。
 func checkDatabaseConnection(successOutput io.Writer, ping func() error) error {
 	if err := ping(); err != nil {
 		return gerror.Newf("远程数据库连接失败：%s", sanitizeDatabaseConnectionError(err))
@@ -48,6 +49,7 @@ func checkDatabaseConnection(successOutput io.Writer, ping func() error) error {
 	return nil
 }
 
+// sanitizeDatabaseConnectionError 从数据库错误中去掉 DSN 和已配置密码，避免把认证信息打到控制台。
 func sanitizeDatabaseConnectionError(err error) string {
 	reason := strings.TrimSpace(err.Error())
 	if reason == "" {

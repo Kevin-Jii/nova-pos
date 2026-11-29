@@ -15,6 +15,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
+// TestHTTPStatusMapping 验证业务错误码到 HTTP 状态码的映射。
 func TestHTTPStatusMapping(t *testing.T) {
 	tests := []struct {
 		code int
@@ -36,6 +37,7 @@ func TestHTTPStatusMapping(t *testing.T) {
 	}
 }
 
+// TestClientVisibleMessagePrefersExplicitBusinessText 验证对前端可见文案优先用显式业务错误，包装后的内部说明不会泄露。
 func TestClientVisibleMessagePrefersExplicitBusinessText(t *testing.T) {
 	err := gerror.NewCode(consts.CodeForbidden, "目标租户未启用")
 	if got := clientVisibleMessage(err, consts.CodeForbidden); got != "目标租户未启用" {
@@ -58,6 +60,7 @@ type responseEnvelope struct {
 	Reason   string `json:"reason"`
 }
 
+// TestRecoverAndDeadlineUseStableCodes 验证 panic 恢复与超时分别返回稳定的内部错误码和超时错误码，且不暴露 panic 原文。
 func TestRecoverAndDeadlineUseStableCodes(t *testing.T) {
 	server := ghttp.GetServer(t.Name())
 	server.SetPort(0)
@@ -90,6 +93,7 @@ type middlewareCall struct {
 	envelope responseEnvelope
 }
 
+// call 测试辅助：对指定 URL 发起 GET 并解析统一响应信封。
 func call(t *testing.T, client *http.Client, url string) middlewareCall {
 	t.Helper()
 	response, err := client.Get(url)

@@ -7,6 +7,7 @@ import (
 	"api-server/internal/service/identity"
 )
 
+// ListRoles 校验管理身份后分页查询角色，支持关键字和状态过滤。
 func (c *ControllerV1) ListRoles(ctx context.Context, req *v1.ListRolesReq) (*v1.ListRolesRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -20,6 +21,7 @@ func (c *ControllerV1) ListRoles(ctx context.Context, req *v1.ListRolesReq) (*v1
 	return &response, nil
 }
 
+// GetRole 校验管理身份后获取指定角色详情。
 func (c *ControllerV1) GetRole(ctx context.Context, req *v1.GetRoleReq) (*v1.GetRoleRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -33,6 +35,7 @@ func (c *ControllerV1) GetRole(ctx context.Context, req *v1.GetRoleReq) (*v1.Get
 	return &response, nil
 }
 
+// CreateRole 校验管理身份后创建角色；未传菜单时自动关联菜单。
 func (c *ControllerV1) CreateRole(ctx context.Context, req *v1.CreateRoleReq) (*v1.CreateRoleRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -50,6 +53,7 @@ func (c *ControllerV1) CreateRole(ctx context.Context, req *v1.CreateRoleReq) (*
 	return &response, nil
 }
 
+// UpdateRole 校验管理身份后更新角色名称和数据范围。
 func (c *ControllerV1) UpdateRole(ctx context.Context, req *v1.UpdateRoleReq) (*v1.UpdateRoleRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -63,6 +67,7 @@ func (c *ControllerV1) UpdateRole(ctx context.Context, req *v1.UpdateRoleReq) (*
 	return &response, nil
 }
 
+// SetRoleStatus 校验管理身份后更新角色启用状态。
 func (c *ControllerV1) SetRoleStatus(ctx context.Context, req *v1.SetRoleStatusReq) (*v1.SetRoleStatusRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -76,6 +81,7 @@ func (c *ControllerV1) SetRoleStatus(ctx context.Context, req *v1.SetRoleStatusR
 	return &response, nil
 }
 
+// ReplaceRoleGrants 校验管理身份后整表替换角色的权限和菜单；未传菜单时自动关联。
 func (c *ControllerV1) ReplaceRoleGrants(ctx context.Context, req *v1.ReplaceRoleGrantsReq) (*v1.ReplaceRoleGrantsRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -91,6 +97,7 @@ func (c *ControllerV1) ReplaceRoleGrants(ctx context.Context, req *v1.ReplaceRol
 	return &response, nil
 }
 
+// ListRoleMembers 校验管理身份后分页列出角色成员。
 func (c *ControllerV1) ListRoleMembers(ctx context.Context, req *v1.ListRoleMembersReq) (*v1.ListRoleMembersRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -104,6 +111,7 @@ func (c *ControllerV1) ListRoleMembers(ctx context.Context, req *v1.ListRoleMemb
 	return &response, nil
 }
 
+// ListRoleMemberCandidates 校验管理身份后分页列出可加入该角色的候选人。
 func (c *ControllerV1) ListRoleMemberCandidates(ctx context.Context, req *v1.ListRoleMemberCandidatesReq) (*v1.ListRoleMemberCandidatesRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -117,6 +125,7 @@ func (c *ControllerV1) ListRoleMemberCandidates(ctx context.Context, req *v1.Lis
 	return &response, nil
 }
 
+// AddRoleMember 校验管理身份后将用户加入指定角色。
 func (c *ControllerV1) AddRoleMember(ctx context.Context, req *v1.AddRoleMemberReq) (*v1.AddRoleMemberRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -130,6 +139,7 @@ func (c *ControllerV1) AddRoleMember(ctx context.Context, req *v1.AddRoleMemberR
 	return &response, nil
 }
 
+// RemoveRoleMember 校验管理身份后将用户移出指定角色。
 func (c *ControllerV1) RemoveRoleMember(ctx context.Context, req *v1.RemoveRoleMemberReq) (*v1.RemoveRoleMemberRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -143,6 +153,7 @@ func (c *ControllerV1) RemoveRoleMember(ctx context.Context, req *v1.RemoveRoleM
 	return &response, nil
 }
 
+// GetPermissionTree 校验管理身份后返回权限与菜单树，供角色授权使用。
 func (c *ControllerV1) GetPermissionTree(ctx context.Context, _ *v1.GetPermissionTreeReq) (*v1.GetPermissionTreeRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {

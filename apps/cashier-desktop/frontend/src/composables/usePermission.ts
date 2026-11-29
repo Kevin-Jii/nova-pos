@@ -4,6 +4,7 @@ import { useCashierStore } from '../stores/cashier'
 export function usePermission() {
   const cashier = useCashierStore()
 
+  /** 判断当前用户是否具备指定权限。 */
   function hasPermission(code: string): boolean {
     const key = code.trim()
     if (!key) return false

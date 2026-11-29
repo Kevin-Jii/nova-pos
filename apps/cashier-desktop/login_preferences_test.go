@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// TestLoginPreferencesRoundTrip 验证登录偏好可以保存后再完整读取回来。
 func TestLoginPreferencesRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	loginPreferencesConfigDir = func() (string, error) { return dir, nil }
@@ -40,6 +41,7 @@ func TestLoginPreferencesRoundTrip(t *testing.T) {
 	}
 }
 
+// TestLoadLoginPreferencesMissingFile 验证偏好文件不存在时加载返回空设置且不报错。
 func TestLoadLoginPreferencesMissingFile(t *testing.T) {
 	dir := t.TempDir()
 	loginPreferencesConfigDir = func() (string, error) { return dir, nil }
@@ -54,6 +56,7 @@ func TestLoadLoginPreferencesMissingFile(t *testing.T) {
 	}
 }
 
+// TestSaveLoginPreferencesClearsFileWhenUnchecked 验证取消记住登录时会删除已保存的偏好文件。
 func TestSaveLoginPreferencesClearsFileWhenUnchecked(t *testing.T) {
 	dir := t.TempDir()
 	loginPreferencesConfigDir = func() (string, error) { return dir, nil }

@@ -32,27 +32,34 @@ const form = reactive({
   businessDayCutoff: '04:00',
 })
 const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize)))
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
+/** 把营业日切时间格式化为展示文本。 */
 function cutoffDisplay(value?: string) { return (value || '04:00:00').slice(0, 5) }
+/** 根据门店表单组装提交数据。 */
 function storePayload(): CreateRestaurantStoreInput {
   return {
     name: form.storeName.trim(),
     businessDayCutoff: form.businessDayCutoff.trim() || '04:00',
   }
 }
+/** 重置表单到空白或默认状态。 */
 function resetForm() {
   form.name = ''
   form.storeName = '默认门店'
   form.businessDayCutoff = '04:00'
   editingStore.value = null
 }
+/** 关闭当前对话框。 */
 function closeDialog() { resetForm(); dialog.value = null }
+/** 保存当前表单数据。 */
 async function save(operation: () => Promise<void>) {
   saving.value = true
   error.value = ''
   try { await operation() } catch (cause) { error.value = messageOf(cause) } finally { saving.value = false }
 }
 let listGeneration = 0
+/** 加载当前页面所需的列表或详情数据。 */
 async function load(target = page.value.page) {
   const generation = ++listGeneration
   listLoading.value = true
@@ -71,6 +78,7 @@ async function load(target = page.value.page) {
     if (generation === listGeneration) listLoading.value = false
   }
 }
+/** 加载当前餐厅下的门店列表。 */
 async function loadStores(tenant: TenantDTO) {
   storesLoading.value = true
   try {
@@ -82,17 +90,21 @@ async function loadStores(tenant: TenantDTO) {
     storesLoading.value = false
   }
 }
+/** 选中一个餐厅并加载其门店。 */
 async function selectRestaurant(tenant: TenantDTO) {
   selected.value = tenant
   notice.value = ''
   await loadStores(tenant)
 }
+/** 打开新建餐厅对话框。 */
 function createRestaurant() { resetForm(); dialog.value = 'create' }
+/** 打开编辑餐厅对话框。 */
 function editRestaurant(tenant: TenantDTO) {
   selected.value = tenant
   form.name = tenant.name
   dialog.value = 'edit'
 }
+/** 打开新建门店对话框。 */
 function createStore(tenant: TenantDTO) {
   selected.value = tenant
   form.storeName = ''
@@ -100,12 +112,14 @@ function createStore(tenant: TenantDTO) {
   editingStore.value = null
   dialog.value = 'create-store'
 }
+/** 打开编辑门店对话框。 */
 function editStore(store: RestaurantStoreDTO) {
   editingStore.value = store
   form.storeName = store.name
   form.businessDayCutoff = cutoffDisplay(store.businessDayCutoff)
   dialog.value = 'edit-store'
 }
+/** 提交新建表单。 */
 async function saveCreate() {
   notice.value = ''
   if (!form.storeName.trim()) {
@@ -121,6 +135,7 @@ async function saveCreate() {
     notice.value = `餐厅创建成功，编码为 ${tenant.code}，默认门店已使用相同编码，并已初始化超级管理员和收银员角色。`
   })
 }
+/** 提交编辑表单。 */
 async function saveEdit() {
   if (!selected.value) return
   notice.value = ''
@@ -133,6 +148,7 @@ async function saveEdit() {
     notice.value = '餐厅资料已更新'
   })
 }
+/** 启用或停用指定餐厅。 */
 async function toggleRestaurant(tenant: TenantDTO) {
   const next = tenant.status === 1 ? 2 : 1
   notice.value = ''
@@ -144,6 +160,7 @@ async function toggleRestaurant(tenant: TenantDTO) {
     notice.value = next === 1 ? '餐厅已启用' : '餐厅已停用，收银账号将无法继续登录该餐厅。'
   })
 }
+/** 提交新建门店。 */
 async function saveCreateStore() {
   if (!selected.value) return
   notice.value = ''
@@ -154,6 +171,7 @@ async function saveCreateStore() {
     notice.value = `门店创建成功，编码为 ${store.code}`
   })
 }
+/** 提交编辑门店。 */
 async function saveEditStore() {
   if (!selected.value || !editingStore.value) return
   notice.value = ''
@@ -164,6 +182,7 @@ async function saveEditStore() {
     notice.value = '门店资料已更新'
   })
 }
+/** 启用或停用当前门店。 */
 async function toggleStore(store: RestaurantStoreDTO) {
   if (!selected.value) return
   const next = store.status === 1 ? 2 : 1
@@ -174,6 +193,7 @@ async function toggleStore(store: RestaurantStoreDTO) {
     notice.value = next === 1 ? '门店已启用' : '门店已停用'
   })
 }
+/** 提交当前打开的对话框表单。 */
 function submitDialog() {
   if (dialog.value === 'create') return saveCreate()
   if (dialog.value === 'edit') return saveEdit()

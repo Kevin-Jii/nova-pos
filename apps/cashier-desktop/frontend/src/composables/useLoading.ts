@@ -14,6 +14,7 @@ export interface LoadingOptions {
 const tasks = ref<LoadingTask[]>([])
 let nextId = 0
 
+/** 显示全局加载提示。 */
 function show(text = '', options: LoadingOptions = {}) {
   const id = ++nextId
   tasks.value = [...tasks.value, { id, text, block: options.block === true }]
@@ -22,6 +23,7 @@ function show(text = '', options: LoadingOptions = {}) {
   }
 }
 
+/** 显示加载提示并执行异步任务，结束后关闭本次提示。 */
 async function run<T>(task: () => Promise<T>, text = '', options: LoadingOptions = {}): Promise<T> {
   const close = show(text, options)
   try {

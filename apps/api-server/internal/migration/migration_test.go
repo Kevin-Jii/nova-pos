@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+// TestIdentityMigrationContainsRequiredTables 验证身份迁移脚本包含租户、用户、角色权限和审计等必要建表语句，并含 Down 回滚段。
 func TestIdentityMigrationContainsRequiredTables(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00001_identity.sql")
 	if err != nil {
@@ -27,6 +28,7 @@ func TestIdentityMigrationContainsRequiredTables(t *testing.T) {
 	}
 }
 
+// TestCatalogMigrationContainsCompleteMenuSchema 验证商品目录迁移包含完整菜单表、金额字段、发布权限及版本/幂等唯一约束。
 func TestCatalogMigrationContainsCompleteMenuSchema(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00003_catalog.sql")
 	if err != nil {
@@ -80,6 +82,7 @@ func TestCatalogMigrationContainsCompleteMenuSchema(t *testing.T) {
 	}
 }
 
+// TestDiningOrderingMigrationContainsRequiredInvariants 验证堂食下单迁移包含桌台会话与订单相关表，以及一桌一开台和金额等约束。
 func TestDiningOrderingMigrationContainsRequiredInvariants(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00004_dining_ordering.sql")
 	if err != nil {
@@ -130,6 +133,7 @@ func TestDiningOrderingMigrationContainsRequiredInvariants(t *testing.T) {
 	}
 }
 
+// TestCashFinanceMigrationContainsRequiredInvariants 验证收银财务迁移包含班次、钱箱、支付与退款等必要表和约束。
 func TestCashFinanceMigrationContainsRequiredInvariants(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00005_cash_finance.sql")
 	if err != nil {
@@ -174,6 +178,7 @@ func TestCashFinanceMigrationContainsRequiredInvariants(t *testing.T) {
 	}
 }
 
+// TestUserManagementMigrationContainsRequiredGrants 验证用户管理迁移写入所需的权限授权。
 func TestUserManagementMigrationContainsRequiredGrants(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00006_user_management.sql")
 	if err != nil {
@@ -192,6 +197,7 @@ func TestUserManagementMigrationContainsRequiredGrants(t *testing.T) {
 	}
 }
 
+// TestRoleManagementMigrationContainsRequiredGrants 验证角色管理迁移写入所需的权限授权。
 func TestRoleManagementMigrationContainsRequiredGrants(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00013_role_management.sql")
 	if err != nil {
@@ -210,6 +216,7 @@ func TestRoleManagementMigrationContainsRequiredGrants(t *testing.T) {
 	}
 }
 
+// TestLoginUsernameLookupMigrationContainsRequiredIndex 验证登录用户名查找迁移包含必要索引。
 func TestLoginUsernameLookupMigrationContainsRequiredIndex(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00007_login_username_lookup.sql")
 	if err != nil {
@@ -226,6 +233,7 @@ func TestLoginUsernameLookupMigrationContainsRequiredIndex(t *testing.T) {
 	}
 }
 
+// TestDiningPlatformActorMigrationKeepsActorsExclusive 验证堂食平台操作者迁移让平台管理员与门店操作者字段互斥。
 func TestDiningPlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00010_dining_platform_actor.sql")
 	if err != nil {
@@ -248,6 +256,7 @@ func TestDiningPlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
 	}
 }
 
+// TestOrderPlatformActorMigrationKeepsActorsExclusive 验证订单平台操作者迁移让平台管理员与门店操作者字段互斥。
 func TestOrderPlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00011_order_platform_actor.sql")
 	if err != nil {
@@ -276,6 +285,7 @@ func TestOrderPlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
 	}
 }
 
+// TestFinancePlatformActorMigrationKeepsActorsExclusive 验证财务平台操作者迁移让平台管理员与门店操作者字段互斥。
 func TestFinancePlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00012_finance_platform_actor.sql")
 	if err != nil {
@@ -322,6 +332,7 @@ func TestFinancePlatformActorMigrationKeepsActorsExclusive(t *testing.T) {
 	}
 }
 
+// TestCatalogPlatformPublisherMigrationKeepsActorsExclusive 验证目录发布平台操作者迁移让平台管理员与门店操作者字段互斥。
 func TestCatalogPlatformPublisherMigrationKeepsActorsExclusive(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00009_catalog_platform_publisher.sql")
 	if err != nil {
@@ -343,6 +354,7 @@ func TestCatalogPlatformPublisherMigrationKeepsActorsExclusive(t *testing.T) {
 	}
 }
 
+// TestPlatformAdminMigrationContainsIndependentIdentityAndAudit 验证平台管理员迁移包含独立的身份与审计表结构。
 func TestPlatformAdminMigrationContainsIndependentIdentityAndAudit(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00008_platform_admin_identity.sql")
 	if err != nil {
@@ -370,6 +382,7 @@ func TestPlatformAdminMigrationContainsIndependentIdentityAndAudit(t *testing.T)
 	}
 }
 
+// TestEmbeddedMigrationSequence 验证嵌入的迁移文件按编号顺序排列且可被完整枚举。
 func TestEmbeddedMigrationSequence(t *testing.T) {
 	entries, err := fs.Glob(Files, "sql/*.sql")
 	if err != nil {
@@ -381,6 +394,7 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	}
 }
 
+// TestCatalogPlatformPublisherMigrationDoesNotReuseDroppedFKName 验证目录平台发布迁移不会复用已删除的外键名。
 func TestCatalogPlatformPublisherMigrationDoesNotReuseDroppedFKName(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00009_catalog_platform_publisher.sql")
 	if err != nil {
@@ -395,6 +409,7 @@ func TestCatalogPlatformPublisherMigrationDoesNotReuseDroppedFKName(t *testing.T
 	}
 }
 
+// TestBuiltInCashierRoleMigrationSeedsPOSGrantsWithoutUserAdmin 验证内置收银员角色迁移授予 POS 权限，但不包含用户管理权限。
 func TestBuiltInCashierRoleMigrationSeedsPOSGrantsWithoutUserAdmin(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00014_cashier_role.sql")
 	if err != nil {
@@ -419,6 +434,7 @@ func TestBuiltInCashierRoleMigrationSeedsPOSGrantsWithoutUserAdmin(t *testing.T)
 	}
 }
 
+// TestBuiltInStoreAdminRoleMigrationSeedsPOSGrantsWithoutAdmin 验证内置店长角色迁移授予 POS 权限，但不包含平台管理权限。
 func TestBuiltInStoreAdminRoleMigrationSeedsPOSGrantsWithoutAdmin(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00015_store_admin_role.sql")
 	if err != nil {
@@ -443,6 +459,7 @@ func TestBuiltInStoreAdminRoleMigrationSeedsPOSGrantsWithoutAdmin(t *testing.T) 
 	}
 }
 
+// TestDiningServiceModeMigrationAllowsPackedTableOrders 验证用餐服务方式迁移允许打包等桌台订单模式。
 func TestDiningServiceModeMigrationAllowsPackedTableOrders(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00019_dining_service_mode.sql")
 	if err != nil {
@@ -463,6 +480,7 @@ func TestDiningServiceModeMigrationAllowsPackedTableOrders(t *testing.T) {
 	}
 }
 
+// TestShiftCashManageMigrationGrantsBuiltInRoles 验证班次现金管理迁移为内置角色授予相应权限。
 func TestShiftCashManageMigrationGrantsBuiltInRoles(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00018_shift_cash_manage.sql")
 	if err != nil {
@@ -479,6 +497,7 @@ func TestShiftCashManageMigrationGrantsBuiltInRoles(t *testing.T) {
 	}
 }
 
+// TestStoreSettingsMigrationAddsHoursDefaultDrawerAndPermissions 验证门店设置迁移补充营业时段、默认钱箱和相关权限。
 func TestStoreSettingsMigrationAddsHoursDefaultDrawerAndPermissions(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00016_store_settings.sql")
 	if err != nil {
@@ -497,6 +516,7 @@ func TestStoreSettingsMigrationAddsHoursDefaultDrawerAndPermissions(t *testing.T
 	}
 }
 
+// TestDefaultCashDrawerMigrationBackfillsStoresWithoutDrawers 验证默认钱箱迁移会为尚无钱箱的门店补建记录。
 func TestDefaultCashDrawerMigrationBackfillsStoresWithoutDrawers(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00017_default_cash_drawer.sql")
 	if err != nil {
@@ -510,6 +530,7 @@ func TestDefaultCashDrawerMigrationBackfillsStoresWithoutDrawers(t *testing.T) {
 	}
 }
 
+// TestCatalogManageGrantsMigrationSeedsStoreAdminAndSuperAdmin 验证目录管理授权迁移为店长和超级管理员写入权限。
 func TestCatalogManageGrantsMigrationSeedsStoreAdminAndSuperAdmin(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00021_catalog_manage_grants.sql")
 	if err != nil {
@@ -529,6 +550,7 @@ func TestCatalogManageGrantsMigrationSeedsStoreAdminAndSuperAdmin(t *testing.T) 
 	}
 }
 
+// TestDesktopMenuSeedsMigrationBackfillsRoleMenus 验证桌面菜单种子迁移会回填角色菜单关系。
 func TestDesktopMenuSeedsMigrationBackfillsRoleMenus(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00022_desktop_menu_seeds.sql")
 	if err != nil {
@@ -554,6 +576,7 @@ func TestDesktopMenuSeedsMigrationBackfillsRoleMenus(t *testing.T) {
 	}
 }
 
+// TestMenuAudienceMigrationSeedsPlatformCatalog 验证菜单受众迁移写入平台目录相关种子数据。
 func TestMenuAudienceMigrationSeedsPlatformCatalog(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00023_menu_audience_and_catalog.sql")
 	if err != nil {
@@ -571,6 +594,7 @@ func TestMenuAudienceMigrationSeedsPlatformCatalog(t *testing.T) {
 	}
 }
 
+// TestDepartmentMigrationSeedsOrgDepartmentsAndGrants 验证部门迁移创建部门表、用户部门字段及相应权限菜单，且不误用 type 列名。
 func TestDepartmentMigrationSeedsOrgDepartmentsAndGrants(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00024_departments.sql")
 	if err != nil {
@@ -594,12 +618,14 @@ func TestDepartmentMigrationSeedsOrgDepartmentsAndGrants(t *testing.T) {
 	}
 }
 
+// TestOpenRequiresDSN 验证 Open 在 DSN 为空时返回错误。
 func TestOpenRequiresDSN(t *testing.T) {
 	if _, err := Open(context.Background(), ""); err == nil {
 		t.Fatal("测试未通过")
 	}
 }
 
+// TestRunRejectsUnknownCommand 验证 Run 拒绝未知的迁移命令。
 func TestRunRejectsUnknownCommand(t *testing.T) {
 	if err := Run(context.Background(), nil, "drop-everything"); err == nil {
 		t.Fatal("测试未通过")

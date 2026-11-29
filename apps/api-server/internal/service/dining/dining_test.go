@@ -17,6 +17,7 @@ type fakeAuth struct {
 	calls  int
 }
 
+// GetAuthorization 测试用授权：记录调用次数并返回预设授权。
 func (f *fakeAuth) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
 	f.calls++
 	return f.result, nil
@@ -30,22 +31,27 @@ type fakeRepo struct {
 	tablePlatformActor string
 }
 
+// ListAreas 测试仓储：返回内存中的就餐区域列表。
 func (f *fakeRepo) ListAreas(context.Context, string, string) ([]model.DiningArea, error) {
 	return f.areas, nil
 }
+// CreateArea 测试仓储：记录平台操作者并把新区域追加到内存。
 func (f *fakeRepo) CreateArea(_ context.Context, v model.DiningArea, platformActor string) error {
 	f.areaPlatformActor = platformActor
 	f.areas = append(f.areas, v)
 	return nil
 }
+// ListTables 测试仓储：返回内存中的桌台列表。
 func (f *fakeRepo) ListTables(context.Context, string, string, string) ([]model.DiningTable, error) {
 	return f.tables, nil
 }
+// CreateTable 测试仓储：记录平台操作者并把新桌台追加到内存。
 func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable, platformActor string) error {
 	f.tablePlatformActor = platformActor
 	f.tables = append(f.tables, v)
 	return nil
 }
+// CreateKindTable 测试仓储：按已占用编号生成该类型下一张桌台并保存。
 func (f *fakeRepo) CreateKindTable(_ context.Context, v model.DiningTable, kind, platformActor string) (model.DiningTable, error) {
 	taken := make([]string, 0, len(f.tables)*2)
 	for _, table := range f.tables {
@@ -62,6 +68,7 @@ func (f *fakeRepo) CreateKindTable(_ context.Context, v model.DiningTable, kind,
 	f.tables = append(f.tables, v)
 	return v, nil
 }
+// OpenSession 测试仓储：同一桌已有开放会话时返回冲突，否则保存新会话。
 func (f *fakeRepo) OpenSession(_ context.Context, v model.DiningSession) error {
 	for _, s := range f.sessions {
 		if s.TableID == v.TableID && s.Status == model.DiningSessionOpen {
@@ -71,6 +78,7 @@ func (f *fakeRepo) OpenSession(_ context.Context, v model.DiningSession) error {
 	f.sessions[v.ID] = v
 	return nil
 }
+// CloseSession 测试仓储：关闭匹配的开放会话并记录关台人与时间。
 func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user, platformUser string, at time.Time) (*model.DiningSession, error) {
 	s, ok := f.sessions[id]
 	if !ok || s.TenantID != tenant || s.StoreID != store {
@@ -86,6 +94,7 @@ func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user, plat
 	f.sessions[id] = s
 	return &s, nil
 }
+// newTestService 测试辅助：构造带固定 ID 和时间的堂食服务及内存仓储。
 func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	t.Helper()
 	a := &fakeAuth{result: identity.Authorization{Permissions: []string{PermissionRead, PermissionManage, PermissionSessionOpen, PermissionSessionClose}, Stores: []model.StoreScope{{StoreID: "store-1"}}}}
@@ -99,6 +108,7 @@ func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	s.now = func() time.Time { return time.Unix(123, 0) }
 	return s, a, r
 }
+// TestCreateKindTableNumbersHallRoomAndPackSeparately 验证大厅、包厢和打包桌按类型分别编号，并拒绝未知类型。
 func TestCreateKindTableNumbersHallRoomAndPackSeparately(t *testing.T) {
 	s, _, _ := newTestService(t)
 	first, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{Kind: "hall", Capacity: 4})
@@ -125,7 +135,9 @@ func TestCreateKindTableNumbersHallRoomAndPackSeparately(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%s，参数2=%v", label, err)
 	}
 }
+// actor 返回测试用的租户门店操作者。
 func actor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"} }
+// TestDiningInputFreshAuthorizationAndLifecycle 验证区域、桌台、开台和关台的生命周期，以及每次操作都会刷新授权。
 func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 	s, a, _ := newTestService(t)
 	if _, e := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{}); gerror.Code(e).Code() != consts.CodeInvalidRequest.Code() {
@@ -157,6 +169,7 @@ func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d", a.calls)
 	}
 }
+// TestPlatformDiningActorBypassesTenantAuthorizationAndPreservesIdentity 验证平台管理员不走租户授权，且开关台只记录平台操作者身份。
 func TestPlatformDiningActorBypassesTenantAuthorizationAndPreservesIdentity(t *testing.T) {
 	s, authorization, repository := newTestService(t)
 	platformActor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
@@ -187,6 +200,7 @@ func TestPlatformDiningActorBypassesTenantAuthorizationAndPreservesIdentity(t *t
 	}
 }
 
+// TestDiningActorBranchesAreStrictlyExclusive 验证缺少身份、身份混用或门店不一致的操作者都会被拒绝。
 func TestDiningActorBranchesAreStrictlyExclusive(t *testing.T) {
 	s, authorization, _ := newTestService(t)
 	actors := []Actor{
@@ -205,6 +219,7 @@ func TestDiningActorBranchesAreStrictlyExclusive(t *testing.T) {
 	}
 }
 
+// TestDiningServiceInputLimitsUseCharacters 验证备注和容量按字符/数值上限校验，超限时返回参数错误。
 func TestDiningServiceInputLimitsUseCharacters(t *testing.T) {
 	s, _, _ := newTestService(t)
 	area, err := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "main", Name: "Main"})
@@ -226,6 +241,7 @@ func TestDiningServiceInputLimitsUseCharacters(t *testing.T) {
 	}
 }
 
+// TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders 验证开台只允许堂食或打包，且楼面状态会随进行中订单变化。
 func TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders(t *testing.T) {
 	s, _, repo := newTestService(t)
 	area, err := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "main", Name: "大厅"})
@@ -266,6 +282,7 @@ func TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders(t *testing.T) 
 	}
 }
 
+// TestDiningAuthorizationSelectedStoreAndRevocation 验证未选门店、跨门店或权限被收回时拒绝访问堂食接口。
 func TestDiningAuthorizationSelectedStoreAndRevocation(t *testing.T) {
 	s, a, _ := newTestService(t)
 	if _, e := s.ListAreas(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1"}, "store-1"); gerror.Code(e).Code() != consts.CodeForbidden.Code() {

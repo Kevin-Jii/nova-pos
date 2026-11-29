@@ -31,12 +31,15 @@ const stats = computed(() => ({
 onMounted(() => { timer = window.setInterval(() => { now.value = Date.now() }, 1000) })
 onUnmounted(() => window.clearInterval(timer))
 
+/** 按 ID 查找就餐区域。 */
 function areaOf(id: string) {
   return cashier.areas.find((area) => area.id === id)
 }
+/** 返回就餐区域的显示名称。 */
 function areaNameOf(id: string) {
   return areaOf(id)?.name || '未分区'
 }
+/** 返回桌台或区域的类型标签。 */
 function areaKind(id: string) {
   const area = areaOf(id)
   const code = (area?.code || '').toLowerCase()
@@ -46,12 +49,15 @@ function areaKind(id: string) {
   if (code === 'pack' || name === '打包') return 'pack'
   return ''
 }
+/** 返回状态对应的中文标签。 */
 function statusLabel(status: string) {
   return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', disabled: '已停用' }[status] || status
 }
+/** 返回就餐服务方式的中文标签。 */
 function modeLabel(mode?: string) {
   return mode === 'takeaway' ? '打包' : '堂食'
 }
+/** 计算桌台已开台时长。 */
 function elapsed(openedAt?: string) {
   const start = Date.parse(openedAt || '')
   if (!Number.isFinite(start)) return '00:00'
@@ -59,17 +65,21 @@ function elapsed(openedAt?: string) {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   const rest = seconds % 60
+  /** 把数字补齐为固定位数。 */
   const pad = (value: number) => String(value).padStart(2, '0')
   return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(rest)}` : `${pad(minutes)}:${pad(rest)}`
 }
+/** 把以分为单位的金额格式化为展示文本。 */
 function money(cents?: number) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`
 }
+/** 解析并校验就餐人数。 */
 function parseGuests(value: string) {
   if (!/^\d+$/.test(value.trim())) return null
   const count = Number(value)
   return count >= 1 && count <= 65535 ? count : null
 }
+/** 打开桌台开台确认。 */
 function askOpen(table: DiningTableDTO) {
   if (table.floorStatus !== 'idle' || !cashier.canOpenTable) return
   openTarget.value = table
@@ -78,6 +88,7 @@ function askOpen(table: DiningTableDTO) {
   note.value = ''
   formError.value = ''
 }
+/** 提交桌台开台。 */
 async function submitOpen() {
   if (!openTarget.value) return
   const count = parseGuests(guests.value)
@@ -89,10 +100,12 @@ async function submitOpen() {
   const ok = await cashier.openTable(openTarget.value.id, serviceMode.value, count, note.value)
   if (ok) openTarget.value = null
 }
+/** 提交桌台关台。 */
 async function submitClose(table: DiningTableDTO) {
   if (!table.openSession) return
   await cashier.closeTable(table.openSession.id)
 }
+/** 进入指定桌台点单。 */
 function enterTable(table: DiningTableDTO) {
   if (cashier.loading || table.floorStatus === 'disabled') return
   if (table.floorStatus === 'idle') {

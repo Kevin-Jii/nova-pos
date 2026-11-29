@@ -24,8 +24,10 @@ const noneDepartment = '__none__'
 const form = reactive({ username: '', displayName: '', phone: '', password: '', roleIds: [] as string[], storeIds: [] as string[], departmentId: noneDepartment })
 const { can } = usePermission()
 const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize)))
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 let listGeneration = 0
+/** 加载当前页面所需的列表或详情数据。 */
 async function load(target = page.value.page) {
   if (props.tenantReady !== true || props.tenantDisabled) {
     page.value = { items: [], page: 1, pageSize: page.value.pageSize, total: 0 }
@@ -38,6 +40,7 @@ async function load(target = page.value.page) {
   catch (cause) { if (generation === listGeneration) error.value = messageOf(cause) }
   finally { if (generation === listGeneration) listLoading.value = false }
 }
+/** 加载角色和门店等下拉选项。 */
 async function loadOptions() {
   if (props.tenantReady !== true || props.tenantDisabled) { roles.value = []; stores.value = []; departments.value = []; return }
   optionsLoading.value = true
@@ -51,7 +54,9 @@ async function loadOptions() {
   } catch (cause) { error.value = messageOf(cause) }
   finally { optionsLoading.value = false }
 }
+/** 保存当前用户管理表单。 */
 async function save(operation: () => Promise<void>) { saving.value = true; error.value = ''; try { await operation() } catch (cause) { error.value = messageOf(cause) } finally { saving.value = false } }
+/** 把部门树展平为一维列表。 */
 function flattenDepartments(items: AdminDepartmentDTO[], depth = 0): Array<AdminDepartmentDTO & { depth: number }> {
   const rows: Array<AdminDepartmentDTO & { depth: number }> = []
   for (const item of items) {
@@ -61,15 +66,25 @@ function flattenDepartments(items: AdminDepartmentDTO[], depth = 0): Array<Admin
   return rows
 }
 const departmentOptions = computed(() => flattenDepartments(departments.value))
+/** 返回部门的显示名称。 */
 function departmentLabel(user: AdminUserDTO) { return user.departmentName || '未分配' }
+/** 返回用户当前所属部门 ID。 */
 function assignedDepartmentId(user?: AdminUserDTO | null) { return user?.departmentId || noneDepartment }
+/** 返回表单中选中的部门 ID。 */
 function formDepartmentId() { return form.departmentId === noneDepartment ? '' : form.departmentId }
+/** 重置表单到空白或默认状态。 */
 function resetForm() { form.username = ''; form.displayName = ''; form.phone = ''; form.password = ''; form.roleIds = []; form.storeIds = []; form.departmentId = noneDepartment }
+/** 关闭当前对话框。 */
 function closeDialog() { form.password = ''; dialog.value = null }
+/** 打开新建用户对话框。 */
 function createUser() { resetForm(); selected.value = null; dialog.value = 'create' }
+/** 打开编辑用户对话框。 */
 async function editUser(user: AdminUserDTO) { error.value = ''; try { selected.value = await desktop.getAdminUser(user.id); form.displayName = selected.value.displayName; form.phone = selected.value.phone ?? ''; form.roleIds = selected.value.roles.map(v => v.id); form.storeIds = selected.value.stores.map(v => v.id); form.departmentId = assignedDepartmentId(selected.value); form.password = ''; dialog.value = 'edit' } catch (cause) { error.value = messageOf(cause) } }
+/** 打开重置用户密码对话框。 */
 function passwordUser(user: AdminUserDTO) { selected.value = user; form.password = ''; dialog.value = 'password' }
+/** 提交新建表单。 */
 async function saveCreate() { if (!can('user.create')) return; notice.value = ''; await save(async () => { try { await desktop.createAdminUser({ username: form.username.trim(), displayName: form.displayName.trim(), phone: form.phone.trim(), password: form.password, roleIds: can('user.role.assign') ? form.roleIds : [], storeIds: can('user.store.assign') ? form.storeIds : [], departmentId: can('department.read') ? formDepartmentId() : '' }); closeDialog(); await load(1); notice.value = '员工创建成功' } finally { form.password = '' } }) }
+/** 保存角色或用户的基础资料。 */
 async function saveProfile() {
   if (!selected.value || !can('user.update')) return
   const targetID = selected.value.id
@@ -93,6 +108,7 @@ async function saveProfile() {
     notice.value = '员工资料已更新。多个角色的权限会合并生效。'
   })
 }
+/** 保存用户的角色分配。 */
 async function saveRoles() {
   if (!selected.value || !can('user.role.assign')) return
   const targetID = selected.value.id
@@ -108,6 +124,7 @@ async function saveRoles() {
     notice.value = '角色分配已更新。多个角色的权限会合并生效。'
   })
 }
+/** 保存用户的门店分配。 */
 async function saveStores() {
   if (!selected.value || !can('user.store.assign')) return
   const targetID = selected.value.id
@@ -123,7 +140,9 @@ async function saveStores() {
     notice.value = '门店分配已更新'
   })
 }
+/** 提交重置用户密码。 */
 async function savePassword() { if (!selected.value || !can('user.password.reset')) return; const targetID = selected.value.id; notice.value = ''; await save(async () => { try { await desktop.resetAdminUserPassword(targetID, form.password); closeDialog(); if (targetID === props.currentUserId) { emit('session-invalidated'); return } notice.value = '密码已重置，原会话已失效' } finally { form.password = '' } }) }
+/** 切换当前记录的启用或停用状态。 */
 async function toggleStatus(user: AdminUserDTO) { if (!can('user.disable')) return; if (user.id === props.currentUserId && user.status === 1) { error.value = '不能停用当前登录账号。'; return } const next = user.status === 1 ? 2 : 1; notice.value = ''; await save(async () => { await desktop.setAdminUserStatus(user.id, next); await load(); notice.value = next === 1 ? '账号已启用' : '账号已停用' }) }
 let timer = 0
 watch(keyword, () => { window.clearTimeout(timer); timer = window.setTimeout(() => load(1), 350) })

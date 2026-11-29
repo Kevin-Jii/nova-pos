@@ -25,6 +25,7 @@ type departmentRepositoryStub struct {
 	failNextCode  error
 }
 
+// newDepartmentRepositoryStub 测试辅助：构造部门管理的内存仓储桩。
 func newDepartmentRepositoryStub(items ...model.ManagedDepartment) *departmentRepositoryStub {
 	repo := &departmentRepositoryStub{items: map[string]model.ManagedDepartment{}, users: map[string]string{}, nextCode: "DEP0001"}
 	for _, item := range items {
@@ -36,6 +37,7 @@ func newDepartmentRepositoryStub(items ...model.ManagedDepartment) *departmentRe
 	return repo
 }
 
+// ListDepartments 测试仓储：返回内存中的部门列表。
 func (s *departmentRepositoryStub) ListDepartments(_ context.Context, _ string) ([]model.ManagedDepartment, error) {
 	out := make([]model.ManagedDepartment, 0, len(s.items))
 	for _, item := range s.items {
@@ -44,6 +46,7 @@ func (s *departmentRepositoryStub) ListDepartments(_ context.Context, _ string) 
 	return out, nil
 }
 
+// GetDepartment 测试仓储：按 ID 从内存中查询部门。
 func (s *departmentRepositoryStub) GetDepartment(_ context.Context, _, departmentID string) (*model.ManagedDepartment, error) {
 	item, ok := s.items[departmentID]
 	if !ok {
@@ -53,6 +56,7 @@ func (s *departmentRepositoryStub) GetDepartment(_ context.Context, _, departmen
 	return &copy, nil
 }
 
+// CreateDepartment 测试仓储：把部门保存到内存并可分配编码。
 func (s *departmentRepositoryStub) CreateDepartment(_ context.Context, _ ManagementActor, value model.ManagedDepartment, requestID string) (*model.ManagedDepartment, error) {
 	s.createCalls++
 	s.lastRequestID = requestID
@@ -71,6 +75,7 @@ func (s *departmentRepositoryStub) CreateDepartment(_ context.Context, _ Managem
 	return &copy, nil
 }
 
+// UpdateDepartment 测试仓储：更新内存中的部门记录。
 func (s *departmentRepositoryStub) UpdateDepartment(_ context.Context, _ ManagementActor, _, departmentID string, value model.ManagedDepartment, requestID string) (*model.ManagedDepartment, error) {
 	s.updateCalls++
 	s.lastRequestID = requestID
@@ -84,6 +89,7 @@ func (s *departmentRepositoryStub) UpdateDepartment(_ context.Context, _ Managem
 	return &copy, nil
 }
 
+// SetDepartmentStatus 测试仓储：更新内存中部门的启用状态。
 func (s *departmentRepositoryStub) SetDepartmentStatus(_ context.Context, _ ManagementActor, _, departmentID string, status uint, requestID string) (*model.ManagedDepartment, error) {
 	s.statusCalls++
 	s.lastRequestID = requestID
@@ -97,6 +103,7 @@ func (s *departmentRepositoryStub) SetDepartmentStatus(_ context.Context, _ Mana
 	return &copy, nil
 }
 
+// DeleteDepartment 测试仓储：从内存中删除指定部门。
 func (s *departmentRepositoryStub) DeleteDepartment(_ context.Context, _ ManagementActor, _, departmentID, requestID string) error {
 	s.deleteCalls++
 	s.lastRequestID = requestID
@@ -104,6 +111,7 @@ func (s *departmentRepositoryStub) DeleteDepartment(_ context.Context, _ Managem
 	return nil
 }
 
+// NextDepartmentCode 测试仓储：返回下一个部门编码。
 func (s *departmentRepositoryStub) NextDepartmentCode(context.Context, string) (string, error) {
 	if s.failNextCode != nil {
 		return "", s.failNextCode
@@ -111,6 +119,7 @@ func (s *departmentRepositoryStub) NextDepartmentCode(context.Context, string) (
 	return s.nextCode, nil
 }
 
+// CountDepartmentChildren 测试仓储：统计内存中指定部门的子部门数量。
 func (s *departmentRepositoryStub) CountDepartmentChildren(_ context.Context, _, departmentID string) (int, error) {
 	n := 0
 	for _, item := range s.items {
@@ -121,6 +130,7 @@ func (s *departmentRepositoryStub) CountDepartmentChildren(_ context.Context, _,
 	return n, nil
 }
 
+// CountEnabledDepartmentChildren 测试仓储：统计内存中指定部门下仍启用的子部门数量。
 func (s *departmentRepositoryStub) CountEnabledDepartmentChildren(_ context.Context, _, departmentID string) (int, error) {
 	n := 0
 	for _, item := range s.items {
@@ -131,6 +141,7 @@ func (s *departmentRepositoryStub) CountEnabledDepartmentChildren(_ context.Cont
 	return n, nil
 }
 
+// CountDepartmentUsers 测试仓储：统计归属指定部门的用户数量。
 func (s *departmentRepositoryStub) CountDepartmentUsers(_ context.Context, _, departmentID string) (int, error) {
 	n := 0
 	for _, assigned := range s.users {
@@ -146,10 +157,12 @@ type departmentAuthStub struct {
 	err  error
 }
 
+// GetAuthorization 测试用授权：返回预设的授权结果。
 func (s departmentAuthStub) GetAuthorization(context.Context, string, string) (Authorization, error) {
 	return s.auth, s.err
 }
 
+// departmentService 测试辅助：构造带权限的部门管理服务。
 func departmentService(t *testing.T, repo DepartmentManagementRepository, perms ...string) *DepartmentManagementService {
 	t.Helper()
 	service, err := NewDepartmentManagementService(repo, departmentAuthStub{auth: Authorization{DataScope: DataScopeTenant, Permissions: perms}})
@@ -160,6 +173,7 @@ func departmentService(t *testing.T, repo DepartmentManagementRepository, perms 
 	return service
 }
 
+// TestDepartmentManagementRequiresTenantScopeAndPermission 验证部门管理需要租户范围和相应权限。
 func TestDepartmentManagementRequiresTenantScopeAndPermission(t *testing.T) {
 	repo := newDepartmentRepositoryStub()
 	service, err := NewDepartmentManagementService(repo, departmentAuthStub{auth: Authorization{DataScope: DataScopeAssignedStores, Permissions: []string{PermissionDepartmentRead}}})
@@ -178,6 +192,7 @@ func TestDepartmentManagementRequiresTenantScopeAndPermission(t *testing.T) {
 	}
 }
 
+// TestDepartmentManagementPlatformActorBypassesTenantPermissions 验证平台管理员无需租户部门权限即可管理部门。
 func TestDepartmentManagementPlatformActorBypassesTenantPermissions(t *testing.T) {
 	repo := newDepartmentRepositoryStub(model.ManagedDepartment{ID: "01JDEPTA000000000000000001", Name: "前厅", Code: "DEP0001", Status: 1})
 	service, err := NewDepartmentManagementService(repo, departmentAuthStub{auth: Authorization{DataScope: DataScopeSelf}})
@@ -193,6 +208,7 @@ func TestDepartmentManagementPlatformActorBypassesTenantPermissions(t *testing.T
 	}
 }
 
+// TestCreateDepartmentRejectsBlankNameAndDisabledParent 验证名称为空或上级已停用时拒绝创建部门。
 func TestCreateDepartmentRejectsBlankNameAndDisabledParent(t *testing.T) {
 	parent := model.ManagedDepartment{ID: "01JDEPTA000000000000000001", Name: "已停用", Code: "DEP0001", Status: DepartmentStatusDisabled}
 	service := departmentService(t, newDepartmentRepositoryStub(parent), PermissionDepartmentCreate)
@@ -205,6 +221,7 @@ func TestCreateDepartmentRejectsBlankNameAndDisabledParent(t *testing.T) {
 	}
 }
 
+// TestCreateDepartmentGeneratesCodeAndBuildsTree 验证创建部门会生成编码，并且列表会组装成树。
 func TestCreateDepartmentGeneratesCodeAndBuildsTree(t *testing.T) {
 	repo := newDepartmentRepositoryStub()
 	service := departmentService(t, repo, PermissionDepartmentCreate, PermissionDepartmentRead)
@@ -230,6 +247,7 @@ func TestCreateDepartmentGeneratesCodeAndBuildsTree(t *testing.T) {
 	}
 }
 
+// TestUpdateDepartmentRejectsSelfParentAndCycles 验证不能把部门的上级设为自己或形成循环。
 func TestUpdateDepartmentRejectsSelfParentAndCycles(t *testing.T) {
 	root := model.ManagedDepartment{ID: "01JDEPTA000000000000000001", Name: "总部", Code: "DEP0001", Status: 1}
 	child := model.ManagedDepartment{ID: "01JDEPTA000000000000000002", ParentID: root.ID, Name: "门店", Code: "DEP0002", Status: 1}
@@ -243,6 +261,7 @@ func TestUpdateDepartmentRejectsSelfParentAndCycles(t *testing.T) {
 	}
 }
 
+// TestDisableDepartmentRejectsEnabledChildren 验证仍有启用中的子部门时拒绝停用部门。
 func TestDisableDepartmentRejectsEnabledChildren(t *testing.T) {
 	root := model.ManagedDepartment{ID: "01JDEPTA000000000000000001", Name: "总部", Code: "DEP0001", Status: 1}
 	child := model.ManagedDepartment{ID: "01JDEPTA000000000000000002", ParentID: root.ID, Name: "门店", Code: "DEP0002", Status: 1}
@@ -263,6 +282,7 @@ func TestDisableDepartmentRejectsEnabledChildren(t *testing.T) {
 	}
 }
 
+// TestDeleteDepartmentRejectsChildrenAndAssignedUsers 验证仍有子部门或在职人员时拒绝删除部门。
 func TestDeleteDepartmentRejectsChildrenAndAssignedUsers(t *testing.T) {
 	root := model.ManagedDepartment{ID: "01JDEPTA000000000000000001", Name: "总部", Code: "DEP0001", Status: 1}
 	child := model.ManagedDepartment{ID: "01JDEPTA000000000000000002", ParentID: root.ID, Name: "门店", Code: "DEP0002", Status: 0}
@@ -287,6 +307,7 @@ func TestDeleteDepartmentRejectsChildrenAndAssignedUsers(t *testing.T) {
 	}
 }
 
+// TestDepartmentWouldCycle 验证部门循环检测方法能识别直接和间接循环。
 func TestDepartmentWouldCycle(t *testing.T) {
 	items := []model.ManagedDepartment{
 		{ID: "a"},

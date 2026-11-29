@@ -12,6 +12,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 )
 
+// TestListAndUpdateCatalogRequiresWriteAndRead 验证列出目录只需读权限，而更新分类等操作必须具备写权限。
 func TestListAndUpdateCatalogRequiresWriteAndRead(t *testing.T) {
 	readService, repository, _ := newAuthorizedService(t, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -39,6 +40,7 @@ func TestListAndUpdateCatalogRequiresWriteAndRead(t *testing.T) {
 	}
 }
 
+// TestDisableSKUConflictsWhenRequiredByCombo 验证当 SKU 仍被套餐选项必需引用时，停用会返回冲突。
 func TestDisableSKUConflictsWhenRequiredByCombo(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -58,6 +60,7 @@ func TestDisableSKUConflictsWhenRequiredByCombo(t *testing.T) {
 	}
 }
 
+// TestSetStoreSKUAvailabilityOverlaysLatestPublishedMenu 验证设置门店 SKU 可售后，会覆盖到最新已发布菜单快照。
 func TestSetStoreSKUAvailabilityOverlaysLatestPublishedMenu(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionRead, PermissionWrite)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -115,6 +118,7 @@ func TestSetStoreSKUAvailabilityOverlaysLatestPublishedMenu(t *testing.T) {
 	}
 }
 
+// TestLatestPublishedMenuDoesNotIncludeDraftOnlyItems 验证最新已发布菜单不包含仅存在于草稿中的商品。
 func TestLatestPublishedMenuDoesNotIncludeDraftOnlyItems(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -143,6 +147,7 @@ func TestLatestPublishedMenuDoesNotIncludeDraftOnlyItems(t *testing.T) {
 	}
 }
 
+// TestDisableComboConflictsWhenProductStillActive 验证套餐对应商品仍启用时，停用套餐会返回冲突。
 func TestDisableComboConflictsWhenProductStillActive(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}

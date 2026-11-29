@@ -18,6 +18,7 @@ import (
 
 const storeSelectSQL = "SELECT id,code,name,timezone,TIME_FORMAT(business_day_cutoff,'%H:%i:%s') AS businessDayCutoff,status FROM stores"
 
+// TenantCodeExists 判断指定餐厅编码是否已被占用。
 func (r *MySQLRepository) TenantCodeExists(ctx context.Context, code string) (bool, error) {
 	var row struct {
 		ID string
@@ -32,6 +33,7 @@ func (r *MySQLRepository) TenantCodeExists(ctx context.Context, code string) (bo
 	return row.ID != "", nil
 }
 
+// CreatePlatformTenant 在事务中创建租户及其默认角色、菜单授权，并记平台审计。
 func (r *MySQLRepository) CreatePlatformTenant(ctx context.Context, platformAdminID, requestID string, tenant model.ManagedTenant, superAdminRoleID, storeAdminRoleID, cashierRoleID string, store *model.ManagedStore) (out *model.ManagedTenant, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		if _, err := tx.Ctx(ctx).Exec(
@@ -103,6 +105,7 @@ func (r *MySQLRepository) CreatePlatformTenant(ctx context.Context, platformAdmi
 	return r.GetManagedTenant(ctx, tenant.ID)
 }
 
+// UpdatePlatformTenant 锁定租户后更新名称等信息，并记平台审计。
 func (r *MySQLRepository) UpdatePlatformTenant(ctx context.Context, platformAdminID, tenantID, name, requestID string) (out *model.ManagedTenant, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockPlatformTenant(ctx, tx, tenantID)
@@ -120,6 +123,7 @@ func (r *MySQLRepository) UpdatePlatformTenant(ctx context.Context, platformAdmi
 	return r.GetManagedTenant(ctx, tenantID)
 }
 
+// SetPlatformTenantStatus 锁定租户后更新启用状态，并记平台审计。
 func (r *MySQLRepository) SetPlatformTenantStatus(ctx context.Context, platformAdminID, tenantID string, status uint, requestID string) (out *model.ManagedTenant, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockPlatformTenant(ctx, tx, tenantID)
@@ -137,6 +141,7 @@ func (r *MySQLRepository) SetPlatformTenantStatus(ctx context.Context, platformA
 	return r.GetManagedTenant(ctx, tenantID)
 }
 
+// ListPlatformStores 列出指定租户下的全部门店。
 func (r *MySQLRepository) ListPlatformStores(ctx context.Context, tenantID string) (out []model.ManagedStore, err error) {
 	err = g.DB().GetScan(ctx, &out, storeSelectSQL+" WHERE tenant_id=? ORDER BY name,id", tenantID)
 	if err != nil {
@@ -148,6 +153,7 @@ func (r *MySQLRepository) ListPlatformStores(ctx context.Context, tenantID strin
 	return out, nil
 }
 
+// CreatePlatformStore 在事务中创建门店并初始化默认钱箱，并记平台审计。
 func (r *MySQLRepository) CreatePlatformStore(ctx context.Context, platformAdminID, tenantID, requestID string, store model.ManagedStore) (out *model.ManagedStore, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		if err := insertPlatformStore(ctx, tx, tenantID, store); err != nil {
@@ -164,6 +170,7 @@ func (r *MySQLRepository) CreatePlatformStore(ctx context.Context, platformAdmin
 	return getPlatformStore(ctx, tenantID, store.ID)
 }
 
+// UpdatePlatformStore 锁定门店后更新名称和营业日切时间，并记平台审计。
 func (r *MySQLRepository) UpdatePlatformStore(ctx context.Context, platformAdminID, tenantID, storeID string, store model.ManagedStore, requestID string) (out *model.ManagedStore, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockPlatformStore(ctx, tx, tenantID, storeID)
@@ -184,6 +191,7 @@ func (r *MySQLRepository) UpdatePlatformStore(ctx context.Context, platformAdmin
 	return getPlatformStore(ctx, tenantID, storeID)
 }
 
+// SetPlatformStoreStatus 锁定门店后更新启用状态，并记平台审计。
 func (r *MySQLRepository) SetPlatformStoreStatus(ctx context.Context, platformAdminID, tenantID, storeID string, status uint, requestID string) (out *model.ManagedStore, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockPlatformStore(ctx, tx, tenantID, storeID)
@@ -206,6 +214,7 @@ func (r *MySQLRepository) SetPlatformStoreStatus(ctx context.Context, platformAd
 	return getPlatformStore(ctx, tenantID, storeID)
 }
 
+// insertPlatformStore 插入一条平台门店记录。
 func insertPlatformStore(ctx context.Context, tx gdb.TX, tenantID string, store model.ManagedStore) error {
 	_, err := tx.Ctx(ctx).Exec(
 		"INSERT INTO stores (id,tenant_id,code,name,timezone,business_day_cutoff,status) VALUES (?,?,?,?,?,?,?)",
@@ -214,6 +223,7 @@ func insertPlatformStore(ctx context.Context, tx gdb.TX, tenantID string, store 
 	return managementWriteError(err, "创建餐厅门店")
 }
 
+// insertDefaultCashDrawer 为新门店插入默认钱箱。
 func insertDefaultCashDrawer(ctx context.Context, tx gdb.TX, tenantID string, store model.ManagedStore) error {
 	_, err := tx.Ctx(ctx).Exec(
 		"INSERT INTO cash_drawers (id,tenant_id,store_id,code,name,device_id,is_default,status) VALUES (?,?,?,?,?,?,1,1)",
@@ -222,6 +232,7 @@ func insertDefaultCashDrawer(ctx context.Context, tx gdb.TX, tenantID string, st
 	return managementWriteError(err, "创建默认钱箱")
 }
 
+// getPlatformStore 按租户和门店 ID 查询门店，不存在时返回空。
 func getPlatformStore(ctx context.Context, tenantID, storeID string) (*model.ManagedStore, error) {
 	var store model.ManagedStore
 	err := g.DB().GetScan(ctx, &store, storeSelectSQL+" WHERE tenant_id=? AND id=?", tenantID, storeID)
@@ -234,6 +245,7 @@ func getPlatformStore(ctx context.Context, tenantID, storeID string) (*model.Man
 	return &store, nil
 }
 
+// lockPlatformTenant 在事务中锁定并查询指定租户。
 func lockPlatformTenant(ctx context.Context, tx gdb.TX, tenantID string) (map[string]any, error) {
 	var row struct {
 		Code, Name string
@@ -252,6 +264,7 @@ func lockPlatformTenant(ctx context.Context, tx gdb.TX, tenantID string) (map[st
 	return map[string]any{"code": row.Code, "name": row.Name, "status": row.Status}, nil
 }
 
+// lockPlatformStore 在事务中锁定并查询指定门店。
 func lockPlatformStore(ctx context.Context, tx gdb.TX, tenantID, storeID string) (map[string]any, error) {
 	var row model.ManagedStore
 	err := tx.Ctx(ctx).GetScan(&row, storeSelectSQL+" WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, storeID)
@@ -267,6 +280,7 @@ func lockPlatformStore(ctx context.Context, tx gdb.TX, tenantID, storeID string)
 	return storeAuditData(row), nil
 }
 
+// storeAuditData 构造门店审计所需的变更数据。
 func storeAuditData(store model.ManagedStore) map[string]any {
 	return map[string]any{
 		"id": store.ID, "code": store.Code, "name": store.Name,
@@ -274,6 +288,7 @@ func storeAuditData(store model.ManagedStore) map[string]any {
 	}
 }
 
+// insertPlatformAudit 写入平台管理审计事件。
 func insertPlatformAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenantID, action, resourceType, resourceID, requestID string, before, after any) error {
 	details, err := json.Marshal(map[string]any{"before": before, "after": after})
 	if err != nil {
@@ -286,6 +301,7 @@ func insertPlatformAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenant
 	return managementWriteError(err, "写入平台审计记录")
 }
 
+// permissionCodeArgs 把权限编码列表转换为 SQL 查询参数。
 func permissionCodeArgs(tenantID, roleID string, codes []string) (string, []any) {
 	placeholders := make([]string, len(codes))
 	args := make([]any, 0, 2+len(codes))
@@ -297,6 +313,7 @@ func permissionCodeArgs(tenantID, roleID string, codes []string) (string, []any)
 	return strings.Join(placeholders, ","), args
 }
 
+// insertRoleMenusFromPermissions 按权限编码为角色写入对应的菜单绑定。
 func insertRoleMenusFromPermissions(ctx context.Context, tx gdb.TX, tenantID, roleID string) error {
 	if _, err := tx.Ctx(ctx).Exec(`
 		INSERT INTO role_menus (tenant_id, role_id, menu_id)

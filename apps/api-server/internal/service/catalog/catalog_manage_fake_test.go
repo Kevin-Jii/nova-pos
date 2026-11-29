@@ -11,6 +11,7 @@ import (
 )
 
 
+// ListStoreSKUOverrides 测试仓储：返回内存中指定门店的 SKU 覆盖列表。
 func (f *fakeRepository) ListStoreSKUOverrides(_ context.Context, tenantID, storeID string) ([]model.StoreSKUOverride, error) {
 	items := make([]model.StoreSKUOverride, 0)
 	for _, value := range f.storeSKUOverrides {
@@ -20,6 +21,7 @@ func (f *fakeRepository) ListStoreSKUOverrides(_ context.Context, tenantID, stor
 	}
 	return items, nil
 }
+// UpdateCategory 测试仓储：更新内存中的分类记录。
 func (f *fakeRepository) UpdateCategory(_ context.Context, value model.CatalogCategory) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.categories[key]; !ok {
@@ -28,6 +30,7 @@ func (f *fakeRepository) UpdateCategory(_ context.Context, value model.CatalogCa
 	f.categories[key] = value
 	return nil
 }
+// SetCategoryStatus 测试仓储：更新内存中分类的启用状态。
 func (f *fakeRepository) SetCategoryStatus(_ context.Context, tenantID, categoryID string, status uint8) error {
 	key := tenantID + categoryID
 	value, ok := f.categories[key]
@@ -38,6 +41,7 @@ func (f *fakeRepository) SetCategoryStatus(_ context.Context, tenantID, category
 	f.categories[key] = value
 	return nil
 }
+// ListCategories 测试仓储：按条件和关键字分页返回内存中的分类。
 func (f *fakeRepository) ListCategories(_ context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error) {
 	items := make([]model.CatalogCategory, 0)
 	for _, value := range f.categories {
@@ -54,6 +58,7 @@ func (f *fakeRepository) ListCategories(_ context.Context, tenantID string, quer
 	}
 	return paginateCategories(items, query), nil
 }
+// UpdateProduct 测试仓储：更新内存中的商品记录。
 func (f *fakeRepository) UpdateProduct(_ context.Context, value model.CatalogProduct) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.products[key]; !ok {
@@ -62,6 +67,7 @@ func (f *fakeRepository) UpdateProduct(_ context.Context, value model.CatalogPro
 	f.products[key] = value
 	return nil
 }
+// SetProductStatus 测试仓储：更新内存中商品的启用状态。
 func (f *fakeRepository) SetProductStatus(_ context.Context, tenantID, productID string, status uint8) error {
 	key := tenantID + productID
 	value, ok := f.products[key]
@@ -73,6 +79,7 @@ func (f *fakeRepository) SetProductStatus(_ context.Context, tenantID, productID
 	return nil
 }
 
+// CountOrderItemsBySKUs 测试仓储：统计内存中指定 SKU 被订单引用的次数。
 func (f *fakeRepository) CountOrderItemsBySKUs(_ context.Context, tenantID string, skuIDs []string) (int, error) {
 	total := 0
 	for _, skuID := range skuIDs {
@@ -80,6 +87,7 @@ func (f *fakeRepository) CountOrderItemsBySKUs(_ context.Context, tenantID strin
 	}
 	return total, nil
 }
+// DeleteProduct 测试仓储：从内存中删除商品及其关联数据。
 func (f *fakeRepository) DeleteProduct(_ context.Context, tenantID, productID string) error {
 	key := tenantID + productID
 	if _, ok := f.products[key]; !ok {
@@ -98,6 +106,7 @@ func (f *fakeRepository) DeleteProduct(_ context.Context, tenantID, productID st
 	}
 	return nil
 }
+// ListProducts 测试仓储：按条件和关键字分页返回内存中的商品。
 func (f *fakeRepository) ListProducts(_ context.Context, tenantID, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error) {
 	items := make([]model.CatalogProductListItem, 0)
 	for _, product := range f.products {
@@ -118,6 +127,7 @@ func (f *fakeRepository) ListProducts(_ context.Context, tenantID, storeID strin
 	}
 	return paginateProducts(items, query), nil
 }
+// GetProductDetail 测试仓储：返回内存中商品的完整管理详情。
 func (f *fakeRepository) GetProductDetail(_ context.Context, tenantID, storeID, productID string) (*model.CatalogProductDetail, error) {
 	product, ok := f.products[tenantID+productID]
 	if !ok {
@@ -155,6 +165,7 @@ func (f *fakeRepository) GetProductDetail(_ context.Context, tenantID, storeID, 
 	}
 	return detail, nil
 }
+// UpdateSKU 测试仓储：更新内存中的 SKU 记录。
 func (f *fakeRepository) UpdateSKU(_ context.Context, value model.CatalogSKU) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.skus[key]; !ok {
@@ -163,6 +174,7 @@ func (f *fakeRepository) UpdateSKU(_ context.Context, value model.CatalogSKU) er
 	f.skus[key] = value
 	return nil
 }
+// SetSKUStatus 测试仓储：更新内存中 SKU 的启用状态。
 func (f *fakeRepository) SetSKUStatus(_ context.Context, tenantID, skuID string, status uint8) error {
 	key := tenantID + skuID
 	value, ok := f.skus[key]
@@ -173,6 +185,7 @@ func (f *fakeRepository) SetSKUStatus(_ context.Context, tenantID, skuID string,
 	f.skus[key] = value
 	return nil
 }
+// UpdateSpecGroup 测试仓储：更新内存中的规格组记录。
 func (f *fakeRepository) UpdateSpecGroup(_ context.Context, value model.CatalogSpecGroup) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.specGroups[key]; !ok {
@@ -181,6 +194,7 @@ func (f *fakeRepository) UpdateSpecGroup(_ context.Context, value model.CatalogS
 	f.specGroups[key] = value
 	return nil
 }
+// SetSpecGroupStatus 测试仓储：更新内存中规格组的启用状态。
 func (f *fakeRepository) SetSpecGroupStatus(_ context.Context, tenantID, groupID string, status uint8) error {
 	key := tenantID + groupID
 	value, ok := f.specGroups[key]
@@ -191,6 +205,7 @@ func (f *fakeRepository) SetSpecGroupStatus(_ context.Context, tenantID, groupID
 	f.specGroups[key] = value
 	return nil
 }
+// ListSpecGroups 测试仓储：按条件和关键字分页返回内存中的规格组。
 func (f *fakeRepository) ListSpecGroups(_ context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogSpecGroupPage, error) {
 	items := make([]model.CatalogSpecGroupDetail, 0)
 	for _, group := range f.specGroups {
@@ -213,6 +228,7 @@ func (f *fakeRepository) ListSpecGroups(_ context.Context, tenantID string, quer
 	}
 	return paginateSpecGroups(items, query), nil
 }
+// UpdateSpecValue 测试仓储：更新内存中的规格值记录。
 func (f *fakeRepository) UpdateSpecValue(_ context.Context, value model.CatalogSpecValue) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.specValues[key]; !ok {
@@ -221,6 +237,7 @@ func (f *fakeRepository) UpdateSpecValue(_ context.Context, value model.CatalogS
 	f.specValues[key] = value
 	return nil
 }
+// SetSpecValueStatus 测试仓储：更新内存中规格值的启用状态。
 func (f *fakeRepository) SetSpecValueStatus(_ context.Context, tenantID, valueID string, status uint8) error {
 	key := tenantID + valueID
 	value, ok := f.specValues[key]
@@ -231,6 +248,7 @@ func (f *fakeRepository) SetSpecValueStatus(_ context.Context, tenantID, valueID
 	f.specValues[key] = value
 	return nil
 }
+// UpdateModifierGroup 测试仓储：更新内存中的加料分组记录。
 func (f *fakeRepository) UpdateModifierGroup(_ context.Context, value model.CatalogModifierGroup) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.modifierGroups[key]; !ok {
@@ -239,6 +257,7 @@ func (f *fakeRepository) UpdateModifierGroup(_ context.Context, value model.Cata
 	f.modifierGroups[key] = value
 	return nil
 }
+// SetModifierGroupStatus 测试仓储：更新内存中加料分组的启用状态。
 func (f *fakeRepository) SetModifierGroupStatus(_ context.Context, tenantID, groupID string, status uint8) error {
 	key := tenantID + groupID
 	value, ok := f.modifierGroups[key]
@@ -249,6 +268,7 @@ func (f *fakeRepository) SetModifierGroupStatus(_ context.Context, tenantID, gro
 	f.modifierGroups[key] = value
 	return nil
 }
+// ListModifierGroups 测试仓储：按条件和关键字分页返回内存中的加料分组。
 func (f *fakeRepository) ListModifierGroups(_ context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogModifierGroupPage, error) {
 	items := make([]model.CatalogModifierGroupDetail, 0)
 	for _, group := range f.modifierGroups {
@@ -271,6 +291,7 @@ func (f *fakeRepository) ListModifierGroups(_ context.Context, tenantID string, 
 	}
 	return paginateModifierGroups(items, query), nil
 }
+// UpdateModifier 测试仓储：更新内存中的加料项记录。
 func (f *fakeRepository) UpdateModifier(_ context.Context, value model.CatalogModifier) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.modifiers[key]; !ok {
@@ -279,6 +300,7 @@ func (f *fakeRepository) UpdateModifier(_ context.Context, value model.CatalogMo
 	f.modifiers[key] = value
 	return nil
 }
+// SetModifierStatus 测试仓储：更新内存中加料项的启用状态。
 func (f *fakeRepository) SetModifierStatus(_ context.Context, tenantID, modifierID string, status uint8) error {
 	key := tenantID + modifierID
 	value, ok := f.modifiers[key]
@@ -289,6 +311,7 @@ func (f *fakeRepository) SetModifierStatus(_ context.Context, tenantID, modifier
 	f.modifiers[key] = value
 	return nil
 }
+// UpdateCombo 测试仓储：更新内存中的套餐记录。
 func (f *fakeRepository) UpdateCombo(_ context.Context, value model.CatalogCombo) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.combos[key]; !ok {
@@ -297,6 +320,7 @@ func (f *fakeRepository) UpdateCombo(_ context.Context, value model.CatalogCombo
 	f.combos[key] = value
 	return nil
 }
+// SetComboStatus 测试仓储：更新内存中套餐的启用状态。
 func (f *fakeRepository) SetComboStatus(_ context.Context, tenantID, comboID string, status uint8) error {
 	key := tenantID + comboID
 	value, ok := f.combos[key]
@@ -307,6 +331,7 @@ func (f *fakeRepository) SetComboStatus(_ context.Context, tenantID, comboID str
 	f.combos[key] = value
 	return nil
 }
+// ListCombos 测试仓储：按条件和关键字分页返回内存中的套餐。
 func (f *fakeRepository) ListCombos(_ context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogComboPage, error) {
 	items := make([]model.CatalogComboDetail, 0)
 	for _, combo := range f.combos {
@@ -327,6 +352,7 @@ func (f *fakeRepository) ListCombos(_ context.Context, tenantID string, query mo
 	}
 	return paginateCombos(items, query), nil
 }
+// GetComboDetail 测试仓储：返回内存中套餐的完整管理详情。
 func (f *fakeRepository) GetComboDetail(_ context.Context, tenantID, comboID string) (*model.CatalogComboDetail, error) {
 	combo, ok := f.combos[tenantID+comboID]
 	if !ok {
@@ -347,6 +373,7 @@ func (f *fakeRepository) GetComboDetail(_ context.Context, tenantID, comboID str
 	}
 	return detail, nil
 }
+// UpdateComboGroup 测试仓储：更新内存中的套餐分组记录。
 func (f *fakeRepository) UpdateComboGroup(_ context.Context, value model.CatalogComboGroup) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.comboGroups[key]; !ok {
@@ -355,6 +382,7 @@ func (f *fakeRepository) UpdateComboGroup(_ context.Context, value model.Catalog
 	f.comboGroups[key] = value
 	return nil
 }
+// UpdateComboOption 测试仓储：更新内存中的套餐选项记录。
 func (f *fakeRepository) UpdateComboOption(_ context.Context, value model.CatalogComboOption) error {
 	key := value.TenantID + value.ID
 	if _, ok := f.comboOptions[key]; !ok {
@@ -363,6 +391,7 @@ func (f *fakeRepository) UpdateComboOption(_ context.Context, value model.Catalo
 	f.comboOptions[key] = value
 	return nil
 }
+// SetComboOptionStatus 测试仓储：更新内存中套餐选项的启用状态。
 func (f *fakeRepository) SetComboOptionStatus(_ context.Context, tenantID, optionID string, status uint8) error {
 	key := tenantID + optionID
 	value, ok := f.comboOptions[key]
@@ -373,6 +402,7 @@ func (f *fakeRepository) SetComboOptionStatus(_ context.Context, tenantID, optio
 	f.comboOptions[key] = value
 	return nil
 }
+// ListComboOptionsByGroup 测试仓储：列出指定分组下内存中的套餐选项。
 func (f *fakeRepository) ListComboOptionsByGroup(_ context.Context, tenantID, groupID string) ([]model.CatalogComboOption, error) {
 	items := make([]model.CatalogComboOption, 0)
 	for _, option := range f.comboOptions {
@@ -382,6 +412,7 @@ func (f *fakeRepository) ListComboOptionsByGroup(_ context.Context, tenantID, gr
 	}
 	return items, nil
 }
+// ListComboOptionUsagesBySKU 测试仓储：列出指定 SKU 在内存套餐选项中的引用。
 func (f *fakeRepository) ListComboOptionUsagesBySKU(_ context.Context, tenantID, skuID string) ([]ComboOptionUsage, error) {
 	items := make([]ComboOptionUsage, 0)
 	for _, option := range f.comboOptions {
@@ -395,6 +426,7 @@ func (f *fakeRepository) ListComboOptionUsagesBySKU(_ context.Context, tenantID,
 	}
 	return items, nil
 }
+// ListSKUIDsByProduct 测试仓储：列出指定商品在内存中的 SKU ID。
 func (f *fakeRepository) ListSKUIDsByProduct(_ context.Context, tenantID, productID string) ([]string, error) {
 	ids := make([]string, 0)
 	for _, sku := range f.skus {
@@ -404,6 +436,7 @@ func (f *fakeRepository) ListSKUIDsByProduct(_ context.Context, tenantID, produc
 	}
 	return ids, nil
 }
+// ListProductIDsByCategory 测试仓储：列出指定分类在内存中的商品 ID。
 func (f *fakeRepository) ListProductIDsByCategory(_ context.Context, tenantID, categoryID string) ([]string, error) {
 	ids := make([]string, 0)
 	for _, product := range f.products {
@@ -413,6 +446,7 @@ func (f *fakeRepository) ListProductIDsByCategory(_ context.Context, tenantID, c
 	}
 	return ids, nil
 }
+// GetComboByProductID 测试仓储：按商品 ID 查找内存中的套餐。
 func (f *fakeRepository) GetComboByProductID(_ context.Context, tenantID, productID string) (*model.CatalogCombo, error) {
 	for _, combo := range f.combos {
 		if combo.TenantID == tenantID && combo.ProductID == productID {
@@ -422,6 +456,7 @@ func (f *fakeRepository) GetComboByProductID(_ context.Context, tenantID, produc
 	}
 	return nil, nil
 }
+// ListPublications 测试仓储：分页返回内存中的菜单发布记录。
 func (f *fakeRepository) ListPublications(_ context.Context, tenantID, storeID string, page, pageSize int) (model.MenuPublicationPage, error) {
 	items := make([]model.MenuPublicationSummary, 0)
 	for _, publication := range f.publications {
@@ -440,6 +475,7 @@ func (f *fakeRepository) ListPublications(_ context.Context, tenantID, storeID s
 	}
 	return model.MenuPublicationPage{Items: items[start:end], Page: page, PageSize: pageSize, Total: total}, nil
 }
+// GetPublicationByVersion 测试仓储：按版本号返回内存中的已发布菜单。
 func (f *fakeRepository) GetPublicationByVersion(_ context.Context, tenantID, storeID string, version uint64) (*model.MenuPublication, error) {
 	for _, publication := range f.publications {
 		if publication.TenantID == tenantID && publication.StoreID == storeID && publication.Version == version {
@@ -449,6 +485,7 @@ func (f *fakeRepository) GetPublicationByVersion(_ context.Context, tenantID, st
 	}
 	return nil, nil
 }
+// skuViews 测试辅助：把商品下的 SKU 转换为摘要视图。
 func (f *fakeRepository) skuViews(tenantID, storeID, productID string) []model.CatalogSKUView {
 	items := make([]model.CatalogSKUView, 0)
 	for _, sku := range f.skus {
@@ -465,6 +502,7 @@ func (f *fakeRepository) skuViews(tenantID, storeID, productID string) []model.C
 	return items
 }
 
+// containsKeyword 测试辅助：判断文本是否包含关键字。
 func containsKeyword(keyword string, parts ...string) bool {
 	needle := strings.ToLower(keyword)
 	for _, part := range parts {
@@ -474,6 +512,7 @@ func containsKeyword(keyword string, parts ...string) bool {
 	}
 	return false
 }
+// productMatchesKeyword 测试辅助：判断商品或其 SKU 是否匹配关键字。
 func productMatchesKeyword(keyword string, product model.CatalogProduct, skus []model.CatalogSKUView) bool {
 	if containsKeyword(keyword, product.Name, product.Code) {
 		return true
@@ -485,6 +524,7 @@ func productMatchesKeyword(keyword string, product model.CatalogProduct, skus []
 	}
 	return false
 }
+// paginateSlice 测试辅助：按页码和页大小切分切片，并返回当前页与总条数。
 func paginateSlice[T any](items []T, page, pageSize int) ([]T, int) {
 	total := len(items)
 	start := (page - 1) * pageSize
@@ -500,22 +540,27 @@ func paginateSlice[T any](items []T, page, pageSize int) ([]T, int) {
 	}
 	return items[start:end], total
 }
+// paginateCategories 测试辅助：对分类切片进行分页。
 func paginateCategories(items []model.CatalogCategory, query model.CatalogListQuery) model.CatalogCategoryPage {
 	sliced, total := paginateSlice(items, query.Page, query.PageSize)
 	return model.CatalogCategoryPage{Items: sliced, Page: query.Page, PageSize: query.PageSize, Total: total}
 }
+// paginateProducts 测试辅助：对商品切片进行分页。
 func paginateProducts(items []model.CatalogProductListItem, query model.CatalogListQuery) model.CatalogProductPage {
 	sliced, total := paginateSlice(items, query.Page, query.PageSize)
 	return model.CatalogProductPage{Items: sliced, Page: query.Page, PageSize: query.PageSize, Total: total}
 }
+// paginateSpecGroups 测试辅助：对规格组切片进行分页。
 func paginateSpecGroups(items []model.CatalogSpecGroupDetail, query model.CatalogListQuery) model.CatalogSpecGroupPage {
 	sliced, total := paginateSlice(items, query.Page, query.PageSize)
 	return model.CatalogSpecGroupPage{Items: sliced, Page: query.Page, PageSize: query.PageSize, Total: total}
 }
+// paginateModifierGroups 测试辅助：对加料分组切片进行分页。
 func paginateModifierGroups(items []model.CatalogModifierGroupDetail, query model.CatalogListQuery) model.CatalogModifierGroupPage {
 	sliced, total := paginateSlice(items, query.Page, query.PageSize)
 	return model.CatalogModifierGroupPage{Items: sliced, Page: query.Page, PageSize: query.PageSize, Total: total}
 }
+// paginateCombos 测试辅助：对套餐切片进行分页。
 func paginateCombos(items []model.CatalogComboDetail, query model.CatalogListQuery) model.CatalogComboPage {
 	sliced, total := paginateSlice(items, query.Page, query.PageSize)
 	return model.CatalogComboPage{Items: sliced, Page: query.Page, PageSize: query.PageSize, Total: total}

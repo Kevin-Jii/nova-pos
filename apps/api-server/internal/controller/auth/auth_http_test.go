@@ -27,19 +27,23 @@ type httpTestRepository struct {
 	stores   []model.StoreScope
 }
 
+// FindUsersByUsername 测试仓储：按用户名返回内存中的用户；没有则返回空列表。
 func (f *httpTestRepository) FindUsersByUsername(context.Context, string) ([]model.UserIdentity, error) {
 	if f.user == nil {
 		return []model.UserIdentity{}, nil
 	}
 	return []model.UserIdentity{*f.user}, nil
 }
+// FindUserByID 测试仓储：返回内存中的当前用户。
 func (f *httpTestRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
 }
+// CreateLoginSession 测试仓储：按刷新令牌哈希保存登录会话。
 func (f *httpTestRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
+// FindSessionByRefreshHash 测试仓储：按刷新令牌哈希查找会话。
 func (f *httpTestRepository) FindSessionByRefreshHash(_ context.Context, hash string) (*model.AuthSession, error) {
 	session, ok := f.sessions[hash]
 	if !ok {
@@ -47,6 +51,7 @@ func (f *httpTestRepository) FindSessionByRefreshHash(_ context.Context, hash st
 	}
 	return &session, nil
 }
+// FindSessionByID 测试仓储：按会话 ID 查找会话。
 func (f *httpTestRepository) FindSessionByID(_ context.Context, sessionID string) (*model.AuthSession, error) {
 	for _, session := range f.sessions {
 		if session.ID == sessionID {
@@ -55,6 +60,7 @@ func (f *httpTestRepository) FindSessionByID(_ context.Context, sessionID string
 	}
 	return nil, nil
 }
+// RotateRefreshToken 测试仓储：校验旧刷新令牌后轮换为新哈希并更新过期时间。
 func (f *httpTestRepository) RotateRefreshToken(_ context.Context, sessionID, oldHash, newHash string, _, expiresAt time.Time) (bool, error) {
 	session, ok := f.sessions[oldHash]
 	if !ok || session.ID != sessionID || session.RevokedAt != nil {
@@ -66,6 +72,7 @@ func (f *httpTestRepository) RotateRefreshToken(_ context.Context, sessionID, ol
 	f.sessions[newHash] = session
 	return true, nil
 }
+// RevokeSession 测试仓储：将会话标记为已撤销。
 func (f *httpTestRepository) RevokeSession(_ context.Context, sessionID string, revokedAt time.Time) error {
 	for hash, session := range f.sessions {
 		if session.ID == sessionID {
@@ -75,12 +82,15 @@ func (f *httpTestRepository) RevokeSession(_ context.Context, sessionID string, 
 	}
 	return nil
 }
+// FindActiveRoleGrants 测试仓储：返回内存中的有效角色授权。
 func (f *httpTestRepository) FindActiveRoleGrants(context.Context, string, string) ([]model.RoleGrant, error) {
 	return f.roles, nil
 }
+// FindAllMenuDefinitions 测试仓储：返回内存中的菜单定义。
 func (f *httpTestRepository) FindAllMenuDefinitions(context.Context) ([]model.MenuDefinition, error) {
 	return f.menus, nil
 }
+// FindAccessibleStores 测试仓储：返回内存中可访问的门店范围。
 func (f *httpTestRepository) FindAccessibleStores(context.Context, string, string, string) ([]model.StoreScope, error) {
 	return f.stores, nil
 }
@@ -97,6 +107,7 @@ type tokenResponse struct {
 	} `json:"tokens"`
 }
 
+// TestAuthHTTPLoginRefreshLogout 验证登录、刷新令牌和登出的 HTTP 流程。
 func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 	passwordHash, err := identity.HashPassword("correct-horse-battery")
 	if err != nil {
@@ -239,16 +250,19 @@ type httpResult struct {
 	Envelope   httpEnvelope
 }
 
+// getJSON 测试辅助：发起 GET 请求并解析统一 JSON 响应。
 func getJSON(t *testing.T, url, token string) httpResult {
 	t.Helper()
 	return requestJSON(t, http.MethodGet, url, token, "")
 }
 
+// postJSON 测试辅助：发起 POST 请求并解析统一 JSON 响应。
 func postJSON(t *testing.T, url, token, body string) httpResult {
 	t.Helper()
 	return requestJSON(t, http.MethodPost, url, token, body)
 }
 
+// requestJSON 测试辅助：发起 JSON HTTP 请求，可选带访问令牌，并解析统一响应信封。
 func requestJSON(t *testing.T, method, url, token, body string) httpResult {
 	t.Helper()
 	request, err := http.NewRequest(method, url, bytes.NewBufferString(body))

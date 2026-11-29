@@ -31,6 +31,7 @@ type adminHTTPAuthenticator struct {
 	tokens []string
 }
 
+// Authenticate 测试用认证：仅接受 valid-admin-token，并返回固定的租户管理员声明。
 func (a *adminHTTPAuthenticator) Authenticate(_ context.Context, token string) (*identity.AccessClaims, error) {
 	a.calls++
 	a.tokens = append(a.tokens, token)
@@ -47,6 +48,7 @@ type adminHTTPAuthorization struct {
 	userID      string
 }
 
+// GetAuthorization 测试用授权：记录查询对象并返回租户范围及预设权限。
 func (a *adminHTTPAuthorization) GetAuthorization(_ context.Context, tenantID, userID string) (identity.Authorization, error) {
 	a.calls++
 	a.tenantID = tenantID
@@ -66,16 +68,19 @@ type adminHTTPRepository struct {
 	createRequestID string
 }
 
+// ListManagedUsers 测试仓储：记录查询参数并返回空的用户分页。
 func (r *adminHTTPRepository) ListManagedUsers(_ context.Context, tenantID string, in identity.ListManagedUsersInput) (model.ManagedUserPage, error) {
 	r.listCalls++
 	r.listTenantID = tenantID
 	return model.ManagedUserPage{Items: []model.ManagedUser{}, Page: in.Page, PageSize: in.PageSize}, nil
 }
 
+// GetManagedUser 测试仓储桩：本用例不查询用户详情，固定返回空。
 func (*adminHTTPRepository) GetManagedUser(context.Context, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 
+// CreateManagedUser 测试仓储：记录新建用户及其角色、门店和请求 ID。
 func (r *adminHTTPRepository) CreateManagedUser(_ context.Context, tenantID, actorID string, user model.ManagedUser, _ string, roleIDs, storeIDs []string, requestID string) (*model.ManagedUser, error) {
 	r.createCalls++
 	r.createTenantID = tenantID
@@ -87,30 +92,37 @@ func (r *adminHTTPRepository) CreateManagedUser(_ context.Context, tenantID, act
 	return &user, nil
 }
 
+// UpdateManagedUser 测试仓储桩：本用例不更新用户，固定返回空。
 func (*adminHTTPRepository) UpdateManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 
+// SetManagedUserStatus 测试仓储桩：本用例不变更用户状态，固定返回空。
 func (*adminHTTPRepository) SetManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 
+// ResetManagedUserPassword 测试仓储桩：本用例不重置密码，固定返回成功。
 func (*adminHTTPRepository) ResetManagedUserPassword(context.Context, string, string, string, string, string) error {
 	return nil
 }
 
+// ReplaceManagedUserRoles 测试仓储桩：本用例不替换用户角色，固定返回空。
 func (*adminHTTPRepository) ReplaceManagedUserRoles(context.Context, string, string, string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 
+// ReplaceManagedUserStores 测试仓储桩：本用例不替换用户门店，固定返回空。
 func (*adminHTTPRepository) ReplaceManagedUserStores(context.Context, string, string, string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
 
+// ListManagedRoles 测试仓储桩：本用例不列出角色，固定返回空。
 func (*adminHTTPRepository) ListManagedRoles(context.Context, string) ([]model.ManagedRole, error) {
 	return nil, nil
 }
 
+// ListManagedStores 测试仓储桩：本用例不列出门店，固定返回空。
 func (*adminHTTPRepository) ListManagedStores(context.Context, string) ([]model.ManagedStore, error) {
 	return nil, nil
 }
@@ -127,6 +139,7 @@ type adminHTTPResult struct {
 	envelope        adminHTTPEnvelope
 }
 
+// adminHTTPRequest 测试辅助：发起管理接口 HTTP 请求，可附带令牌和请求 ID。
 func adminHTTPRequest(t *testing.T, method, url, token, requestID, body string) adminHTTPResult {
 	t.Helper()
 	request, err := http.NewRequest(method, url, bytes.NewBufferString(body))
@@ -152,6 +165,7 @@ func adminHTTPRequest(t *testing.T, method, url, token, requestID, body string) 
 	return adminHTTPResult{status: response.StatusCode, responseRequest: response.Header.Get("X-Request-ID"), envelope: envelope}
 }
 
+// assertAdminHTTPRequestID 测试辅助：断言响应头与信封中的请求 ID 一致，并可选匹配期望值。
 func assertAdminHTTPRequestID(t *testing.T, result adminHTTPResult, expected string) {
 	t.Helper()
 	if result.responseRequest == "" || result.envelope.RequestID == "" {
@@ -165,6 +179,7 @@ func assertAdminHTTPRequestID(t *testing.T, result adminHTTPResult, expected str
 	}
 }
 
+// TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial 验证用户管理接口会传递登录声明与请求 ID，并正确处理仓储拒绝。
 func TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 	var (
 		repository    = &adminHTTPRepository{}

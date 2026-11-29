@@ -4,144 +4,193 @@ import (
 	"context"
 )
 
-// App struct
+// App 收银台桌面应用，保存运行上下文和云端客户端。
 type App struct {
 	ctx   context.Context
 	cloud *CloudClient
 }
 
-// NewApp creates a new App application struct
+// NewApp 构造收银台桌面应用，并初始化云端客户端。
 func NewApp() *App {
 	return &App{cloud: NewCloudClient()}
 }
 
-// startup is called when the app starts. The context is saved
-// so we can call the runtime methods
+// startup 保存应用启动上下文，以便后续调用 Wails 运行时方法。
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 }
 
+// Configure 通过云端客户端设置云端 API 的基础地址。
 func (a *App) Configure(baseURL string) error          { return a.cloud.Configure(baseURL) }
+// Login 通过云端客户端登录并返回会话。
 func (a *App) Login(in LoginInput) (SessionDTO, error) { return a.cloud.Login(a.ctx, in) }
+// ListStores 通过云端客户端列出当前账号可访问的门店。
 func (a *App) ListStores() ([]StoreDTO, error)         { return a.cloud.ListStores(a.ctx) }
+// GetMyCurrentShift 通过云端客户端查询当前用户的开放班次。
 func (a *App) GetMyCurrentShift() (ShiftDTO, error)    { return a.cloud.GetMyCurrentShift(a.ctx) }
+// SelectStore 通过云端客户端选择当前工作门店。
 func (a *App) SelectStore(storeID string) (SessionDTO, error) {
 	return a.cloud.SelectStore(a.ctx, storeID)
 }
+// GetSession 通过云端客户端返回当前本地会话信息。
 func (a *App) GetSession() SessionDTO              { return a.cloud.GetSession() }
+// GetMe 通过云端客户端查询当前登录用户资料。
 func (a *App) GetMe() (MeDTO, error)               { return a.cloud.GetMe(a.ctx) }
+// GetPermissions 通过云端客户端查询当前用户权限。
 func (a *App) GetPermissions() ([]string, error)   { return a.cloud.GetPermissions(a.ctx) }
+// GetMyMenus 通过云端客户端查询当前用户可见菜单。
 func (a *App) GetMyMenus() ([]AuthMenuNode, error) { return a.cloud.GetMyMenus(a.ctx) }
+// ListPlatformMenus 通过云端客户端列出平台菜单树。
 func (a *App) ListPlatformMenus() ([]PlatformMenuDTO, error) {
 	return a.cloud.ListPlatformMenus(a.ctx)
 }
+// ListPlatformMenuPermissionOptions 通过云端客户端列出平台菜单可绑定的权限选项。
 func (a *App) ListPlatformMenuPermissionOptions() ([]PlatformPermissionOptionDTO, error) {
 	return a.cloud.ListPlatformMenuPermissionOptions(a.ctx)
 }
+// CreatePlatformMenu 通过云端客户端创建平台菜单。
 func (a *App) CreatePlatformMenu(in CreatePlatformMenuInput) (PlatformMenuDTO, error) {
 	return a.cloud.CreatePlatformMenu(a.ctx, in)
 }
+// UpdatePlatformMenu 通过云端客户端更新平台菜单。
 func (a *App) UpdatePlatformMenu(menuID string, in UpdatePlatformMenuInput) (PlatformMenuDTO, error) {
 	return a.cloud.UpdatePlatformMenu(a.ctx, menuID, in)
 }
+// DeletePlatformMenu 通过云端客户端删除平台菜单。
 func (a *App) DeletePlatformMenu(menuID string) error {
 	return a.cloud.DeletePlatformMenu(a.ctx, menuID)
 }
+// ClearSession 清空本地会话，不请求云端。
 func (a *App) ClearSession()                            { a.cloud.ClearSession() }
+// Logout 通过云端客户端退出登录并撤销云端会话。
 func (a *App) Logout() error                            { return a.cloud.Logout(a.ctx) }
+// LoadCashierData 通过云端客户端加载收银台所需的菜单和桌台等数据。
 func (a *App) LoadCashierData() (CashierDataDTO, error) { return a.cloud.LoadCashierData(a.ctx) }
+// ListAdminDepartments 通过云端客户端列出管理部门。
 func (a *App) ListAdminDepartments() (AdminDepartmentListDTO, error) {
 	return a.cloud.ListAdminDepartments(a.ctx)
 }
+// GetAdminDepartment 通过云端客户端查询部门详情。
 func (a *App) GetAdminDepartment(departmentID string) (AdminDepartmentDTO, error) {
 	return a.cloud.GetAdminDepartment(a.ctx, departmentID)
 }
+// CreateAdminDepartment 通过云端客户端创建部门。
 func (a *App) CreateAdminDepartment(in CreateAdminDepartmentInput) (AdminDepartmentDTO, error) {
 	return a.cloud.CreateAdminDepartment(a.ctx, in)
 }
+// UpdateAdminDepartment 通过云端客户端更新部门。
 func (a *App) UpdateAdminDepartment(departmentID string, in UpdateAdminDepartmentInput) (AdminDepartmentDTO, error) {
 	return a.cloud.UpdateAdminDepartment(a.ctx, departmentID, in)
 }
+// SetAdminDepartmentStatus 通过云端客户端设置部门启用状态。
 func (a *App) SetAdminDepartmentStatus(departmentID string, status uint) (AdminDepartmentDTO, error) {
 	return a.cloud.SetAdminDepartmentStatus(a.ctx, departmentID, status)
 }
+// DeleteAdminDepartment 通过云端客户端删除部门。
 func (a *App) DeleteAdminDepartment(departmentID string) error {
 	return a.cloud.DeleteAdminDepartment(a.ctx, departmentID)
 }
+// ListAdminUsers 通过云端客户端列出用户。
 func (a *App) ListAdminUsers(in ListAdminUsersInput) (AdminUserPageDTO, error) {
 	return a.cloud.ListAdminUsers(a.ctx, in)
 }
+// GetAdminUser 通过云端客户端查询用户详情。
 func (a *App) GetAdminUser(userID string) (AdminUserDTO, error) {
 	return a.cloud.GetAdminUser(a.ctx, userID)
 }
+// CreateAdminUser 通过云端客户端创建用户。
 func (a *App) CreateAdminUser(in CreateAdminUserInput) (AdminUserDTO, error) {
 	return a.cloud.CreateAdminUser(a.ctx, in)
 }
+// UpdateAdminUser 通过云端客户端更新用户。
 func (a *App) UpdateAdminUser(userID string, in UpdateAdminUserInput) (AdminUserDTO, error) {
 	return a.cloud.UpdateAdminUser(a.ctx, userID, in)
 }
+// SetAdminUserStatus 通过云端客户端设置用户启用状态。
 func (a *App) SetAdminUserStatus(userID string, status uint) (AdminUserDTO, error) {
 	return a.cloud.SetAdminUserStatus(a.ctx, userID, status)
 }
+// ResetAdminUserPassword 通过云端客户端重置用户密码。
 func (a *App) ResetAdminUserPassword(userID, password string) error {
 	return a.cloud.ResetAdminUserPassword(a.ctx, userID, password)
 }
+// ReplaceAdminUserRoles 通过云端客户端替换用户角色。
 func (a *App) ReplaceAdminUserRoles(userID string, roleIDs []string) (AdminUserDTO, error) {
 	return a.cloud.ReplaceAdminUserRoles(a.ctx, userID, roleIDs)
 }
+// ReplaceAdminUserStores 通过云端客户端替换用户可访问门店。
 func (a *App) ReplaceAdminUserStores(userID string, storeIDs []string) (AdminUserDTO, error) {
 	return a.cloud.ReplaceAdminUserStores(a.ctx, userID, storeIDs)
 }
+// ListAdminRoleOptions 通过云端客户端列出可供分配的角色选项。
 func (a *App) ListAdminRoleOptions() ([]AdminRoleDTO, error) {
 	return a.cloud.ListAdminRoleOptions(a.ctx)
 }
+// ListAdminStoreOptions 通过云端客户端列出可供分配的门店选项。
 func (a *App) ListAdminStoreOptions() ([]AdminStoreDTO, error) {
 	return a.cloud.ListAdminStoreOptions(a.ctx)
 }
+// OpenShift 通过云端客户端开启收银班次。
 func (a *App) OpenShift(in OpenShiftInput) (ShiftDTO, error) { return a.cloud.OpenShift(a.ctx, in) }
+// CheckoutQuickSale 通过云端客户端提交快餐结账。
 func (a *App) CheckoutQuickSale(in QuickSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.CheckoutQuickSale(a.ctx, in)
 }
+// ListDiningAreas 通过云端客户端列出就餐区域。
 func (a *App) ListDiningAreas() (DiningAreaListDTO, error) { return a.cloud.ListDiningAreas(a.ctx) }
+// ListDiningTables 通过云端客户端列出桌台。
 func (a *App) ListDiningTables() (DiningTableListDTO, error) {
 	return a.cloud.ListDiningTables(a.ctx)
 }
+// CreateDiningArea 通过云端客户端创建就餐区域。
 func (a *App) CreateDiningArea(in CreateDiningAreaInput) (DiningAreaDTO, error) {
 	return a.cloud.CreateDiningArea(a.ctx, in)
 }
+// CreateDiningTable 通过云端客户端创建桌台。
 func (a *App) CreateDiningTable(in CreateDiningTableInput) (DiningTableDTO, error) {
 	return a.cloud.CreateDiningTable(a.ctx, in)
 }
+// OpenDiningSession 通过云端客户端开启桌台就餐会话。
 func (a *App) OpenDiningSession(tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	return a.cloud.OpenDiningSession(a.ctx, tableID, in)
 }
+// CloseDiningSession 通过云端客户端关闭桌台就餐会话。
 func (a *App) CloseDiningSession(sessionID string) (DiningSessionDTO, error) {
 	return a.cloud.CloseDiningSession(a.ctx, sessionID)
 }
+// GetOrder 通过云端客户端查询订单详情。
 func (a *App) GetOrder(orderID string) (OrderDetailDTO, error) {
 	return a.cloud.GetOrder(a.ctx, orderID)
 }
+// SubmitTableOrder 通过云端客户端提交桌台订单并结账。
 func (a *App) SubmitTableOrder(in TableSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.SubmitTableOrder(a.ctx, in)
 }
+// ListAdminRoles 通过云端客户端列出角色。
 func (a *App) ListAdminRoles(in ListAdminRolesInput) (AdminRolePageDTO, error) {
 	return a.cloud.ListAdminRoles(a.ctx, in)
 }
+// GetAdminRole 通过云端客户端查询角色详情。
 func (a *App) GetAdminRole(roleID string) (AdminRoleDetailDTO, error) {
 	return a.cloud.GetAdminRole(a.ctx, roleID)
 }
+// CreateAdminRole 通过云端客户端创建角色。
 func (a *App) CreateAdminRole(in CreateAdminRoleInput) (AdminRoleDetailDTO, error) {
 	return a.cloud.CreateAdminRole(a.ctx, in)
 }
+// UpdateAdminRole 通过云端客户端更新角色。
 func (a *App) UpdateAdminRole(roleID string, in UpdateAdminRoleInput) (AdminRoleDetailDTO, error) {
 	return a.cloud.UpdateAdminRole(a.ctx, roleID, in)
 }
+// SetAdminRoleStatus 通过云端客户端设置角色启用状态。
 func (a *App) SetAdminRoleStatus(roleID string, status uint) (AdminRoleDetailDTO, error) {
 	return a.cloud.SetAdminRoleStatus(a.ctx, roleID, status)
 }
+// ReplaceAdminRolePermissions 通过云端客户端替换角色的权限和菜单。
 func (a *App) ReplaceAdminRolePermissions(roleID string, permissionIDs, menuIDs []string) (AdminRoleDetailDTO, error) {
 	return a.cloud.ReplaceAdminRolePermissions(a.ctx, roleID, permissionIDs, menuIDs)
 }
+// ListAdminRoleMembers 通过云端客户端列出角色成员。
 func (a *App) ListAdminRoleMembers(roleID string, input struct {
 	Keyword  string `json:"keyword"`
 	Page     int    `json:"page"`
@@ -149,6 +198,7 @@ func (a *App) ListAdminRoleMembers(roleID string, input struct {
 }) (AdminRoleMemberPageDTO, error) {
 	return a.cloud.ListAdminRoleMembers(a.ctx, roleID, input.Keyword, input.Page, input.PageSize)
 }
+// ListAdminRoleMemberCandidates 通过云端客户端列出可加入角色的用户。
 func (a *App) ListAdminRoleMemberCandidates(roleID string, input struct {
 	Keyword  string `json:"keyword"`
 	Page     int    `json:"page"`
@@ -156,222 +206,295 @@ func (a *App) ListAdminRoleMemberCandidates(roleID string, input struct {
 }) (AdminRoleMemberPageDTO, error) {
 	return a.cloud.ListAdminRoleMemberCandidates(a.ctx, roleID, input.Keyword, input.Page, input.PageSize)
 }
+// AddAdminRoleMember 通过云端客户端把用户加入角色。
 func (a *App) AddAdminRoleMember(roleID, userID string) (AdminRoleDetailDTO, error) {
 	return a.cloud.AddAdminRoleMember(a.ctx, roleID, userID)
 }
+// RemoveAdminRoleMember 通过云端客户端把用户从角色移除。
 func (a *App) RemoveAdminRoleMember(roleID, userID string) (AdminRoleDetailDTO, error) {
 	return a.cloud.RemoveAdminRoleMember(a.ctx, roleID, userID)
 }
+// GetAdminPermissionTree 通过云端客户端查询权限树。
 func (a *App) GetAdminPermissionTree() (AdminPermissionTreeDTO, error) {
 	return a.cloud.GetAdminPermissionTree(a.ctx)
 }
 
+// ListTenants 通过云端客户端列出平台可管理的租户。
 func (a *App) ListTenants(in ListTenantsInput) (TenantPageDTO, error) {
 	return a.cloud.ListTenants(a.ctx, in)
 }
+// SelectTenant 通过云端客户端选择当前要管理的租户。
 func (a *App) SelectTenant(tenantID string) (SessionDTO, error) {
 	return a.cloud.SelectTenant(a.ctx, tenantID)
 }
 
+// CreateRestaurant 通过云端客户端创建餐厅租户。
 func (a *App) CreateRestaurant(in CreateRestaurantInput) (TenantDTO, error) {
 	return a.cloud.CreateRestaurant(a.ctx, in)
 }
+// UpdateRestaurant 通过云端客户端更新餐厅租户。
 func (a *App) UpdateRestaurant(tenantID string, in UpdateRestaurantInput) (TenantDTO, error) {
 	return a.cloud.UpdateRestaurant(a.ctx, tenantID, in)
 }
+// SetRestaurantStatus 通过云端客户端设置餐厅租户启用状态。
 func (a *App) SetRestaurantStatus(tenantID string, status uint) (TenantDTO, error) {
 	return a.cloud.SetRestaurantStatus(a.ctx, tenantID, status)
 }
+// ListRestaurantStores 通过云端客户端列出餐厅下的门店。
 func (a *App) ListRestaurantStores(tenantID string) ([]RestaurantStoreDTO, error) {
 	return a.cloud.ListRestaurantStores(a.ctx, tenantID)
 }
+// CreateRestaurantStore 通过云端客户端创建餐厅门店。
 func (a *App) CreateRestaurantStore(tenantID string, in CreateRestaurantStoreInput) (RestaurantStoreDTO, error) {
 	return a.cloud.CreateRestaurantStore(a.ctx, tenantID, in)
 }
+// UpdateRestaurantStore 通过云端客户端更新餐厅门店。
 func (a *App) UpdateRestaurantStore(tenantID, storeID string, in CreateRestaurantStoreInput) (RestaurantStoreDTO, error) {
 	return a.cloud.UpdateRestaurantStore(a.ctx, tenantID, storeID, in)
 }
+// SetRestaurantStoreStatus 通过云端客户端设置餐厅门店启用状态。
 func (a *App) SetRestaurantStoreStatus(tenantID, storeID string, status uint) (RestaurantStoreDTO, error) {
 	return a.cloud.SetRestaurantStoreStatus(a.ctx, tenantID, storeID, status)
 }
+// GetStoreSettings 通过云端客户端查询门店设置。
 func (a *App) GetStoreSettings() (StoreSettingsDTO, error) {
 	return a.cloud.GetStoreSettings(a.ctx)
 }
+// UpdateStoreSettings 通过云端客户端更新门店设置。
 func (a *App) UpdateStoreSettings(in UpdateStoreSettingsInput) (StoreSettingsDTO, error) {
 	return a.cloud.UpdateStoreSettings(a.ctx, in)
 }
+// SetStoreStatus 通过云端客户端设置门店启用状态。
 func (a *App) SetStoreStatus(status uint) (StoreSettingsDTO, error) {
 	return a.cloud.SetStoreStatus(a.ctx, status)
 }
+// ListCashDrawers 通过云端客户端列出钱箱。
 func (a *App) ListCashDrawers() ([]CashDrawerDTO, error) {
 	return a.cloud.ListCashDrawers(a.ctx)
 }
+// CreateCashDrawer 通过云端客户端创建钱箱。
 func (a *App) CreateCashDrawer(in CreateCashDrawerInput) (CashDrawerDTO, error) {
 	return a.cloud.CreateCashDrawer(a.ctx, in)
 }
+// UpdateCashDrawer 通过云端客户端更新钱箱。
 func (a *App) UpdateCashDrawer(drawerID string, in UpdateCashDrawerInput) (CashDrawerDTO, error) {
 	return a.cloud.UpdateCashDrawer(a.ctx, drawerID, in)
 }
+// SetCashDrawerStatus 通过云端客户端设置钱箱启用状态。
 func (a *App) SetCashDrawerStatus(drawerID string, status uint) (CashDrawerDTO, error) {
 	return a.cloud.SetCashDrawerStatus(a.ctx, drawerID, status)
 }
+// SetDefaultCashDrawer 通过云端客户端设置默认钱箱。
 func (a *App) SetDefaultCashDrawer(drawerID string) (CashDrawerDTO, error) {
 	return a.cloud.SetDefaultCashDrawer(a.ctx, drawerID)
 }
 
+// ListShifts 通过云端客户端列出班次。
 func (a *App) ListShifts(in ListShiftsInput) (ShiftPageDTO, error) {
 	return a.cloud.ListShifts(a.ctx, in)
 }
+// GetShift 通过云端客户端查询班次详情。
 func (a *App) GetShift(shiftID string) (ShiftDetailDTO, error) {
 	return a.cloud.GetShift(a.ctx, shiftID)
 }
+// CreateShiftCashMovement 通过云端客户端登记班次现金出入。
 func (a *App) CreateShiftCashMovement(shiftID string, in CreateShiftCashMovementInput) (CashMovementDTO, error) {
 	return a.cloud.CreateShiftCashMovement(a.ctx, shiftID, in)
 }
+// CloseShift 通过云端客户端关闭班次。
 func (a *App) CloseShift(shiftID string, in CloseShiftInput) (ShiftDTO, error) {
 	return a.cloud.CloseShift(a.ctx, shiftID, in)
 }
+// ListHandoverCandidates 通过云端客户端列出交班候选人。
 func (a *App) ListHandoverCandidates(shiftID string) ([]HandoverCandidateDTO, error) {
 	return a.cloud.ListHandoverCandidates(a.ctx, shiftID)
 }
+// HandoverShift 通过云端客户端将班次交接给继任者。
 func (a *App) HandoverShift(shiftID string, in HandoverShiftInput) (HandoverShiftResultDTO, error) {
 	return a.cloud.HandoverShift(a.ctx, shiftID, in)
 }
 
+// ListCatalogCategories 通过云端客户端列出商品分类。
 func (a *App) ListCatalogCategories(in CatalogListInput) (CatalogCategoryPageDTO, error) {
 	return a.cloud.ListCatalogCategories(a.ctx, in)
 }
+// CreateCatalogCategory 通过云端客户端创建商品分类。
 func (a *App) CreateCatalogCategory(in CatalogCategoryInput) (CatalogCategoryDTO, error) {
 	return a.cloud.CreateCatalogCategory(a.ctx, in)
 }
+// UpdateCatalogCategory 通过云端客户端更新商品分类。
 func (a *App) UpdateCatalogCategory(categoryID string, in CatalogCategoryInput) (CatalogCategoryDTO, error) {
 	return a.cloud.UpdateCatalogCategory(a.ctx, categoryID, in)
 }
+// SetCatalogCategoryStatus 通过云端客户端设置商品分类状态。
 func (a *App) SetCatalogCategoryStatus(categoryID string, status uint8) (CatalogCategoryDTO, error) {
 	return a.cloud.SetCatalogCategoryStatus(a.ctx, categoryID, status)
 }
+// ListCatalogProducts 通过云端客户端列出商品。
 func (a *App) ListCatalogProducts(in CatalogListInput) (CatalogProductPageDTO, error) {
 	return a.cloud.ListCatalogProducts(a.ctx, in)
 }
+// GetCatalogProductDetail 通过云端客户端查询商品管理详情。
 func (a *App) GetCatalogProductDetail(productID string) (CatalogProductDetailDTO, error) {
 	return a.cloud.GetCatalogProductDetail(a.ctx, productID)
 }
+// CreateCatalogProduct 通过云端客户端创建商品。
 func (a *App) CreateCatalogProduct(in CatalogProductInput) (CatalogProductDTO, error) {
 	return a.cloud.CreateCatalogProduct(a.ctx, in)
 }
+// UpdateCatalogProduct 通过云端客户端更新商品。
 func (a *App) UpdateCatalogProduct(productID string, in CatalogProductInput) (CatalogProductDTO, error) {
 	return a.cloud.UpdateCatalogProduct(a.ctx, productID, in)
 }
+// SetCatalogProductStatus 通过云端客户端设置商品状态。
 func (a *App) SetCatalogProductStatus(productID string, status uint8) (CatalogProductDTO, error) {
 	return a.cloud.SetCatalogProductStatus(a.ctx, productID, status)
 }
+// DeleteCatalogProduct 通过云端客户端删除商品。
 func (a *App) DeleteCatalogProduct(productID string) (CatalogProductDTO, error) {
 	return a.cloud.DeleteCatalogProduct(a.ctx, productID)
 }
+// CreateCatalogSKU 通过云端客户端创建商品 SKU。
 func (a *App) CreateCatalogSKU(in CatalogSKUInput) (CatalogSKUDTO, error) {
 	return a.cloud.CreateCatalogSKU(a.ctx, in)
 }
+// UpdateCatalogSKU 通过云端客户端更新商品 SKU。
 func (a *App) UpdateCatalogSKU(skuID string, in CatalogSKUInput) (CatalogSKUDTO, error) {
 	return a.cloud.UpdateCatalogSKU(a.ctx, skuID, in)
 }
+// SetCatalogSKUStatus 通过云端客户端设置 SKU 状态。
 func (a *App) SetCatalogSKUStatus(skuID string, status uint8) (CatalogSKUDTO, error) {
 	return a.cloud.SetCatalogSKUStatus(a.ctx, skuID, status)
 }
+// ListCatalogSpecGroups 通过云端客户端列出规格组。
 func (a *App) ListCatalogSpecGroups(in CatalogListInput) (CatalogSpecGroupPageDTO, error) {
 	return a.cloud.ListCatalogSpecGroups(a.ctx, in)
 }
+// CreateCatalogSpecGroup 通过云端客户端创建规格组。
 func (a *App) CreateCatalogSpecGroup(in CatalogSpecGroupInput) (CatalogSpecGroupDTO, error) {
 	return a.cloud.CreateCatalogSpecGroup(a.ctx, in)
 }
+// UpdateCatalogSpecGroup 通过云端客户端更新规格组。
 func (a *App) UpdateCatalogSpecGroup(groupID string, in CatalogSpecGroupInput) (CatalogSpecGroupDTO, error) {
 	return a.cloud.UpdateCatalogSpecGroup(a.ctx, groupID, in)
 }
+// SetCatalogSpecGroupStatus 通过云端客户端设置规格组状态。
 func (a *App) SetCatalogSpecGroupStatus(groupID string, status uint8) (CatalogSpecGroupDTO, error) {
 	return a.cloud.SetCatalogSpecGroupStatus(a.ctx, groupID, status)
 }
+// CreateCatalogSpecValue 通过云端客户端创建规格值。
 func (a *App) CreateCatalogSpecValue(in CatalogSpecValueInput) (CatalogSpecValueDTO, error) {
 	return a.cloud.CreateCatalogSpecValue(a.ctx, in)
 }
+// UpdateCatalogSpecValue 通过云端客户端更新规格值。
 func (a *App) UpdateCatalogSpecValue(valueID string, in CatalogSpecValueInput) (CatalogSpecValueDTO, error) {
 	return a.cloud.UpdateCatalogSpecValue(a.ctx, valueID, in)
 }
+// SetCatalogSpecValueStatus 通过云端客户端设置规格值状态。
 func (a *App) SetCatalogSpecValueStatus(valueID string, status uint8) (CatalogSpecValueDTO, error) {
 	return a.cloud.SetCatalogSpecValueStatus(a.ctx, valueID, status)
 }
+// BindProductSpecGroup 通过云端客户端把规格组绑定到商品。
 func (a *App) BindProductSpecGroup(productID, specGroupID string, sortOrder int) error {
 	return a.cloud.BindProductSpecGroup(a.ctx, productID, specGroupID, sortOrder)
 }
+// BindSKUSpecValue 通过云端客户端把规格值绑定到 SKU。
 func (a *App) BindSKUSpecValue(skuID, specValueID string) error {
 	return a.cloud.BindSKUSpecValue(a.ctx, skuID, specValueID)
 }
+// ListCatalogModifierGroups 通过云端客户端列出加料分组。
 func (a *App) ListCatalogModifierGroups(in CatalogListInput) (CatalogModifierGroupPageDTO, error) {
 	return a.cloud.ListCatalogModifierGroups(a.ctx, in)
 }
+// CreateCatalogModifierGroup 通过云端客户端创建加料分组。
 func (a *App) CreateCatalogModifierGroup(in CatalogModifierGroupInput) (CatalogModifierGroupDTO, error) {
 	return a.cloud.CreateCatalogModifierGroup(a.ctx, in)
 }
+// UpdateCatalogModifierGroup 通过云端客户端更新加料分组。
 func (a *App) UpdateCatalogModifierGroup(groupID string, in CatalogModifierGroupInput) (CatalogModifierGroupDTO, error) {
 	return a.cloud.UpdateCatalogModifierGroup(a.ctx, groupID, in)
 }
+// SetCatalogModifierGroupStatus 通过云端客户端设置加料分组状态。
 func (a *App) SetCatalogModifierGroupStatus(groupID string, status uint8) (CatalogModifierGroupDTO, error) {
 	return a.cloud.SetCatalogModifierGroupStatus(a.ctx, groupID, status)
 }
+// CreateCatalogModifier 通过云端客户端创建加料项。
 func (a *App) CreateCatalogModifier(in CatalogModifierInput) (CatalogModifierDTO, error) {
 	return a.cloud.CreateCatalogModifier(a.ctx, in)
 }
+// UpdateCatalogModifier 通过云端客户端更新加料项。
 func (a *App) UpdateCatalogModifier(modifierID string, in CatalogModifierInput) (CatalogModifierDTO, error) {
 	return a.cloud.UpdateCatalogModifier(a.ctx, modifierID, in)
 }
+// SetCatalogModifierStatus 通过云端客户端设置加料项状态。
 func (a *App) SetCatalogModifierStatus(modifierID string, status uint8) (CatalogModifierDTO, error) {
 	return a.cloud.SetCatalogModifierStatus(a.ctx, modifierID, status)
 }
+// BindProductModifierGroup 通过云端客户端把加料分组绑定到商品。
 func (a *App) BindProductModifierGroup(productID, modifierGroupID string, minSelect, maxSelect *uint, sortOrder int) error {
 	return a.cloud.BindProductModifierGroup(a.ctx, productID, modifierGroupID, minSelect, maxSelect, sortOrder)
 }
+// ListCatalogCombos 通过云端客户端列出套餐。
 func (a *App) ListCatalogCombos(in CatalogListInput) (CatalogComboPageDTO, error) {
 	return a.cloud.ListCatalogCombos(a.ctx, in)
 }
+// GetCatalogComboDetail 通过云端客户端查询套餐详情。
 func (a *App) GetCatalogComboDetail(comboID string) (CatalogComboDTO, error) {
 	return a.cloud.GetCatalogComboDetail(a.ctx, comboID)
 }
+// CreateCatalogCombo 通过云端客户端创建套餐。
 func (a *App) CreateCatalogCombo(in CatalogComboInput) (CatalogComboDTO, error) {
 	return a.cloud.CreateCatalogCombo(a.ctx, in)
 }
+// UpdateCatalogCombo 通过云端客户端更新套餐。
 func (a *App) UpdateCatalogCombo(comboID string, in CatalogComboInput) (CatalogComboDTO, error) {
 	return a.cloud.UpdateCatalogCombo(a.ctx, comboID, in)
 }
+// SetCatalogComboStatus 通过云端客户端设置套餐状态。
 func (a *App) SetCatalogComboStatus(comboID string, status uint8) (CatalogComboDTO, error) {
 	return a.cloud.SetCatalogComboStatus(a.ctx, comboID, status)
 }
+// CreateCatalogComboGroup 通过云端客户端创建套餐分组。
 func (a *App) CreateCatalogComboGroup(comboID string, in CatalogComboGroupInput) (CatalogComboGroupDTO, error) {
 	return a.cloud.CreateCatalogComboGroup(a.ctx, comboID, in)
 }
+// UpdateCatalogComboGroup 通过云端客户端更新套餐分组。
 func (a *App) UpdateCatalogComboGroup(groupID string, in CatalogComboGroupInput) (CatalogComboGroupDTO, error) {
 	return a.cloud.UpdateCatalogComboGroup(a.ctx, groupID, in)
 }
+// CreateCatalogComboOption 通过云端客户端创建套餐选项。
 func (a *App) CreateCatalogComboOption(groupID string, in CatalogComboOptionInput) (CatalogComboOptionDTO, error) {
 	return a.cloud.CreateCatalogComboOption(a.ctx, groupID, in)
 }
+// UpdateCatalogComboOption 通过云端客户端更新套餐选项。
 func (a *App) UpdateCatalogComboOption(optionID string, in CatalogComboOptionInput) (CatalogComboOptionDTO, error) {
 	return a.cloud.UpdateCatalogComboOption(a.ctx, optionID, in)
 }
+// SetCatalogComboOptionStatus 通过云端客户端设置套餐选项状态。
 func (a *App) SetCatalogComboOptionStatus(optionID string, status uint8) (CatalogComboOptionDTO, error) {
 	return a.cloud.SetCatalogComboOptionStatus(a.ctx, optionID, status)
 }
+// PutStoreSKUOverride 通过云端客户端设置门店 SKU 覆盖配置。
 func (a *App) PutStoreSKUOverride(skuID string, in StoreSKUOverrideInput) (StoreSKUOverrideDTO, error) {
 	return a.cloud.PutStoreSKUOverride(a.ctx, skuID, in)
 }
+// MarkStoreSKUSoldOut 通过云端客户端将门店 SKU 标记为沽清。
 func (a *App) MarkStoreSKUSoldOut(skuID string) (StoreSKUOverrideDTO, error) {
 	return a.cloud.MarkStoreSKUSoldOut(a.ctx, skuID)
 }
+// RestoreStoreSKUAvailability 通过云端客户端恢复门店 SKU 的可售状态。
 func (a *App) RestoreStoreSKUAvailability(skuID string) (StoreSKUOverrideDTO, error) {
 	return a.cloud.RestoreStoreSKUAvailability(a.ctx, skuID)
 }
+// GetDraftMenu 通过云端客户端查询草稿菜单。
 func (a *App) GetDraftMenu() (DraftMenuDTO, error)      { return a.cloud.GetDraftMenu(a.ctx) }
+// PublishMenu 通过云端客户端发布当前草稿菜单。
 func (a *App) PublishMenu() (MenuPublicationDTO, error) { return a.cloud.PublishMenu(a.ctx) }
+// ListMenuPublications 通过云端客户端列出已发布的菜单版本。
 func (a *App) ListMenuPublications(page, pageSize int) (MenuPublicationPageDTO, error) {
 	return a.cloud.ListMenuPublications(a.ctx, page, pageSize)
 }
+// GetPublishedMenuVersion 通过云端客户端查询指定版本的已发布菜单。
 func (a *App) GetPublishedMenuVersion(version uint64) (MenuPublicationDTO, error) {
 	return a.cloud.GetPublishedMenuVersion(a.ctx, version)
 }

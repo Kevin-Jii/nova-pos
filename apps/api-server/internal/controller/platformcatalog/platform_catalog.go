@@ -11,6 +11,7 @@ type ControllerV1 struct {
 	management *identity.PlatformManagementService
 }
 
+// NewV1 构造平台商品目录模块 v1 控制器。
 func NewV1(service *catalogService.Service, management *identity.PlatformManagementService) *ControllerV1 {
 	return &ControllerV1{service: service, management: management}
 }

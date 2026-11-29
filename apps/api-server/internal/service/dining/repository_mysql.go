@@ -22,8 +22,10 @@ import (
 
 type MySQLRepository struct{}
 
+// NewMySQLRepository 构造堂食模块的 MySQL 仓储。
 func NewMySQLRepository() *MySQLRepository { return &MySQLRepository{} }
 
+// ListAreas 按租户和门店查询就餐区域，并按排序号返回。
 func (r *MySQLRepository) ListAreas(ctx context.Context, tenantID, storeID string) ([]model.DiningArea, error) {
 	var rows []struct {
 		ID, TenantID, StoreID, Code, Name string
@@ -41,6 +43,7 @@ func (r *MySQLRepository) ListAreas(ctx context.Context, tenantID, storeID strin
 	}
 	return out, nil
 }
+// CreateArea 在事务中写入就餐区域，若由平台管理员操作则同时记审计。
 func (r *MySQLRepository) CreateArea(ctx context.Context, v model.DiningArea, platformAdminID string) error {
 	return dao.DiningAreas.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		_, err := tx.Model(dao.DiningAreas.Table()).Safe().Ctx(ctx).Data(do.DiningAreas{Id: v.ID, TenantId: v.TenantID, StoreId: v.StoreID, Code: v.Code, Name: v.Name, SortOrder: v.SortOrder, Status: v.Status}).Insert()
@@ -50,6 +53,7 @@ func (r *MySQLRepository) CreateArea(ctx context.Context, v model.DiningArea, pl
 		return insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.area.create", "dining_area", v.ID, v.StoreID)
 	})
 }
+// ListTables 查询桌台列表，并左连接当前开台会话及进行中订单数量。
 func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, areaID string) ([]model.DiningTable, error) {
 	type row struct {
 		ID, TenantID, StoreID, AreaID, Code, Name string
@@ -104,6 +108,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	return out, nil
 }
+// CreateKindTable 在事务中确保类型区域存在，按已占用编号生成下一张该类型桌台并写入。
 func (r *MySQLRepository) CreateKindTable(ctx context.Context, v model.DiningTable, kind, platformAdminID string) (model.DiningTable, error) {
 	spec, ok := tableKindByCode[kind]
 	if !ok {
@@ -149,6 +154,7 @@ func (r *MySQLRepository) CreateKindTable(ctx context.Context, v model.DiningTab
 	}
 	return v, nil
 }
+// ensureKindArea 锁定或创建指定类型的就餐区域，已停用则重新启用。
 func ensureKindArea(ctx context.Context, tx gdb.TX, tenantID, storeID string, spec tableKindSpec, platformAdminID string) (string, error) {
 	var area struct {
 		ID     string
@@ -176,6 +182,7 @@ func ensureKindArea(ctx context.Context, tx gdb.TX, tenantID, storeID string, sp
 	}
 	return areaID, nil
 }
+// CreateTable 校验区域存在且启用后写入桌台；桌码为空时自动生成，平台操作会记审计。
 func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, platformAdminID string) error {
 	return dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var area struct {
@@ -205,6 +212,7 @@ func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, 
 		return insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.table.create", "dining_table", v.ID, v.StoreID)
 	})
 }
+// OpenSession 锁定桌台和区域并开启就餐会话；桌台或区域停用时拒绝，空的操作者 ID 写入 SQL NULL。
 func (r *MySQLRepository) OpenSession(ctx context.Context, v model.DiningSession) error {
 	return dao.DiningSessions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var tableRow struct {
@@ -233,6 +241,7 @@ func (r *MySQLRepository) OpenSession(ctx context.Context, v model.DiningSession
 		return insertPlatformDiningAudit(ctx, tx, v.PlatformOpenedBy, v.TenantID, "dining.session.open", "dining_session", v.ID, v.StoreID)
 	})
 }
+// CloseSession 锁定开放会话及其未完成订单后关台；会话不存在或未开启时返回相应错误。
 func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, sessionID, closedBy, platformClosedBy string, closedAt time.Time) (out *model.DiningSession, err error) {
 	err = dao.DiningSessions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
@@ -280,6 +289,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 	})
 	return
 }
+// insertPlatformDiningAudit 当存在平台管理员 ID 时写入平台堂食审计事件，否则跳过。
 func insertPlatformDiningAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenantID, action, resourceType, resourceID, storeID string) error {
 	if platformAdminID == "" {
 		return nil
@@ -291,6 +301,7 @@ func insertPlatformDiningAudit(ctx context.Context, tx gdb.TX, platformAdminID, 
 	return diningWriteError(err, "写入平台堂食审计")
 }
 
+// nullableID 空字符串转为 SQL NULL，否则返回原 ID。
 func nullableID(value string) any {
 	if value == "" {
 		return nil
@@ -298,6 +309,7 @@ func nullableID(value string) any {
 	return value
 }
 
+// diningWriteError 把 MySQL 唯一冲突、外键和检查约束等错误映射为对应业务错误码。
 func diningWriteError(err error, message string) error {
 	if err == nil {
 		return nil
@@ -315,6 +327,7 @@ func diningWriteError(err error, message string) error {
 	}
 	return gerror.Wrap(err, message)
 }
+// toTime 把 GoFrame 时间指针转为 time.Time，空指针返回零值。
 func toTime(v *gtime.Time) time.Time {
 	if v == nil {
 		return time.Time{}

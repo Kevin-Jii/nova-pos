@@ -55,6 +55,7 @@ type CreateManagedStoreInput struct {
 	RequestID         string
 }
 
+// CreateTenant 校验平台管理员身份后创建租户，并生成餐厅编码。
 func (s *PlatformManagementService) CreateTenant(ctx context.Context, platformAdminID string, in CreateManagedTenantInput) (*model.ManagedTenant, error) {
 	if err := requirePlatformActor(platformAdminID); err != nil {
 		return nil, err
@@ -83,6 +84,7 @@ func (s *PlatformManagementService) CreateTenant(ctx context.Context, platformAd
 	return s.repository.CreatePlatformTenant(ctx, platformAdminID, in.RequestID, tenant, s.newID(), s.newID(), s.newID(), &store)
 }
 
+// UpdateTenant 校验平台管理员身份后更新租户名称等信息。
 func (s *PlatformManagementService) UpdateTenant(ctx context.Context, platformAdminID, tenantID string, in UpdateManagedTenantInput) (*model.ManagedTenant, error) {
 	if err := requirePlatformActor(platformAdminID); err != nil {
 		return nil, err
@@ -97,6 +99,7 @@ func (s *PlatformManagementService) UpdateTenant(ctx context.Context, platformAd
 	return s.repository.UpdatePlatformTenant(ctx, platformAdminID, tenantID, in.Name, in.RequestID)
 }
 
+// SetTenantStatus 校验平台管理员身份后启用或停用租户。
 func (s *PlatformManagementService) SetTenantStatus(ctx context.Context, platformAdminID, tenantID string, status uint, requestID string) (*model.ManagedTenant, error) {
 	if err := requirePlatformActor(platformAdminID); err != nil {
 		return nil, err
@@ -111,6 +114,7 @@ func (s *PlatformManagementService) SetTenantStatus(ctx context.Context, platfor
 	return s.repository.SetPlatformTenantStatus(ctx, platformAdminID, tenantID, status, requestID)
 }
 
+// ListRestaurantStores 在租户存在的前提下列出该餐厅下的门店。
 func (s *PlatformManagementService) ListRestaurantStores(ctx context.Context, tenantID string) ([]model.ManagedStore, error) {
 	if _, err := s.GetTenant(ctx, tenantID); err != nil {
 		return nil, err
@@ -118,6 +122,7 @@ func (s *PlatformManagementService) ListRestaurantStores(ctx context.Context, te
 	return s.repository.ListPlatformStores(ctx, tenantID)
 }
 
+// CreateStore 校验平台管理员身份后在租户下创建门店，并分配门店编码。
 func (s *PlatformManagementService) CreateStore(ctx context.Context, platformAdminID, tenantID string, in CreateManagedStoreInput) (*model.ManagedStore, error) {
 	if err := requirePlatformActor(platformAdminID); err != nil {
 		return nil, err
@@ -153,6 +158,7 @@ func (s *PlatformManagementService) CreateStore(ctx context.Context, platformAdm
 	return s.repository.CreatePlatformStore(ctx, platformAdminID, tenantID, in.RequestID, store)
 }
 
+// UpdateStore 校验平台管理员身份后更新门店名称和营业日切时间。
 func (s *PlatformManagementService) UpdateStore(ctx context.Context, platformAdminID, tenantID, storeID string, in CreateManagedStoreInput) (*model.ManagedStore, error) {
 	if err := requirePlatformActor(platformAdminID); err != nil {
 		return nil, err
@@ -180,6 +186,7 @@ func (s *PlatformManagementService) UpdateStore(ctx context.Context, platformAdm
 	return s.repository.UpdatePlatformStore(ctx, platformAdminID, tenantID, storeID, *existing, in.RequestID)
 }
 
+// SetStoreStatus 校验平台管理员身份后启用或停用门店。
 func (s *PlatformManagementService) SetStoreStatus(ctx context.Context, platformAdminID, tenantID, storeID string, status uint, requestID string) (*model.ManagedStore, error) {
 	if err := requirePlatformActor(platformAdminID); err != nil {
 		return nil, err
@@ -194,6 +201,7 @@ func (s *PlatformManagementService) SetStoreStatus(ctx context.Context, platform
 	return s.repository.SetPlatformStoreStatus(ctx, platformAdminID, tenantID, storeID, status, requestID)
 }
 
+// restaurantStore 按 ID 从租户门店列表中查找指定门店，找不到时返回未找到。
 func (s *PlatformManagementService) restaurantStore(ctx context.Context, tenantID, storeID string) (*model.ManagedStore, error) {
 	stores, err := s.repository.ListPlatformStores(ctx, tenantID)
 	if err != nil {
@@ -208,6 +216,7 @@ func (s *PlatformManagementService) restaurantStore(ctx context.Context, tenantI
 	return nil, fail(consts.CodeNotFound)
 }
 
+// allocateRestaurantCode 多次尝试生成尚未占用的 8 位餐厅编码。
 func (s *PlatformManagementService) allocateRestaurantCode(ctx context.Context) (string, error) {
 	generate := s.newRestaurantCode
 	if generate == nil {
@@ -232,6 +241,7 @@ func (s *PlatformManagementService) allocateRestaurantCode(ctx context.Context) 
 	return "", fail(consts.CodeConflict, "餐厅编码生成冲突，请重试")
 }
 
+// requirePlatformActor 校验平台管理员 ID 格式有效，否则视为未认证。
 func requirePlatformActor(platformAdminID string) error {
 	if !validManagedID(platformAdminID) {
 		return fail(consts.CodeUnauthenticated)
@@ -239,6 +249,7 @@ func requirePlatformActor(platformAdminID string) error {
 	return nil
 }
 
+// generateRestaurantCode 生成 8 位数字形式的随机餐厅编码。
 func generateRestaurantCode() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(restaurantCodeSpan))
 	if err != nil {
@@ -247,6 +258,7 @@ func generateRestaurantCode() (string, error) {
 	return fmt.Sprintf("%08d", n.Int64()+restaurantCodeMin), nil
 }
 
+// validRestaurantCode 判断编码是否为 8 位纯数字。
 func validRestaurantCode(code string) bool {
 	if len(code) != 8 {
 		return false
@@ -259,6 +271,7 @@ func validRestaurantCode(code string) bool {
 	return true
 }
 
+// nextBoundStoreCode 为新门店分配编码：优先使用租户编码，冲突时追加序号。
 func nextBoundStoreCode(tenantCode string, stores []model.ManagedStore) (string, error) {
 	used := make(map[string]struct{}, len(stores))
 	for _, store := range stores {
@@ -276,6 +289,7 @@ func nextBoundStoreCode(tenantCode string, stores []model.ManagedStore) (string,
 	return "", fail(consts.CodeConflict, "门店编码已用完")
 }
 
+// normalizeStoreNameAndCutoff 校验并规范化门店名称和营业日切时间。
 func normalizeStoreNameAndCutoff(in CreateManagedStoreInput) (string, string, error) {
 	name := strings.TrimSpace(in.Name)
 	if !validText(name, 1, 128) {
@@ -288,6 +302,7 @@ func normalizeStoreNameAndCutoff(in CreateManagedStoreInput) (string, string, er
 	return name, cutoff, nil
 }
 
+// normalizeBusinessDayCutoff 把营业日切时间规范为 HH:MM:SS，空值默认为 04:00:00。
 func normalizeBusinessDayCutoff(value string) (string, bool) {
 	value = strings.TrimSpace(value)
 	if value == "" {

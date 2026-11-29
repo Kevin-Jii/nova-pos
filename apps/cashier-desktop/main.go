@@ -11,6 +11,7 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// main 启动收银台桌面应用窗口，并绑定应用生命周期与云端客户端。
 func main() {
 	// 创建应用实例。
 	app := NewApp()

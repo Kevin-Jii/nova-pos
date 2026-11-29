@@ -7,6 +7,7 @@ import (
 	"api-server/internal/service/identity"
 )
 
+// ListDepartments 校验管理身份后列出本租户部门。
 func (c *ControllerV1) ListDepartments(ctx context.Context, _ *v1.ListDepartmentsReq) (*v1.ListDepartmentsRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -20,6 +21,7 @@ func (c *ControllerV1) ListDepartments(ctx context.Context, _ *v1.ListDepartment
 	return &response, nil
 }
 
+// GetDepartment 校验管理身份后获取指定部门详情。
 func (c *ControllerV1) GetDepartment(ctx context.Context, req *v1.GetDepartmentReq) (*v1.GetDepartmentRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -33,6 +35,7 @@ func (c *ControllerV1) GetDepartment(ctx context.Context, req *v1.GetDepartmentR
 	return &response, nil
 }
 
+// CreateDepartment 校验管理身份后创建部门，并带上请求 ID。
 func (c *ControllerV1) CreateDepartment(ctx context.Context, req *v1.CreateDepartmentReq) (*v1.CreateDepartmentRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -48,6 +51,7 @@ func (c *ControllerV1) CreateDepartment(ctx context.Context, req *v1.CreateDepar
 	return &response, nil
 }
 
+// UpdateDepartment 校验管理身份后更新部门信息，并带上请求 ID。
 func (c *ControllerV1) UpdateDepartment(ctx context.Context, req *v1.UpdateDepartmentReq) (*v1.UpdateDepartmentRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -63,6 +67,7 @@ func (c *ControllerV1) UpdateDepartment(ctx context.Context, req *v1.UpdateDepar
 	return &response, nil
 }
 
+// SetDepartmentStatus 校验管理身份后更新部门启用状态。
 func (c *ControllerV1) SetDepartmentStatus(ctx context.Context, req *v1.SetDepartmentStatusReq) (*v1.SetDepartmentStatusRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {
@@ -76,6 +81,7 @@ func (c *ControllerV1) SetDepartmentStatus(ctx context.Context, req *v1.SetDepar
 	return &response, nil
 }
 
+// DeleteDepartment 校验管理身份后删除指定部门。
 func (c *ControllerV1) DeleteDepartment(ctx context.Context, req *v1.DeleteDepartmentReq) (*v1.DeleteDepartmentRes, error) {
 	actor, err := managementActor(ctx)
 	if err != nil {

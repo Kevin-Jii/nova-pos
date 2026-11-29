@@ -139,6 +139,7 @@ var (
 	}
 )
 
+// newMCPServer 创建带 health_check 与加法探测工具的 MCP HTTP 服务。
 func newMCPServer() *server.StreamableHTTPServer {
 	mcpServer := server.NewMCPServer(
 		"Nova POS GoFrame API",

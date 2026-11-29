@@ -106,6 +106,7 @@ type APIError struct {
 	RequestID string `json:"requestId"`
 }
 
+// Error 把接口错误整理为可展示的说明，必要时附带错误码。
 func (e *APIError) Error() string {
 	text := e.Analysis
 	if text == "" {
@@ -154,6 +155,7 @@ type pendingTableSale struct {
 	orderKey    string
 }
 
+// NewCloudClient 构造云端客户端，默认使用环境变量或内置的 API 基础地址。
 func NewCloudClient() *CloudClient {
 	base := strings.TrimRight(os.Getenv("NOVA_API_BASE_URL"), "/")
 	if base == "" {
@@ -166,6 +168,7 @@ func NewCloudClient() *CloudClient {
 		},
 	}}
 }
+// Configure 校验并设置云端 API 的基础地址，地址变更时会清空当前会话。
 func (c *CloudClient) Configure(base string) error {
 	u, err := url.Parse(strings.TrimSpace(base))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -189,13 +192,16 @@ func (c *CloudClient) Configure(base string) error {
 	c.mu.Unlock()
 	return nil
 }
+// setTokens 保存当前访问令牌和刷新令牌。
 func (c *CloudClient) setTokens(access, refresh string) {
 	c.mu.Lock()
 	c.accessToken = access
 	c.refreshToken = refresh
 	c.mu.Unlock()
 }
+// token 返回当前访问令牌。
 func (c *CloudClient) token() string { c.mu.RLock(); defer c.mu.RUnlock(); return c.accessToken }
+// ClearSession 清空本地保存的令牌、门店、租户和会话类型，不请求云端。
 func (c *CloudClient) ClearSession() {
 	c.mu.Lock()
 	c.accessToken = ""
@@ -209,6 +215,7 @@ func (c *CloudClient) ClearSession() {
 	c.mu.Unlock()
 }
 
+// stripQuery 去掉路径中的查询字符串，只保留路径部分。
 func stripQuery(path string) string {
 	if i := strings.Index(path, "?"); i >= 0 {
 		return path[:i]
@@ -216,6 +223,7 @@ func stripQuery(path string) string {
 	return path
 }
 
+// isPublicAuthPath 判断路径是否为无需已登录即可访问的登录或刷新接口。
 func isPublicAuthPath(path string) bool {
 	switch stripQuery(path) {
 	case "/api/v1/auth/login", "/api/v1/auth/refresh",
@@ -226,32 +234,38 @@ func isPublicAuthPath(path string) bool {
 	}
 }
 
+// isPlatformAPIPath 判断路径是否属于平台管理接口。
 func isPlatformAPIPath(path string) bool {
 	return strings.HasPrefix(stripQuery(path), "/api/v1/platform/")
 }
 
+// isUnauthorizedAPIError 判断错误是否为 HTTP 401 未授权。
 func isUnauthorizedAPIError(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized
 }
 
+// isNotFoundAPIError 判断错误是否为 HTTP 404 或业务未找到。
 func isNotFoundAPIError(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && (apiErr.Status == http.StatusNotFound || apiErr.Code == 10004)
 }
 
+// currentKind 返回当前会话类型：平台、租户或未登录。
 func (c *CloudClient) currentKind() sessionKind {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.kind
 }
 
+// selectedTenantID 返回当前已选择的平台管理租户 ID。
 func (c *CloudClient) selectedTenantID() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.tenantID
 }
 
+// authorizeRequestPath 按当前会话类型校验目标路径是否允许访问。
 func (c *CloudClient) authorizeRequestPath(path string) error {
 	if isPublicAuthPath(path) {
 		return nil
@@ -271,6 +285,7 @@ func (c *CloudClient) authorizeRequestPath(path string) error {
 	return nil
 }
 
+// requirePlatformTenant 确认当前是平台会话且已选择要管理的租户。
 func (c *CloudClient) requirePlatformTenant() (string, error) {
 	if c.currentKind() != sessionKindPlatform {
 		return "", fmt.Errorf("当前不是平台管理员会话")
@@ -282,6 +297,7 @@ func (c *CloudClient) requirePlatformTenant() (string, error) {
 	return tenantID, nil
 }
 
+// adminUsersPath 返回用户管理接口路径，平台会话下会落到所选租户。
 func (c *CloudClient) adminUsersPath(userID string) (string, error) {
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
@@ -301,6 +317,7 @@ func (c *CloudClient) adminUsersPath(userID string) (string, error) {
 	return path, nil
 }
 
+// rejectPlatformPOS 拒绝平台管理员进入收银台前台相关操作。
 func (c *CloudClient) rejectPlatformPOS() error {
 	if c.currentKind() == sessionKindPlatform {
 		return fmt.Errorf("平台管理员请在后台工作台管理租户员工，不能进入收银台")
@@ -308,6 +325,7 @@ func (c *CloudClient) rejectPlatformPOS() error {
 	return nil
 }
 
+// adminRolesPath 返回角色管理接口路径，平台会话下会落到所选租户。
 func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
@@ -333,6 +351,7 @@ func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 	return path, nil
 }
 
+// adminDepartmentsPath 返回部门管理接口路径，平台会话下会落到所选租户。
 func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string, error) {
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
@@ -358,6 +377,7 @@ func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string,
 	return path, nil
 }
 
+// adminPermissionTreePath 返回权限树接口路径，平台会话下会落到所选租户。
 func (c *CloudClient) adminPermissionTreePath() (string, error) {
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
@@ -368,6 +388,7 @@ func (c *CloudClient) adminPermissionTreePath() (string, error) {
 	}
 	return "/api/v1/admin/role-options/permissions", nil
 }
+// request 向云端发送 HTTP 请求，必要时自动刷新令牌并解析统一响应。
 func (c *CloudClient) request(ctx context.Context, method, path string, body any, idempotency string, out any) error {
 	var payload io.Reader
 	if body != nil {
@@ -733,6 +754,7 @@ type UpdateAdminUserInput struct {
 	DepartmentID string `json:"departmentId"`
 }
 
+// makeIdempotencyKey 生成用于写操作的幂等键。
 func makeIdempotencyKey() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -740,6 +762,7 @@ func makeIdempotencyKey() (string, error) {
 	}
 	return hex.EncodeToString(b), nil
 }
+// Login 先尝试租户登录，失败且为未授权时再回退到平台登录。
 func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, error) {
 	c.ClearSession()
 	var tenantResult struct {
@@ -780,9 +803,7 @@ func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, err
 	}, nil
 }
 
-// bindSolePlatformTenant selects the only available tenant after a platform login
-// so admin APIs can run without a separate SelectTenant call. Listing or selection
-// failures are ignored: login itself already succeeded, and the UI can retry.
+// bindSolePlatformTenant 平台登录后如果只有一个可选租户，则自动绑定该租户。
 func (c *CloudClient) bindSolePlatformTenant(ctx context.Context) {
 	page, err := c.ListTenants(ctx, ListTenantsInput{Status: 1, Page: 1, PageSize: 100})
 	if err != nil {
@@ -799,6 +820,7 @@ func (c *CloudClient) bindSolePlatformTenant(ctx context.Context) {
 	}
 	_, _ = c.SelectTenant(ctx, items[0].ID)
 }
+// GetMe 向云端发起查询当前登录用户资料的请求。
 func (c *CloudClient) GetMe(ctx context.Context) (MeDTO, error) {
 	if c.currentKind() == sessionKindPlatform {
 		var admin struct {
@@ -823,6 +845,7 @@ func (c *CloudClient) GetMe(ctx context.Context) (MeDTO, error) {
 	}
 	return result, nil
 }
+// GetPermissions 向云端发起查询当前用户权限的请求。
 func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 	if c.currentKind() == sessionKindPlatform {
 		grants := make([]string, len(platformAdminPermissions))
@@ -838,6 +861,7 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 	}
 	return result.Permissions, nil
 }
+// GetMyMenus 向云端发起查询当前用户可见菜单的请求。
 func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
 	path := "/api/v1/me/menus"
 	if c.currentKind() == sessionKindPlatform {
@@ -853,6 +877,7 @@ func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
 	return result.Menus, nil
 }
 
+// requirePlatformMenuAdmin 确认当前会话可以管理平台菜单。
 func (c *CloudClient) requirePlatformMenuAdmin() error {
 	if c.currentKind() != sessionKindPlatform {
 		return fmt.Errorf("只有平台管理员可以配置菜单")
@@ -860,6 +885,7 @@ func (c *CloudClient) requirePlatformMenuAdmin() error {
 	return nil
 }
 
+// ListPlatformMenus 向云端发起列出平台菜单树的请求。
 func (c *CloudClient) ListPlatformMenus(ctx context.Context) ([]PlatformMenuDTO, error) {
 	if err := c.requirePlatformMenuAdmin(); err != nil {
 		return nil, err
@@ -876,6 +902,7 @@ func (c *CloudClient) ListPlatformMenus(ctx context.Context) ([]PlatformMenuDTO,
 	return result.Items, nil
 }
 
+// ListPlatformMenuPermissionOptions 向云端发起列出平台菜单可绑定的权限选项的请求。
 func (c *CloudClient) ListPlatformMenuPermissionOptions(ctx context.Context) ([]PlatformPermissionOptionDTO, error) {
 	if err := c.requirePlatformMenuAdmin(); err != nil {
 		return nil, err
@@ -892,6 +919,7 @@ func (c *CloudClient) ListPlatformMenuPermissionOptions(ctx context.Context) ([]
 	return result.Items, nil
 }
 
+// CreatePlatformMenu 向云端发起创建平台菜单的请求。
 func (c *CloudClient) CreatePlatformMenu(ctx context.Context, in CreatePlatformMenuInput) (PlatformMenuDTO, error) {
 	if err := c.requirePlatformMenuAdmin(); err != nil {
 		return PlatformMenuDTO{}, err
@@ -901,6 +929,7 @@ func (c *CloudClient) CreatePlatformMenu(ctx context.Context, in CreatePlatformM
 	return out, err
 }
 
+// UpdatePlatformMenu 向云端发起更新平台菜单的请求。
 func (c *CloudClient) UpdatePlatformMenu(ctx context.Context, menuID string, in UpdatePlatformMenuInput) (PlatformMenuDTO, error) {
 	if err := c.requirePlatformMenuAdmin(); err != nil {
 		return PlatformMenuDTO{}, err
@@ -910,6 +939,7 @@ func (c *CloudClient) UpdatePlatformMenu(ctx context.Context, menuID string, in 
 	return out, err
 }
 
+// DeletePlatformMenu 向云端发起删除平台菜单的请求。
 func (c *CloudClient) DeletePlatformMenu(ctx context.Context, menuID string) error {
 	if err := c.requirePlatformMenuAdmin(); err != nil {
 		return err
@@ -920,6 +950,7 @@ func (c *CloudClient) DeletePlatformMenu(ctx context.Context, menuID string) err
 	return c.request(ctx, http.MethodDelete, "/api/v1/platform/menus/"+url.PathEscape(menuID), nil, "", &out)
 }
 
+// ListStores 向云端发起列出当前账号可访问的门店的请求。
 func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 	if c.currentKind() == sessionKindPlatform {
 		return []StoreDTO{}, nil
@@ -935,6 +966,7 @@ func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 	}
 	return result.Stores, nil
 }
+// GetMyCurrentShift 向云端发起查询当前用户的开放班次的请求。
 func (c *CloudClient) GetMyCurrentShift(ctx context.Context) (ShiftDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return ShiftDTO{}, err
@@ -948,6 +980,7 @@ func (c *CloudClient) GetMyCurrentShift(ctx context.Context) (ShiftDTO, error) {
 	}
 	return current, nil
 }
+// SelectStore 向云端发起选择当前工作门店的请求。
 func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return SessionDTO{}, err
@@ -968,6 +1001,7 @@ func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionD
 	session.Authenticated = true
 	return session, nil
 }
+// GetSession 向云端发起返回当前本地会话信息的请求。
 func (c *CloudClient) GetSession() SessionDTO {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -979,6 +1013,7 @@ func (c *CloudClient) GetSession() SessionDTO {
 		Authenticated: c.accessToken != "",
 	}
 }
+// Logout 向云端发起退出登录并撤销云端会话的请求。
 func (c *CloudClient) Logout(ctx context.Context) error {
 	path := "/api/v1/auth/logout"
 	if c.currentKind() == sessionKindPlatform {
@@ -993,6 +1028,7 @@ func (c *CloudClient) Logout(ctx context.Context) error {
 	return nil
 }
 
+// ListTenants 向云端发起列出平台可管理的租户的请求。
 func (c *CloudClient) ListTenants(ctx context.Context, in ListTenantsInput) (TenantPageDTO, error) {
 	if c.currentKind() != sessionKindPlatform {
 		return TenantPageDTO{}, fmt.Errorf("只有平台管理员可以查看租户列表")
@@ -1020,6 +1056,7 @@ func (c *CloudClient) ListTenants(ctx context.Context, in ListTenantsInput) (Ten
 	return out, err
 }
 
+// SelectTenant 向云端发起选择当前要管理的租户的请求。
 func (c *CloudClient) SelectTenant(ctx context.Context, tenantID string) (SessionDTO, error) {
 	if c.currentKind() != sessionKindPlatform {
 		return SessionDTO{}, fmt.Errorf("只有平台管理员可以选择租户")
@@ -1064,6 +1101,7 @@ type RestaurantStoreDTO struct {
 	Status            uint   `json:"status"`
 }
 
+// requirePlatformSession 确认当前是平台管理员会话。
 func (c *CloudClient) requirePlatformSession() error {
 	if c.currentKind() != sessionKindPlatform {
 		return fmt.Errorf("只有平台管理员可以管理餐厅")
@@ -1071,6 +1109,7 @@ func (c *CloudClient) requirePlatformSession() error {
 	return nil
 }
 
+// restaurantStoresPath 返回指定租户下餐厅门店相关接口的路径。
 func restaurantStoresPath(tenantID, storeID string) string {
 	path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/stores"
 	if storeID != "" {
@@ -1079,6 +1118,7 @@ func restaurantStoresPath(tenantID, storeID string) string {
 	return path
 }
 
+// CreateRestaurant 向云端发起创建餐厅租户的请求。
 func (c *CloudClient) CreateRestaurant(ctx context.Context, in CreateRestaurantInput) (TenantDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return TenantDTO{}, err
@@ -1088,6 +1128,7 @@ func (c *CloudClient) CreateRestaurant(ctx context.Context, in CreateRestaurantI
 	return out, err
 }
 
+// UpdateRestaurant 向云端发起更新餐厅租户的请求。
 func (c *CloudClient) UpdateRestaurant(ctx context.Context, tenantID string, in UpdateRestaurantInput) (TenantDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return TenantDTO{}, err
@@ -1101,6 +1142,7 @@ func (c *CloudClient) UpdateRestaurant(ctx context.Context, tenantID string, in 
 	return out, err
 }
 
+// SetRestaurantStatus 向云端发起设置餐厅租户启用状态的请求。
 func (c *CloudClient) SetRestaurantStatus(ctx context.Context, tenantID string, status uint) (TenantDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return TenantDTO{}, err
@@ -1114,6 +1156,7 @@ func (c *CloudClient) SetRestaurantStatus(ctx context.Context, tenantID string, 
 	return out, err
 }
 
+// ListRestaurantStores 向云端发起列出餐厅下的门店的请求。
 func (c *CloudClient) ListRestaurantStores(ctx context.Context, tenantID string) ([]RestaurantStoreDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return nil, err
@@ -1132,6 +1175,7 @@ func (c *CloudClient) ListRestaurantStores(ctx context.Context, tenantID string)
 	return out.Items, err
 }
 
+// CreateRestaurantStore 向云端发起创建餐厅门店的请求。
 func (c *CloudClient) CreateRestaurantStore(ctx context.Context, tenantID string, in CreateRestaurantStoreInput) (RestaurantStoreDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return RestaurantStoreDTO{}, err
@@ -1145,6 +1189,7 @@ func (c *CloudClient) CreateRestaurantStore(ctx context.Context, tenantID string
 	return out, err
 }
 
+// UpdateRestaurantStore 向云端发起更新餐厅门店的请求。
 func (c *CloudClient) UpdateRestaurantStore(ctx context.Context, tenantID, storeID string, in CreateRestaurantStoreInput) (RestaurantStoreDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return RestaurantStoreDTO{}, err
@@ -1158,6 +1203,7 @@ func (c *CloudClient) UpdateRestaurantStore(ctx context.Context, tenantID, store
 	return out, err
 }
 
+// SetRestaurantStoreStatus 向云端发起设置餐厅门店启用状态的请求。
 func (c *CloudClient) SetRestaurantStoreStatus(ctx context.Context, tenantID, storeID string, status uint) (RestaurantStoreDTO, error) {
 	if err := c.requirePlatformSession(); err != nil {
 		return RestaurantStoreDTO{}, err
@@ -1171,6 +1217,7 @@ func (c *CloudClient) SetRestaurantStoreStatus(ctx context.Context, tenantID, st
 	return out, err
 }
 
+// LoadCashierData 加载收银台所需的已发布菜单、桌台和当前班次等数据。
 func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return CashierDataDTO{}, err
@@ -1259,6 +1306,7 @@ type UpdateAdminDepartmentInput struct {
 	Remark    string `json:"remark"`
 }
 
+// ListAdminDepartments 向云端发起列出管理部门的请求。
 func (c *CloudClient) ListAdminDepartments(ctx context.Context) (AdminDepartmentListDTO, error) {
 	path, err := c.adminDepartmentsPath("", "")
 	if err != nil {
@@ -1271,6 +1319,7 @@ func (c *CloudClient) ListAdminDepartments(ctx context.Context) (AdminDepartment
 	}
 	return out, err
 }
+// GetAdminDepartment 向云端发起查询部门详情的请求。
 func (c *CloudClient) GetAdminDepartment(ctx context.Context, departmentID string) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath(departmentID, "")
 	if err != nil {
@@ -1283,6 +1332,7 @@ func (c *CloudClient) GetAdminDepartment(ctx context.Context, departmentID strin
 	}
 	return out, err
 }
+// CreateAdminDepartment 向云端发起创建部门的请求。
 func (c *CloudClient) CreateAdminDepartment(ctx context.Context, in CreateAdminDepartmentInput) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath("", "")
 	if err != nil {
@@ -1292,6 +1342,7 @@ func (c *CloudClient) CreateAdminDepartment(ctx context.Context, in CreateAdminD
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
 }
+// UpdateAdminDepartment 向云端发起更新部门的请求。
 func (c *CloudClient) UpdateAdminDepartment(ctx context.Context, departmentID string, in UpdateAdminDepartmentInput) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath(departmentID, "")
 	if err != nil {
@@ -1301,6 +1352,7 @@ func (c *CloudClient) UpdateAdminDepartment(ctx context.Context, departmentID st
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+// SetAdminDepartmentStatus 向云端发起设置部门启用状态的请求。
 func (c *CloudClient) SetAdminDepartmentStatus(ctx context.Context, departmentID string, status uint) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath(departmentID, "status")
 	if err != nil {
@@ -1310,6 +1362,7 @@ func (c *CloudClient) SetAdminDepartmentStatus(ctx context.Context, departmentID
 	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
 	return out, err
 }
+// DeleteAdminDepartment 向云端发起删除部门的请求。
 func (c *CloudClient) DeleteAdminDepartment(ctx context.Context, departmentID string) error {
 	path, err := c.adminDepartmentsPath(departmentID, "")
 	if err != nil {
@@ -1318,6 +1371,7 @@ func (c *CloudClient) DeleteAdminDepartment(ctx context.Context, departmentID st
 	return c.request(ctx, http.MethodDelete, path, nil, "", nil)
 }
 
+// ListAdminUsers 向云端发起列出用户的请求。
 func (c *CloudClient) ListAdminUsers(ctx context.Context, in ListAdminUsersInput) (AdminUserPageDTO, error) {
 	base, err := c.adminUsersPath("")
 	if err != nil {
@@ -1339,6 +1393,7 @@ func (c *CloudClient) ListAdminUsers(ctx context.Context, in ListAdminUsersInput
 	}
 	return out, err
 }
+// GetAdminUser 向云端发起查询用户详情的请求。
 func (c *CloudClient) GetAdminUser(ctx context.Context, userID string) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
 	if err != nil {
@@ -1348,6 +1403,7 @@ func (c *CloudClient) GetAdminUser(ctx context.Context, userID string) (AdminUse
 	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
 	return out, err
 }
+// CreateAdminUser 向云端发起创建用户的请求。
 func (c *CloudClient) CreateAdminUser(ctx context.Context, in CreateAdminUserInput) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath("")
 	if err != nil {
@@ -1357,6 +1413,7 @@ func (c *CloudClient) CreateAdminUser(ctx context.Context, in CreateAdminUserInp
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
 }
+// UpdateAdminUser 向云端发起更新用户的请求。
 func (c *CloudClient) UpdateAdminUser(ctx context.Context, userID string, in UpdateAdminUserInput) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
 	if err != nil {
@@ -1366,6 +1423,7 @@ func (c *CloudClient) UpdateAdminUser(ctx context.Context, userID string, in Upd
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+// SetAdminUserStatus 向云端发起设置用户启用状态的请求。
 func (c *CloudClient) SetAdminUserStatus(ctx context.Context, userID string, status uint) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
 	if err != nil {
@@ -1375,6 +1433,7 @@ func (c *CloudClient) SetAdminUserStatus(ctx context.Context, userID string, sta
 	err = c.request(ctx, http.MethodPut, path+"/status", map[string]uint{"status": status}, "", &out)
 	return out, err
 }
+// ResetAdminUserPassword 向云端发起重置用户密码的请求。
 func (c *CloudClient) ResetAdminUserPassword(ctx context.Context, userID, password string) error {
 	path, err := c.adminUsersPath(userID)
 	if err != nil {
@@ -1382,6 +1441,7 @@ func (c *CloudClient) ResetAdminUserPassword(ctx context.Context, userID, passwo
 	}
 	return c.request(ctx, http.MethodPut, path+"/password", map[string]string{"password": password}, "", nil)
 }
+// ReplaceAdminUserRoles 向云端发起替换用户角色的请求。
 func (c *CloudClient) ReplaceAdminUserRoles(ctx context.Context, userID string, roleIDs []string) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
 	if err != nil {
@@ -1391,6 +1451,7 @@ func (c *CloudClient) ReplaceAdminUserRoles(ctx context.Context, userID string, 
 	err = c.request(ctx, http.MethodPut, path+"/roles", map[string][]string{"roleIds": roleIDs}, "", &out)
 	return out, err
 }
+// ReplaceAdminUserStores 向云端发起替换用户可访问门店的请求。
 func (c *CloudClient) ReplaceAdminUserStores(ctx context.Context, userID string, storeIDs []string) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
 	if err != nil {
@@ -1400,6 +1461,7 @@ func (c *CloudClient) ReplaceAdminUserStores(ctx context.Context, userID string,
 	err = c.request(ctx, http.MethodPut, path+"/stores", map[string][]string{"storeIds": storeIDs}, "", &out)
 	return out, err
 }
+// ListAdminRoleOptions 向云端发起列出可供分配的角色选项的请求。
 func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO, error) {
 	path := "/api/v1/admin/user-options/roles"
 	if c.currentKind() == sessionKindPlatform {
@@ -1418,6 +1480,7 @@ func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO,
 	}
 	return out.Items, err
 }
+// ListAdminStoreOptions 向云端发起列出可供分配的门店选项的请求。
 func (c *CloudClient) ListAdminStoreOptions(ctx context.Context) ([]AdminStoreDTO, error) {
 	path := "/api/v1/admin/user-options/stores"
 	if c.currentKind() == sessionKindPlatform {
@@ -1512,6 +1575,7 @@ type UpdateAdminRoleInput struct {
 	DataScope string `json:"dataScope"`
 }
 
+// ListAdminRoles 向云端发起列出角色的请求。
 func (c *CloudClient) ListAdminRoles(ctx context.Context, in ListAdminRolesInput) (AdminRolePageDTO, error) {
 	path, err := c.adminRolesPath("", "")
 	if err != nil {
@@ -1533,6 +1597,7 @@ func (c *CloudClient) ListAdminRoles(ctx context.Context, in ListAdminRolesInput
 	}
 	return out, err
 }
+// GetAdminRole 向云端发起查询角色详情的请求。
 func (c *CloudClient) GetAdminRole(ctx context.Context, roleID string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "")
 	if err != nil {
@@ -1542,6 +1607,7 @@ func (c *CloudClient) GetAdminRole(ctx context.Context, roleID string) (AdminRol
 	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
 	return out, err
 }
+// CreateAdminRole 向云端发起创建角色的请求。
 func (c *CloudClient) CreateAdminRole(ctx context.Context, in CreateAdminRoleInput) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath("", "")
 	if err != nil {
@@ -1557,6 +1623,7 @@ func (c *CloudClient) CreateAdminRole(ctx context.Context, in CreateAdminRoleInp
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
 }
+// UpdateAdminRole 向云端发起更新角色的请求。
 func (c *CloudClient) UpdateAdminRole(ctx context.Context, roleID string, in UpdateAdminRoleInput) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "")
 	if err != nil {
@@ -1566,6 +1633,7 @@ func (c *CloudClient) UpdateAdminRole(ctx context.Context, roleID string, in Upd
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+// SetAdminRoleStatus 向云端发起设置角色启用状态的请求。
 func (c *CloudClient) SetAdminRoleStatus(ctx context.Context, roleID string, status uint) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "status")
 	if err != nil {
@@ -1575,6 +1643,7 @@ func (c *CloudClient) SetAdminRoleStatus(ctx context.Context, roleID string, sta
 	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
 	return out, err
 }
+// ReplaceAdminRolePermissions 向云端发起替换角色的权限和菜单的请求。
 func (c *CloudClient) ReplaceAdminRolePermissions(ctx context.Context, roleID string, permissionIDs, menuIDs []string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "permissions")
 	if err != nil {
@@ -1590,6 +1659,7 @@ func (c *CloudClient) ReplaceAdminRolePermissions(ctx context.Context, roleID st
 	err = c.request(ctx, http.MethodPut, path, map[string][]string{"permissionIds": permissionIDs, "menuIds": menuIDs}, "", &out)
 	return out, err
 }
+// ListAdminRoleMembers 向云端发起列出角色成员的请求。
 func (c *CloudClient) ListAdminRoleMembers(ctx context.Context, roleID string, keyword string, page, pageSize int) (AdminRoleMemberPageDTO, error) {
 	path, err := c.adminRolesPath(roleID, "members")
 	if err != nil {
@@ -1608,6 +1678,7 @@ func (c *CloudClient) ListAdminRoleMembers(ctx context.Context, roleID string, k
 	}
 	return out, err
 }
+// ListAdminRoleMemberCandidates 向云端发起列出可加入角色的用户的请求。
 func (c *CloudClient) ListAdminRoleMemberCandidates(ctx context.Context, roleID string, keyword string, page, pageSize int) (AdminRoleMemberPageDTO, error) {
 	path, err := c.adminRolesPath(roleID, "member-candidates")
 	if err != nil {
@@ -1626,6 +1697,7 @@ func (c *CloudClient) ListAdminRoleMemberCandidates(ctx context.Context, roleID 
 	}
 	return out, err
 }
+// AddAdminRoleMember 向云端发起把用户加入角色的请求。
 func (c *CloudClient) AddAdminRoleMember(ctx context.Context, roleID, userID string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "members")
 	if err != nil {
@@ -1635,6 +1707,7 @@ func (c *CloudClient) AddAdminRoleMember(ctx context.Context, roleID, userID str
 	err = c.request(ctx, http.MethodPost, path, map[string]string{"userId": userID}, "", &out)
 	return out, err
 }
+// RemoveAdminRoleMember 向云端发起把用户从角色移除的请求。
 func (c *CloudClient) RemoveAdminRoleMember(ctx context.Context, roleID, userID string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "members/"+url.PathEscape(userID))
 	if err != nil {
@@ -1644,6 +1717,7 @@ func (c *CloudClient) RemoveAdminRoleMember(ctx context.Context, roleID, userID 
 	err = c.request(ctx, http.MethodDelete, path, nil, "", &out)
 	return out, err
 }
+// GetAdminPermissionTree 向云端发起查询权限树的请求。
 func (c *CloudClient) GetAdminPermissionTree(ctx context.Context) (AdminPermissionTreeDTO, error) {
 	path, err := c.adminPermissionTreePath()
 	if err != nil {
@@ -1660,6 +1734,7 @@ func (c *CloudClient) GetAdminPermissionTree(ctx context.Context) (AdminPermissi
 	return out, err
 }
 
+// OpenShift 向云端发起开启收银班次的请求。
 func (c *CloudClient) OpenShift(ctx context.Context, in OpenShiftInput) (ShiftDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return ShiftDTO{}, err
@@ -1674,12 +1749,14 @@ func (c *CloudClient) OpenShift(ctx context.Context, in OpenShiftInput) (ShiftDT
 	err := c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts", in, "", &out)
 	return out, err
 }
+// rejectPlatformFinanceWrite 拒绝平台管理员写入班次资金相关接口。
 func (c *CloudClient) rejectPlatformFinanceWrite() error {
 	if c.currentKind() == sessionKindPlatform {
 		return fmt.Errorf("平台账号不能登记或核对门店资金。开班、支出、缴款和关班需由门店收银员或管理员在对应门店完成。")
 	}
 	return nil
 }
+// requireSelectedStore 确认当前已选择门店，否则返回错误。
 func (c *CloudClient) requireSelectedStore() (string, error) {
 	c.mu.RLock()
 	store := c.storeID
@@ -1689,6 +1766,7 @@ func (c *CloudClient) requireSelectedStore() (string, error) {
 	}
 	return store, nil
 }
+// ListShifts 向云端发起列出班次的请求。
 func (c *CloudClient) ListShifts(ctx context.Context, in ListShiftsInput) (ShiftPageDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
 		return ShiftPageDTO{}, fmt.Errorf("平台账号不能直接查询门店班次。请使用门店账号查看班次历史，或先由门店人员完成开班和关班。")
@@ -1719,6 +1797,7 @@ func (c *CloudClient) ListShifts(ctx context.Context, in ListShiftsInput) (Shift
 	}
 	return out, nil
 }
+// GetShift 向云端发起查询班次详情的请求。
 func (c *CloudClient) GetShift(ctx context.Context, shiftID string) (ShiftDetailDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
 		return ShiftDetailDTO{}, fmt.Errorf("平台账号不能直接查询门店班次明细。请使用门店账号查看备用金、现金收入、支出、缴款和关班差异。")
@@ -1741,6 +1820,7 @@ func (c *CloudClient) GetShift(ctx context.Context, shiftID string) (ShiftDetail
 	}
 	return out, nil
 }
+// CreateShiftCashMovement 向云端发起登记班次现金出入的请求。
 func (c *CloudClient) CreateShiftCashMovement(ctx context.Context, shiftID string, in CreateShiftCashMovementInput) (CashMovementDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
 		return CashMovementDTO{}, err
@@ -1757,6 +1837,7 @@ func (c *CloudClient) CreateShiftCashMovement(ctx context.Context, shiftID strin
 	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/movements", in, "", &out)
 	return out, err
 }
+// CloseShift 向云端发起关闭班次的请求。
 func (c *CloudClient) CloseShift(ctx context.Context, shiftID string, in CloseShiftInput) (ShiftDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
 		return ShiftDTO{}, err
@@ -1773,6 +1854,7 @@ func (c *CloudClient) CloseShift(ctx context.Context, shiftID string, in CloseSh
 	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/close", in, "", &out)
 	return out, err
 }
+// ListHandoverCandidates 向云端发起列出交班候选人的请求。
 func (c *CloudClient) ListHandoverCandidates(ctx context.Context, shiftID string) ([]HandoverCandidateDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
 		return nil, err
@@ -1797,6 +1879,7 @@ func (c *CloudClient) ListHandoverCandidates(ctx context.Context, shiftID string
 	}
 	return out.Items, nil
 }
+// HandoverShift 向云端发起将班次交接给继任者的请求。
 func (c *CloudClient) HandoverShift(ctx context.Context, shiftID string, in HandoverShiftInput) (HandoverShiftResultDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
 		return HandoverShiftResultDTO{}, err
@@ -1887,6 +1970,7 @@ type TableSaleInput struct {
 	Pay              bool            `json:"pay"`
 }
 
+// diningBase 返回当前门店堂食接口的基础路径。
 func (c *CloudClient) diningBase() (string, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return "", err
@@ -1897,6 +1981,7 @@ func (c *CloudClient) diningBase() (string, error) {
 	}
 	return "/api/v1/stores/" + url.PathEscape(store) + "/dining", nil
 }
+// ListDiningAreas 向云端发起列出就餐区域的请求。
 func (c *CloudClient) ListDiningAreas(ctx context.Context) (DiningAreaListDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
@@ -1911,6 +1996,7 @@ func (c *CloudClient) ListDiningAreas(ctx context.Context) (DiningAreaListDTO, e
 	}
 	return out, nil
 }
+// ListDiningTables 向云端发起列出桌台的请求。
 func (c *CloudClient) ListDiningTables(ctx context.Context) (DiningTableListDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
@@ -1925,6 +2011,7 @@ func (c *CloudClient) ListDiningTables(ctx context.Context) (DiningTableListDTO,
 	}
 	return out, nil
 }
+// CreateDiningArea 向云端发起创建就餐区域的请求。
 func (c *CloudClient) CreateDiningArea(ctx context.Context, in CreateDiningAreaInput) (DiningAreaDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
@@ -1934,6 +2021,7 @@ func (c *CloudClient) CreateDiningArea(ctx context.Context, in CreateDiningAreaI
 	err = c.request(ctx, http.MethodPost, base+"/areas", in, "", &out)
 	return out, err
 }
+// CreateDiningTable 向云端发起创建桌台的请求。
 func (c *CloudClient) CreateDiningTable(ctx context.Context, in CreateDiningTableInput) (DiningTableDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
@@ -1943,6 +2031,7 @@ func (c *CloudClient) CreateDiningTable(ctx context.Context, in CreateDiningTabl
 	err = c.request(ctx, http.MethodPost, base+"/tables", in, "", &out)
 	return out, err
 }
+// OpenDiningSession 向云端发起开启桌台就餐会话的请求。
 func (c *CloudClient) OpenDiningSession(ctx context.Context, tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
@@ -1956,6 +2045,7 @@ func (c *CloudClient) OpenDiningSession(ctx context.Context, tableID string, in 
 	err = c.request(ctx, http.MethodPost, base+"/tables/"+url.PathEscape(tableID)+"/sessions", in, "", &out)
 	return out, err
 }
+// CloseDiningSession 向云端发起关闭桌台就餐会话的请求。
 func (c *CloudClient) CloseDiningSession(ctx context.Context, sessionID string) (DiningSessionDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
@@ -1969,6 +2059,7 @@ func (c *CloudClient) CloseDiningSession(ctx context.Context, sessionID string) 
 	err = c.request(ctx, http.MethodPost, base+"/sessions/"+url.PathEscape(sessionID)+"/close", map[string]any{}, "", &out)
 	return out, err
 }
+// GetOrder 向云端发起查询订单详情的请求。
 func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetailDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return OrderDetailDTO{}, err
@@ -1990,6 +2081,7 @@ func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetail
 	}
 	return out, err
 }
+// SubmitTableOrder 向云端发起提交桌台订单并结账的请求。
 func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (QuickSaleResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return QuickSaleResultDTO{}, err
@@ -2076,6 +2168,7 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	return result, nil
 }
 
+// retryableCheckout 判断结账请求是否因瞬时错误而可以重试。
 func retryableCheckout(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
@@ -2092,6 +2185,7 @@ func retryableCheckout(err error) bool {
 	return strings.Contains(text, "connection reset") || strings.Contains(text, "broken pipe")
 }
 
+// checkoutBackoff 计算结账重试的等待时间。
 func checkoutBackoff(attempt int) time.Duration {
 	base := 200 * time.Millisecond
 	for i := 0; i < attempt; i++ {
@@ -2105,6 +2199,7 @@ func checkoutBackoff(attempt int) time.Duration {
 	return base + jitter
 }
 
+// CheckoutQuickSale 向云端提交快餐结账请求，失败时按幂等键重试。
 func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) (QuickSaleResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return QuickSaleResultDTO{}, err
@@ -2200,6 +2295,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	return result, nil
 }
 
+// requireTenantStore 确认当前是租户会话且已选择门店。
 func (c *CloudClient) requireTenantStore() (string, error) {
 	if c.currentKind() == sessionKindPlatform {
 		return "", fmt.Errorf("平台管理员请在餐厅管理中维护门店")
@@ -2213,6 +2309,7 @@ func (c *CloudClient) requireTenantStore() (string, error) {
 	return store, nil
 }
 
+// storeSettingsPath 返回当前门店设置接口的路径。
 func (c *CloudClient) storeSettingsPath() (string, error) {
 	store, err := c.requireTenantStore()
 	if err != nil {
@@ -2221,6 +2318,7 @@ func (c *CloudClient) storeSettingsPath() (string, error) {
 	return "/api/v1/stores/" + url.PathEscape(store) + "/settings", nil
 }
 
+// cashDrawerPath 返回当前门店钱箱接口的路径。
 func (c *CloudClient) cashDrawerPath(drawerID, suffix string) (string, error) {
 	store, err := c.requireTenantStore()
 	if err != nil {
@@ -2236,6 +2334,7 @@ func (c *CloudClient) cashDrawerPath(drawerID, suffix string) (string, error) {
 	return path, nil
 }
 
+// GetStoreSettings 向云端发起查询门店设置的请求。
 func (c *CloudClient) GetStoreSettings(ctx context.Context) (StoreSettingsDTO, error) {
 	path, err := c.storeSettingsPath()
 	if err != nil {
@@ -2248,6 +2347,7 @@ func (c *CloudClient) GetStoreSettings(ctx context.Context) (StoreSettingsDTO, e
 	return out, nil
 }
 
+// UpdateStoreSettings 向云端发起更新门店设置的请求。
 func (c *CloudClient) UpdateStoreSettings(ctx context.Context, in UpdateStoreSettingsInput) (StoreSettingsDTO, error) {
 	path, err := c.storeSettingsPath()
 	if err != nil {
@@ -2260,6 +2360,7 @@ func (c *CloudClient) UpdateStoreSettings(ctx context.Context, in UpdateStoreSet
 	return out, nil
 }
 
+// SetStoreStatus 向云端发起设置门店启用状态的请求。
 func (c *CloudClient) SetStoreStatus(ctx context.Context, status uint) (StoreSettingsDTO, error) {
 	store, err := c.requireTenantStore()
 	if err != nil {
@@ -2272,6 +2373,7 @@ func (c *CloudClient) SetStoreStatus(ctx context.Context, status uint) (StoreSet
 	return out, nil
 }
 
+// ListCashDrawers 向云端发起列出钱箱的请求。
 func (c *CloudClient) ListCashDrawers(ctx context.Context) ([]CashDrawerDTO, error) {
 	path, err := c.cashDrawerPath("", "")
 	if err != nil {
@@ -2289,6 +2391,7 @@ func (c *CloudClient) ListCashDrawers(ctx context.Context) ([]CashDrawerDTO, err
 	return drawers.Items, nil
 }
 
+// CreateCashDrawer 向云端发起创建钱箱的请求。
 func (c *CloudClient) CreateCashDrawer(ctx context.Context, in CreateCashDrawerInput) (CashDrawerDTO, error) {
 	path, err := c.cashDrawerPath("", "")
 	if err != nil {
@@ -2301,6 +2404,7 @@ func (c *CloudClient) CreateCashDrawer(ctx context.Context, in CreateCashDrawerI
 	return out, nil
 }
 
+// UpdateCashDrawer 向云端发起更新钱箱的请求。
 func (c *CloudClient) UpdateCashDrawer(ctx context.Context, drawerID string, in UpdateCashDrawerInput) (CashDrawerDTO, error) {
 	path, err := c.cashDrawerPath(drawerID, "")
 	if err != nil {
@@ -2313,6 +2417,7 @@ func (c *CloudClient) UpdateCashDrawer(ctx context.Context, drawerID string, in 
 	return out, nil
 }
 
+// SetCashDrawerStatus 向云端发起设置钱箱启用状态的请求。
 func (c *CloudClient) SetCashDrawerStatus(ctx context.Context, drawerID string, status uint) (CashDrawerDTO, error) {
 	path, err := c.cashDrawerPath(drawerID, "/status")
 	if err != nil {
@@ -2325,6 +2430,7 @@ func (c *CloudClient) SetCashDrawerStatus(ctx context.Context, drawerID string, 
 	return out, nil
 }
 
+// SetDefaultCashDrawer 向云端发起设置默认钱箱的请求。
 func (c *CloudClient) SetDefaultCashDrawer(ctx context.Context, drawerID string) (CashDrawerDTO, error) {
 	path, err := c.cashDrawerPath(drawerID, "/default")
 	if err != nil {

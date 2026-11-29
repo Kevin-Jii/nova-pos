@@ -9,6 +9,7 @@ import (
 	orderService "api-server/internal/service/order"
 )
 
+// GetOrder 校验已选门店后查询订单详情。
 func (c *ControllerV1) GetOrder(ctx context.Context, req *v1.GetOrderReq) (*v1.GetOrderRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -22,6 +23,7 @@ func (c *ControllerV1) GetOrder(ctx context.Context, req *v1.GetOrderReq) (*v1.G
 	return &response, nil
 }
 
+// CreateOrder 校验已选门店后按幂等键创建订单。
 func (c *ControllerV1) CreateOrder(ctx context.Context, req *v1.CreateOrderReq) (*v1.CreateOrderRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -36,6 +38,7 @@ func (c *ControllerV1) CreateOrder(ctx context.Context, req *v1.CreateOrderReq) 
 	return &response, nil
 }
 
+// AddOrderItems 校验已选门店后按幂等键为订单加菜。
 func (c *ControllerV1) AddOrderItems(ctx context.Context, req *v1.AddOrderItemsReq) (*v1.AddOrderItemsRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -49,6 +52,7 @@ func (c *ControllerV1) AddOrderItems(ctx context.Context, req *v1.AddOrderItemsR
 	return &response, nil
 }
 
+// ReturnOrderItem 校验已选门店后按幂等键退回订单中的指定菜品。
 func (c *ControllerV1) ReturnOrderItem(ctx context.Context, req *v1.ReturnOrderItemReq) (*v1.ReturnOrderItemRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -62,6 +66,7 @@ func (c *ControllerV1) ReturnOrderItem(ctx context.Context, req *v1.ReturnOrderI
 	return &response, nil
 }
 
+// mapOrderItems 把接口中的菜品、加料和套餐选项转换成服务层输入。
 func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemInput {
 	items := make([]orderService.CreateOrderItemInput, len(source))
 	for i, item := range source {
@@ -78,6 +83,7 @@ func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemIn
 	return items
 }
 
+// TransitionOrder 校验已选门店后将订单流转到目标状态。
 func (c *ControllerV1) TransitionOrder(ctx context.Context, req *v1.TransitionOrderReq) (*v1.TransitionOrderRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -91,6 +97,7 @@ func (c *ControllerV1) TransitionOrder(ctx context.Context, req *v1.TransitionOr
 	return &response, nil
 }
 
+// SetOrderHeld 校验已选门店后设置或取消挂单；held 为空时返回参数错误。
 func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq) (*v1.SetOrderHeldRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -107,6 +114,7 @@ func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq
 	return &response, nil
 }
 
+// selectedActor 从上下文取出已登录且已选门店的订单操作者，否则返回未登录或禁止访问。
 func selectedActor(ctx context.Context) (orderService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {

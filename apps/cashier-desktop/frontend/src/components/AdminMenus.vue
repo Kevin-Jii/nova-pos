@@ -48,6 +48,7 @@ const visibleMenus = computed(() => flatten(items.value, 0, true))
 const parentOptions = computed(() => {
   const exclude = new Set<string>()
   if (dialog.value === 'edit' && selected.value) {
+    /** 按父子关系收集菜单节点。 */
     const collect = (node: PlatformMenuDTO) => {
       exclude.add(node.id)
       node.children?.forEach(collect)
@@ -68,9 +69,11 @@ const dialogTitle = computed(() => {
   return dialog.value === 'edit' ? pair[1] : pair[0]
 })
 
+/** 判断节点是否包含子节点。 */
 function hasChildren(node: PlatformMenuDTO) {
   return Boolean(node.children?.length)
 }
+/** 把菜单树展平为一维列表。 */
 function flatten(nodes: PlatformMenuDTO[], depth = 0, hideCollapsed = false): FlatMenu[] {
   const out: FlatMenu[] = []
   for (const node of nodes) {
@@ -81,6 +84,7 @@ function flatten(nodes: PlatformMenuDTO[], depth = 0, hideCollapsed = false): Fl
   }
   return out
 }
+/** 按 ID 查找菜单节点。 */
 function findMenu(id: string, nodes: PlatformMenuDTO[] = items.value): PlatformMenuDTO | undefined {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -88,55 +92,67 @@ function findMenu(id: string, nodes: PlatformMenuDTO[] = items.value): PlatformM
     if (found) return found
   }
 }
+/** 返回上级菜单的类型。 */
 function parentType(parentId: string) {
   if (!parentId || parentId === rootValue) return ''
   return findMenu(parentId)?.type || ''
 }
+/** 返回当前菜单允许添加的子类型。 */
 function allowedChildTypes(type: string) {
   if (!type) return ['directory', 'page']
   if (type === 'directory') return ['directory', 'page']
   if (type === 'page') return ['action']
   return []
 }
+/** 返回指定类型允许挂靠的上级类型。 */
 function allowedParentTypes(menuType: string) {
   if (menuType === 'directory' || menuType === 'page') return ['directory']
   if (menuType === 'action') return ['page']
   return []
 }
+/** 返回当前菜单默认要添加的子类型。 */
 function defaultChildType(type?: string) {
   if (type === 'directory') return 'page'
   if (type === 'page') return 'action'
   return 'directory'
 }
+/** 返回添加子菜单按钮的文案。 */
 function addChildLabel(item: PlatformMenuDTO) {
   if (item.type === 'directory') return '添加菜单'
   if (item.type === 'page') return '添加按钮'
   return ''
 }
+/** 判断节点是否处于折叠状态。 */
 function isCollapsed(id: string) {
   return collapsed.value.has(id)
 }
+/** 切换节点的展开或折叠。 */
 function toggleCollapse(id: string) {
   const next = new Set(collapsed.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
   collapsed.value = next
 }
+/** 收集节点及其子级的 ID。 */
 function collectIds(nodes: PlatformMenuDTO[]): string[] {
   return nodes.flatMap((node) => [node.id, ...collectIds(node.children || [])])
 }
+/** 展开全部树节点。 */
 function expandAll() { collapsed.value = new Set() }
+/** 折叠全部树节点。 */
 function collapseAll() {
   collapsed.value = new Set(collectIds(items.value).filter((id) => {
     const node = findMenu(id)
     return Boolean(node && hasChildren(node))
   }))
 }
+/** 上级菜单变化时校正类型和表单。 */
 function onParentChange(value: string) {
   form.parentId = value
   const allowed = allowedChildTypes(parentType(value))
   if (!allowed.includes(form.menuType)) form.menuType = allowed[0] || 'page'
 }
+/** 菜单类型变化时校正可选项。 */
 function onTypeChange(value: string) {
   form.menuType = value
   const allowed = allowedParentTypes(value)
@@ -144,7 +160,9 @@ function onTypeChange(value: string) {
   if (value === 'action' && parent?.type !== 'page') form.parentId = rootValue
   else if ((value === 'directory' || value === 'page') && parent && !allowed.includes(parent.type)) form.parentId = rootValue
 }
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
+/** 重置表单到空白或默认状态。 */
 function resetForm(parentId = rootValue) {
   form.name = ''
   form.route = ''
@@ -157,7 +175,9 @@ function resetForm(parentId = rootValue) {
   form.audience = 'tenant'
   selected.value = null
 }
+/** 关闭当前对话框。 */
 function closeDialog() { dialog.value = null; selected.value = null }
+/** 根据表单组装提交给接口的数据。 */
 function payload(): CreatePlatformMenuInput {
   return {
     name: form.name.trim(),
@@ -171,6 +191,7 @@ function payload(): CreatePlatformMenuInput {
     audience: form.audience,
   }
 }
+/** 加载当前页面所需的列表或详情数据。 */
 async function load() {
   loading.value = true
   error.value = ''
@@ -187,12 +208,14 @@ async function load() {
     loading.value = false
   }
 }
+/** 打开新建对话框。 */
 function openCreate(parent?: PlatformMenuDTO) {
   resetForm(parent?.id || rootValue)
   form.menuType = defaultChildType(parent?.type)
   if (parent) form.audience = parent.audience || 'tenant'
   dialog.value = 'create'
 }
+/** 打开编辑对话框。 */
 function openEdit(item: PlatformMenuDTO) {
   selected.value = item
   form.name = item.name
@@ -206,10 +229,12 @@ function openEdit(item: PlatformMenuDTO) {
   form.audience = item.audience || 'all'
   dialog.value = 'edit'
 }
+/** 打开删除确认对话框。 */
 function openDelete(item: PlatformMenuDTO) {
   selected.value = item
   dialog.value = 'delete'
 }
+/** 保存当前表单数据。 */
 async function save(operation: () => Promise<void>) {
   saving.value = true
   error.value = ''
@@ -222,6 +247,7 @@ async function save(operation: () => Promise<void>) {
     saving.value = false
   }
 }
+/** 提交新建表单。 */
 async function saveCreate() {
   await save(async () => {
     await desktop.createPlatformMenu(payload())
@@ -231,6 +257,7 @@ async function saveCreate() {
     emit('menus-changed')
   })
 }
+/** 提交编辑表单。 */
 async function saveEdit() {
   if (!selected.value) return
   const id = selected.value.id
@@ -242,6 +269,7 @@ async function saveEdit() {
     emit('menus-changed')
   })
 }
+/** 确认并执行删除。 */
 async function confirmDelete() {
   if (!selected.value) return
   const id = selected.value.id
@@ -253,6 +281,7 @@ async function confirmDelete() {
     emit('menus-changed')
   })
 }
+/** 切换菜单的显示或隐藏。 */
 async function toggleVisible(item: PlatformMenuDTO) {
   await save(async () => {
     await desktop.updatePlatformMenu(item.id, {

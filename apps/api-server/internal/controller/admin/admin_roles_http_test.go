@@ -29,14 +29,17 @@ type adminHTTPRoleRepository struct {
 	permissionIDs  []string
 }
 
+// ListManagedRoleDetails 测试仓储：记录查询参数并返回空的角色分页。
 func (r *adminHTTPRoleRepository) ListManagedRoleDetails(_ context.Context, tenantID string, in identity.ListManagedRolesInput) (model.ManagedRolePage, error) {
 	r.listCalls++
 	r.listTenantID = tenantID
 	return model.ManagedRolePage{Items: []model.ManagedRoleDetail{}, Page: in.Page, PageSize: in.PageSize}, nil
 }
+// GetManagedRole 测试仓储桩：本用例不查询角色详情，固定返回空。
 func (*adminHTTPRoleRepository) GetManagedRole(context.Context, string, string) (*model.ManagedRoleDetail, error) {
 	return nil, nil
 }
+// CreateManagedRole 测试仓储：记录创建角色的租户、操作者和权限 ID，并返回刚创建的角色。
 func (r *adminHTTPRoleRepository) CreateManagedRole(_ context.Context, actor identity.ManagementActor, role model.ManagedRole, permissionIDs, _ []string, _ bool, requestID string) (*model.ManagedRoleDetail, error) {
 	r.createCalls++
 	r.createTenantID = actor.TenantID
@@ -46,31 +49,40 @@ func (r *adminHTTPRoleRepository) CreateManagedRole(_ context.Context, actor ide
 	r.permissionIDs = append([]string(nil), permissionIDs...)
 	return &model.ManagedRoleDetail{ManagedRole: role}, nil
 }
+// UpdateManagedRole 测试仓储桩：本用例不更新角色，固定返回空。
 func (*adminHTTPRoleRepository) UpdateManagedRole(context.Context, identity.ManagementActor, string, string, string, string) (*model.ManagedRoleDetail, error) {
 	return nil, nil
 }
+// SetManagedRoleStatus 测试仓储桩：本用例不变更角色状态，固定返回空。
 func (*adminHTTPRoleRepository) SetManagedRoleStatus(context.Context, identity.ManagementActor, string, uint, string) (*model.ManagedRoleDetail, error) {
 	return nil, nil
 }
+// ReplaceManagedRoleGrants 测试仓储桩：本用例不替换角色授权，固定返回空。
 func (*adminHTTPRoleRepository) ReplaceManagedRoleGrants(context.Context, identity.ManagementActor, string, []string, []string, bool, string) (*model.ManagedRoleDetail, error) {
 	return nil, nil
 }
+// ListManagedRoleMembers 测试仓储桩：返回空的角色成员分页。
 func (*adminHTTPRoleRepository) ListManagedRoleMembers(context.Context, string, string, identity.ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	return model.ManagedRoleMemberPage{}, nil
 }
+// ListManagedRoleMemberCandidates 测试仓储桩：返回空的可添加成员分页。
 func (*adminHTTPRoleRepository) ListManagedRoleMemberCandidates(context.Context, string, string, identity.ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	return model.ManagedRoleMemberPage{}, nil
 }
+// AddManagedRoleMember 测试仓储桩：本用例不添加角色成员，固定返回空。
 func (*adminHTTPRoleRepository) AddManagedRoleMember(context.Context, identity.ManagementActor, string, string, string) (*model.ManagedRoleDetail, error) {
 	return nil, nil
 }
+// RemoveManagedRoleMember 测试仓储桩：本用例不移除角色成员，固定返回空。
 func (*adminHTTPRoleRepository) RemoveManagedRoleMember(context.Context, identity.ManagementActor, string, string, string) (*model.ManagedRoleDetail, error) {
 	return nil, nil
 }
+// GetPermissionTree 测试仓储桩：返回空的权限树。
 func (*adminHTTPRoleRepository) GetPermissionTree(context.Context) (model.PermissionTree, error) {
 	return model.PermissionTree{Modules: []model.PermissionModule{}, Menus: []model.ManagedMenu{}}, nil
 }
 
+// TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial 验证角色管理接口会传递登录声明与请求 ID，并正确处理仓储拒绝。
 func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 	var (
 		userRepository = &adminHTTPRepository{}

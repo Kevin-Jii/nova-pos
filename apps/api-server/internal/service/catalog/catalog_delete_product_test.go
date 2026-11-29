@@ -10,6 +10,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 )
 
+// TestDeleteProductRemovesUnreferencedProduct 验证删除未被订单或套餐引用的商品可以成功。
 func TestDeleteProductRemovesUnreferencedProduct(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -29,6 +30,7 @@ func TestDeleteProductRemovesUnreferencedProduct(t *testing.T) {
 	}
 }
 
+// TestDeleteProductRejectsOrderReference 验证商品仍被订单引用时拒绝删除。
 func TestDeleteProductRejectsOrderReference(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -48,6 +50,7 @@ func TestDeleteProductRejectsOrderReference(t *testing.T) {
 	}
 }
 
+// TestDeleteProductRejectsOtherComboReference 验证商品仍被其他套餐引用时拒绝删除。
 func TestDeleteProductRejectsOtherComboReference(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
@@ -64,6 +67,7 @@ func TestDeleteProductRejectsOtherComboReference(t *testing.T) {
 	}
 }
 
+// TestDeleteProductRequiresWrite 验证删除商品必须具备写权限。
 func TestDeleteProductRequiresWrite(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionRead)
 	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}

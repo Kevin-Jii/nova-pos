@@ -39,12 +39,16 @@ type UpdateStoreSettingsInput struct {
 }
 
 type AuthorizationProvider interface {
+	// GetAuthorization 查询指定用户在租户下的授权结果。
 	GetAuthorization(context.Context, string, string) (identity.Authorization, error)
 }
 
 type Repository interface {
+	// GetStore 按租户和门店 ID 查询门店设置。
 	GetStore(context.Context, string, string) (*model.StoreSettings, error)
+	// UpdateStore 更新门店名称、时区和营业设置。
 	UpdateStore(context.Context, string, string, string, model.StoreSettings, string) (*model.StoreSettings, error)
+	// SetStoreStatus 设置门店的启用或停用状态。
 	SetStoreStatus(context.Context, string, string, string, uint, string) (*model.StoreSettings, error)
 }
 
@@ -53,6 +57,7 @@ type Service struct {
 	authorization AuthorizationProvider
 }
 
+// NewService 构造门店设置服务；仓储或授权提供方为空时返回错误。
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("门店设置存储库和授权提供方不能为空")
@@ -60,6 +65,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	return &Service{repository: repository, authorization: authorization}, nil
 }
 
+// GetStoreSettings 校验读权限后查询门店设置，门店不存在时返回未找到。
 func (s *Service) GetStoreSettings(ctx context.Context, actor Actor, storeID string) (*model.StoreSettings, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionStoreRead); err != nil {
 		return nil, err
@@ -74,6 +80,7 @@ func (s *Service) GetStoreSettings(ctx context.Context, actor Actor, storeID str
 	return store, nil
 }
 
+// UpdateStoreSettings 校验写权限后规范化并更新门店名称、时区和营业时间。
 func (s *Service) UpdateStoreSettings(ctx context.Context, actor Actor, storeID string, in UpdateStoreSettingsInput) (*model.StoreSettings, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionStoreUpdate); err != nil {
 		return nil, err
@@ -98,6 +105,7 @@ func (s *Service) UpdateStoreSettings(ctx context.Context, actor Actor, storeID 
 	return updated, nil
 }
 
+// SetStoreStatus 校验停用权限后更新门店启用状态；状态或请求 ID 非法时拒绝。
 func (s *Service) SetStoreStatus(ctx context.Context, actor Actor, storeID string, status uint, requestID string) (*model.StoreSettings, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionStoreDisable); err != nil {
 		return nil, err
@@ -116,6 +124,7 @@ func (s *Service) SetStoreStatus(ctx context.Context, actor Actor, storeID strin
 	return updated, nil
 }
 
+// authorize 校验操作者已登录、已选同一门店，并具备指定权限。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	if actor.TenantID == "" || actor.UserID == "" {
 		return fail(consts.CodeUnauthenticated)
@@ -146,6 +155,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 	return nil
 }
 
+// normalizeStoreSettings 校验并规范化门店名称、时区、营业日切换点和营业时段，同时校验请求 ID。
 func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff, start, end, requestID string, err error) {
 	name, requestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.RequestID)
 	if !validText(name, 1, 128) || !validRequestID(requestID) {
@@ -170,6 +180,7 @@ func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff
 	return name, timezone, cutoff, start, end, requestID, nil
 }
 
+// normalizeTimezone 校验时区标识，空白时使用默认时区，无法加载时返回参数错误。
 func normalizeTimezone(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -181,6 +192,7 @@ func normalizeTimezone(value string) (string, error) {
 	return value, nil
 }
 
+// normalizeClock 把时间规范化为 HH:MM:SS，空白时使用默认值，格式非法时返回错误。
 func normalizeClock(value, fallback string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -194,13 +206,16 @@ func normalizeClock(value, fallback string) (string, error) {
 	return "", fail(consts.CodeInvalidRequest, "时间格式无效")
 }
 
+// validText 判断文本长度（按 rune）是否落在给定区间内。
 func validText(value string, min, max int) bool {
 	n := utf8.RuneCountInString(value)
 	return n >= min && n <= max
 }
 
+// validRequestID 判断请求 ID 非空且不超过 128 个字符。
 func validRequestID(value string) bool { return value != "" && utf8.RuneCountInString(value) <= 128 }
 
+// preserveCode 包装错误时保留已有业务错误码，其余视为内部错误。
 func preserveCode(err error, message string) error {
 	if err == nil {
 		return nil

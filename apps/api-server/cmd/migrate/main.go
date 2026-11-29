@@ -10,6 +10,7 @@ import (
 	"api-server/internal/migration"
 )
 
+// main 加载环境后按参数执行数据库迁移，默认命令为 up。
 func main() {
 	if err := bootstrap.LoadLocalEnvironment(); err != nil {
 		fmt.Fprintf(os.Stderr, "加载本地 .env 失败：%v\n", err)

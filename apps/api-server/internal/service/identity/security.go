@@ -49,6 +49,7 @@ type TokenManager struct {
 	accessTTL time.Duration
 }
 
+// NewTokenManager 构造令牌管理器，校验签发者、受众、密钥长度和访问令牌有效期。
 func NewTokenManager(issuer, audience, secret string, accessTTL time.Duration) (*TokenManager, error) {
 	if issuer == "" || audience == "" {
 		return nil, gerror.New("令牌签发者和受众不能为空")
@@ -64,6 +65,7 @@ func NewTokenManager(issuer, audience, secret string, accessTTL time.Duration) (
 	}, nil
 }
 
+// HashPassword 用 bcrypt 对 10 到 72 字节的密码生成哈希。
 func HashPassword(password string) (string, error) {
 	if len(password) < 10 || len(password) > 72 {
 		return "", gerror.New("密码长度必须在 10 到 72 字节之间")
@@ -75,10 +77,12 @@ func HashPassword(password string) (string, error) {
 	return string(hash), nil
 }
 
+// VerifyPassword 比对明文密码与 bcrypt 哈希是否匹配。
 func VerifyPassword(hash, password string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
+// IssueAccessToken 为租户用户签发 HS256 访问令牌，包含会话、门店和令牌版本。
 func (m *TokenManager) IssueAccessToken(
 	now time.Time,
 	tenantID, userID, sessionID, storeID string,
@@ -100,6 +104,7 @@ func (m *TokenManager) IssueAccessToken(
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.secret)
 }
 
+// ParseAccessToken 解析并校验租户访问令牌，算法不匹配或无效时返回错误。
 func (m *TokenManager) ParseAccessToken(token string, now time.Time) (*AccessClaims, error) {
 	claims := &AccessClaims{}
 	parsed, err := jwt.ParseWithClaims(token, claims, func(token *jwt.Token) (interface{}, error) {
@@ -115,6 +120,7 @@ func (m *TokenManager) ParseAccessToken(token string, now time.Time) (*AccessCla
 	return claims, nil
 }
 
+// IssuePlatformAccessToken 为平台管理员签发 HS256 访问令牌，包含会话和令牌版本。
 func (m *TokenManager) IssuePlatformAccessToken(
 	now time.Time,
 	platformAdminID, sessionID string,
@@ -135,6 +141,7 @@ func (m *TokenManager) IssuePlatformAccessToken(
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.secret)
 }
 
+// ParsePlatformAccessToken 解析并校验平台访问令牌，算法不匹配或无效时返回错误。
 func (m *TokenManager) ParsePlatformAccessToken(token string, now time.Time) (*PlatformAccessClaims, error) {
 	claims := &PlatformAccessClaims{}
 	parsed, err := jwt.ParseWithClaims(token, claims, func(token *jwt.Token) (interface{}, error) {
@@ -160,6 +167,7 @@ func NewRefreshToken() (plainText, hash string, err error) {
 	return plainText, HashRefreshToken(plainText), nil
 }
 
+// HashRefreshToken 对刷新令牌计算 SHA-256 并返回十六进制摘要，用于会话查找。
 func HashRefreshToken(token string) string {
 	hash := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(hash[:])

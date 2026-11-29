@@ -28,10 +28,12 @@ const form = ref({ name: '', parentId: noneParent, sortOrder: 0, remark: '' })
 
 type FlatDepartment = AdminDepartmentDTO & { depth: number; hasChildren: boolean }
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
 
+/** 把部门树展平为一维列表。 */
 function flatten(nodes: AdminDepartmentDTO[], depth = 0, hideCollapsed = false): FlatDepartment[] {
   const rows: FlatDepartment[] = []
   for (const node of nodes) {
@@ -47,6 +49,7 @@ function flatten(nodes: AdminDepartmentDTO[], depth = 0, hideCollapsed = false):
 const visibleRows = computed(() => flatten(items.value, 0, true))
 const allRows = computed(() => flatten(items.value, 0, false))
 
+/** 收集节点及其子级的 ID。 */
 function collectIds(nodes: AdminDepartmentDTO[]): string[] {
   const ids: string[] = []
   for (const node of nodes) {
@@ -57,6 +60,7 @@ function collectIds(nodes: AdminDepartmentDTO[]): string[] {
   return ids
 }
 
+/** 收集指定部门的全部子孙 ID。 */
 function descendantIds(node: AdminDepartmentDTO): Set<string> {
   const ids = new Set<string>([node.id])
   for (const child of node.children || []) {
@@ -65,6 +69,7 @@ function descendantIds(node: AdminDepartmentDTO): Set<string> {
   return ids
 }
 
+/** 按 ID 查找部门节点。 */
 function findDepartment(id: string, nodes: AdminDepartmentDTO[] = items.value): AdminDepartmentDTO | undefined {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -78,16 +83,21 @@ const parentOptions = computed(() => {
   return allRows.value.filter((row) => !excluded.has(row.id))
 })
 
+/** 判断节点是否处于折叠状态。 */
 function isCollapsed(id: string) { return collapsed.value.has(id) }
+/** 切换节点的展开或折叠。 */
 function toggleCollapse(id: string) {
   const next = new Set(collapsed.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
   collapsed.value = next
 }
+/** 展开全部树节点。 */
 function expandAll() { collapsed.value = new Set() }
+/** 折叠全部树节点。 */
 function collapseAll() { collapsed.value = new Set(collectIds(items.value)) }
 
+/** 加载当前页面所需的列表或详情数据。 */
 async function load() {
   if (props.tenantReady !== true || props.tenantDisabled) {
     items.value = []
@@ -105,6 +115,7 @@ async function load() {
   }
 }
 
+/** 保存当前表单数据。 */
 async function save(operation: () => Promise<void>) {
   saving.value = true
   error.value = ''
@@ -113,16 +124,19 @@ async function save(operation: () => Promise<void>) {
   finally { saving.value = false }
 }
 
+/** 重置表单到空白或默认状态。 */
 function resetForm(parentId = noneParent) {
   form.value = { name: '', parentId, sortOrder: 0, remark: '' }
   selected.value = null
 }
 
+/** 打开新建对话框。 */
 function openCreate(parent?: AdminDepartmentDTO) {
   resetForm(parent?.id || noneParent)
   dialog.value = 'create'
 }
 
+/** 打开编辑对话框。 */
 function openEdit(item: AdminDepartmentDTO) {
   selected.value = item
   form.value = {
@@ -134,13 +148,16 @@ function openEdit(item: AdminDepartmentDTO) {
   dialog.value = 'edit'
 }
 
+/** 打开删除确认对话框。 */
 function openDelete(item: AdminDepartmentDTO) {
   selected.value = item
   dialog.value = 'delete'
 }
 
+/** 关闭当前对话框。 */
 function closeDialog() { dialog.value = null }
 
+/** 根据表单组装提交给接口的数据。 */
 function payload() {
   return {
     name: form.value.name.trim(),
@@ -150,6 +167,7 @@ function payload() {
   }
 }
 
+/** 提交新建表单。 */
 async function saveCreate() {
   if (!can('department.create')) return
   notice.value = ''
@@ -161,6 +179,7 @@ async function saveCreate() {
   })
 }
 
+/** 提交编辑表单。 */
 async function saveEdit() {
   if (!selected.value || !can('department.update')) return
   notice.value = ''
@@ -172,6 +191,7 @@ async function saveEdit() {
   })
 }
 
+/** 切换当前记录的启用或停用状态。 */
 async function toggleStatus(item: AdminDepartmentDTO) {
   if (!can('department.disable')) return
   const next = item.status === 1 ? 0 : 1
@@ -183,6 +203,7 @@ async function toggleStatus(item: AdminDepartmentDTO) {
   })
 }
 
+/** 确认并执行删除。 */
 async function confirmDelete() {
   if (!selected.value || !can('department.update')) return
   notice.value = ''

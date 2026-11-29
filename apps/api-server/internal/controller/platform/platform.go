@@ -17,10 +17,12 @@ type ProtectedControllerV1 struct {
 	departments    *identity.DepartmentManagementService
 }
 
+// NewPublicV1 构造平台公开认证 v1 控制器，负责登录和刷新令牌。
 func NewPublicV1(authentication *identity.PlatformAuthenticationService) *PublicControllerV1 {
 	return &PublicControllerV1{authentication: authentication}
 }
 
+// NewProtectedV1 构造需登录的平台管理 v1 控制器，注入认证、租户、角色、菜单和部门服务。
 func NewProtectedV1(
 	authentication *identity.PlatformAuthenticationService,
 	management *identity.PlatformManagementService,

@@ -11,11 +11,13 @@ import (
 	"testing"
 )
 
+// envelope 测试辅助：构造云端统一响应信封。
 func envelope(data any) string {
 	b, _ := json.Marshal(data)
 	return fmt.Sprintf(`{"code":0,"message":"ok","data":%s,"requestId":"req-1"}`, b)
 }
 
+// TestLoginAndSelectStoreReplaceAccessToken 验证登录和选择门店后会替换为新的访问令牌。
 func TestLoginAndSelectStoreReplaceAccessToken(t *testing.T) {
 	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +60,7 @@ func TestLoginAndSelectStoreReplaceAccessToken(t *testing.T) {
 	}
 }
 
+// TestGetMeBeforeStoreSelectionUsesSessionToken 验证选择门店前查询当前用户使用的是会话令牌。
 func TestGetMeBeforeStoreSelectionUsesSessionToken(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +86,7 @@ func TestGetMeBeforeStoreSelectionUsesSessionToken(t *testing.T) {
 	}
 }
 
+// TestClearSessionIsPureLocalAndPreservesConfiguration 验证清空会话只清理本地凭证，并保留 API 配置。
 func TestClearSessionIsPureLocalAndPreservesConfiguration(t *testing.T) {
 	requests := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests++ }))
@@ -113,6 +117,7 @@ func TestClearSessionIsPureLocalAndPreservesConfiguration(t *testing.T) {
 	}
 }
 
+// TestRejectErrorEnvelopeAndNon2xx 验证非 2xx 或错误信封会被解析为接口错误。
 func TestRejectErrorEnvelopeAndNon2xx(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -132,6 +137,7 @@ func TestRejectErrorEnvelopeAndNon2xx(t *testing.T) {
 	}
 }
 
+// TestConfigureRejectsRemotePlaintextAndClearsSessionOnOriginChange 验证拒绝不安全的明文远程地址，且源地址变更时会清空会话。
 func TestConfigureRejectsRemotePlaintextAndClearsSessionOnOriginChange(t *testing.T) {
 	c := NewCloudClient()
 	c.setTokens("access", "refresh")
@@ -146,6 +152,7 @@ func TestConfigureRejectsRemotePlaintextAndClearsSessionOnOriginChange(t *testin
 	}
 }
 
+// TestCloudClientDoesNotFollowRedirects 验证云端客户端不会自动跟随重定向。
 func TestCloudClientDoesNotFollowRedirects(t *testing.T) {
 	var reachedTarget bool
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -167,6 +174,7 @@ func TestCloudClientDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
+// TestAdminUserMethodsUseSessionTokenAndContract 验证用户管理接口使用会话令牌，并符合约定路径。
 func TestAdminUserMethodsUseSessionTokenAndContract(t *testing.T) {
 	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	var seen []string
@@ -208,6 +216,7 @@ func TestAdminUserMethodsUseSessionTokenAndContract(t *testing.T) {
 	}
 }
 
+// TestAdminRoleMethodsUseSessionTokenAndContract 验证角色管理接口使用会话令牌，并符合约定路径。
 func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 	const roleID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
@@ -263,6 +272,7 @@ func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 	}
 }
 
+// TestPlatformAdminRoleMethodsUseTenantScopedRoutes 验证平台管理员的角色管理会走到租户作用域路径。
 func TestPlatformAdminRoleMethodsUseTenantScopedRoutes(t *testing.T) {
 	const tenantID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const roleID = "01ARZ3NDEKTSV4RRFFQ69G5FB1"
@@ -339,6 +349,7 @@ func TestPlatformAdminRoleMethodsUseTenantScopedRoutes(t *testing.T) {
 	}
 }
 
+// TestCheckoutQuickSaleSequenceAndIdempotencyHeaders 验证快餐结账的请求顺序和幂等头。
 func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 	var methodsPaths []string
 	var orderKey, paymentKey string
@@ -389,6 +400,7 @@ func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 	}
 }
 
+// TestSubmitTableOrderUsesOneCheckoutRequest 验证提交桌台订单只会发出一次结账请求。
 func TestSubmitTableOrderUsesOneCheckoutRequest(t *testing.T) {
 	var methods []string
 	var created map[string]any
@@ -423,6 +435,7 @@ func TestSubmitTableOrderUsesOneCheckoutRequest(t *testing.T) {
 	}
 }
 
+// TestSubmitTableOrderReplaysTheSameKeyAfterInternalError 验证桌台结账在内部错误后会使用同一幂等键重试。
 func TestSubmitTableOrderReplaysTheSameKeyAfterInternalError(t *testing.T) {
 	var keys []string
 	calls := 0
@@ -454,6 +467,7 @@ func TestSubmitTableOrderReplaysTheSameKeyAfterInternalError(t *testing.T) {
 	}
 }
 
+// TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder 验证结账重试会复用支付幂等键，而不会再创建新订单。
 func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) {
 	var orderCalls, transitionCalls, paymentCalls int
 	var firstPaymentKey string
@@ -501,6 +515,7 @@ func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) 
 	}
 }
 
+// TestLoginFallsBackToPlatformWhenTenantUnauthorized 验证租户登录返回未授权时会回退到平台登录。
 func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -545,6 +560,7 @@ func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
 	}
 }
 
+// TestLoginDoesNotFallBackWhenTenantLoginFailsForOtherReasons 验证租户登录因其他原因失败时不会回退到平台登录。
 func TestLoginDoesNotFallBackWhenTenantLoginFailsForOtherReasons(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -563,6 +579,7 @@ func TestLoginDoesNotFallBackWhenTenantLoginFailsForOtherReasons(t *testing.T) {
 	}
 }
 
+// TestLoginSucceedsOnTenantWithoutCallingPlatform 验证租户登录成功时不会再请求平台登录。
 func TestLoginSucceedsOnTenantWithoutCallingPlatform(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -581,6 +598,7 @@ func TestLoginSucceedsOnTenantWithoutCallingPlatform(t *testing.T) {
 	}
 }
 
+// TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes 验证平台会话只走平台接口，并拒绝租户前台路径。
 func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 	const tenantID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
@@ -691,6 +709,7 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 	}
 }
 
+// TestPlatformLoginDoesNotAutoSelectWhenMultipleTenants 验证存在多个租户时平台登录不会自动选择租户。
 func TestPlatformLoginDoesNotAutoSelectWhenMultipleTenants(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -722,6 +741,7 @@ func TestPlatformLoginDoesNotAutoSelectWhenMultipleTenants(t *testing.T) {
 	}
 }
 
+// TestTenantSessionCannotCallPlatformTenantAPIs 验证租户会话不能调用平台租户管理接口。
 func TestTenantSessionCannotCallPlatformTenantAPIs(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests++ }))
@@ -740,6 +760,7 @@ func TestTenantSessionCannotCallPlatformTenantAPIs(t *testing.T) {
 	}
 }
 
+// TestLoadCashierDataAllowsMissingPublishedMenu 验证加载收银台数据时允许尚未发布菜单。
 func TestLoadCashierDataAllowsMissingPublishedMenu(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -779,6 +800,7 @@ func TestLoadCashierDataAllowsMissingPublishedMenu(t *testing.T) {
 	}
 }
 
+// TestLoadCashierDataRestoresCurrentOpenShift 验证加载收银台数据会恢复当前开放班次。
 func TestLoadCashierDataRestoresCurrentOpenShift(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -815,6 +837,7 @@ func TestLoadCashierDataRestoresCurrentOpenShift(t *testing.T) {
 	}
 }
 
+// TestRestaurantAPIsUseExplicitTenantWithoutSelection 验证餐厅接口使用显式租户 ID，而不依赖已选租户。
 func TestRestaurantAPIsUseExplicitTenantWithoutSelection(t *testing.T) {
 	const tenantID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const storeID = "01ARZ3NDEKTSV4RRFFQ69G5FB1"
@@ -894,6 +917,7 @@ func TestRestaurantAPIsUseExplicitTenantWithoutSelection(t *testing.T) {
 	}
 }
 
+// TestTenantSessionCannotManageRestaurants 验证租户会话不能管理餐厅和门店。
 func TestTenantSessionCannotManageRestaurants(t *testing.T) {
 	c := NewCloudClient()
 	c.setTokens("tenant-access", "refresh")
@@ -908,6 +932,7 @@ func TestTenantSessionCannotManageRestaurants(t *testing.T) {
 	}
 }
 
+// TestShiftHistoryAndCloseUsesStoreRoutes 验证班次历史和交班走门店资金接口路径。
 func TestShiftHistoryAndCloseUsesStoreRoutes(t *testing.T) {
 	expected, actual, variance := int64(700), int64(680), int64(-20)
 	var paths []string
@@ -980,6 +1005,7 @@ func TestShiftHistoryAndCloseUsesStoreRoutes(t *testing.T) {
 	}
 }
 
+// TestPlatformSessionCannotWriteShiftFinance 验证平台会话不能写入班次资金数据。
 func TestPlatformSessionCannotWriteShiftFinance(t *testing.T) {
 	c := NewCloudClient()
 	c.setTokens("platform-access", "refresh")
@@ -1004,6 +1030,7 @@ func TestPlatformSessionCannotWriteShiftFinance(t *testing.T) {
 	}
 }
 
+// TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty 验证查询我的当前班次走 me 路径，且没有班次时返回空。
 func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1055,6 +1082,7 @@ func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) 
 	}
 }
 
+// TestPlatformSessionCannotMaintainTenantCatalog 验证平台会话不能维护租户商品目录。
 func TestPlatformSessionCannotMaintainTenantCatalog(t *testing.T) {
 	c := NewCloudClient()
 	c.setTokens("platform-access", "refresh")
@@ -1074,6 +1102,7 @@ func TestPlatformSessionCannotMaintainTenantCatalog(t *testing.T) {
 	}
 }
 
+// TestCatalogManageMethodsUseTenantRoutesAndIdempotency 验证目录管理方法使用租户路径并携带幂等键。
 func TestCatalogManageMethodsUseTenantRoutesAndIdempotency(t *testing.T) {
 	var methods, paths, keys []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1134,4 +1163,5 @@ func TestCatalogManageMethodsUseTenantRoutesAndIdempotency(t *testing.T) {
 	}
 }
 
+// boolPtr 测试辅助：返回布尔值的指针。
 func boolPtr(v bool) *bool { return &v }

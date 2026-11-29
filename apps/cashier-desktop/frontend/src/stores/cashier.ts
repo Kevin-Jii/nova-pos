@@ -19,6 +19,7 @@ import type {
   TenantDTO,
 } from '../types/desktop'
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message
   if (typeof error === 'string') return error
@@ -30,6 +31,7 @@ function messageOf(error: unknown): string {
   return '操作失败，请稍后重试。'
 }
 
+/** 解析已发布菜单快照。 */
 function parseSnapshot(raw: CashierDataDTO['menu']['snapshot']): MenuSnapshotV2 {
   const value = typeof raw === 'string' ? JSON.parse(raw) : raw
   if (!value || value.schemaVersion !== 2 || !Array.isArray(value.categories)) {
@@ -97,6 +99,7 @@ export const useCashierStore = defineStore('cashier', () => {
   const canPlaceOrder = computed(() => cashierData.value?.permissions.includes('order.create') ?? false)
   const isPlatform = computed(() => isPlatformSession(session.value, identity.value))
 
+  /** 执行一次异步操作：期间打开 loading，失败时写入 error 并返回 undefined。 */
   async function run<T>(operation: () => Promise<T>): Promise<T | undefined> {
     loading.value = true
     error.value = ''
@@ -110,6 +113,7 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
+  /** 把登录或会话结果应用到本地账号状态。 */
   async function applyAccount(nextSession: SessionDTO, accountIdentity: MeDTO, availableStores: StoreDTO[], grants: string[], accountMenus: AuthMenuNode[]) {
     stores.value = availableStores
     permissions.value = grants
@@ -129,6 +133,7 @@ export const useCashierStore = defineStore('cashier', () => {
     identity.value = accountIdentity
   }
 
+  /** 启动时恢复本地会话并加载必要数据。 */
   async function bootstrap() {
     const current = await run(() => desktop.getSession())
     if (!current?.authenticated) return
@@ -143,6 +148,7 @@ export const useCashierStore = defineStore('cashier', () => {
     await restoreOpenShiftStore()
   }
 
+  /** 调用桌面端登录接口并保存会话。 */
   async function login(input: { baseURL: string; username: string; password: string }) {
     const result = await run(async () => {
       await desktop.configure(input.baseURL)
@@ -168,12 +174,14 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 把会话中的门店信息应用到当前状态。 */
   async function adoptSessionStore(storeId: string) {
     selectedStore.value = stores.value.find((store) => store.storeId === storeId) ?? null
     if (!selectedStore.value) return false
     return refreshData()
   }
 
+  /** 若存在开放班次则恢复到对应门店。 */
   async function restoreOpenShiftStore() {
     if (selectedStore.value) return true
     try {
@@ -187,6 +195,7 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
+  /** 加载平台可管理的租户列表。 */
   async function loadTenants(preferredId?: string) {
     const page = await run(() => desktop.listTenants({ keyword: '', status: 1, page: 1, pageSize: 100 }))
     if (!page) {
@@ -206,6 +215,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return selectTenant(targetId)
   }
 
+  /** 选择当前要管理的租户。 */
   async function selectTenant(tenantId: string) {
     const nextSession = await run(() => desktop.selectTenant(tenantId))
     if (!nextSession) return false
@@ -215,6 +225,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 选择当前工作门店并加载收银台数据。 */
   async function chooseStore(store: StoreDTO) {
     const nextSession = await run(() => desktop.selectStore(store.storeId))
     if (!nextSession) return false
@@ -228,6 +239,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return refreshData()
   }
 
+  /** 加载堂食楼面的区域和桌台。 */
   async function loadFloor() {
     const [areaPage, tablePage] = await Promise.all([desktop.listDiningAreas(), desktop.listDiningTables()])
     areas.value = areaPage.items ?? []
@@ -249,6 +261,7 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
+  /** 加载当前桌台已下的订单。 */
   async function loadPlacedOrder(orderId?: string) {
     if (!orderId) {
       placedOrder.value = null
@@ -258,6 +271,7 @@ export const useCashierStore = defineStore('cashier', () => {
     placedOrder.value = { ...detail, items: detail.items ?? [] }
   }
 
+  /** 刷新收银台菜单、楼面和班次数据。 */
   async function refreshData() {
     const data = await run(() => desktop.loadCashierData())
     if (!data) return false
@@ -298,6 +312,7 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
+  /** 开启当前门店的收银班次。 */
   async function openShift(input: { drawerId: string; openingFloatAmount: number; note?: string }) {
     if (!canOpenShift.value) {
       error.value = '当前账号缺少开班权限（shift.open）。'
@@ -309,6 +324,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 提交快餐结账。 */
   async function checkout(receivedAmount: number, note = '') {
     if (!cashierData.value?.menu.id) {
       error.value = '当前没有可用于下单的已发布菜单。'
@@ -341,6 +357,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 为指定桌台开台。 */
   async function openTable(tableId: string, serviceMode: 'dine_in' | 'takeaway', guestCount: number, note: string) {
     if (!canOpenTable.value) {
       error.value = '当前账号缺少开台权限。'
@@ -352,6 +369,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 关闭指定桌台的就餐会话。 */
   async function closeTable(sessionId: string) {
     if (!canCloseTable.value) {
       error.value = '当前账号缺少关台权限。'
@@ -368,6 +386,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 创建就餐区域。 */
   async function createArea(input: { code: string; name: string }) {
     if (!canManageTables.value) {
       error.value = '当前账号缺少维护桌台权限。'
@@ -379,6 +398,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return created
   }
 
+  /** 创建桌台。 */
   async function createTable(input: { areaId: string; code: string; name: string; capacity: number }) {
     if (!canManageTables.value) {
       error.value = '当前账号缺少维护桌台权限。'
@@ -390,6 +410,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return created
   }
 
+  /** 进入指定桌台的点单流程。 */
   async function beginOrder(table: DiningTableDTO) {
     if (!table.openSession || table.floorStatus === 'idle' || table.floorStatus === 'disabled') return
     if (orderingTable.value?.id !== table.id) cart.value = []
@@ -403,12 +424,14 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
+  /** 离开当前桌台点单并清空本地点单状态。 */
   function leaveOrder() {
     orderingTable.value = null
     cart.value = []
     placedOrder.value = null
   }
 
+  /** 把当前点单提交为桌台订单。 */
   async function submitTableOrder(pay: boolean, receivedAmount: number, note = '', table = orderingTable.value) {
     const session = table?.openSession
     if (!table || !session) {
@@ -458,6 +481,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 把商品加入当前点单。 */
   function add(product: SaleProduct) {
     if (!product.enabled || !product.sku) return
     const existing = cart.value.find((item) => item.product.sku?.id === product.sku?.id)
@@ -466,6 +490,7 @@ export const useCashierStore = defineStore('cashier', () => {
     lastSale.value = null
   }
 
+  /** 修改当前点单中某项的数量。 */
   function changeQuantity(skuId: string, delta: number) {
     const item = cart.value.find((entry) => entry.product.sku?.id === skuId)
     if (!item) return
@@ -473,6 +498,7 @@ export const useCashierStore = defineStore('cashier', () => {
     if (item.quantity <= 0) cart.value = cart.value.filter((entry) => entry !== item)
   }
 
+  /** 重置本地收银和点单状态。 */
   function resetLocalState() {
     session.value = null
     stores.value = []
@@ -494,11 +520,13 @@ export const useCashierStore = defineStore('cashier', () => {
     error.value = ''
   }
 
+  /** 使当前会话失效并回到未登录状态。 */
   async function invalidateSession() {
     resetLocalState()
     await desktop.clearSession()
   }
 
+  /** 退出登录并清理本地会话。 */
   async function logout() {
     await run(async () => { await desktop.logout(); return true })
     resetLocalState()
@@ -506,6 +534,7 @@ export const useCashierStore = defineStore('cashier', () => {
   }
 
 
+  /** 重新加载当前用户的权限和菜单。 */
   async function refreshAuthorization() {
     if (!session.value?.authenticated) {
       permissions.value = []

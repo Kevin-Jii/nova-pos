@@ -6,6 +6,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gcode"
 )
 
+// fail 构造门店模块的业务错误，可选自定义文案。
 func fail(code gcode.Code, text ...string) error {
 	message := ""
 	if len(text) > 0 {

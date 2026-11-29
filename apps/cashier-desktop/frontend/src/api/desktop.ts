@@ -149,6 +149,7 @@ interface DesktopApp {
 
 
 declare global { interface Window { go?: { main?: { App?: DesktopApp } } } }
+/** 创建并返回 Wails 桌面应用的前端调用封装。 */
 function app(): DesktopApp {
   const binding = window.go?.main?.App
   if (!binding) throw new Error('Wails 桌面桥接尚未就绪，请在 Nova POS 桌面应用中运行。')

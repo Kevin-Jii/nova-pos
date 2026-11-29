@@ -17,14 +17,17 @@ type platformClaimsContextKey struct{}
 type targetTenantContextKey struct{}
 
 type AccessAuthenticator interface {
+	// Authenticate 解析并校验租户访问令牌，确认用户和会话仍然有效。
 	Authenticate(ctx context.Context, accessToken string) (*identity.AccessClaims, error)
 }
 
 type PlatformAccessAuthenticator interface {
+	// Authenticate 解析并校验平台访问令牌，确认管理员会话仍然有效。
 	Authenticate(ctx context.Context, accessToken string) (*identity.PlatformAccessClaims, error)
 }
 
 type TenantResolver interface {
+	// GetTenant 按 ID 查询目标租户，供平台请求解析租户上下文。
 	GetTenant(ctx context.Context, tenantID string) (*model.ManagedTenant, error)
 }
 
@@ -52,6 +55,7 @@ func Authenticator(authenticator AccessAuthenticator) ghttp.HandlerFunc {
 	}
 }
 
+// ClaimsFromContext 从请求上下文取出租户侧访问令牌声明。
 func ClaimsFromContext(ctx context.Context) (*identity.AccessClaims, bool) {
 	claims, ok := ctx.Value(claimsContextKey{}).(*identity.AccessClaims)
 	return claims, ok && claims != nil
@@ -81,6 +85,7 @@ func PlatformAuthenticator(authenticator PlatformAccessAuthenticator) ghttp.Hand
 	}
 }
 
+// PlatformClaimsFromContext 从请求上下文取出平台管理员访问令牌声明。
 func PlatformClaimsFromContext(ctx context.Context) (*identity.PlatformAccessClaims, bool) {
 	claims, ok := ctx.Value(platformClaimsContextKey{}).(*identity.PlatformAccessClaims)
 	return claims, ok && claims != nil
@@ -110,6 +115,7 @@ func TargetTenant(resolver TenantResolver) ghttp.HandlerFunc {
 	}
 }
 
+// TargetTenantFromContext 从请求上下文取出当前管理的目标租户。
 func TargetTenantFromContext(ctx context.Context) (*model.ManagedTenant, bool) {
 	tenant, ok := ctx.Value(targetTenantContextKey{}).(*model.ManagedTenant)
 	return tenant, ok && tenant != nil

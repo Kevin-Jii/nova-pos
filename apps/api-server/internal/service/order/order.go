@@ -67,6 +67,7 @@ type ComboSelectionInput struct {
 }
 
 type AuthorizationProvider interface {
+	// GetAuthorization 查询指定用户在租户下的授权结果。
 	GetAuthorization(context.Context, string, string) (identity.Authorization, error)
 }
 
@@ -74,22 +75,36 @@ type AuthorizationProvider interface {
 // 若存在开放的用餐会话，则锁定并校验该会话；随后分配订单号并写入聚合和事件。使用不同哈希复用请求 ID
 // 会产生冲突。
 type Repository interface {
+	// LoadPublication 按发布记录 ID 加载门店菜单快照，记录不存在时返回空。
 	LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error)
+	// GetOrder 查询订单详情。
 	GetOrder(context.Context, string, string, string) (*model.OrderDetail, error)
+	// CreateOrder 以平台目标租户身份按幂等键在指定门店创建订单。
 	CreateOrder(context.Context, model.OrderCreateCommand) (model.OrderCreateResult, error)
+	// SetOrderHeld 以平台目标租户身份设置或取消挂单；held 为空时返回参数错误。
 	SetOrderHeld(context.Context, model.OrderHeldCommand) (model.OrderHeldResult, error)
+	// TransitionOrder 以平台目标租户身份将订单流转到目标状态。
 	TransitionOrder(context.Context, model.OrderTransitionCommand) (model.OrderTransitionResult, error)
+	// LoadOrderModificationContext 加载订单改单上下文，包含发布菜单、状态和挂单标记。
 	LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error)
+	// AddOrderItems 以平台目标租户身份按幂等键为订单加菜。
 	AddOrderItems(context.Context, model.OrderAddItemsCommand) (model.OrderAddItemsResult, error)
+	// ReturnOrderItem 以平台目标租户身份按幂等键退回订单中的指定菜品。
 	ReturnOrderItem(context.Context, model.OrderReturnItemCommand) (model.OrderReturnItemResult, error)
 }
 
 type Port interface {
+	// GetOrder 查询订单详情。
 	GetOrder(context.Context, Actor, string, string) (model.OrderDetail, error)
+	// CreateOrder 以平台目标租户身份按幂等键在指定门店创建订单。
 	CreateOrder(context.Context, Actor, string, string, CreateOrderInput) (model.OrderCreateResult, error)
+	// SetOrderHeld 以平台目标租户身份设置或取消挂单；held 为空时返回参数错误。
 	SetOrderHeld(context.Context, Actor, string, string, bool) (model.OrderHeldResult, error)
+	// TransitionOrder 以平台目标租户身份将订单流转到目标状态。
 	TransitionOrder(context.Context, Actor, string, string, string) (model.OrderTransitionResult, error)
+	// AddOrderItems 以平台目标租户身份按幂等键为订单加菜。
 	AddOrderItems(context.Context, Actor, string, string, string, []CreateOrderItemInput) (model.OrderAddItemsResult, error)
+	// ReturnOrderItem 以平台目标租户身份按幂等键退回订单中的指定菜品。
 	ReturnOrderItem(context.Context, Actor, string, string, string, uint, string, string) (model.OrderReturnItemResult, error)
 }
 
@@ -102,6 +117,7 @@ type Service struct {
 
 var _ Port = (*Service)(nil)
 
+// NewService 构造订单服务，注入仓储与授权，并设置默认的当前时间和 ID 生成器。
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("订单存储库和授权提供方不能为空")
@@ -109,6 +125,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
 }
 
+// GetOrder 校验读权限后查询订单详情，订单不存在时返回未找到。
 func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID string) (model.OrderDetail, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.OrderDetail{}, err
@@ -130,6 +147,7 @@ func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID st
 	return *detail, nil
 }
 
+// ReturnOrderItem 校验退菜权限并校验数量与原因后，按原单对指定明细执行退菜。
 func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, orderID, itemID string, quantity uint, reason, requestID string) (model.OrderReturnItemResult, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionReturn); err != nil {
 		return model.OrderReturnItemResult{}, err
@@ -160,6 +178,7 @@ func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, ord
 	return result, nil
 }
 
+// AddOrderItems 校验改单权限后按原发布菜单重新计价，并向订单追加菜品。
 func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, orderID, requestID string, items []CreateOrderItemInput) (model.OrderAddItemsResult, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionModify); err != nil {
 		return model.OrderAddItemsResult{}, err
@@ -222,6 +241,7 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 	return result, nil
 }
 
+// TransitionOrder 按目标状态选择对应权限，校验后执行订单状态迁移。
 func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, orderID, toStatus string) (model.OrderTransitionResult, error) {
 	orderID, toStatus = strings.TrimSpace(orderID), strings.TrimSpace(toStatus)
 	if orderID == "" || utf8.RuneCountInString(orderID) > 26 {
@@ -248,6 +268,7 @@ func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, ord
 	return result, nil
 }
 
+// SetOrderHeld 校验改单权限后设置或取消订单挂单。
 func (s *Service) SetOrderHeld(ctx context.Context, actor Actor, storeID, orderID string, held bool) (model.OrderHeldResult, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionModify); err != nil {
 		return model.OrderHeldResult{}, err
@@ -263,6 +284,7 @@ func (s *Service) SetOrderHeld(ctx context.Context, actor Actor, storeID, orderI
 	return result, nil
 }
 
+// CreateOrder 校验创建权限并规范化入参后，按发布菜单计价并创建订单。
 func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, requestID string, input CreateOrderInput) (model.OrderCreateResult, error) {
 	if err := s.authorize(ctx, actor, storeID); err != nil {
 		return model.OrderCreateResult{}, err
@@ -301,6 +323,7 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 	return result, nil
 }
 
+// normalizeInput 去除订单入参空白，并把空的商品、规格、加料和套餐切片初始化为空列表。
 func normalizeInput(in *CreateOrderInput) {
 	in.OrderType = strings.TrimSpace(in.OrderType)
 	in.SessionID = strings.TrimSpace(in.SessionID)
@@ -342,6 +365,7 @@ func normalizeInput(in *CreateOrderInput) {
 	}
 }
 
+// validateInput 校验请求 ID、发布记录、订单类型和商品行是否符合长度与必填约束。
 func validateInput(requestID string, in CreateOrderInput) error {
 	requestID = strings.TrimSpace(requestID)
 	if requestID == "" || utf8.RuneCountInString(requestID) > 128 || in.PublicationID == "" || utf8.RuneCountInString(in.PublicationID) > 26 || len(in.Items) == 0 || utf8.RuneCountInString(in.Note) > 1000 || in.GuestCount == 0 || in.GuestCount > 65535 {
@@ -392,6 +416,7 @@ func validateInput(requestID string, in CreateOrderInput) error {
 	return nil
 }
 
+// requestHash 把规范化后的创建订单请求编码为 SHA-256，用于幂等比对。
 func requestHash(actor Actor, storeID string, in CreateOrderInput) (string, error) {
 	canonical := struct {
 		TenantID        string           `json:"tenantId"`
@@ -413,6 +438,7 @@ type pricedSKU struct {
 	sku     model.DraftMenuSKU
 }
 
+// price 按发布菜单快照为订单行计价，并生成规格、加料和套餐快照。
 func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrderInput, snapshot model.MenuSnapshot) (model.Order, error) {
 	catalog := make(map[string]pricedSKU)
 	for _, category := range snapshot.Categories {
@@ -484,6 +510,7 @@ func (s *Service) price(actor Actor, storeID, publicationID string, in CreateOrd
 	return model.Order{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, OrderType: in.OrderType, FulfillmentType: fulfillment, DiningSessionID: in.SessionID, MenuPublicationID: publicationID, Status: model.OrderStatusDraft, GuestCount: in.GuestCount, SubtotalAmount: subtotal, TotalAmount: subtotal, Note: in.Note, CreatedBy: actor.UserID, PlatformCreatedBy: actor.PlatformAdminID, CreatedAt: s.now().UTC(), Items: items}, nil
 }
 
+// buildSpecs 按 SKU 的规格值 ID 组装订单项规格快照，缺失或重复时返回错误。
 func buildSpecs(product model.DraftMenuProduct, sku model.DraftMenuSKU) ([]model.OrderItemSpec, error) {
 	values := make(map[string]model.OrderItemSpec)
 	for _, group := range product.SpecGroups {
@@ -502,6 +529,7 @@ func buildSpecs(product model.DraftMenuProduct, sku model.DraftMenuSKU) ([]model
 	return result, nil
 }
 
+// buildModifiers 校验加料分组规则后组装加料快照，并计算加料加价。
 func buildModifiers(product model.DraftMenuProduct, requested []ModifierSelectionInput) ([]model.OrderItemModifierGroup, int64, error) {
 	byGroup := make(map[string][]ModifierSelectionInput)
 	groups := make(map[string]model.DraftMenuModifierGroup)
@@ -556,6 +584,7 @@ func buildModifiers(product model.DraftMenuProduct, requested []ModifierSelectio
 	return result, total, nil
 }
 
+// buildCombo 校验套餐分组选择后组装套餐快照，并计算套餐加价。
 func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput) ([]model.OrderItemComboGroup, int64, error) {
 	if product.ProductType != "combo" {
 		if len(requested) != 0 {
@@ -614,10 +643,12 @@ func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput)
 	return result, total, nil
 }
 
+// authorize 校验创建订单所需的权限。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID string) error {
 	return s.authorizePermission(ctx, actor, storeID, PermissionCreate)
 }
 
+// authorizePermission 校验门店一致且当前身份具备指定权限；平台管理员直接通过。
 func (s *Service) authorizePermission(ctx context.Context, actor Actor, storeID, requiredPermission string) error {
 	if actor.TenantID == "" {
 		return fail(consts.CodeUnauthenticated)
@@ -655,12 +686,14 @@ func (s *Service) authorizePermission(ctx context.Context, actor Actor, storeID,
 	return nil
 }
 
+// safeAdd 安全地将两个整数相加，溢出时返回失败。
 func safeAdd(a, b int64) (int64, bool) {
 	if (b > 0 && a > math.MaxInt64-b) || (b < 0 && a < math.MinInt64-b) {
 		return 0, false
 	}
 	return a + b, true
 }
+// safeMul 安全地将两个整数相乘，溢出时返回失败。
 func safeMul(a, b int64) (int64, bool) {
 	if a == 0 || b == 0 {
 		return 0, true
@@ -671,9 +704,11 @@ func safeMul(a, b int64) (int64, bool) {
 	v := a * b
 	return v, v/b == a
 }
+// amountOverflow 返回金额超出支持范围的业务错误。
 func amountOverflow() error {
 	return fail(consts.CodeInvalidRequest, "金额超出支持范围")
 }
+// preserveCode 包装错误时保留已有业务错误码，其余视为内部错误。
 func preserveCode(err error, message string) error {
 	if err == nil {
 		return nil

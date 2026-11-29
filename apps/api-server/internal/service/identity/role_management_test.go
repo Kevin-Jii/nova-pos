@@ -32,9 +32,11 @@ type roleManagementRepositoryStub struct {
 	tree              model.PermissionTree
 }
 
+// ListManagedRoleDetails 测试仓储：返回内存中的角色分页详情。
 func (s *roleManagementRepositoryStub) ListManagedRoleDetails(context.Context, string, ListManagedRolesInput) (model.ManagedRolePage, error) {
 	return model.ManagedRolePage{}, nil
 }
+// GetManagedRole 测试仓储：按 ID 从内存中查询角色。
 func (s *roleManagementRepositoryStub) GetManagedRole(context.Context, string, string) (*model.ManagedRoleDetail, error) {
 	if s.role == nil {
 		return nil, nil
@@ -44,6 +46,7 @@ func (s *roleManagementRepositoryStub) GetManagedRole(context.Context, string, s
 	copy.Menus = append([]model.ManagedMenu(nil), s.role.Menus...)
 	return &copy, nil
 }
+// CreateManagedRole 测试仓储：把角色保存到内存。
 func (s *roleManagementRepositoryStub) CreateManagedRole(_ context.Context, _ ManagementActor, role model.ManagedRole, permissionIDs, menuIDs []string, autoMenus bool, _ string) (*model.ManagedRoleDetail, error) {
 	s.createCalls++
 	s.created = role
@@ -52,6 +55,7 @@ func (s *roleManagementRepositoryStub) CreateManagedRole(_ context.Context, _ Ma
 	s.autoMenus = autoMenus
 	return &model.ManagedRoleDetail{ManagedRole: role}, nil
 }
+// UpdateManagedRole 测试仓储：更新内存中的角色记录。
 func (s *roleManagementRepositoryStub) UpdateManagedRole(context.Context, ManagementActor, string, string, string, string) (*model.ManagedRoleDetail, error) {
 	if s.role == nil {
 		return nil, nil
@@ -59,6 +63,7 @@ func (s *roleManagementRepositoryStub) UpdateManagedRole(context.Context, Manage
 	copy := *s.role
 	return &copy, nil
 }
+// SetManagedRoleStatus 测试仓储：更新内存中角色的启用状态。
 func (s *roleManagementRepositoryStub) SetManagedRoleStatus(context.Context, ManagementActor, string, uint, string) (*model.ManagedRoleDetail, error) {
 	s.setStatusCalls++
 	if s.role == nil {
@@ -67,6 +72,7 @@ func (s *roleManagementRepositoryStub) SetManagedRoleStatus(context.Context, Man
 	copy := *s.role
 	return &copy, nil
 }
+// ReplaceManagedRoleGrants 测试仓储：替换内存中角色的权限和菜单绑定。
 func (s *roleManagementRepositoryStub) ReplaceManagedRoleGrants(_ context.Context, _ ManagementActor, _ string, permissionIDs, menuIDs []string, autoMenus bool, _ string) (*model.ManagedRoleDetail, error) {
 	s.replaceCalls++
 	s.permissionIDs = permissionIDs
@@ -78,24 +84,30 @@ func (s *roleManagementRepositoryStub) ReplaceManagedRoleGrants(_ context.Contex
 	copy := *s.role
 	return &copy, nil
 }
+// ListManagedRoleMembers 测试仓储：返回内存中的角色成员分页。
 func (s *roleManagementRepositoryStub) ListManagedRoleMembers(context.Context, string, string, ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	return model.ManagedRoleMemberPage{}, nil
 }
+// ListManagedRoleMemberCandidates 测试仓储：返回可加入角色的用户分页。
 func (s *roleManagementRepositoryStub) ListManagedRoleMemberCandidates(context.Context, string, string, ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	return model.ManagedRoleMemberPage{}, nil
 }
+// AddManagedRoleMember 测试仓储：把用户加入内存中的角色。
 func (s *roleManagementRepositoryStub) AddManagedRoleMember(context.Context, ManagementActor, string, string, string) (*model.ManagedRoleDetail, error) {
 	s.addMemberCalls++
 	return &model.ManagedRoleDetail{}, nil
 }
+// RemoveManagedRoleMember 测试仓储：把用户从内存中的角色移除。
 func (s *roleManagementRepositoryStub) RemoveManagedRoleMember(context.Context, ManagementActor, string, string, string) (*model.ManagedRoleDetail, error) {
 	s.removeMemberCalls++
 	return &model.ManagedRoleDetail{}, nil
 }
+// GetPermissionTree 测试仓储：返回预设的权限树。
 func (s *roleManagementRepositoryStub) GetPermissionTree(context.Context) (model.PermissionTree, error) {
 	return s.tree, nil
 }
 
+// samplePermissionTree 测试辅助：构造含模块、权限和菜单的示例权限树。
 func samplePermissionTree() model.PermissionTree {
 	return model.PermissionTree{
 		Modules: []model.PermissionModule{{
@@ -113,6 +125,7 @@ func samplePermissionTree() model.PermissionTree {
 	}
 }
 
+// builtInRole 测试辅助：构造指定编码的内置角色。
 func builtInRole(code, dataScope string, permissions ...model.ManagedPermission) *model.ManagedRoleDetail {
 	return &model.ManagedRoleDetail{
 		ManagedRole: model.ManagedRole{ID: testRoleID, Code: code, Name: code, DataScope: dataScope, BuiltIn: true, Status: 1},
@@ -120,6 +133,7 @@ func builtInRole(code, dataScope string, permissions ...model.ManagedPermission)
 	}
 }
 
+// TestRoleManagementAllowsStoreScopeAndRequiresPermission 验证指定门店范围可以管理角色，但必须具备相应权限。
 func TestRoleManagementAllowsStoreScopeAndRequiresPermission(t *testing.T) {
 	repository := &roleManagementRepositoryStub{}
 	service, err := NewRoleManagementService(repository, &managementAuthorizationStub{authorization: Authorization{DataScope: DataScopeAssignedStores, Permissions: []string{PermissionRoleRead}}})
@@ -147,6 +161,7 @@ func TestRoleManagementAllowsStoreScopeAndRequiresPermission(t *testing.T) {
 	}
 }
 
+// TestRoleManagementCreateRequiresPermissionAssignWhenGrantsPresent 验证创建角色时如果附带授权，还需要分配权限。
 func TestRoleManagementCreateRequiresPermissionAssignWhenGrantsPresent(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -183,6 +198,7 @@ func TestRoleManagementCreateRequiresPermissionAssignWhenGrantsPresent(t *testin
 	}
 }
 
+// TestRoleManagementRejectsReservedCodeAndInvalidScope 验证保留角色编码或非法数据范围在创建时会被拒绝。
 func TestRoleManagementRejectsReservedCodeAndInvalidScope(t *testing.T) {
 	repository := &roleManagementRepositoryStub{}
 	service, err := NewRoleManagementService(repository, &managementAuthorizationStub{authorization: Authorization{DataScope: DataScopeTenant, Permissions: []string{PermissionRoleCreate}}})
@@ -201,6 +217,7 @@ func TestRoleManagementRejectsReservedCodeAndInvalidScope(t *testing.T) {
 	}
 }
 
+// TestRoleManagementCreateNormalizesAndStoresDataScope 验证创建角色会规范化并保存数据范围。
 func TestRoleManagementCreateNormalizesAndStoresDataScope(t *testing.T) {
 	repository := &roleManagementRepositoryStub{}
 	service, err := NewRoleManagementService(repository, &managementAuthorizationStub{authorization: Authorization{DataScope: DataScopeTenant, Permissions: []string{PermissionRoleCreate}}})
@@ -217,12 +234,14 @@ func TestRoleManagementCreateNormalizesAndStoresDataScope(t *testing.T) {
 	}
 }
 
+// TestValidRoleCode 验证角色编码的合法与非法格式判定。
 func TestValidRoleCode(t *testing.T) {
 	if validRoleCode("super_admin") || validRoleCode("SUPER_ADMIN") || validRoleCode("store_admin") || validRoleCode("cashier") || validRoleCode("has space") || !validRoleCode("store-manager") {
 		t.Fatal("测试未通过")
 	}
 }
 
+// TestStoreAdminCannotAssignTenantScopeOrForeignPermissions 验证门店管理员不能分配全租户范围或不属于自己的权限。
 func TestStoreAdminCannotAssignTenantScopeOrForeignPermissions(t *testing.T) {
 	repository := &roleManagementRepositoryStub{tree: samplePermissionTree()}
 	auth := &managementAuthorizationStub{authorization: Authorization{
@@ -249,6 +268,7 @@ func TestStoreAdminCannotAssignTenantScopeOrForeignPermissions(t *testing.T) {
 	}
 }
 
+// TestStoreAdminCannotMutatePrivilegedBuiltInRoles 验证门店管理员不能修改内置特权角色。
 func TestStoreAdminCannotMutatePrivilegedBuiltInRoles(t *testing.T) {
 	for _, code := range []string{builtInSuperAdminCode, builtInStoreAdminCode} {
 		scope := DataScopeAssignedStores
@@ -279,6 +299,7 @@ func TestStoreAdminCannotMutatePrivilegedBuiltInRoles(t *testing.T) {
 	}
 }
 
+// TestTenantAdminCanGrantStoreAdminPermissionsButNotDisable 验证租户管理员可以把权限授予门店管理员，但不能停用该内置角色。
 func TestTenantAdminCanGrantStoreAdminPermissionsButNotDisable(t *testing.T) {
 	repository := &roleManagementRepositoryStub{
 		role: builtInRole(builtInStoreAdminCode, DataScopeAssignedStores),
@@ -303,6 +324,7 @@ func TestTenantAdminCanGrantStoreAdminPermissionsButNotDisable(t *testing.T) {
 	}
 }
 
+// TestStoreAdminReplaceGrantsKeepsUnownedPermissions 验证门店管理员替换授权时会保留自己无权改动的已有权限。
 func TestStoreAdminReplaceGrantsKeepsUnownedPermissions(t *testing.T) {
 	repository := &roleManagementRepositoryStub{
 		role: builtInRole("crew", DataScopeAssignedStores,
@@ -327,6 +349,7 @@ func TestStoreAdminReplaceGrantsKeepsUnownedPermissions(t *testing.T) {
 	}
 }
 
+// TestPermissionTreeIsFilteredForStoreAdmin 验证门店管理员看到的权限树会按可管理范围过滤。
 func TestPermissionTreeIsFilteredForStoreAdmin(t *testing.T) {
 	repository := &roleManagementRepositoryStub{tree: samplePermissionTree()}
 	service, err := NewRoleManagementService(repository, &managementAuthorizationStub{authorization: Authorization{
@@ -348,6 +371,7 @@ func TestPermissionTreeIsFilteredForStoreAdmin(t *testing.T) {
 	}
 }
 
+// TestPermissionModuleNameCoversKnownModules 验证已知权限编码都能推导出正确的模块名称。
 func TestPermissionModuleNameCoversKnownModules(t *testing.T) {
 	cases := map[string]string{
 		"identity": "身份与权限",
@@ -367,6 +391,7 @@ func TestPermissionModuleNameCoversKnownModules(t *testing.T) {
 	}
 }
 
+// TestPlatformActorCanManageRolesWithoutTenantUserAuthorization 验证平台管理员无需租户用户授权即可管理角色。
 func TestPlatformActorCanManageRolesWithoutTenantUserAuthorization(t *testing.T) {
 	repository := &roleManagementRepositoryStub{}
 	authorization := &managementAuthorizationStub{authorization: Authorization{DataScope: DataScopeSelf}}

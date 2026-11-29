@@ -20,6 +20,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// TestMySQLFinanceRepositoryVerticalSlice 在测试库上验证钱箱、开班、收款和退款的垂直链路；未配置 DSN 时跳过。
 func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -370,6 +371,7 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%v", movements, err)
 	}
 }
+// mustFinance 测试辅助：返回一个在 SQL 执行失败时立即结束测试的函数。
 func mustFinance(t *testing.T) func(sql.Result, error) {
 	t.Helper()
 	return func(_ sql.Result, err error) {
@@ -379,6 +381,7 @@ func mustFinance(t *testing.T) func(sql.Result, error) {
 	}
 }
 
+// TestMySQLFinanceRepositoryShiftHistoryAndMovements 在测试库上验证班次历史查询与现金出入写入；未配置 DSN 时跳过。
 func TestMySQLFinanceRepositoryShiftHistoryAndMovements(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {

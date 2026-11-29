@@ -16,6 +16,7 @@ export const DEFAULT_THEME_ID = 'light'
 
 const registry = new Map<string, ThemeTokens>()
 
+/** 注册一套界面主题。 */
 export function registerTheme(theme: ThemeTokens): void {
   if (!theme.meta.id) {
     throw new Error('Theme meta.id is required')
@@ -23,18 +24,22 @@ export function registerTheme(theme: ThemeTokens): void {
   registry.set(theme.meta.id, theme)
 }
 
+/** 按名称获取已注册的主题。 */
 export function getTheme(id: string): ThemeTokens | undefined {
   return registry.get(id)
 }
 
+/** 列出全部已注册主题。 */
 export function listThemes(): ThemeMeta[] {
   return Array.from(registry.values()).map((theme) => theme.meta)
 }
 
+/** 列出主题中的全部设计令牌。 */
 export function listThemeTokens(): ThemeTokens[] {
   return Array.from(registry.values())
 }
 
+/** 生成全部主题的样式表文本。 */
 export function buildThemeStylesheet(
   themes: ThemeTokens[] = listThemeTokens(),
   defaultId: string = DEFAULT_THEME_ID,
@@ -42,6 +47,7 @@ export function buildThemeStylesheet(
   return themes.map((theme) => themeToCssRule(theme, theme.meta.id === defaultId)).join('\n\n')
 }
 
+/** 把主题样式表安装到页面中。 */
 export function installThemes(): void {
   if (typeof document === 'undefined') return
   const styleId = 'nova-pos-themes'
@@ -54,6 +60,7 @@ export function installThemes(): void {
   el.textContent = buildThemeStylesheet()
 }
 
+/** 应用指定的界面主题。 */
 export function applyTheme(id: string): void {
   if (typeof document === 'undefined') return
   if (!registry.has(id)) {

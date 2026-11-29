@@ -41,12 +41,15 @@ const canManageCash = computed(() => !props.isPlatform && can('cash.manage'))
 const canClose = computed(() => !props.isPlatform && can('shift.close'))
 const platformMessage = '平台账号不能登记或核对门店资金。查看班次、登记支出和缴款、以及关班核对需由门店收银员或管理员在对应门店完成。'
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
+/** 把以分为单位的金额格式化为展示文本。 */
 function money(cents: number | undefined | null) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`
 }
+/** 把元为单位的输入解析为分。 */
 function parseYuan(value: string): number | null {
   const normalized = value.trim()
   if (!normalized) return null
@@ -56,14 +59,17 @@ function parseYuan(value: string): number | null {
   const cents = Number(yuan) * 100 + Number(fraction.padEnd(2, '0'))
   return Number.isSafeInteger(cents) ? cents : null
 }
+/** 格式化日期时间为展示文本。 */
 function formatTime(value?: string) {
   if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { hour12: false })
 }
+/** 返回状态对应的中文标签。 */
 function statusLabel(status: string) {
   return status === 'open' ? '开放中' : status === 'closed' ? '已关班' : status
 }
+/** 返回现金出入类型的中文标签。 */
 function movementLabel(type: string) {
   switch (type) {
     case 'opening_float': return '备用金'
@@ -76,6 +82,7 @@ function movementLabel(type: string) {
     default: return type
   }
 }
+/** 生成现金差异的展示文案。 */
 function varianceText(amount: number) {
   if (amount > 0) return `长款 ${money(amount)}`
   if (amount < 0) return `短款 ${money(-amount)}`
@@ -89,6 +96,7 @@ const currentOpen = computed(() => {
 })
 const totalPages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize) || 1))
 
+/** 加载当前页面所需的列表或详情数据。 */
 async function load(nextPage = page.value.page) {
   if (props.isPlatform || !props.storeReady) {
     page.value = { items: [], page: 1, pageSize: 20, total: 0 }
@@ -100,6 +108,7 @@ async function load(nextPage = page.value.page) {
   try {
     const next = await desktop.listShifts({ status: statusFilter.value, page: nextPage, pageSize: page.value.pageSize || 20 })
     page.value = next
+    /** 返回列表中优先展示的班次或默认项。 */
     const preferred = (detail.value && next.items.some((item) => item.id === detail.value?.id) ? detail.value.id : '')
       || props.currentShiftId
       || next.items[0]?.id
@@ -111,6 +120,7 @@ async function load(nextPage = page.value.page) {
     loading.value = false
   }
 }
+/** 打开详情对话框。 */
 async function openDetail(shiftID: string, showError = true) {
   try {
     detail.value = await desktop.getShift(shiftID)
@@ -118,19 +128,23 @@ async function openDetail(shiftID: string, showError = true) {
     if (showError) error.value = messageOf(cause)
   }
 }
+/** 打开登记现金出入对话框。 */
 function openMovement(kind: 'payout' | 'drop') {
   if (!detail.value || detail.value.status !== 'open' || !canManageCash.value) return
   movementForm.amount = ''
   movementForm.reason = ''
   dialog.value = kind
 }
+/** 打开交班对话框。 */
 function openHandover() {
   if (!detail.value || detail.value.status !== 'open' || !canClose.value) return
   showHandover.value = true
 }
+/** 关闭当前对话框。 */
 function closeDialog() {
   dialog.value = null
 }
+/** 交班完成后刷新班次和收银台状态。 */
 async function onHandoverCompleted(message: string) {
   showHandover.value = false
   notice.value = message
@@ -139,6 +153,7 @@ async function onHandoverCompleted(message: string) {
   await load(page.value.page)
   emit('shift-changed')
 }
+/** 提交班次现金出入。 */
 async function submitMovement() {
   if (!detail.value || movementAmount.value === null || movementAmount.value <= 0 || !movementForm.reason.trim()) return
   saving.value = true

@@ -9,6 +9,7 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 )
 
+// TestInitDatabaseConfigFromEnvironment 验证 InitDatabaseConfig 会按环境变量配置默认数据库连接，并带上 charset 与 parseTime。
 func TestInitDatabaseConfigFromEnvironment(t *testing.T) {
 	original := gdb.GetConfig(gdb.DefaultGroupName)
 	t.Cleanup(func() { gdb.SetConfigGroup(gdb.DefaultGroupName, original) })
@@ -29,6 +30,7 @@ func TestInitDatabaseConfigFromEnvironment(t *testing.T) {
 	}
 }
 
+// TestInitDatabaseConfigRequiresEnvironment 验证缺少必要数据库环境变量时初始化失败。
 func TestInitDatabaseConfigRequiresEnvironment(t *testing.T) {
 	t.Setenv("DB_DRIVER", "mysql")
 	t.Setenv("DB_HOST", "")
@@ -40,6 +42,7 @@ func TestInitDatabaseConfigRequiresEnvironment(t *testing.T) {
 	}
 }
 
+// TestCheckDatabaseConnectionReportsSuccess 验证连接探测成功时写入成功提示且无错误。
 func TestCheckDatabaseConnectionReportsSuccess(t *testing.T) {
 	var output bytes.Buffer
 	if err := checkDatabaseConnection(&output, func() error { return nil }); err != nil {
@@ -50,6 +53,7 @@ func TestCheckDatabaseConnectionReportsSuccess(t *testing.T) {
 	}
 }
 
+// TestCheckDatabaseConnectionReportsSanitizedFailure 验证失败信息会隐藏错误中的完整 DSN，且不会写入成功输出。
 func TestCheckDatabaseConnectionReportsSanitizedFailure(t *testing.T) {
 	const secret = "remote-user:super-secret-password@tcp(db.example.com:3306)"
 	var output bytes.Buffer
@@ -70,6 +74,7 @@ func TestCheckDatabaseConnectionReportsSanitizedFailure(t *testing.T) {
 	}
 }
 
+// TestCheckDatabaseConnectionReportsFailureReason 验证失败信息会保留非敏感的失败原因。
 func TestCheckDatabaseConnectionReportsFailureReason(t *testing.T) {
 	var output bytes.Buffer
 	err := checkDatabaseConnection(&output, func() error {
@@ -80,6 +85,7 @@ func TestCheckDatabaseConnectionReportsFailureReason(t *testing.T) {
 	}
 }
 
+// TestCheckDatabaseConnectionHidesConfiguredPassword 验证失败信息会替换已配置的数据库密码。
 func TestCheckDatabaseConnectionHidesConfiguredPassword(t *testing.T) {
 	t.Setenv("DB_PASSWORD", "configured-secret")
 	var output bytes.Buffer

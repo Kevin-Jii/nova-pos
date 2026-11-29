@@ -11,6 +11,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
+// CreateOrder 以平台目标租户身份按幂等键在指定门店创建订单。
 func (c *ControllerV1) CreateOrder(ctx context.Context, req *v1.CreateOrderReq) (*v1.CreateOrderRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -24,6 +25,7 @@ func (c *ControllerV1) CreateOrder(ctx context.Context, req *v1.CreateOrderReq) 
 	return &response, nil
 }
 
+// SetOrderHeld 以平台目标租户身份设置或取消挂单；held 为空时返回参数错误。
 func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq) (*v1.SetOrderHeldRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -40,6 +42,7 @@ func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq
 	return &response, nil
 }
 
+// TransitionOrder 以平台目标租户身份将订单流转到目标状态。
 func (c *ControllerV1) TransitionOrder(ctx context.Context, req *v1.TransitionOrderReq) (*v1.TransitionOrderRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -53,6 +56,7 @@ func (c *ControllerV1) TransitionOrder(ctx context.Context, req *v1.TransitionOr
 	return &response, nil
 }
 
+// AddOrderItems 以平台目标租户身份按幂等键为订单加菜。
 func (c *ControllerV1) AddOrderItems(ctx context.Context, req *v1.AddOrderItemsReq) (*v1.AddOrderItemsRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -66,6 +70,7 @@ func (c *ControllerV1) AddOrderItems(ctx context.Context, req *v1.AddOrderItemsR
 	return &response, nil
 }
 
+// ReturnOrderItem 以平台目标租户身份按幂等键退回订单中的指定菜品。
 func (c *ControllerV1) ReturnOrderItem(ctx context.Context, req *v1.ReturnOrderItemReq) (*v1.ReturnOrderItemRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -79,6 +84,7 @@ func (c *ControllerV1) ReturnOrderItem(ctx context.Context, req *v1.ReturnOrderI
 	return &response, nil
 }
 
+// mapOrderItems 把接口中的菜品、加料和套餐选项转换成服务层输入。
 func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemInput {
 	items := make([]orderService.CreateOrderItemInput, len(source))
 	for i, item := range source {
@@ -95,6 +101,7 @@ func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemIn
 	return items
 }
 
+// selectedActor 从平台管理员与已启用的目标租户上下文解析可操作的门店执行者；门店无效时拒绝。
 func (c *ControllerV1) selectedActor(ctx context.Context) (orderService.Actor, error) {
 	claims, ok := appMiddleware.PlatformClaimsFromContext(ctx)
 	if !ok {

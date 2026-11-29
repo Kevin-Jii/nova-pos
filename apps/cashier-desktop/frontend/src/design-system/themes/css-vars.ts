@@ -30,7 +30,7 @@ export const THEME_CSS_VAR_NAMES = {
   shadowDropdown: '--shadow-dropdown',
 } as const
 
-/** shadcn-vue compatibility aliases. Mapped from Nova POS tokens; not a second palette. */
+/** 生成与 shadcn 兼容的 CSS 变量声明。 */
 export function shadcnCompatibilityDeclarations(theme: ThemeTokens): string {
   const colors = theme.colors
   const rows: Array<[string, string]> = [
@@ -55,6 +55,7 @@ export function shadcnCompatibilityDeclarations(theme: ThemeTokens): string {
   return rows.map(([name, value]) => `  ${name}: ${value};`).join('\n')
 }
 
+/** 把主题令牌转换为 CSS 变量声明。 */
 export function themeTokensToDeclarations(theme: ThemeTokens): string {
   const rows: Array<[string, string]> = [
     [THEME_CSS_VAR_NAMES.background, theme.colors.background],
@@ -88,12 +89,14 @@ export function themeTokensToDeclarations(theme: ThemeTokens): string {
   return `${core}\n${shadcnCompatibilityDeclarations(theme)}`
 }
 
+/** 返回指定主题的 CSS 选择器。 */
 export function themeSelector(id: string, isDefault = false): string {
   const selectors = [`[data-theme="${id}"]`, `.theme-${id}`]
   if (isDefault) selectors.unshift(':root')
   return selectors.join(',\n')
 }
 
+/** 把主题转换为完整的 CSS 规则。 */
 export function themeToCssRule(theme: ThemeTokens, isDefault = false): string {
   return `${themeSelector(theme.meta.id, isDefault)} {\n${themeTokensToDeclarations(theme)}\n}`
 }

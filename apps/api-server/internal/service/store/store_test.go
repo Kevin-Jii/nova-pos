@@ -15,6 +15,7 @@ type fakeAuthorization struct {
 	value identity.Authorization
 }
 
+// GetAuthorization 测试用授权：返回预设的授权结果。
 func (f *fakeAuthorization) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
 	return f.value, nil
 }
@@ -25,6 +26,7 @@ type fakeRepository struct {
 	status  uint
 }
 
+// GetStore 测试仓储：返回内存中门店设置的副本，没有则返回空。
 func (r *fakeRepository) GetStore(context.Context, string, string) (*model.StoreSettings, error) {
 	if r.store == nil {
 		return nil, nil
@@ -32,6 +34,7 @@ func (r *fakeRepository) GetStore(context.Context, string, string) (*model.Store
 	copy := *r.store
 	return &copy, nil
 }
+// UpdateStore 测试仓储：按输入更新内存中的门店设置并保存副本。
 func (r *fakeRepository) UpdateStore(_ context.Context, _, _, _ string, in model.StoreSettings, _ string) (*model.StoreSettings, error) {
 	if r.store == nil {
 		return nil, nil
@@ -45,6 +48,7 @@ func (r *fakeRepository) UpdateStore(_ context.Context, _, _, _ string, in model
 	r.updated = &copy
 	return &copy, nil
 }
+// SetStoreStatus 测试仓储：更新内存中的门店启用状态。
 func (r *fakeRepository) SetStoreStatus(_ context.Context, _, _, _ string, status uint, _ string) (*model.StoreSettings, error) {
 	if r.store == nil {
 		return nil, nil
@@ -55,6 +59,7 @@ func (r *fakeRepository) SetStoreStatus(_ context.Context, _, _, _ string, statu
 	return &copy, nil
 }
 
+// TestStoreSettingsRequiresSelectedStoreAndPermissions 验证查询、更新和停用门店设置需要已选门店与相应权限，并拒绝跨门店访问。
 func TestStoreSettingsRequiresSelectedStoreAndPermissions(t *testing.T) {
 	repo := &fakeRepository{store: &model.StoreSettings{ID: "store-1", TenantID: "tenant-1", Code: "17339669", Name: "默认门店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "04:00:00", BusinessHoursStart: "10:00:00", BusinessHoursEnd: "22:00:00", Status: 1}}
 	auth := &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionStoreRead, PermissionStoreUpdate, PermissionStoreDisable}}}
@@ -96,6 +101,7 @@ func TestStoreSettingsRequiresSelectedStoreAndPermissions(t *testing.T) {
 	}
 }
 
+// TestNormalizeClockAcceptsOvernightHours 验证营业时间允许跨夜，并把 HH:MM 规范化为 HH:MM:SS。
 func TestNormalizeClockAcceptsOvernightHours(t *testing.T) {
 	start, err := normalizeClock("18:00", defaultBusinessHoursOpen)
 	if err != nil || start != "18:00:00" {

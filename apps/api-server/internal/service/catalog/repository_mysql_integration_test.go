@@ -19,6 +19,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// TestMySQLCatalogRepositoryVerticalSlice 在测试库上验证目录仓储从分类到发布菜单的垂直链路；未配置 DSN 时跳过。
 func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -481,6 +482,7 @@ func TestMySQLCatalogRepositoryVerticalSlice(t *testing.T) {
 	}
 }
 
+// mustInsertCatalog 测试辅助：返回一个在插入失败时立即结束测试的函数。
 func mustInsertCatalog(t *testing.T) func(interface{}, error) {
 	t.Helper()
 	return func(_ interface{}, err error) {

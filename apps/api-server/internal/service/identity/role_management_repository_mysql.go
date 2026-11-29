@@ -28,6 +28,7 @@ type managedRoleRow struct {
 	CreatedAt, UpdatedAt      time.Time
 }
 
+// ListManagedRoleDetails 按关键字和状态分页查询租户角色及其权限摘要。
 func (r *MySQLRepository) ListManagedRoleDetails(ctx context.Context, tenantID string, in ListManagedRolesInput) (out model.ManagedRolePage, err error) {
 	where, args := " WHERE r.tenant_id=?", []any{tenantID}
 	if in.Keyword != "" {
@@ -64,10 +65,12 @@ func (r *MySQLRepository) ListManagedRoleDetails(ctx context.Context, tenantID s
 	return out, nil
 }
 
+// GetManagedRole 按 ID 查询角色详情，不存在时返回空。
 func (r *MySQLRepository) GetManagedRole(ctx context.Context, tenantID, roleID string) (*model.ManagedRoleDetail, error) {
 	return r.loadManagedRole(ctx, tenantID, roleID)
 }
 
+// loadManagedRole 加载角色及其已绑定的权限、菜单和成员信息。
 func (r *MySQLRepository) loadManagedRole(ctx context.Context, tenantID, roleID string) (*model.ManagedRoleDetail, error) {
 	var row managedRoleRow
 	err := g.DB().GetScan(ctx, &row, "SELECT r.id,r.code,r.name,r.data_scope,r.built_in,r.status,r.created_at,r.updated_at,"+
@@ -97,6 +100,7 @@ func (r *MySQLRepository) loadManagedRole(ctx context.Context, tenantID, roleID 
 	}, nil
 }
 
+// CreateManagedRole 在事务中写入角色并可同时绑定权限和菜单，同时记审计。
 func (r *MySQLRepository) CreateManagedRole(ctx context.Context, actor ManagementActor, value model.ManagedRole, permissionIDs, menuIDs []string, autoMenus bool, requestID string) (out *model.ManagedRoleDetail, err error) {
 	tenantID, actorID := actor.TenantID, actor.UserID
 	_ = actorID
@@ -122,6 +126,7 @@ func (r *MySQLRepository) CreateManagedRole(ctx context.Context, actor Managemen
 	return r.loadManagedRole(ctx, tenantID, value.ID)
 }
 
+// UpdateManagedRole 锁定角色后更新名称和数据范围等字段，并记审计。
 func (r *MySQLRepository) UpdateManagedRole(ctx context.Context, actor ManagementActor, roleID, name, dataScope, requestID string) (out *model.ManagedRoleDetail, err error) {
 	tenantID, actorID := actor.TenantID, actor.UserID
 	_ = actorID
@@ -154,6 +159,7 @@ func (r *MySQLRepository) UpdateManagedRole(ctx context.Context, actor Managemen
 	return r.loadManagedRole(ctx, tenantID, roleID)
 }
 
+// SetManagedRoleStatus 锁定角色后更新启用状态；停用时提升成员令牌版本并撤销会话。
 func (r *MySQLRepository) SetManagedRoleStatus(ctx context.Context, actor ManagementActor, roleID string, status uint, requestID string) (out *model.ManagedRoleDetail, err error) {
 	tenantID, actorID := actor.TenantID, actor.UserID
 	_ = actorID
@@ -187,6 +193,7 @@ func (r *MySQLRepository) SetManagedRoleStatus(ctx context.Context, actor Manage
 	return r.loadManagedRole(ctx, tenantID, roleID)
 }
 
+// ReplaceManagedRoleGrants 锁定角色后替换其权限和菜单绑定，并记审计。
 func (r *MySQLRepository) ReplaceManagedRoleGrants(ctx context.Context, actor ManagementActor, roleID string, permissionIDs, menuIDs []string, autoMenus bool, requestID string) (out *model.ManagedRoleDetail, err error) {
 	tenantID, actorID := actor.TenantID, actor.UserID
 	_ = actorID
@@ -230,6 +237,7 @@ func (r *MySQLRepository) ReplaceManagedRoleGrants(ctx context.Context, actor Ma
 	return r.loadManagedRole(ctx, tenantID, roleID)
 }
 
+// ListManagedRoleMembers 分页列出指定角色的成员。
 func (r *MySQLRepository) ListManagedRoleMembers(ctx context.Context, tenantID, roleID string, in ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	if err := requireManagedRoleExists(ctx, tenantID, roleID); err != nil {
 		return model.ManagedRoleMemberPage{}, err
@@ -237,6 +245,7 @@ func (r *MySQLRepository) ListManagedRoleMembers(ctx context.Context, tenantID, 
 	return listRoleUsers(ctx, tenantID, roleID, in, false)
 }
 
+// ListManagedRoleMemberCandidates 分页列出可加入指定角色的用户。
 func (r *MySQLRepository) ListManagedRoleMemberCandidates(ctx context.Context, tenantID, roleID string, in ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	if err := requireManagedRoleExists(ctx, tenantID, roleID); err != nil {
 		return model.ManagedRoleMemberPage{}, err
@@ -244,6 +253,7 @@ func (r *MySQLRepository) ListManagedRoleMemberCandidates(ctx context.Context, t
 	return listRoleUsers(ctx, tenantID, roleID, in, true)
 }
 
+// AddManagedRoleMember 校验用户有效后把其加入角色，并记审计。
 func (r *MySQLRepository) AddManagedRoleMember(ctx context.Context, actor ManagementActor, roleID, userID, requestID string) (out *model.ManagedRoleDetail, err error) {
 	tenantID, actorID := actor.TenantID, actor.UserID
 	_ = actorID
@@ -279,6 +289,7 @@ func (r *MySQLRepository) AddManagedRoleMember(ctx context.Context, actor Manage
 	return r.loadManagedRole(ctx, tenantID, roleID)
 }
 
+// RemoveManagedRoleMember 把用户从角色中移除，必要时撤销其会话，并记审计。
 func (r *MySQLRepository) RemoveManagedRoleMember(ctx context.Context, actor ManagementActor, roleID, userID, requestID string) (out *model.ManagedRoleDetail, err error) {
 	tenantID, actorID := actor.TenantID, actor.UserID
 	_ = actorID
@@ -321,6 +332,7 @@ func (r *MySQLRepository) RemoveManagedRoleMember(ctx context.Context, actor Man
 	return r.loadManagedRole(ctx, tenantID, roleID)
 }
 
+// GetPermissionTree 查询全部权限和菜单并组装成权限树。
 func (r *MySQLRepository) GetPermissionTree(ctx context.Context) (model.PermissionTree, error) {
 	var permissions []model.ManagedPermission
 	if err := g.DB().GetScan(ctx, &permissions, "SELECT id,code,name,module,description FROM permissions ORDER BY module,code,id"); err != nil {
@@ -357,6 +369,7 @@ type roleAuditData struct {
 	MenuIDs       []string `json:"menuIds,omitempty"`
 }
 
+// lockManagedRole 在事务中锁定并查询指定角色，不存在时返回未找到。
 func lockManagedRole(ctx context.Context, tx gdb.TX, tenantID, roleID string) (roleAuditData, error) {
 	var row struct {
 		Code, Name, DataScope string
@@ -373,6 +386,7 @@ func lockManagedRole(ctx context.Context, tx gdb.TX, tenantID, roleID string) (r
 	return roleAuditData{Code: row.Code, Name: row.Name, DataScope: row.DataScope, Status: row.Status, BuiltIn: row.BuiltIn}, nil
 }
 
+// requireManagedRoleExists 确认指定角色存在，否则返回未找到。
 func requireManagedRoleExists(ctx context.Context, tenantID, roleID string) error {
 	var row struct{ ID string }
 	err := g.DB().GetScan(ctx, &row, "SELECT id FROM roles WHERE tenant_id=? AND id=?", tenantID, roleID)
@@ -385,6 +399,7 @@ func requireManagedRoleExists(ctx context.Context, tenantID, roleID string) erro
 	return nil
 }
 
+// requireActiveTenantUser 确认指定用户存在且为启用状态。
 func requireActiveTenantUser(ctx context.Context, tx gdb.TX, tenantID, userID string) error {
 	var row struct {
 		ID     string
@@ -403,6 +418,7 @@ func requireActiveTenantUser(ctx context.Context, tx gdb.TX, tenantID, userID st
 	return nil
 }
 
+// listRoleUsers 查询角色成员或可加入候选人的分页列表。
 func listRoleUsers(ctx context.Context, tenantID, roleID string, in ListRoleMembersInput, candidates bool) (out model.ManagedRoleMemberPage, err error) {
 	join := " FROM users u"
 	where, args := " WHERE u.tenant_id=?", []any{tenantID}
@@ -439,6 +455,7 @@ func listRoleUsers(ctx context.Context, tenantID, roleID string, in ListRoleMemb
 	return out, nil
 }
 
+// listRolePermissions 列出角色已绑定的权限。
 func listRolePermissions(ctx context.Context, tenantID, roleID string) ([]model.ManagedPermission, error) {
 	var items []model.ManagedPermission
 	err := g.DB().GetScan(ctx, &items, "SELECT p.id,p.code,p.name,p.module,p.description FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id WHERE rp.tenant_id=? AND rp.role_id=? ORDER BY p.module,p.code,p.id", tenantID, roleID)
@@ -451,6 +468,7 @@ func listRolePermissions(ctx context.Context, tenantID, roleID string) ([]model.
 	return items, nil
 }
 
+// listRoleMenus 列出角色已绑定的菜单。
 func listRoleMenus(ctx context.Context, tenantID, roleID string) ([]model.ManagedMenu, error) {
 	var items []model.ManagedMenu
 	err := g.DB().GetScan(ctx, &items, "SELECT m.id,COALESCE(m.parent_id,'') parent_id,m.code,m.name,m.route,m.icon,COALESCE(m.permission_code,'') permission_code,m.menu_type AS type,m.sort_order,m.visible,COALESCE(NULLIF(m.audience,''),'all') audience FROM menus m JOIN role_menus rm ON rm.menu_id=m.id WHERE rm.tenant_id=? AND rm.role_id=? ORDER BY m.sort_order,m.code,m.id", tenantID, roleID)
@@ -463,6 +481,7 @@ func listRoleMenus(ctx context.Context, tenantID, roleID string) ([]model.Manage
 	return items, nil
 }
 
+// validatePermissionIDs 校验权限 ID 均存在且数量匹配。
 func validatePermissionIDs(ctx context.Context, tx gdb.TX, ids []string) error {
 	for _, id := range ids {
 		var row struct{ ID string }
@@ -477,6 +496,7 @@ func validatePermissionIDs(ctx context.Context, tx gdb.TX, ids []string) error {
 	return nil
 }
 
+// resolveRoleMenuIDs 解析并补齐角色菜单 ID，必要时包含祖先菜单。
 func resolveRoleMenuIDs(ctx context.Context, tx gdb.TX, permissionIDs, menuIDs []string, autoMenus bool) ([]string, error) {
 	if !autoMenus {
 		for _, id := range menuIDs {
@@ -542,6 +562,7 @@ func resolveRoleMenuIDs(ctx context.Context, tx gdb.TX, permissionIDs, menuIDs [
 	return out, nil
 }
 
+// replaceRoleGrantRows 先删除再写入角色的权限和菜单绑定行。
 func replaceRoleGrantRows(ctx context.Context, tx gdb.TX, tenantID, roleID string, permissionIDs, menuIDs []string) error {
 	if _, err := tx.Ctx(ctx).Exec("DELETE FROM role_permissions WHERE tenant_id=? AND role_id=?", tenantID, roleID); err != nil {
 		return managementWriteError(err, "清除角色权限")
@@ -562,6 +583,7 @@ func replaceRoleGrantRows(ctx context.Context, tx gdb.TX, tenantID, roleID strin
 	return nil
 }
 
+// bumpAndRevokeRoleMembers 提升角色成员的令牌版本并撤销其有效会话。
 func bumpAndRevokeRoleMembers(ctx context.Context, tx gdb.TX, tenantID, roleID string) error {
 	var rows []struct{ UserID string }
 	if err := tx.Ctx(ctx).GetScan(&rows, "SELECT user_id FROM user_roles WHERE tenant_id=? AND role_id=? FOR UPDATE", tenantID, roleID); err != nil {
@@ -575,6 +597,7 @@ func bumpAndRevokeRoleMembers(ctx context.Context, tx gdb.TX, tenantID, roleID s
 	return nil
 }
 
+// insertRoleAudit 写入角色管理审计事件。
 func insertRoleAudit(ctx context.Context, tx gdb.TX, tenantID string, actor ManagementActor, action, roleID, requestID string, before, after any) error {
 	encode := func(v any) (any, error) {
 		if v == nil {
@@ -604,6 +627,7 @@ func insertRoleAudit(ctx context.Context, tx gdb.TX, tenantID string, actor Mana
 	return managementWriteError(err, "写入角色审计记录")
 }
 
+// permissionModuleName 根据权限编码推导所属模块名称。
 func permissionModuleName(module string) string {
 	switch module {
 	case "identity":

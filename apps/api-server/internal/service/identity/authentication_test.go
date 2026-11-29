@@ -18,15 +18,18 @@ type fakeIdentityRepository struct {
 	loginCalls int
 }
 
+// FindUsersByUsername 测试仓储：按用户名返回内存中的用户列表。
 func (f *fakeIdentityRepository) FindUsersByUsername(context.Context, string) ([]model.UserIdentity, error) {
 	if f.user == nil {
 		return []model.UserIdentity{}, nil
 	}
 	return []model.UserIdentity{*f.user}, nil
 }
+// FindUserByID 测试仓储：按 ID 从内存中查询用户。
 func (f *fakeIdentityRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
 }
+// CreateLoginSession 测试仓储：把租户登录会话保存到内存。
 func (f *fakeIdentityRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
 	f.loginAt = loginAt
 	f.loginCalls++
@@ -36,6 +39,7 @@ func (f *fakeIdentityRepository) CreateLoginSession(_ context.Context, session m
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
+// FindSessionByRefreshHash 测试仓储：按刷新令牌哈希查找租户会话。
 func (f *fakeIdentityRepository) FindSessionByRefreshHash(_ context.Context, hash string) (*model.AuthSession, error) {
 	session, ok := f.sessions[hash]
 	if !ok {
@@ -43,6 +47,7 @@ func (f *fakeIdentityRepository) FindSessionByRefreshHash(_ context.Context, has
 	}
 	return &session, nil
 }
+// FindSessionByID 测试仓储：按 ID 查找租户会话。
 func (f *fakeIdentityRepository) FindSessionByID(_ context.Context, sessionID string) (*model.AuthSession, error) {
 	for _, session := range f.sessions {
 		if session.ID == sessionID {
@@ -51,6 +56,7 @@ func (f *fakeIdentityRepository) FindSessionByID(_ context.Context, sessionID st
 	}
 	return nil, nil
 }
+// RotateRefreshToken 测试仓储：在旧哈希匹配时轮换租户刷新令牌。
 func (f *fakeIdentityRepository) RotateRefreshToken(_ context.Context, sessionID, oldHash, newHash string, _, expiresAt time.Time) (bool, error) {
 	session, ok := f.sessions[oldHash]
 	if !ok || session.ID != sessionID {
@@ -62,6 +68,7 @@ func (f *fakeIdentityRepository) RotateRefreshToken(_ context.Context, sessionID
 	f.sessions[newHash] = session
 	return true, nil
 }
+// RevokeSession 测试仓储：把内存中的租户会话标记为已撤销。
 func (f *fakeIdentityRepository) RevokeSession(_ context.Context, sessionID string, revokedAt time.Time) error {
 	for hash, session := range f.sessions {
 		if session.ID == sessionID {
@@ -72,6 +79,7 @@ func (f *fakeIdentityRepository) RevokeSession(_ context.Context, sessionID stri
 	return nil
 }
 
+// TestLoginRefreshRotationAndReplayRejection 验证登录后刷新会轮换令牌，并且旧刷新令牌不能被重放。
 func TestLoginRefreshRotationAndReplayRejection(t *testing.T) {
 	hash, err := HashPassword("correct-horse-battery")
 	if err != nil {
@@ -117,6 +125,7 @@ func TestLoginRefreshRotationAndReplayRejection(t *testing.T) {
 	}
 }
 
+// TestAuthenticateRevalidatesUserAndSession 验证鉴权会重新校验用户状态和会话是否仍然有效。
 func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 	hash, _ := HashPassword("correct-horse-battery")
 	repository := &fakeIdentityRepository{
@@ -174,6 +183,7 @@ func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 	}
 }
 
+// TestIssueStoreAccessTokenUsesVerifiedSessionAndFreshAuthorization 验证签发门店访问令牌会使用已校验会话并刷新授权。
 func TestIssueStoreAccessTokenUsesVerifiedSessionAndFreshAuthorization(t *testing.T) {
 	hash, _ := HashPassword("correct-horse-battery")
 	identityRepository := &fakeIdentityRepository{
@@ -223,6 +233,7 @@ func TestIssueStoreAccessTokenUsesVerifiedSessionAndFreshAuthorization(t *testin
 	}
 }
 
+// TestLoginRejectsAmbiguousCredentialsAcrossTenants 验证同一用户名在多个租户都匹配时拒绝登录。
 func TestLoginRejectsAmbiguousCredentialsAcrossTenants(t *testing.T) {
 	hash, _ := HashPassword("correct-horse-battery")
 	repository := &multiUserIdentityRepository{
@@ -247,10 +258,12 @@ type multiUserIdentityRepository struct {
 	users []model.UserIdentity
 }
 
+// FindUsersByUsername 测试仓储：按用户名返回内存中的用户列表。
 func (f *multiUserIdentityRepository) FindUsersByUsername(context.Context, string) ([]model.UserIdentity, error) {
 	return f.users, nil
 }
 
+// CreateLoginSession 测试仓储：把租户登录会话保存到内存。
 func (f *multiUserIdentityRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
 	f.loginAt = loginAt
 	f.loginCalls++
@@ -258,6 +271,7 @@ func (f *multiUserIdentityRepository) CreateLoginSession(_ context.Context, sess
 	return nil
 }
 
+// TestLoginSelectsTheSinglePasswordMatchAcrossTenants 验证跨租户同名时只存在一个密码匹配则选择该用户。
 func TestLoginSelectsTheSinglePasswordMatchAcrossTenants(t *testing.T) {
 	firstHash, _ := HashPassword("first-tenant-password")
 	secondHash, _ := HashPassword("second-tenant-password")
@@ -276,6 +290,7 @@ func TestLoginSelectsTheSinglePasswordMatchAcrossTenants(t *testing.T) {
 	}
 }
 
+// TestLoginRejectsExcessiveCrossTenantCandidates 验证跨租户同名候选过多时拒绝登录。
 func TestLoginRejectsExcessiveCrossTenantCandidates(t *testing.T) {
 	hash, _ := HashPassword("correct-horse-battery")
 	users := make([]model.UserIdentity, maxLoginCandidates+1)
@@ -296,6 +311,7 @@ func TestLoginRejectsExcessiveCrossTenantCandidates(t *testing.T) {
 	}
 }
 
+// TestLoginRejectsWrongPasswordAndDisabledUser 验证错误密码或用户已停用时拒绝登录。
 func TestLoginRejectsWrongPasswordAndDisabledUser(t *testing.T) {
 	hash, _ := HashPassword("correct-horse-battery")
 	repository := &fakeIdentityRepository{
@@ -313,6 +329,7 @@ func TestLoginRejectsWrongPasswordAndDisabledUser(t *testing.T) {
 	}
 }
 
+// TestLoginSignsTokensBeforePersistingSession 验证登录会先签发令牌再持久化会话。
 func TestLoginSignsTokensBeforePersistingSession(t *testing.T) {
 	hash, _ := HashPassword("correct-horse-battery")
 	repository := &fakeIdentityRepository{

@@ -19,10 +19,12 @@ import (
 
 type MySQLRepository struct{}
 
+// NewMySQLRepository 构造身份模块的 MySQL 仓储。
 func NewMySQLRepository() *MySQLRepository {
 	return &MySQLRepository{}
 }
 
+// FindUsersByUsername 按用户名联查启用中的租户，返回匹配的用户列表。
 func (r *MySQLRepository) FindUsersByUsername(ctx context.Context, username string) ([]model.UserIdentity, error) {
 	var rows []entity.Users
 	usersColumns := dao.Users.Columns()
@@ -45,6 +47,7 @@ func (r *MySQLRepository) FindUsersByUsername(ctx context.Context, username stri
 	return users, nil
 }
 
+// FindUserByID 按租户和用户 ID 查询用户，不存在时返回空。
 func (r *MySQLRepository) FindUserByID(ctx context.Context, tenantID, userID string) (*model.UserIdentity, error) {
 	var row entity.Users
 	err := dao.Users.Ctx(ctx).
@@ -62,6 +65,7 @@ func (r *MySQLRepository) FindUserByID(ctx context.Context, tenantID, userID str
 	return userIdentityFromEntity(row), nil
 }
 
+// CreateLoginSession 在事务中锁定用户后创建租户登录会话。
 func (r *MySQLRepository) CreateLoginSession(ctx context.Context, session model.AuthSession, loginAt time.Time) error {
 	return dao.AuthSessions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var user struct {
@@ -108,6 +112,7 @@ func (r *MySQLRepository) CreateLoginSession(ctx context.Context, session model.
 	})
 }
 
+// FindSessionByRefreshHash 按刷新令牌哈希查询租户认证会话。
 func (r *MySQLRepository) FindSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.AuthSession, error) {
 	var row entity.AuthSessions
 	err := dao.AuthSessions.Ctx(ctx).
@@ -122,6 +127,7 @@ func (r *MySQLRepository) FindSessionByRefreshHash(ctx context.Context, refreshH
 	return authSessionFromEntity(row), nil
 }
 
+// FindSessionByID 按会话 ID 查询租户认证会话。
 func (r *MySQLRepository) FindSessionByID(ctx context.Context, sessionID string) (*model.AuthSession, error) {
 	var row entity.AuthSessions
 	err := dao.AuthSessions.Ctx(ctx).
@@ -136,6 +142,7 @@ func (r *MySQLRepository) FindSessionByID(ctx context.Context, sessionID string)
 	return authSessionFromEntity(row), nil
 }
 
+// RotateRefreshToken 仅在旧哈希匹配时轮换租户会话的刷新令牌，成功则返回 true。
 func (r *MySQLRepository) RotateRefreshToken(
 	ctx context.Context,
 	sessionID, oldHash, newHash string,
@@ -161,6 +168,7 @@ func (r *MySQLRepository) RotateRefreshToken(
 	return rows == 1, nil
 }
 
+// RevokeSession 把尚未撤销的租户认证会话标记为已撤销。
 func (r *MySQLRepository) RevokeSession(ctx context.Context, sessionID string, revokedAt time.Time) error {
 	_, err := dao.AuthSessions.Ctx(ctx).
 		Where(do.AuthSessions{Id: sessionID}).
@@ -173,6 +181,7 @@ func (r *MySQLRepository) RevokeSession(ctx context.Context, sessionID string, r
 	return nil
 }
 
+// FindActiveRoleGrants 查询用户当前有效的角色授权，包含权限和菜单。
 func (r *MySQLRepository) FindActiveRoleGrants(
 	ctx context.Context,
 	tenantID, userID string,
@@ -228,6 +237,7 @@ func (r *MySQLRepository) FindActiveRoleGrants(
 	return grants, nil
 }
 
+// findRolePermissions 查询指定角色已绑定的权限列表。
 func (r *MySQLRepository) findRolePermissions(
 	ctx context.Context,
 	tenantID, roleID string,
@@ -257,6 +267,7 @@ func (r *MySQLRepository) findRolePermissions(
 	return nil
 }
 
+// findRoleMenus 查询指定角色已绑定的菜单列表。
 func (r *MySQLRepository) findRoleMenus(
 	ctx context.Context,
 	tenantID, roleID string,
@@ -287,6 +298,7 @@ func (r *MySQLRepository) findRoleMenus(
 	return nil
 }
 
+// FindAllMenuDefinitions 按排序号查询全部菜单定义。
 func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.MenuDefinition, error) {
 	var rows []entity.Menus
 	columns := dao.Menus.Columns()
@@ -308,6 +320,7 @@ func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.M
 	return definitions, nil
 }
 
+// FindAccessibleStores 按用户数据范围查询可访问的门店列表。
 func (r *MySQLRepository) FindAccessibleStores(
 	ctx context.Context,
 	tenantID, userID, dataScope string,
@@ -346,6 +359,7 @@ func (r *MySQLRepository) FindAccessibleStores(
 	return stores, nil
 }
 
+// ListActiveUsers 列出租户下状态为启用的用户。
 func (r *MySQLRepository) ListActiveUsers(ctx context.Context, tenantID string) ([]ActiveUser, error) {
 	var rows []entity.Users
 	usersColumns := dao.Users.Columns()
@@ -364,6 +378,7 @@ func (r *MySQLRepository) ListActiveUsers(ctx context.Context, tenantID string) 
 	return users, nil
 }
 
+// FindActiveUser 按 ID 查找租户下状态为启用的用户，不存在时返回空。
 func (r *MySQLRepository) FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error) {
 	var row entity.Users
 	err := dao.Users.Ctx(ctx).
@@ -379,6 +394,7 @@ func (r *MySQLRepository) FindActiveUser(ctx context.Context, tenantID, userID s
 	return &ActiveUser{ID: row.Id, Username: row.Username, DisplayName: row.DisplayName}, nil
 }
 
+// userIdentityFromEntity 把用户数据实体转换为业务身份模型。
 func userIdentityFromEntity(row entity.Users) *model.UserIdentity {
 	return &model.UserIdentity{
 		ID: row.Id, TenantID: row.TenantId, Username: row.Username,
@@ -387,6 +403,7 @@ func userIdentityFromEntity(row entity.Users) *model.UserIdentity {
 	}
 }
 
+// authSessionFromEntity 把认证会话实体转换为业务模型，缺少过期时间时返回空。
 func authSessionFromEntity(row entity.AuthSessions) *model.AuthSession {
 	if row.Id == "" || row.ExpiresAt == nil {
 		return nil

@@ -6,6 +6,7 @@ import { parseYuan } from '../lib/money'
 
 const appShellKey = 'nova-app-shell'
 
+/** 创建应用壳状态，包含登录、选店、导航和收银台流程。 */
 function createAppShell() {
   const cashier = useCashierStore()
   const { canAccessView, firstAccessibleView, menus, menuNameOf } = useMenu()
@@ -39,12 +40,15 @@ function createAppShell() {
   const tenantDisabled = computed(() => Boolean(isPlatform.value && cashier.selectedTenant && cashier.selectedTenant.status !== 1))
   const tenantLabel = computed(() => cashier.selectedTenant ? `${cashier.selectedTenant.name}（${cashier.selectedTenant.code}）` : '')
 
+  /** 在无法进入当前视图时回退到一个可访问的视图。 */
   function fallbackView(): AppView {
     return firstAccessibleView(isPlatform.value ? 'restaurants' : 'pos')
   }
+  /** 判断视图标识是否为应用已知视图。 */
   function isKnownView(view: AppView) {
     return knownViews.has(view)
   }
+  /** 菜单变化后重新计算当前可访问视图。 */
   async function onMenusChanged() {
     await cashier.refreshAuthorization()
     if (!canAccessView(activeView.value)) activeView.value = fallbackView()
@@ -68,26 +72,32 @@ function createAppShell() {
       && (cashier.cart.length || cashier.orderingTable?.openSession?.activeOrderId),
   ))
 
+  /** 根据显示名生成头像缩写。 */
   function initials(name?: string) {
     const text = name?.trim() || 'POS'
     return text.slice(0, 2).toUpperCase()
   }
+  /** 清空当前界面错误提示。 */
   function clearError() { cashier.error = '' }
 
+  /** 登录成功后加载会话并进入后续选店或工作台流程。 */
   function onLoginCompleted() {
     showLogin.value = false
     if (cashier.isPlatform) activeView.value = fallbackView()
   }
+  /** 提交所选门店并进入收银台。 */
   async function submitStore() {
     if (!selectedStore.value) return
     const ok = await cashier.chooseStore(selectedStore.value)
     if (ok && activeView.value === 'pos') prepareShift()
   }
+  /** 为开班准备钱箱和备用金等表单数据。 */
   function prepareShift() {
     const drawers = cashier.activeDrawers
     drawerId.value = drawers.find((drawer) => drawer.isDefault)?.id ?? drawers[0]?.id ?? ''
     showShift.value = !cashier.shift
   }
+  /** 提交开班信息并开启当前班次。 */
   async function submitShift() {
     const amount = parseYuan(openingFloat.value)
     if (amount === null || !drawerId.value) return
@@ -96,6 +106,7 @@ function createAppShell() {
       shiftNote.value = ''
     }
   }
+  /** 提交快餐收款并完成结账。 */
   async function submitPayment() {
     if (!canPay.value || receivedCents.value === null || !cashier.orderingTable) return
     if (await cashier.submitTableOrder(true, receivedCents.value, orderNote.value)) {
@@ -103,49 +114,61 @@ function createAppShell() {
       orderNote.value = ''
     }
   }
+  /** 提交当前桌台订单。 */
   async function submitTableOrder() {
     if (!canPlace.value) return
     if (await cashier.submitTableOrder(false, 0, orderNote.value)) orderNote.value = ''
   }
+  /** 刷新当前工作台所依赖的数据。 */
   async function refresh() {
     if (await cashier.refreshData()) prepareShift()
   }
+  /** 班次变化后刷新相关界面数据。 */
   async function onShiftChanged() {
     if (cashier.selectedStore) await cashier.refreshData()
   }
+  /** 打开交班对话框。 */
   function openHandover() {
     if (!canHandover.value) return
     handoverNotice.value = ''
     showHandover.value = true
   }
+  /** 交班完成后刷新班次和收银台状态。 */
   async function onHandoverCompleted(message: string) {
     showHandover.value = false
     handoverNotice.value = message
     if (cashier.selectedStore) await cashier.refreshData()
   }
+  /** 门店设置变更后刷新相关数据。 */
   async function onStoreSettingsChanged() {
     if (await cashier.refreshData()) {
       const drawers = cashier.activeDrawers
       drawerId.value = drawers.find((drawer) => drawer.isDefault)?.id ?? drawers[0]?.id ?? drawerId.value
     }
   }
+  /** 商品目录变更后刷新菜单数据。 */
   async function onCatalogChanged() {
     if (cashier.selectedStore) await cashier.refreshData()
   }
+  /** 切换到指定视图。 */
   function navigate(view: AppView) {
     if (!canAccessView(view)) return
     activeView.value = view
   }
+  /** 租户列表变化后刷新平台工作台。 */
   async function onTenantsChanged() {
     await cashier.loadTenants(cashier.selectedTenant?.id)
   }
+  /** 切换当前管理的租户。 */
   async function changeTenant(tenantId: string) {
     await cashier.selectTenant(tenantId)
   }
+  /** 会话失效时清理状态并回到登录。 */
   async function handleSessionInvalidated() {
     activeView.value = 'pos'
     await cashier.invalidateSession()
   }
+  /** 返回门店选择界面。 */
   async function backToStores() {
     cashier.selectedStore = null
     cashier.cashierData = null
@@ -230,12 +253,14 @@ function createAppShell() {
 
 export type AppShell = ReturnType<typeof createAppShell>
 
+/** 向子组件提供应用壳上下文。 */
 export function provideAppShell() {
   const shell = createAppShell()
   provide(appShellKey, shell)
   return shell
 }
 
+/** 获取当前应用壳上下文。 */
 export function useAppShell() {
   const shell = inject<AppShell>(appShellKey)
   if (!shell) throw new Error('useAppShell 需要在应用根组件里先调用 provideAppShell')

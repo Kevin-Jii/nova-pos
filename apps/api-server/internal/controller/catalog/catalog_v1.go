@@ -12,6 +12,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
+// CreateCategory 校验已选门店后创建商品分类。
 func (c *ControllerV1) CreateCategory(ctx context.Context, req *v1.CreateCategoryReq) (*v1.CreateCategoryRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -24,6 +25,7 @@ func (c *ControllerV1) CreateCategory(ctx context.Context, req *v1.CreateCategor
 	result := v1.CreateCategoryRes(*value)
 	return &result, nil
 }
+// GetCategory 校验已选门店后获取指定商品分类。
 func (c *ControllerV1) GetCategory(ctx context.Context, req *v1.GetCategoryReq) (*v1.GetCategoryRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -36,6 +38,7 @@ func (c *ControllerV1) GetCategory(ctx context.Context, req *v1.GetCategoryReq) 
 	result := v1.GetCategoryRes(*value)
 	return &result, nil
 }
+// CreateProduct 校验已选门店后创建商品。
 func (c *ControllerV1) CreateProduct(ctx context.Context, req *v1.CreateProductReq) (*v1.CreateProductRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -48,6 +51,7 @@ func (c *ControllerV1) CreateProduct(ctx context.Context, req *v1.CreateProductR
 	result := v1.CreateProductRes(*value)
 	return &result, nil
 }
+// GetProduct 校验已选门店后获取指定商品。
 func (c *ControllerV1) GetProduct(ctx context.Context, req *v1.GetProductReq) (*v1.GetProductRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -60,6 +64,7 @@ func (c *ControllerV1) GetProduct(ctx context.Context, req *v1.GetProductReq) (*
 	result := v1.GetProductRes(*value)
 	return &result, nil
 }
+// CreateSKU 校验已选门店后为商品创建 SKU。
 func (c *ControllerV1) CreateSKU(ctx context.Context, req *v1.CreateSKUReq) (*v1.CreateSKURes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -72,6 +77,7 @@ func (c *ControllerV1) CreateSKU(ctx context.Context, req *v1.CreateSKUReq) (*v1
 	result := v1.CreateSKURes(*value)
 	return &result, nil
 }
+// GetSKU 校验已选门店后获取指定 SKU。
 func (c *ControllerV1) GetSKU(ctx context.Context, req *v1.GetSKUReq) (*v1.GetSKURes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -84,6 +90,7 @@ func (c *ControllerV1) GetSKU(ctx context.Context, req *v1.GetSKUReq) (*v1.GetSK
 	result := v1.GetSKURes(*value)
 	return &result, nil
 }
+// CreateSpecGroup 校验已选门店后创建规格组。
 func (c *ControllerV1) CreateSpecGroup(ctx context.Context, req *v1.CreateSpecGroupReq) (*v1.CreateSpecGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -96,6 +103,7 @@ func (c *ControllerV1) CreateSpecGroup(ctx context.Context, req *v1.CreateSpecGr
 	result := v1.CreateSpecGroupRes(*value)
 	return &result, nil
 }
+// GetSpecGroup 校验已选门店后获取指定规格组。
 func (c *ControllerV1) GetSpecGroup(ctx context.Context, req *v1.GetSpecGroupReq) (*v1.GetSpecGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -108,6 +116,7 @@ func (c *ControllerV1) GetSpecGroup(ctx context.Context, req *v1.GetSpecGroupReq
 	result := v1.GetSpecGroupRes(*value)
 	return &result, nil
 }
+// CreateSpecValue 校验已选门店后在规格组下创建规格值。
 func (c *ControllerV1) CreateSpecValue(ctx context.Context, req *v1.CreateSpecValueReq) (*v1.CreateSpecValueRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -120,6 +129,7 @@ func (c *ControllerV1) CreateSpecValue(ctx context.Context, req *v1.CreateSpecVa
 	result := v1.CreateSpecValueRes(*value)
 	return &result, nil
 }
+// GetSpecValue 校验已选门店后获取指定规格值。
 func (c *ControllerV1) GetSpecValue(ctx context.Context, req *v1.GetSpecValueReq) (*v1.GetSpecValueRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -132,6 +142,7 @@ func (c *ControllerV1) GetSpecValue(ctx context.Context, req *v1.GetSpecValueReq
 	result := v1.GetSpecValueRes(*value)
 	return &result, nil
 }
+// BindProductSpecGroup 校验已选门店后把规格组绑定到商品。
 func (c *ControllerV1) BindProductSpecGroup(ctx context.Context, req *v1.BindProductSpecGroupReq) (*v1.BindProductSpecGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -144,6 +155,7 @@ func (c *ControllerV1) BindProductSpecGroup(ctx context.Context, req *v1.BindPro
 	result := v1.BindProductSpecGroupRes(*value)
 	return &result, nil
 }
+// BindSKUSpecValue 校验已选门店后把规格值绑定到 SKU。
 func (c *ControllerV1) BindSKUSpecValue(ctx context.Context, req *v1.BindSKUSpecValueReq) (*v1.BindSKUSpecValueRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -156,6 +168,7 @@ func (c *ControllerV1) BindSKUSpecValue(ctx context.Context, req *v1.BindSKUSpec
 	result := v1.BindSKUSpecValueRes(*value)
 	return &result, nil
 }
+// CreateModifierGroup 校验已选门店后创建加料组。
 func (c *ControllerV1) CreateModifierGroup(ctx context.Context, req *v1.CreateModifierGroupReq) (*v1.CreateModifierGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -168,6 +181,7 @@ func (c *ControllerV1) CreateModifierGroup(ctx context.Context, req *v1.CreateMo
 	result := v1.CreateModifierGroupRes(*value)
 	return &result, nil
 }
+// GetModifierGroup 校验已选门店后获取指定加料组。
 func (c *ControllerV1) GetModifierGroup(ctx context.Context, req *v1.GetModifierGroupReq) (*v1.GetModifierGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -180,6 +194,7 @@ func (c *ControllerV1) GetModifierGroup(ctx context.Context, req *v1.GetModifier
 	result := v1.GetModifierGroupRes(*value)
 	return &result, nil
 }
+// CreateModifier 校验已选门店后在加料组下创建加料项。
 func (c *ControllerV1) CreateModifier(ctx context.Context, req *v1.CreateModifierReq) (*v1.CreateModifierRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -192,6 +207,7 @@ func (c *ControllerV1) CreateModifier(ctx context.Context, req *v1.CreateModifie
 	result := v1.CreateModifierRes(*value)
 	return &result, nil
 }
+// GetModifier 校验已选门店后获取指定加料项。
 func (c *ControllerV1) GetModifier(ctx context.Context, req *v1.GetModifierReq) (*v1.GetModifierRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -204,6 +220,7 @@ func (c *ControllerV1) GetModifier(ctx context.Context, req *v1.GetModifierReq) 
 	result := v1.GetModifierRes(*value)
 	return &result, nil
 }
+// BindProductModifierGroup 校验已选门店后把加料组绑定到商品。
 func (c *ControllerV1) BindProductModifierGroup(ctx context.Context, req *v1.BindProductModifierGroupReq) (*v1.BindProductModifierGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -216,6 +233,7 @@ func (c *ControllerV1) BindProductModifierGroup(ctx context.Context, req *v1.Bin
 	result := v1.BindProductModifierGroupRes(*value)
 	return &result, nil
 }
+// CreateCombo 校验已选门店后创建套餐。
 func (c *ControllerV1) CreateCombo(ctx context.Context, req *v1.CreateComboReq) (*v1.CreateComboRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -228,6 +246,7 @@ func (c *ControllerV1) CreateCombo(ctx context.Context, req *v1.CreateComboReq) 
 	result := v1.CreateComboRes(*value)
 	return &result, nil
 }
+// GetCombo 校验已选门店后获取指定套餐。
 func (c *ControllerV1) GetCombo(ctx context.Context, req *v1.GetComboReq) (*v1.GetComboRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -240,6 +259,7 @@ func (c *ControllerV1) GetCombo(ctx context.Context, req *v1.GetComboReq) (*v1.G
 	result := v1.GetComboRes(*value)
 	return &result, nil
 }
+// CreateComboGroup 校验已选门店后为套餐创建分组。
 func (c *ControllerV1) CreateComboGroup(ctx context.Context, req *v1.CreateComboGroupReq) (*v1.CreateComboGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -252,6 +272,7 @@ func (c *ControllerV1) CreateComboGroup(ctx context.Context, req *v1.CreateCombo
 	result := v1.CreateComboGroupRes(*value)
 	return &result, nil
 }
+// GetComboGroup 校验已选门店后获取指定套餐分组。
 func (c *ControllerV1) GetComboGroup(ctx context.Context, req *v1.GetComboGroupReq) (*v1.GetComboGroupRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -264,6 +285,7 @@ func (c *ControllerV1) GetComboGroup(ctx context.Context, req *v1.GetComboGroupR
 	result := v1.GetComboGroupRes(*value)
 	return &result, nil
 }
+// CreateComboOption 校验已选门店后在套餐分组下创建选项。
 func (c *ControllerV1) CreateComboOption(ctx context.Context, req *v1.CreateComboOptionReq) (*v1.CreateComboOptionRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -276,6 +298,7 @@ func (c *ControllerV1) CreateComboOption(ctx context.Context, req *v1.CreateComb
 	result := v1.CreateComboOptionRes(*value)
 	return &result, nil
 }
+// GetComboOption 校验已选门店后获取指定套餐选项。
 func (c *ControllerV1) GetComboOption(ctx context.Context, req *v1.GetComboOptionReq) (*v1.GetComboOptionRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -288,6 +311,7 @@ func (c *ControllerV1) GetComboOption(ctx context.Context, req *v1.GetComboOptio
 	result := v1.GetComboOptionRes(*value)
 	return &result, nil
 }
+// GetStoreSKUOverride 校验已选门店后获取门店对指定 SKU 的覆盖设置。
 func (c *ControllerV1) GetStoreSKUOverride(ctx context.Context, req *v1.GetStoreSKUOverrideReq) (*v1.GetStoreSKUOverrideRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -300,6 +324,7 @@ func (c *ControllerV1) GetStoreSKUOverride(ctx context.Context, req *v1.GetStore
 	result := v1.GetStoreSKUOverrideRes(*value)
 	return &result, nil
 }
+// PutStoreSKUOverride 校验已选门店后设置门店对指定 SKU 的覆盖，例如售价或可售状态。
 func (c *ControllerV1) PutStoreSKUOverride(ctx context.Context, req *v1.PutStoreSKUOverrideReq) (*v1.PutStoreSKUOverrideRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -312,6 +337,7 @@ func (c *ControllerV1) PutStoreSKUOverride(ctx context.Context, req *v1.PutStore
 	result := v1.PutStoreSKUOverrideRes(*value)
 	return &result, nil
 }
+// GetDraftMenu 校验已选门店后获取尚未发布的草稿菜单。
 func (c *ControllerV1) GetDraftMenu(ctx context.Context, req *v1.GetDraftMenuReq) (*v1.GetDraftMenuRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -324,6 +350,7 @@ func (c *ControllerV1) GetDraftMenu(ctx context.Context, req *v1.GetDraftMenuReq
 	result := v1.GetDraftMenuRes(value)
 	return &result, nil
 }
+// PublishMenu 校验已选门店后将菜单发布到指定门店并生成发布版本。
 func (c *ControllerV1) PublishMenu(ctx context.Context, req *v1.PublishMenuReq) (*v1.PublishMenuRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -336,6 +363,7 @@ func (c *ControllerV1) PublishMenu(ctx context.Context, req *v1.PublishMenuReq) 
 	result := v1.PublishMenuRes(publicationResponse(*value))
 	return &result, nil
 }
+// GetLatestPublishedMenu 校验已选门店后获取门店最新已发布的菜单。
 func (c *ControllerV1) GetLatestPublishedMenu(ctx context.Context, req *v1.GetLatestPublishedMenuReq) (*v1.GetLatestPublishedMenuRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -349,6 +377,7 @@ func (c *ControllerV1) GetLatestPublishedMenu(ctx context.Context, req *v1.GetLa
 	return &result, nil
 }
 
+// selectedActor 从上下文取出已登录且已选门店的目录操作者，否则返回未登录或禁止访问。
 func selectedActor(ctx context.Context) (catalogService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
@@ -359,6 +388,7 @@ func selectedActor(ctx context.Context) (catalogService.Actor, error) {
 	}
 	return catalogService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }
+// publicationResponse 把内部菜单发布记录转换成接口响应结构。
 func publicationResponse(value model.MenuPublication) v1.MenuPublication {
 	return v1.MenuPublication{ID: value.ID, StoreID: value.StoreID, Version: value.Version, IdempotencyKey: value.IdempotencyKey, Snapshot: value.Snapshot, SnapshotSHA256: value.SnapshotSHA256, PublishedBy: value.PublishedBy, PlatformPublishedBy: value.PlatformPublishedBy, PublishedAt: value.PublishedAt}
 }

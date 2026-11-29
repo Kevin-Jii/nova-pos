@@ -25,10 +25,12 @@ const rememberCredentials = ref(false)
 let media: gsap.MatchMedia | undefined
 let exitTimeline: gsap.core.Timeline | undefined
 
+/** 判断系统是否开启了减少动态效果。 */
 function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/** 恢复本地保存的登录偏好。 */
 async function restoreLoginPreferences() {
   try {
     const saved = await desktop.loadLoginPreferences()
@@ -42,6 +44,7 @@ async function restoreLoginPreferences() {
   }
 }
 
+/** 把当前登录偏好保存到本地。 */
 async function persistLoginPreferences() {
   try {
     if (rememberCredentials.value) {
@@ -59,10 +62,12 @@ async function persistLoginPreferences() {
   }
 }
 
+/** 在记住登录选项变化时更新本地偏好。 */
 async function onRememberChange() {
   if (!rememberCredentials.value) await persistLoginPreferences()
 }
 
+/** 播放登录成功后的离场动画。 */
 function playExit() {
   const shell = root.value
   if (!shell || prefersReducedMotion()) return Promise.resolve()
@@ -78,6 +83,7 @@ function playExit() {
   })
 }
 
+/** 提交登录表单。 */
 async function submitLogin() {
   if (!baseURL.value.trim() || !username.value.trim() || !password.value) return
   const ok = await cashier.login({
@@ -92,6 +98,7 @@ async function submitLogin() {
   emit('completed')
 }
 
+/** 初始化登录页的指针和悬停动效。 */
 function setupMotion() {
   const shell = root.value
   if (!shell) return
@@ -213,6 +220,7 @@ function setupMotion() {
       const bxTo = layerB ? gsap.quickTo(layerB, 'x', { duration: 1.4, ease: 'power3.out' }) : null
       const byTo = layerB ? gsap.quickTo(layerB, 'y', { duration: 1.4, ease: 'power3.out' }) : null
 
+      /** 根据指针位置更新登录页动效。 */
       const onPointerMove = (event: PointerEvent) => {
         const rect = shell.getBoundingClientRect()
         if (!rect.width || !rect.height) return
@@ -226,18 +234,22 @@ function setupMotion() {
         byTo?.(-y * 0.6)
       }
 
+      /** 鼠标进入标志时启动悬停动效。 */
       const onLogoEnter = () => {
         if (!logo) return
         gsap.to(logo, { scale: 1.04, duration: 0.35, ease: 'power2.out', overwrite: 'auto' })
       }
+      /** 鼠标离开标志时结束悬停动效。 */
       const onLogoLeave = () => {
         if (!logo) return
         gsap.to(logo, { scale: 1, duration: 0.4, ease: 'power2.out', overwrite: 'auto' })
       }
+      /** 鼠标进入提交按钮时启动悬停动效。 */
       const onSubmitEnter = () => {
         if (!submit) return
         gsap.to(submit, { y: -2, duration: 0.25, ease: 'power2.out', overwrite: 'auto' })
       }
+      /** 鼠标离开提交按钮时结束悬停动效。 */
       const onSubmitLeave = () => {
         if (!submit) return
         gsap.to(submit, { y: 0, duration: 0.3, ease: 'power2.out', overwrite: 'auto' })

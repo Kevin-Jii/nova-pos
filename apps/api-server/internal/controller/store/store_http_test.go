@@ -19,6 +19,7 @@ import (
 
 type storeAuthn struct{}
 
+// Authenticate 测试用认证：有效令牌返回固定用户；token 为 unselected 时表示未选门店。
 func (storeAuthn) Authenticate(_ context.Context, token string) (*identity.AccessClaims, error) {
 	claims := &identity.AccessClaims{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 	if token == "unselected" {
@@ -29,6 +30,7 @@ func (storeAuthn) Authenticate(_ context.Context, token string) (*identity.Acces
 
 type storeAuthz struct{ permissions []string }
 
+// GetAuthorization 测试用授权：返回预设权限和 store-1 范围。
 func (a storeAuthz) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
 	return identity.Authorization{Permissions: a.permissions, Stores: []model.StoreScope{{StoreID: "store-1"}}}, nil
 }
@@ -38,6 +40,7 @@ type storeRepo struct {
 	requestIDs []string
 }
 
+// GetStore 测试仓储：返回当前内存中的门店设置副本。
 func (r *storeRepo) GetStore(context.Context, string, string) (*model.StoreSettings, error) {
 	if r.store == nil {
 		return nil, nil
@@ -45,6 +48,7 @@ func (r *storeRepo) GetStore(context.Context, string, string) (*model.StoreSetti
 	copy := *r.store
 	return &copy, nil
 }
+// UpdateStore 测试仓储：按输入更新内存中的门店设置并记录请求 ID。
 func (r *storeRepo) UpdateStore(_ context.Context, _, _, _ string, in model.StoreSettings, requestID string) (*model.StoreSettings, error) {
 	if r.store == nil {
 		return nil, nil
@@ -58,6 +62,7 @@ func (r *storeRepo) UpdateStore(_ context.Context, _, _, _ string, in model.Stor
 	copy := *r.store
 	return &copy, nil
 }
+// SetStoreStatus 测试仓储：更新内存中的门店状态并记录请求 ID。
 func (r *storeRepo) SetStoreStatus(_ context.Context, _, _, _ string, status uint, requestID string) (*model.StoreSettings, error) {
 	if r.store == nil {
 		return nil, nil
@@ -73,6 +78,7 @@ type storeEnvelope struct {
 	Data json.RawMessage `json:"data"`
 }
 
+// storeCall 测试辅助：发起门店 HTTP 请求并解析统一响应信封。
 func storeCall(t *testing.T, method, url, token, requestID, body string) (int, storeEnvelope) {
 	t.Helper()
 	req, _ := http.NewRequest(method, url, bytes.NewBufferString(body))
@@ -96,6 +102,7 @@ func storeCall(t *testing.T, method, url, token, requestID, body string) (int, s
 	return res.StatusCode, out
 }
 
+// TestStoreSettingsHTTPRequiresSelectedStoreAndPermissions 验证门店设置接口要求登录、已选门店，并校验读写权限。
 func TestStoreSettingsHTTPRequiresSelectedStoreAndPermissions(t *testing.T) {
 	repo := &storeRepo{store: &model.StoreSettings{
 		ID: "store-1", TenantID: "tenant-1", Code: "17339669", Name: "默认门店",

@@ -15,6 +15,7 @@ func LoadLocalEnvironment() error {
 	return loadLocalEnvironment(localEnvironmentFile)
 }
 
+// loadLocalEnvironment 用指定路径的 .env 覆盖当前环境变量；文件不存在时忽略。
 func loadLocalEnvironment(path string) error {
 	if err := godotenv.Overload(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

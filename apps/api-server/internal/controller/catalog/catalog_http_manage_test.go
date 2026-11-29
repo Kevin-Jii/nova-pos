@@ -17,6 +17,7 @@ import (
 	"github.com/gogf/gf/v2/util/guid"
 )
 
+// startCatalogHTTPServer 测试辅助：启动绑定内存目录仓储的 HTTP 服务，并返回基址。
 func startCatalogHTTPServer(t *testing.T, repository *catalogHTTPRepository, auth catalogHTTPAuthorization) string {
 	t.Helper()
 	service, err := catalogService.NewService(repository, auth)
@@ -43,6 +44,7 @@ func startCatalogHTTPServer(t *testing.T, repository *catalogHTTPRepository, aut
 }
 
 
+// TestCatalogHTTPListUpdateDisableSoldOutAndVersions 验证目录列表、更新、停用、售罄和发布版本相关 HTTP 流程。
 func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 	repository := newCatalogHTTPRepository()
 	baseURL := startCatalogHTTPServer(t, repository, catalogHTTPAuthorization{})
@@ -131,6 +133,7 @@ func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 	}
 }
 
+// containsData 判断 HTTP 响应数据中是否包含指定字符串。
 func containsData(result catalogHTTPResult, needle string) bool {
 	return bytes.Contains(result.envelope.Data, []byte(needle))
 }

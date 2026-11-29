@@ -8,10 +8,12 @@ import (
 	"api-server/internal/model"
 )
 
+// listQuery 把关键字、状态、分页和分类 ID 组装成目录列表查询条件。
 func listQuery(keyword string, status uint, page, pageSize int, categoryID string) model.CatalogListQuery {
 	return model.CatalogListQuery{Keyword: keyword, Status: uint8(status), Page: page, PageSize: pageSize, CategoryID: categoryID}
 }
 
+// ListCategories 以平台目标租户身份列出商品分类。
 func (c *ControllerV1) ListCategories(ctx context.Context, req *v1.ListCategoriesReq) (*v1.ListCategoriesRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -25,6 +27,7 @@ func (c *ControllerV1) ListCategories(ctx context.Context, req *v1.ListCategorie
 	return &result, nil
 }
 
+// UpdateCategory 以平台目标租户身份更新商品分类。
 func (c *ControllerV1) UpdateCategory(ctx context.Context, req *v1.UpdateCategoryReq) (*v1.UpdateCategoryRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -38,6 +41,7 @@ func (c *ControllerV1) UpdateCategory(ctx context.Context, req *v1.UpdateCategor
 	return &result, nil
 }
 
+// SetCategoryStatus 以平台目标租户身份更新商品分类的启用状态。
 func (c *ControllerV1) SetCategoryStatus(ctx context.Context, req *v1.SetCategoryStatusReq) (*v1.SetCategoryStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -51,6 +55,7 @@ func (c *ControllerV1) SetCategoryStatus(ctx context.Context, req *v1.SetCategor
 	return &result, nil
 }
 
+// ListProducts 以平台目标租户身份列出商品。
 func (c *ControllerV1) ListProducts(ctx context.Context, req *v1.ListProductsReq) (*v1.ListProductsRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -64,6 +69,7 @@ func (c *ControllerV1) ListProducts(ctx context.Context, req *v1.ListProductsReq
 	return &result, nil
 }
 
+// GetProductDetail 以平台目标租户身份获取商品详情，含规格和加料等绑定信息。
 func (c *ControllerV1) GetProductDetail(ctx context.Context, req *v1.GetProductDetailReq) (*v1.GetProductDetailRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -77,6 +83,7 @@ func (c *ControllerV1) GetProductDetail(ctx context.Context, req *v1.GetProductD
 	return &result, nil
 }
 
+// UpdateProduct 以平台目标租户身份更新商品资料。
 func (c *ControllerV1) UpdateProduct(ctx context.Context, req *v1.UpdateProductReq) (*v1.UpdateProductRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -90,6 +97,7 @@ func (c *ControllerV1) UpdateProduct(ctx context.Context, req *v1.UpdateProductR
 	return &result, nil
 }
 
+// SetProductStatus 以平台目标租户身份更新商品启用状态。
 func (c *ControllerV1) SetProductStatus(ctx context.Context, req *v1.SetProductStatusReq) (*v1.SetProductStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -103,6 +111,7 @@ func (c *ControllerV1) SetProductStatus(ctx context.Context, req *v1.SetProductS
 	return &result, nil
 }
 
+// DeleteProduct 以平台目标租户身份删除指定商品。
 func (c *ControllerV1) DeleteProduct(ctx context.Context, req *v1.DeleteProductReq) (*v1.DeleteProductRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -116,6 +125,7 @@ func (c *ControllerV1) DeleteProduct(ctx context.Context, req *v1.DeleteProductR
 	return &result, nil
 }
 
+// UpdateSKU 以平台目标租户身份更新 SKU 资料与价格。
 func (c *ControllerV1) UpdateSKU(ctx context.Context, req *v1.UpdateSKUReq) (*v1.UpdateSKURes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -129,6 +139,7 @@ func (c *ControllerV1) UpdateSKU(ctx context.Context, req *v1.UpdateSKUReq) (*v1
 	return &result, nil
 }
 
+// SetSKUStatus 以平台目标租户身份更新 SKU 启用状态。
 func (c *ControllerV1) SetSKUStatus(ctx context.Context, req *v1.SetSKUStatusReq) (*v1.SetSKUStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -142,6 +153,7 @@ func (c *ControllerV1) SetSKUStatus(ctx context.Context, req *v1.SetSKUStatusReq
 	return &result, nil
 }
 
+// ListSpecGroups 以平台目标租户身份列出规格组。
 func (c *ControllerV1) ListSpecGroups(ctx context.Context, req *v1.ListSpecGroupsReq) (*v1.ListSpecGroupsRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -155,6 +167,7 @@ func (c *ControllerV1) ListSpecGroups(ctx context.Context, req *v1.ListSpecGroup
 	return &result, nil
 }
 
+// UpdateSpecGroup 以平台目标租户身份更新规格组。
 func (c *ControllerV1) UpdateSpecGroup(ctx context.Context, req *v1.UpdateSpecGroupReq) (*v1.UpdateSpecGroupRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -168,6 +181,7 @@ func (c *ControllerV1) UpdateSpecGroup(ctx context.Context, req *v1.UpdateSpecGr
 	return &result, nil
 }
 
+// SetSpecGroupStatus 以平台目标租户身份更新规格组启用状态。
 func (c *ControllerV1) SetSpecGroupStatus(ctx context.Context, req *v1.SetSpecGroupStatusReq) (*v1.SetSpecGroupStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -181,6 +195,7 @@ func (c *ControllerV1) SetSpecGroupStatus(ctx context.Context, req *v1.SetSpecGr
 	return &result, nil
 }
 
+// UpdateSpecValue 以平台目标租户身份更新规格值。
 func (c *ControllerV1) UpdateSpecValue(ctx context.Context, req *v1.UpdateSpecValueReq) (*v1.UpdateSpecValueRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -194,6 +209,7 @@ func (c *ControllerV1) UpdateSpecValue(ctx context.Context, req *v1.UpdateSpecVa
 	return &result, nil
 }
 
+// SetSpecValueStatus 以平台目标租户身份更新规格值启用状态。
 func (c *ControllerV1) SetSpecValueStatus(ctx context.Context, req *v1.SetSpecValueStatusReq) (*v1.SetSpecValueStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -207,6 +223,7 @@ func (c *ControllerV1) SetSpecValueStatus(ctx context.Context, req *v1.SetSpecVa
 	return &result, nil
 }
 
+// ListModifierGroups 以平台目标租户身份列出加料组。
 func (c *ControllerV1) ListModifierGroups(ctx context.Context, req *v1.ListModifierGroupsReq) (*v1.ListModifierGroupsRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -220,6 +237,7 @@ func (c *ControllerV1) ListModifierGroups(ctx context.Context, req *v1.ListModif
 	return &result, nil
 }
 
+// UpdateModifierGroup 以平台目标租户身份更新加料组。
 func (c *ControllerV1) UpdateModifierGroup(ctx context.Context, req *v1.UpdateModifierGroupReq) (*v1.UpdateModifierGroupRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -233,6 +251,7 @@ func (c *ControllerV1) UpdateModifierGroup(ctx context.Context, req *v1.UpdateMo
 	return &result, nil
 }
 
+// SetModifierGroupStatus 以平台目标租户身份更新加料组启用状态。
 func (c *ControllerV1) SetModifierGroupStatus(ctx context.Context, req *v1.SetModifierGroupStatusReq) (*v1.SetModifierGroupStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -246,6 +265,7 @@ func (c *ControllerV1) SetModifierGroupStatus(ctx context.Context, req *v1.SetMo
 	return &result, nil
 }
 
+// UpdateModifier 以平台目标租户身份更新加料项。
 func (c *ControllerV1) UpdateModifier(ctx context.Context, req *v1.UpdateModifierReq) (*v1.UpdateModifierRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -259,6 +279,7 @@ func (c *ControllerV1) UpdateModifier(ctx context.Context, req *v1.UpdateModifie
 	return &result, nil
 }
 
+// SetModifierStatus 以平台目标租户身份更新加料项启用状态。
 func (c *ControllerV1) SetModifierStatus(ctx context.Context, req *v1.SetModifierStatusReq) (*v1.SetModifierStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -272,6 +293,7 @@ func (c *ControllerV1) SetModifierStatus(ctx context.Context, req *v1.SetModifie
 	return &result, nil
 }
 
+// ListCombos 以平台目标租户身份列出套餐。
 func (c *ControllerV1) ListCombos(ctx context.Context, req *v1.ListCombosReq) (*v1.ListCombosRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -285,6 +307,7 @@ func (c *ControllerV1) ListCombos(ctx context.Context, req *v1.ListCombosReq) (*
 	return &result, nil
 }
 
+// GetComboDetail 以平台目标租户身份获取套餐详情，含分组和选项。
 func (c *ControllerV1) GetComboDetail(ctx context.Context, req *v1.GetComboDetailReq) (*v1.GetComboDetailRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -298,6 +321,7 @@ func (c *ControllerV1) GetComboDetail(ctx context.Context, req *v1.GetComboDetai
 	return &result, nil
 }
 
+// UpdateCombo 以平台目标租户身份更新套餐资料。
 func (c *ControllerV1) UpdateCombo(ctx context.Context, req *v1.UpdateComboReq) (*v1.UpdateComboRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -311,6 +335,7 @@ func (c *ControllerV1) UpdateCombo(ctx context.Context, req *v1.UpdateComboReq) 
 	return &result, nil
 }
 
+// SetComboStatus 以平台目标租户身份更新套餐启用状态。
 func (c *ControllerV1) SetComboStatus(ctx context.Context, req *v1.SetComboStatusReq) (*v1.SetComboStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -324,6 +349,7 @@ func (c *ControllerV1) SetComboStatus(ctx context.Context, req *v1.SetComboStatu
 	return &result, nil
 }
 
+// UpdateComboGroup 以平台目标租户身份更新套餐分组。
 func (c *ControllerV1) UpdateComboGroup(ctx context.Context, req *v1.UpdateComboGroupReq) (*v1.UpdateComboGroupRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -337,6 +363,7 @@ func (c *ControllerV1) UpdateComboGroup(ctx context.Context, req *v1.UpdateCombo
 	return &result, nil
 }
 
+// UpdateComboOption 以平台目标租户身份更新套餐选项。
 func (c *ControllerV1) UpdateComboOption(ctx context.Context, req *v1.UpdateComboOptionReq) (*v1.UpdateComboOptionRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -350,6 +377,7 @@ func (c *ControllerV1) UpdateComboOption(ctx context.Context, req *v1.UpdateComb
 	return &result, nil
 }
 
+// SetComboOptionStatus 以平台目标租户身份更新套餐选项启用状态。
 func (c *ControllerV1) SetComboOptionStatus(ctx context.Context, req *v1.SetComboOptionStatusReq) (*v1.SetComboOptionStatusRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -363,6 +391,7 @@ func (c *ControllerV1) SetComboOptionStatus(ctx context.Context, req *v1.SetComb
 	return &result, nil
 }
 
+// MarkStoreSKUSoldOut 以平台目标租户身份将门店中的指定 SKU 标记为售罄。
 func (c *ControllerV1) MarkStoreSKUSoldOut(ctx context.Context, req *v1.MarkStoreSKUSoldOutReq) (*v1.MarkStoreSKUSoldOutRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -376,6 +405,7 @@ func (c *ControllerV1) MarkStoreSKUSoldOut(ctx context.Context, req *v1.MarkStor
 	return &result, nil
 }
 
+// RestoreStoreSKUAvailability 以平台目标租户身份恢复门店中指定 SKU 的可售状态。
 func (c *ControllerV1) RestoreStoreSKUAvailability(ctx context.Context, req *v1.RestoreStoreSKUAvailabilityReq) (*v1.RestoreStoreSKUAvailabilityRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -389,6 +419,7 @@ func (c *ControllerV1) RestoreStoreSKUAvailability(ctx context.Context, req *v1.
 	return &result, nil
 }
 
+// ListMenuPublications 以平台目标租户身份列出菜单发布记录。
 func (c *ControllerV1) ListMenuPublications(ctx context.Context, req *v1.ListMenuPublicationsReq) (*v1.ListMenuPublicationsRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {
@@ -402,6 +433,7 @@ func (c *ControllerV1) ListMenuPublications(ctx context.Context, req *v1.ListMen
 	return &result, nil
 }
 
+// GetPublishedMenuVersion 以平台目标租户身份获取指定版本的已发布菜单。
 func (c *ControllerV1) GetPublishedMenuVersion(ctx context.Context, req *v1.GetPublishedMenuVersionReq) (*v1.GetPublishedMenuVersionRes, error) {
 	actor, err := c.selectedActor(ctx)
 	if err != nil {

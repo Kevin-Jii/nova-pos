@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// TestLoadAuthConfigRequiresProductionSecret 验证生产环境未提供认证密钥时加载失败。
 func TestLoadAuthConfigRequiresProductionSecret(t *testing.T) {
 	t.Setenv("NOVA_POS_ENV", "production")
 	t.Setenv("NOVA_POS_AUTH_SECRET", "")
@@ -13,6 +14,7 @@ func TestLoadAuthConfigRequiresProductionSecret(t *testing.T) {
 	}
 }
 
+// TestLoadAuthConfigUsesEnvironmentSecret 验证会使用环境变量中的认证密钥。
 func TestLoadAuthConfigUsesEnvironmentSecret(t *testing.T) {
 	t.Setenv("NOVA_POS_ENV", "production")
 	t.Setenv("NOVA_POS_AUTH_SECRET", "production-secret-with-at-least-32-bytes")

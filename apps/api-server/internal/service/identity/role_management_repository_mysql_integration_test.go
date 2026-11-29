@@ -18,6 +18,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// TestMySQLRoleManagementRepository 在测试库上验证角色管理仓储的增改与授权写入；未配置 DSN 时跳过。
 func TestMySQLRoleManagementRepository(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {

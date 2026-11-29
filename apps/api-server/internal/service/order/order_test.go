@@ -19,6 +19,7 @@ type fakeAuth struct {
 	calls  int
 }
 
+// GetAuthorization 测试用授权：记录调用次数并返回预设授权。
 func (f *fakeAuth) GetAuthorization(context.Context, string, string) (identity.Authorization, error) {
 	f.calls++
 	return f.result, nil
@@ -33,36 +34,45 @@ type fakeRepo struct {
 	returnCommands     []model.OrderReturnItemCommand
 }
 
+// LoadPublication 测试仓储：返回预设的菜单发布快照。
 func (f *fakeRepo) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
 	return f.publication, nil
 }
+// GetOrder 测试仓储：返回固定的已确认订单详情。
 func (f *fakeRepo) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
 	return &model.OrderDetail{ID: "order-1", OrderNo: "O1", Status: model.OrderStatusConfirmed, TotalAmount: 2800, Items: []model.OrderLine{{ID: "item-1", ProductName: "番茄牛腩", SKUName: "标准", Quantity: 1, Amount: 2800}}}, nil
 }
+// CreateOrder 测试仓储：记录创建命令并原样返回订单。
 func (f *fakeRepo) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	f.commands = append(f.commands, command)
 	return model.OrderCreateResult{Order: command.Order}, nil
 }
+// SetOrderHeld 测试仓储：记录挂单命令并返回挂单结果。
 func (f *fakeRepo) SetOrderHeld(_ context.Context, command model.OrderHeldCommand) (model.OrderHeldResult, error) {
 	f.heldCommands = append(f.heldCommands, command)
 	return model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}, nil
 }
+// TransitionOrder 测试仓储：记录状态迁移命令并返回迁移结果。
 func (f *fakeRepo) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
 	f.transitionCommands = append(f.transitionCommands, command)
 	return model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: model.OrderStatusDraft, ToStatus: command.ToStatus}, nil
 }
+// LoadOrderModificationContext 测试仓储：返回固定的改单上下文。
 func (f *fakeRepo) LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error) {
 	return &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft}, nil
 }
+// AddOrderItems 测试仓储：记录加菜命令并返回加菜结果。
 func (f *fakeRepo) AddOrderItems(_ context.Context, command model.OrderAddItemsCommand) (model.OrderAddItemsResult, error) {
 	f.addCommands = append(f.addCommands, command)
 	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items}, nil
 }
+// ReturnOrderItem 测试仓储：记录退菜命令并返回固定退菜金额。
 func (f *fakeRepo) ReturnOrderItem(_ context.Context, command model.OrderReturnItemCommand) (model.OrderReturnItemResult, error) {
 	f.returnCommands = append(f.returnCommands, command)
 	return model.OrderReturnItemResult{OrderID: command.OrderID, OrderItemID: command.OrderItemID, Quantity: command.Quantity, ReturnAmount: 100}, nil
 }
 
+// testSnapshot 测试辅助：构造含规格、加料和套餐的菜单快照。
 func testSnapshot(t *testing.T) *model.MenuPublication {
 	t.Helper()
 	snapshot := model.MenuSnapshot{SchemaVersion: 2, StoreID: "store-1", Version: 1, Categories: []model.DraftMenuCategory{{Products: []model.DraftMenuProduct{{
@@ -82,6 +92,7 @@ func testSnapshot(t *testing.T) *model.MenuPublication {
 // 封装在这个小型辅助函数中，使夹具体现为领域数据，而不是 JSON 操作细节。
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
 
+// newTestService 测试辅助：构造带内存仓储和固定授权的订单服务。
 func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	t.Helper()
 	auth := &fakeAuth{result: identity.Authorization{Permissions: []string{PermissionCreate}, Stores: []model.StoreScope{{StoreID: "store-1"}}}}
@@ -96,11 +107,14 @@ func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	return service, auth, repo
 }
 
+// validInput 测试辅助：返回一份合法的创建订单入参。
 func validInput() CreateOrderInput {
 	return CreateOrderInput{OrderType: model.OrderTypeDineIn, SessionID: "session-1", PublicationID: "publication-1", GuestCount: 2, Note: " kitchen ", Items: []CreateOrderItemInput{{SKUID: "sku-1", Quantity: 2, Note: "line", Modifiers: []ModifierSelectionInput{{GroupID: "mg-1", ModifierID: "mod-1", Quantity: 2}}, Combo: []ComboSelectionInput{{GroupID: "cg-1", OptionID: "opt-1", Quantity: 1}}}}}
 }
+// testActor 返回测试用的租户门店操作者。
 func testActor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"} }
 
+// TestGetOrderRequiresReadPermission 验证查询订单必须具备读权限，缺少权限时拒绝。
 func TestGetOrderRequiresReadPermission(t *testing.T) {
 	service, auth, _ := newTestService(t)
 	auth.result.Permissions = []string{PermissionRead}
@@ -117,6 +131,7 @@ func TestGetOrderRequiresReadPermission(t *testing.T) {
 	}
 }
 
+// TestPayableOrderLinesOmitReturnedDishes 验证计费行会排除已退菜或已取消的明细。
 func TestPayableOrderLinesOmitReturnedDishes(t *testing.T) {
 	lines, err := payableOrderLines([]orderItemRow{
 		{ID: "keep", ProductName: "番茄牛腩", SKUName: "标准", Quantity: 2, TotalAmount: 2000, Status: "partially_returned"},
@@ -130,6 +145,7 @@ func TestPayableOrderLinesOmitReturnedDishes(t *testing.T) {
 	}
 }
 
+// TestReturnOrderItemRequiresPermissionAndValidReason 验证退菜需要相应权限，且必须提供合法原因。
 func TestReturnOrderItemRequiresPermissionAndValidReason(t *testing.T) {
 	service, auth, _ := newTestService(t)
 	auth.result.Permissions = []string{PermissionReturn}
@@ -146,6 +162,7 @@ func TestReturnOrderItemRequiresPermissionAndValidReason(t *testing.T) {
 	}
 }
 
+// TestAddOrderItemsPricesFromOriginalPublicationAndRequiresModify 验证加菜按原发布菜单计价，且必须具备改单权限。
 func TestAddOrderItemsPricesFromOriginalPublicationAndRequiresModify(t *testing.T) {
 	service, auth, _ := newTestService(t)
 	auth.result.Permissions = []string{PermissionModify}
@@ -159,6 +176,7 @@ func TestAddOrderItemsPricesFromOriginalPublicationAndRequiresModify(t *testing.
 	}
 }
 
+// TestTransitionOrderSelectsPermissionAndRejectsInvalidTarget 验证状态迁移会按目标状态选择权限，并拒绝非法目标状态。
 func TestTransitionOrderSelectsPermissionAndRejectsInvalidTarget(t *testing.T) {
 	service, auth, _ := newTestService(t)
 	cases := []struct {
@@ -188,6 +206,7 @@ func TestTransitionOrderSelectsPermissionAndRejectsInvalidTarget(t *testing.T) {
 	}
 }
 
+// TestSetOrderHeldRequiresModifyPermissionAndSelectedStore 验证挂单必须具备改单权限且绑定当前选择的门店。
 func TestSetOrderHeldRequiresModifyPermissionAndSelectedStore(t *testing.T) {
 	service, auth, _ := newTestService(t)
 	auth.result.Permissions = []string{PermissionModify}
@@ -204,6 +223,7 @@ func TestSetOrderHeldRequiresModifyPermissionAndSelectedStore(t *testing.T) {
 	}
 }
 
+// TestCreateOrderPricesAndSnapshotsFromPublication 验证创建订单会按发布菜单计价并生成商品快照。
 func TestCreateOrderPricesAndSnapshotsFromPublication(t *testing.T) {
 	service, _, repo := newTestService(t)
 	result, err := service.CreateOrder(context.Background(), testActor(), "store-1", "request-1", validInput())
@@ -223,6 +243,7 @@ func TestCreateOrderPricesAndSnapshotsFromPublication(t *testing.T) {
 	}
 }
 
+// TestCreateOrderRejectsIllegalSelections 验证非法规格、加料或套餐选择在创建订单时会被拒绝。
 func TestCreateOrderRejectsIllegalSelections(t *testing.T) {
 	service, _, repo := newTestService(t)
 	cases := []struct {
@@ -252,6 +273,7 @@ func TestCreateOrderRejectsIllegalSelections(t *testing.T) {
 	}
 }
 
+// TestPlatformActorBypassesTenantAuthorizationAndPropagatesToEveryMutation 验证平台管理员不走租户授权，且身份会传递到每一次写操作。
 func TestPlatformActorBypassesTenantAuthorizationAndPropagatesToEveryMutation(t *testing.T) {
 	service, auth, repo := newTestService(t)
 	actor := Actor{TenantID: "tenant-1", PlatformAdminID: "01J00000000000000000000000", StoreID: "store-1"}
@@ -292,6 +314,7 @@ func TestPlatformActorBypassesTenantAuthorizationAndPropagatesToEveryMutation(t 
 	}
 }
 
+// TestOrderRejectsMissingMixedMalformedAndMismatchedPlatformActors 验证缺少身份、身份混用、格式错误或租户不匹配的操作者都会被拒绝。
 func TestOrderRejectsMissingMixedMalformedAndMismatchedPlatformActors(t *testing.T) {
 	service, auth, repo := newTestService(t)
 	actors := []Actor{
@@ -310,6 +333,7 @@ func TestOrderRejectsMissingMixedMalformedAndMismatchedPlatformActors(t *testing
 	}
 }
 
+// TestCreateOrderAuthorizationIsFreshAndSelectedStoreBound 验证创建订单每次都会刷新授权，并且只能操作当前选择的门店。
 func TestCreateOrderAuthorizationIsFreshAndSelectedStoreBound(t *testing.T) {
 	service, auth, repo := newTestService(t)
 	if _, err := service.CreateOrder(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1"}, "store-1", "r1", validInput()); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
@@ -333,6 +357,7 @@ func TestCreateOrderAuthorizationIsFreshAndSelectedStoreBound(t *testing.T) {
 	}
 }
 
+// TestTakeawayTableOrderKeepsSessionAndQuickSaleRejectsIt 验证打包桌台订单保留就餐会话，而快餐订单拒绝携带会话。
 func TestTakeawayTableOrderKeepsSessionAndQuickSaleRejectsIt(t *testing.T) {
 	service, _, repo := newTestService(t)
 	in := validInput()
@@ -352,6 +377,7 @@ func TestTakeawayTableOrderKeepsSessionAndQuickSaleRejectsIt(t *testing.T) {
 	}
 }
 
+// TestCreateOrderNormalizesHashAndUsesRuneLimits 验证创建订单会规范化入参并按字符数计算幂等哈希与长度上限。
 func TestCreateOrderNormalizesHashAndUsesRuneLimits(t *testing.T) {
 	service, _, repo := newTestService(t)
 	in := validInput()

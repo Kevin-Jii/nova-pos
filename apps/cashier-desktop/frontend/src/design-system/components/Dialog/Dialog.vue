@@ -31,11 +31,13 @@ const emit = defineEmits<{
 
 const titleId = computed(() => 'ds-dialog-title')
 
+/** 关闭对话框。 */
 function close() {
   emit('update:modelValue', false)
   emit('cancel')
 }
 
+/** 确认对话框并关闭。 */
 function confirm() {
   emit('confirm')
 }

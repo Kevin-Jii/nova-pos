@@ -24,8 +24,10 @@ const storeSelectSQL = "SELECT id,tenant_id,code,name,timezone,TIME_FORMAT(busin
 
 type MySQLRepository struct{}
 
+// NewMySQLRepository 构造门店设置的 MySQL 仓储。
 func NewMySQLRepository() *MySQLRepository { return &MySQLRepository{} }
 
+// GetStore 按租户和门店 ID 查询门店设置。
 func (r *MySQLRepository) GetStore(ctx context.Context, tenantID, storeID string) (*model.StoreSettings, error) {
 	store, err := scanStore(ctx, nil, tenantID, storeID)
 	if err != nil {
@@ -34,6 +36,7 @@ func (r *MySQLRepository) GetStore(ctx context.Context, tenantID, storeID string
 	return store, nil
 }
 
+// UpdateStore 在事务中更新门店设置并写入变更前后的审计记录。
 func (r *MySQLRepository) UpdateStore(ctx context.Context, tenantID, storeID, actorID string, in model.StoreSettings, requestID string) (*model.StoreSettings, error) {
 	var out *model.StoreSettings
 	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -64,6 +67,7 @@ func (r *MySQLRepository) UpdateStore(ctx context.Context, tenantID, storeID, ac
 	return out, nil
 }
 
+// SetStoreStatus 在事务中更新门店状态并写入启用或停用的审计记录。
 func (r *MySQLRepository) SetStoreStatus(ctx context.Context, tenantID, storeID, actorID string, status uint, requestID string) (*model.StoreSettings, error) {
 	var out *model.StoreSettings
 	err := g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -95,6 +99,7 @@ func (r *MySQLRepository) SetStoreStatus(ctx context.Context, tenantID, storeID,
 	return out, nil
 }
 
+// scanStore 查询门店设置；在事务中使用行锁，没有记录时返回空。
 func scanStore(ctx context.Context, tx gdb.TX, tenantID, storeID string) (*model.StoreSettings, error) {
 	var row struct {
 		ID, TenantID, Code, Name, Timezone                      string
@@ -117,6 +122,7 @@ func scanStore(ctx context.Context, tx gdb.TX, tenantID, storeID string) (*model
 	return mapStore(row.ID, row.TenantID, row.Code, row.Name, row.Timezone, row.BusinessDayCutoff, row.BusinessHoursStart, row.BusinessHoursEnd, row.Status, row.UpdatedAt), nil
 }
 
+// mapStore 把查询行映射为门店设置模型。
 func mapStore(id, tenantID, code, name, timezone, cutoff, start, end string, status uint, updatedAt *gtime.Time) *model.StoreSettings {
 	updated := time.Time{}
 	if updatedAt != nil {
@@ -129,6 +135,7 @@ func mapStore(id, tenantID, code, name, timezone, cutoff, start, end string, sta
 	}
 }
 
+// insertStoreAudit 把门店变更前后的数据写入审计事件表。
 func insertStoreAudit(ctx context.Context, tx gdb.TX, tenantID, storeID, actorID, action, requestID string, before, after any) error {
 	var beforeJSON, afterJSON []byte
 	var err error
@@ -152,6 +159,7 @@ func insertStoreAudit(ctx context.Context, tx gdb.TX, tenantID, storeID, actorID
 	return storeWriteError(err, "写入审计事件")
 }
 
+// nullableJSON 空字节切片转为 nil，否则转为 JSON 字符串，供审计字段使用。
 func nullableJSON(value []byte) any {
 	if len(value) == 0 {
 		return nil
@@ -159,6 +167,7 @@ func nullableJSON(value []byte) any {
 	return string(value)
 }
 
+// storeWriteError 把 MySQL 唯一冲突、外键和检查约束等错误映射为对应业务错误码。
 func storeWriteError(err error, message string) error {
 	if err == nil {
 		return nil

@@ -11,15 +11,23 @@ import (
 )
 
 type IAuthPublicV1 interface {
+	// Login 校验账号密码并签发访问令牌与刷新令牌。
 	Login(ctx context.Context, req *v1.LoginReq) (res *v1.LoginRes, err error)
+	// Refresh 使用刷新令牌换取新的访问令牌对。
 	Refresh(ctx context.Context, req *v1.RefreshReq) (res *v1.RefreshRes, err error)
 }
 
 type IAuthProtectedV1 interface {
+	// Logout 注销当前会话，使对应刷新令牌失效。
 	Logout(ctx context.Context, req *v1.LogoutReq) (res *v1.LogoutRes, err error)
+	// Me 返回当前登录用户、已选门店和数据范围。
 	Me(ctx context.Context, req *v1.MeReq) (res *v1.MeRes, err error)
+	// MyStores 返回当前用户可访问的门店列表。
 	MyStores(ctx context.Context, req *v1.MyStoresReq) (res *v1.MyStoresRes, err error)
+	// MyPermissions 返回当前用户的权限码列表。
 	MyPermissions(ctx context.Context, req *v1.MyPermissionsReq) (res *v1.MyPermissionsRes, err error)
+	// MyMenus 返回当前用户可见的菜单树。
 	MyMenus(ctx context.Context, req *v1.MyMenusReq) (res *v1.MyMenusRes, err error)
+	// SelectStore 为指定门店签发带门店范围的访问令牌。
 	SelectStore(ctx context.Context, req *v1.SelectStoreReq) (res *v1.SelectStoreRes, err error)
 }

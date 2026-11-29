@@ -66,16 +66,27 @@ type ReplaceRoleGrantsInput struct {
 }
 
 type RoleManagementRepository interface {
+	// ListManagedRoleDetails 按条件分页查询角色详情。
 	ListManagedRoleDetails(context.Context, string, ListManagedRolesInput) (model.ManagedRolePage, error)
+	// GetManagedRole 按 ID 查询角色详情。
 	GetManagedRole(context.Context, string, string) (*model.ManagedRoleDetail, error)
+	// CreateManagedRole 创建角色并可绑定权限和菜单。
 	CreateManagedRole(context.Context, ManagementActor, model.ManagedRole, []string, []string, bool, string) (*model.ManagedRoleDetail, error)
+	// UpdateManagedRole 更新角色信息。
 	UpdateManagedRole(context.Context, ManagementActor, string, string, string, string) (*model.ManagedRoleDetail, error)
+	// SetManagedRoleStatus 启用或停用角色。
 	SetManagedRoleStatus(context.Context, ManagementActor, string, uint, string) (*model.ManagedRoleDetail, error)
+	// ReplaceManagedRoleGrants 替换角色的权限和菜单绑定。
 	ReplaceManagedRoleGrants(context.Context, ManagementActor, string, []string, []string, bool, string) (*model.ManagedRoleDetail, error)
+	// ListManagedRoleMembers 分页列出角色成员。
 	ListManagedRoleMembers(context.Context, string, string, ListRoleMembersInput) (model.ManagedRoleMemberPage, error)
+	// ListManagedRoleMemberCandidates 分页列出可加入角色的用户。
 	ListManagedRoleMemberCandidates(context.Context, string, string, ListRoleMembersInput) (model.ManagedRoleMemberPage, error)
+	// AddManagedRoleMember 把用户加入指定角色。
 	AddManagedRoleMember(context.Context, ManagementActor, string, string, string) (*model.ManagedRoleDetail, error)
+	// RemoveManagedRoleMember 把用户从指定角色移除。
 	RemoveManagedRoleMember(context.Context, ManagementActor, string, string, string) (*model.ManagedRoleDetail, error)
+	// GetPermissionTree 查询权限和菜单组成的权限树。
 	GetPermissionTree(context.Context) (model.PermissionTree, error)
 }
 
@@ -85,6 +96,7 @@ type RoleManagementService struct {
 	newID         func() string
 }
 
+// NewRoleManagementService 构造角色管理服务，注入仓储与授权，并设置默认的 ID 生成器。
 func NewRoleManagementService(repository RoleManagementRepository, authorization ManagementAuthorizationProvider) (*RoleManagementService, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("角色管理存储库和授权服务不能为空")
@@ -92,6 +104,7 @@ func NewRoleManagementService(repository RoleManagementRepository, authorization
 	return &RoleManagementService{repository: repository, authorization: authorization, newID: func() string { return ulid.Make().String() }}, nil
 }
 
+// ListRoles 校验读权限后按关键字和状态分页列出本租户角色。
 func (s *RoleManagementService) ListRoles(ctx context.Context, actor ManagementActor, in ListManagedRolesInput) (model.ManagedRolePage, error) {
 	if _, err := s.authorize(ctx, actor, PermissionRoleRead); err != nil {
 		return model.ManagedRolePage{}, err
@@ -112,6 +125,7 @@ func (s *RoleManagementService) ListRoles(ctx context.Context, actor ManagementA
 	return s.repository.ListManagedRoleDetails(ctx, actor.TenantID, in)
 }
 
+// GetRole 校验读权限后加载指定角色详情。
 func (s *RoleManagementService) GetRole(ctx context.Context, actor ManagementActor, roleID string) (*model.ManagedRoleDetail, error) {
 	if _, err := s.authorize(ctx, actor, PermissionRoleRead); err != nil {
 		return nil, err
@@ -119,6 +133,7 @@ func (s *RoleManagementService) GetRole(ctx context.Context, actor ManagementAct
 	return s.loadRole(ctx, actor.TenantID, roleID)
 }
 
+// CreateRole 校验创建权限（按需含授权分配权限）后创建角色并可同时绑定权限和菜单。
 func (s *RoleManagementService) CreateRole(ctx context.Context, actor ManagementActor, in CreateManagedRoleInput) (*model.ManagedRoleDetail, error) {
 	required := []string{PermissionRoleCreate}
 	if len(in.PermissionIDs) > 0 || len(in.MenuIDs) > 0 {
@@ -142,6 +157,7 @@ func (s *RoleManagementService) CreateRole(ctx context.Context, actor Management
 	return s.repository.CreateManagedRole(ctx, actor, value, dedupe(in.PermissionIDs), dedupe(in.MenuIDs), in.AutoMenus, in.RequestID)
 }
 
+// UpdateRole 校验更新权限后修改角色名称和数据范围等，并校验内置角色限制。
 func (s *RoleManagementService) UpdateRole(ctx context.Context, actor ManagementActor, roleID string, in UpdateManagedRoleInput) (*model.ManagedRoleDetail, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRoleUpdate)
 	if err != nil {
@@ -170,6 +186,7 @@ func (s *RoleManagementService) UpdateRole(ctx context.Context, actor Management
 	return s.repository.UpdateManagedRole(ctx, actor, roleID, in.Name, in.DataScope, in.RequestID)
 }
 
+// SetStatus 校验停用权限后启用或停用指定角色，内置特权角色有额外限制。
 func (s *RoleManagementService) SetStatus(ctx context.Context, actor ManagementActor, roleID string, status uint, requestID string) (*model.ManagedRoleDetail, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRoleDisable)
 	if err != nil {
@@ -189,6 +206,7 @@ func (s *RoleManagementService) SetStatus(ctx context.Context, actor ManagementA
 	return s.repository.SetManagedRoleStatus(ctx, actor, roleID, status, requestID)
 }
 
+// ReplaceGrants 校验分配权限后替换角色的权限和菜单，且不能超出当前身份可分配范围。
 func (s *RoleManagementService) ReplaceGrants(ctx context.Context, actor ManagementActor, roleID string, in ReplaceRoleGrantsInput) (*model.ManagedRoleDetail, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRolePermissionAssign)
 	if err != nil {
@@ -216,6 +234,7 @@ func (s *RoleManagementService) ReplaceGrants(ctx context.Context, actor Managem
 	return s.repository.ReplaceManagedRoleGrants(ctx, actor, roleID, permissionIDs, menuIDs, in.AutoMenus, in.RequestID)
 }
 
+// ListMembers 校验读权限后分页列出角色成员。
 func (s *RoleManagementService) ListMembers(ctx context.Context, actor ManagementActor, roleID string, in ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	if _, err := s.authorize(ctx, actor, PermissionRoleRead); err != nil {
 		return model.ManagedRoleMemberPage{}, err
@@ -235,6 +254,7 @@ func (s *RoleManagementService) ListMembers(ctx context.Context, actor Managemen
 	return s.repository.ListManagedRoleMembers(ctx, actor.TenantID, roleID, in)
 }
 
+// ListMemberCandidates 校验成员分配权限后分页列出可加入该角色的用户。
 func (s *RoleManagementService) ListMemberCandidates(ctx context.Context, actor ManagementActor, roleID string, in ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRoleMemberAssign)
 	if err != nil {
@@ -259,6 +279,7 @@ func (s *RoleManagementService) ListMemberCandidates(ctx context.Context, actor 
 	return s.repository.ListManagedRoleMemberCandidates(ctx, actor.TenantID, roleID, in)
 }
 
+// AddMember 校验成员分配权限后把用户加入指定角色。
 func (s *RoleManagementService) AddMember(ctx context.Context, actor ManagementActor, roleID, userID, requestID string) (*model.ManagedRoleDetail, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRoleMemberAssign)
 	if err != nil {
@@ -278,6 +299,7 @@ func (s *RoleManagementService) AddMember(ctx context.Context, actor ManagementA
 	return s.repository.AddManagedRoleMember(ctx, actor, roleID, userID, requestID)
 }
 
+// RemoveMember 校验成员分配权限后把用户从指定角色移除。
 func (s *RoleManagementService) RemoveMember(ctx context.Context, actor ManagementActor, roleID, userID, requestID string) (*model.ManagedRoleDetail, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRoleMemberAssign)
 	if err != nil {
@@ -297,6 +319,7 @@ func (s *RoleManagementService) RemoveMember(ctx context.Context, actor Manageme
 	return s.repository.RemoveManagedRoleMember(ctx, actor, roleID, userID, requestID)
 }
 
+// PermissionTree 校验读权限后返回权限树，并按当前身份可管理范围过滤。
 func (s *RoleManagementService) PermissionTree(ctx context.Context, actor ManagementActor) (model.PermissionTree, error) {
 	auth, err := s.authorize(ctx, actor, PermissionRoleRead)
 	if err != nil {
@@ -312,6 +335,7 @@ func (s *RoleManagementService) PermissionTree(ctx context.Context, actor Manage
 	return tree, nil
 }
 
+// platformRoleAuthorization 返回平台管理员在角色管理中使用的全套权限和租户数据范围。
 func platformRoleAuthorization(actor ManagementActor) Authorization {
 	return Authorization{
 		DataScope: DataScopeTenant,
@@ -326,6 +350,7 @@ func platformRoleAuthorization(actor ManagementActor) Authorization {
 	}
 }
 
+// authorize 校验当前身份具备指定角色管理权限；平台管理员使用平台授权。
 func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementActor, permissions ...string) (*Authorization, error) {
 	if actor.TenantID == "" || actor.UserID == "" {
 		return nil, fail(consts.CodeUnauthenticated)
@@ -362,6 +387,7 @@ func (s *RoleManagementService) authorize(ctx context.Context, actor ManagementA
 	return &authorization, nil
 }
 
+// loadRole 按 ID 加载角色，不存在时返回未找到。
 func (s *RoleManagementService) loadRole(ctx context.Context, tenantID, roleID string) (*model.ManagedRoleDetail, error) {
 	if !validManagedID(roleID) {
 		return nil, fail(consts.CodeInvalidRequest)
@@ -383,6 +409,7 @@ const (
 	mutationMembers = "members"
 )
 
+// assertRoleMutationsAllowed 限制只有超级管理员才能配置内置的门店管理员和超级管理员角色。
 func (s *RoleManagementService) assertRoleMutationsAllowed(auth *Authorization, role *model.ManagedRoleDetail, mutation string) error {
 	if !isPrivilegedBuiltInRole(role.Code, role.BuiltIn) {
 		return nil
@@ -399,6 +426,7 @@ func (s *RoleManagementService) assertRoleMutationsAllowed(auth *Authorization, 
 	return nil
 }
 
+// assertAssignableScope 禁止门店管理员把角色数据范围提升为全租户。
 func (s *RoleManagementService) assertAssignableScope(auth *Authorization, dataScope string) error {
 	if auth.DataScope != DataScopeTenant && dataScope == DataScopeTenant {
 		return fail(consts.CodeForbidden, "门店管理员不能分配全租户数据范围")
@@ -406,6 +434,7 @@ func (s *RoleManagementService) assertAssignableScope(auth *Authorization, dataS
 	return nil
 }
 
+// assertAssignableGrants 校验待分配的权限和菜单都在当前身份允许范围内。
 func (s *RoleManagementService) assertAssignableGrants(ctx context.Context, auth *Authorization, permissionIDs, menuIDs, existingPermissionIDs, existingMenuIDs []string) error {
 	if auth.DataScope == DataScopeTenant {
 		return nil
@@ -422,6 +451,7 @@ func (s *RoleManagementService) assertAssignableGrants(ctx context.Context, auth
 	return nil
 }
 
+// mustAllowedPermissionIDs 根据当前授权权限码收集可分配的权限 ID，失败时返回空集合。
 func (s *RoleManagementService) mustAllowedPermissionIDs(ctx context.Context, auth *Authorization) map[string]struct{} {
 	tree, err := s.repository.GetPermissionTree(ctx)
 	if err != nil {
@@ -430,6 +460,7 @@ func (s *RoleManagementService) mustAllowedPermissionIDs(ctx context.Context, au
 	return permissionIDsForCodes(tree, auth.Permissions)
 }
 
+// mustAllowedMenuIDs 根据当前授权权限码收集可分配的菜单 ID，失败时返回空集合。
 func (s *RoleManagementService) mustAllowedMenuIDs(ctx context.Context, auth *Authorization) map[string]struct{} {
 	tree, err := s.repository.GetPermissionTree(ctx)
 	if err != nil {
@@ -438,35 +469,43 @@ func (s *RoleManagementService) mustAllowedMenuIDs(ctx context.Context, auth *Au
 	return menuIDsForCodes(tree, auth.Permissions)
 }
 
+// canAdministerRoles 判断数据范围是否允许管理角色，仅全租户或指定门店可以。
 func canAdministerRoles(scope string) bool {
 	return scope == DataScopeTenant || scope == DataScopeAssignedStores
 }
 
+// validRoleCode 判断角色编码长度和格式合法，且不是保留编码。
 func validRoleCode(v string) bool {
 	return validText(v, 1, 64) && managedRoleCodePattern.MatchString(v) && !isReservedRoleCode(v)
 }
 
+// isReservedRoleCode 判断角色编码是否属于系统保留编码。
 func isReservedRoleCode(v string) bool {
 	_, ok := reservedRoleCodes[strings.ToLower(v)]
 	return ok
 }
 
+// validDataScope 判断数据范围是否为本人、指定门店或全租户之一。
 func validDataScope(v string) bool {
 	return v == DataScopeSelf || v == DataScopeAssignedStores || v == DataScopeTenant
 }
 
+// isBuiltInSuperAdmin 判断是否为内置超级管理员角色。
 func isBuiltInSuperAdmin(code string, builtIn bool) bool {
 	return builtIn && code == builtInSuperAdminCode
 }
 
+// isBuiltInStoreAdmin 判断是否为内置门店管理员角色。
 func isBuiltInStoreAdmin(code string, builtIn bool) bool {
 	return builtIn && code == builtInStoreAdminCode
 }
 
+// isPrivilegedBuiltInRole 判断是否为内置的超级管理员或门店管理员角色。
 func isPrivilegedBuiltInRole(code string, builtIn bool) bool {
 	return isBuiltInSuperAdmin(code, builtIn) || isBuiltInStoreAdmin(code, builtIn)
 }
 
+// validGrantIDList 判断授权 ID 列表数量不超过 200 且每项都是合法 ID。
 func validGrantIDList(values []string) bool {
 	if len(values) > 200 {
 		return false
@@ -479,6 +518,7 @@ func validGrantIDList(values []string) bool {
 	return true
 }
 
+// normalizeMemberPage 把成员列表的页码和每页条数规范到合法范围。
 func normalizeMemberPage(in ListRoleMembersInput) (int, int, error) {
 	page, pageSize := in.Page, in.PageSize
 	if page == 0 {
@@ -493,6 +533,7 @@ func normalizeMemberPage(in ListRoleMembersInput) (int, int, error) {
 	return page, pageSize, nil
 }
 
+// permissionIDsOf 提取角色已绑定权限的 ID 列表。
 func permissionIDsOf(role *model.ManagedRoleDetail) []string {
 	ids := make([]string, 0, len(role.Permissions))
 	for _, item := range role.Permissions {
@@ -501,6 +542,7 @@ func permissionIDsOf(role *model.ManagedRoleDetail) []string {
 	return ids
 }
 
+// menuIDsOf 提取角色已绑定菜单的 ID 列表。
 func menuIDsOf(role *model.ManagedRoleDetail) []string {
 	ids := make([]string, 0, len(role.Menus))
 	for _, item := range role.Menus {
@@ -509,6 +551,7 @@ func menuIDsOf(role *model.ManagedRoleDetail) []string {
 	return ids
 }
 
+// permissionIDsForCodes 根据权限码从权限树中收集对应的权限 ID。
 func permissionIDsForCodes(tree model.PermissionTree, codes []string) map[string]struct{} {
 	allowed := stringSet(codes)
 	ids := map[string]struct{}{}
@@ -522,6 +565,7 @@ func permissionIDsForCodes(tree model.PermissionTree, codes []string) map[string
 	return ids
 }
 
+// menuIDsForCodes 根据权限码从权限树中收集对应的菜单 ID；无权限码的菜单始终包含。
 func menuIDsForCodes(tree model.PermissionTree, codes []string) map[string]struct{} {
 	allowed := stringSet(codes)
 	ids := map[string]struct{}{}
@@ -537,6 +581,7 @@ func menuIDsForCodes(tree model.PermissionTree, codes []string) map[string]struc
 	return ids
 }
 
+// filterPermissionTree 按允许的权限码过滤权限树中的权限和菜单。
 func filterPermissionTree(tree model.PermissionTree, codes []string) model.PermissionTree {
 	allowed := stringSet(codes)
 	modules := make([]model.PermissionModule, 0, len(tree.Modules))
@@ -566,6 +611,7 @@ func filterPermissionTree(tree model.PermissionTree, codes []string) model.Permi
 	return model.PermissionTree{Modules: modules, Menus: menus}
 }
 
+// containsOnlyAllowedOrExisting 判断待写入 ID 均属于允许集合或原本已存在的集合。
 func containsOnlyAllowedOrExisting(ids []string, allowed map[string]struct{}, existing []string) bool {
 	existingSet := stringSet(existing)
 	for _, id := range ids {
@@ -580,6 +626,7 @@ func containsOnlyAllowedOrExisting(ids []string, allowed map[string]struct{}, ex
 	return true
 }
 
+// mergeAssignableIDs 保留当前身份无权改动的已有 ID，并合并允许范围内的新 ID。
 func mergeAssignableIDs(existing, requested []string, allowed map[string]struct{}) []string {
 	out := make([]string, 0, len(existing)+len(requested))
 	for _, id := range existing {
@@ -595,6 +642,7 @@ func mergeAssignableIDs(existing, requested []string, allowed map[string]struct{
 	return dedupe(out)
 }
 
+// stringSet 把非空字符串列表转换为集合。
 func stringSet(values []string) map[string]struct{} {
 	out := make(map[string]struct{}, len(values))
 	for _, value := range values {

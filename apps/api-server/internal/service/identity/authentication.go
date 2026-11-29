@@ -20,12 +20,19 @@ const (
 var ErrInvalidCredentials = fail(consts.CodeUnauthenticated)
 
 type IdentityRepository interface {
+	// FindUsersByUsername 按用户名查询可登录用户。
 	FindUsersByUsername(ctx context.Context, username string) ([]model.UserIdentity, error)
+	// FindUserByID 按租户和用户 ID 查询用户。
 	FindUserByID(ctx context.Context, tenantID, userID string) (*model.UserIdentity, error)
+	// CreateLoginSession 创建租户登录会话。
 	CreateLoginSession(ctx context.Context, session model.AuthSession, loginAt time.Time) error
+	// FindSessionByRefreshHash 按刷新令牌哈希查询租户认证会话。
 	FindSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.AuthSession, error)
+	// FindSessionByID 按会话 ID 查询租户认证会话。
 	FindSessionByID(ctx context.Context, sessionID string) (*model.AuthSession, error)
+	// RotateRefreshToken 在旧哈希匹配时轮换租户刷新令牌。
 	RotateRefreshToken(ctx context.Context, sessionID, oldHash, newHash string, usedAt, expiresAt time.Time) (bool, error)
+	// RevokeSession 撤销指定的租户认证会话。
 	RevokeSession(ctx context.Context, sessionID string, revokedAt time.Time) error
 }
 
@@ -56,6 +63,7 @@ type AuthenticationService struct {
 	now           func() time.Time
 }
 
+// NewAuthenticationService 构造租户认证服务，注入身份仓储、令牌管理器和刷新令牌有效期。
 func NewAuthenticationService(
 	repository IdentityRepository,
 	tokens *TokenManager,
@@ -87,6 +95,7 @@ func NewAuthenticationService(
 	return service, nil
 }
 
+// Login 按用户名查找有效用户并校验密码后签发访问令牌与刷新令牌。
 func (s *AuthenticationService) Login(ctx context.Context, input LoginInput) (*model.UserIdentity, TokenPair, error) {
 	candidates, err := s.repository.FindUsersByUsername(ctx, input.Username)
 	if err != nil {
@@ -138,6 +147,7 @@ func (s *AuthenticationService) Login(ctx context.Context, input LoginInput) (*m
 	return user, pair, nil
 }
 
+// Refresh 用刷新令牌查找会话并轮换签发新的令牌对。
 func (s *AuthenticationService) Refresh(ctx context.Context, refreshToken string) (TokenPair, error) {
 	now := s.now()
 	oldHash := HashRefreshToken(refreshToken)
@@ -210,6 +220,7 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 	return claims, nil
 }
 
+// Logout 撤销指定认证会话，会话 ID 为空时返回凭证无效。
 func (s *AuthenticationService) Logout(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return ErrInvalidCredentials
@@ -276,6 +287,7 @@ func (s *AuthenticationService) IssueStoreAccessToken(
 	return StoreAccessToken{AccessToken: accessToken, AccessExpiry: now.Add(s.tokens.accessTTL)}, nil
 }
 
+// issuePair 为用户签发访问令牌并与刷新令牌组成令牌对。
 func (s *AuthenticationService) issuePair(
 	now time.Time,
 	user *model.UserIdentity,

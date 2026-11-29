@@ -7,6 +7,7 @@ import (
 	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
+// TestDSNFromEnvironment 验证能把含特殊字符和 IPv6 主机的环境变量解析为正确的 MySQL DSN。
 func TestDSNFromEnvironment(t *testing.T) {
 	t.Setenv("DB_DRIVER", "mysql")
 	t.Setenv("DB_HOST", "2001:db8::1")
@@ -30,6 +31,7 @@ func TestDSNFromEnvironment(t *testing.T) {
 	}
 }
 
+// TestDSNFromEnvironmentUsesDefaults 验证未指定驱动和端口时使用 mysql 与 3306。
 func TestDSNFromEnvironmentUsesDefaults(t *testing.T) {
 	t.Setenv("DB_DRIVER", "")
 	t.Setenv("DB_HOST", "db.example.com")
@@ -51,6 +53,7 @@ func TestDSNFromEnvironmentUsesDefaults(t *testing.T) {
 	}
 }
 
+// TestDSNFromEnvironmentReportsMissingVariablesWithoutValues 验证缺少变量时只报告变量名，不泄露已有凭据。
 func TestDSNFromEnvironmentReportsMissingVariablesWithoutValues(t *testing.T) {
 	t.Setenv("DB_DRIVER", "mysql")
 	t.Setenv("DB_HOST", "")
@@ -70,6 +73,7 @@ func TestDSNFromEnvironmentReportsMissingVariablesWithoutValues(t *testing.T) {
 	}
 }
 
+// TestDSNFromEnvironmentRejectsUnsupportedDriver 验证不支持的数据库驱动会被拒绝。
 func TestDSNFromEnvironmentRejectsUnsupportedDriver(t *testing.T) {
 	t.Setenv("DB_DRIVER", "postgres")
 	if _, err := DSNFromEnvironment(); err == nil {

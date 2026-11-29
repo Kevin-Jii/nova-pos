@@ -11,6 +11,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
+// GetStoreSettings 校验已选门店后查询该门店的营业设置。
 func (c *ControllerV1) GetStoreSettings(ctx context.Context, req *v1.GetStoreSettingsReq) (*v1.GetStoreSettingsRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -24,6 +25,7 @@ func (c *ControllerV1) GetStoreSettings(ctx context.Context, req *v1.GetStoreSet
 	return &response, nil
 }
 
+// UpdateStoreSettings 校验已选门店后更新营业设置，并带上请求 ID。
 func (c *ControllerV1) UpdateStoreSettings(ctx context.Context, req *v1.UpdateStoreSettingsReq) (*v1.UpdateStoreSettingsRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -40,6 +42,7 @@ func (c *ControllerV1) UpdateStoreSettings(ctx context.Context, req *v1.UpdateSt
 	return &response, nil
 }
 
+// SetStoreStatus 校验已选门店后更新门店启用状态。
 func (c *ControllerV1) SetStoreStatus(ctx context.Context, req *v1.SetStoreStatusReq) (*v1.SetStoreStatusRes, error) {
 	actor, err := selectedActor(ctx)
 	if err != nil {
@@ -53,6 +56,7 @@ func (c *ControllerV1) SetStoreStatus(ctx context.Context, req *v1.SetStoreStatu
 	return &response, nil
 }
 
+// selectedActor 从上下文取出已登录且已选门店的操作者，否则返回未登录或禁止访问。
 func selectedActor(ctx context.Context) (storeService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
 	if !ok {
@@ -64,6 +68,7 @@ func selectedActor(ctx context.Context) (storeService.Actor, error) {
 	return storeService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }
 
+// requestID 从当前请求头读取 X-Request-ID。
 func requestID(ctx context.Context) string {
 	if request := ghttp.RequestFromCtx(ctx); request != nil {
 		return request.Header.Get("X-Request-ID")

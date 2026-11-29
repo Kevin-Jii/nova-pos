@@ -12,6 +12,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// CreatePlatformManagedUser 由平台管理员在目标租户下创建用户，并写入平台审计。
 func (r *MySQLRepository) CreatePlatformManagedUser(ctx context.Context, tenantID, platformAdminID string, value model.ManagedUser, passwordHash string, roleIDs, storeIDs []string, requestID string) (out *model.ManagedUser, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		if err := validateRoleIDs(ctx, tx, tenantID, roleIDs); err != nil {
@@ -56,6 +57,7 @@ func (r *MySQLRepository) CreatePlatformManagedUser(ctx context.Context, tenantI
 	return r.loadManagedUser(ctx, tenantID, value.ID)
 }
 
+// UpdatePlatformManagedUser 由平台管理员更新目标租户用户，并写入平台审计。
 func (r *MySQLRepository) UpdatePlatformManagedUser(ctx context.Context, tenantID, platformAdminID, userID, displayName, phone, departmentID, requestID string) (out *model.ManagedUser, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockManagedUser(ctx, tx, tenantID, userID)
@@ -86,6 +88,7 @@ func (r *MySQLRepository) UpdatePlatformManagedUser(ctx context.Context, tenantI
 	return r.loadManagedUser(ctx, tenantID, userID)
 }
 
+// SetPlatformManagedUserStatus 由平台管理员启用或停用目标租户用户，并写入平台审计。
 func (r *MySQLRepository) SetPlatformManagedUserStatus(ctx context.Context, tenantID, platformAdminID, userID string, status uint, requestID string) (out *model.ManagedUser, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockManagedUser(ctx, tx, tenantID, userID)
@@ -108,6 +111,7 @@ func (r *MySQLRepository) SetPlatformManagedUserStatus(ctx context.Context, tena
 	return r.loadManagedUser(ctx, tenantID, userID)
 }
 
+// ResetPlatformManagedUserPassword 由平台管理员重置目标租户用户密码，并写入平台审计。
 func (r *MySQLRepository) ResetPlatformManagedUserPassword(ctx context.Context, tenantID, platformAdminID, userID, passwordHash, requestID string) error {
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, err := lockManagedUser(ctx, tx, tenantID, userID)
@@ -124,6 +128,7 @@ func (r *MySQLRepository) ResetPlatformManagedUserPassword(ctx context.Context, 
 	})
 }
 
+// ReplacePlatformManagedUserRoles 由平台管理员替换目标租户用户的角色，并写入平台审计。
 func (r *MySQLRepository) ReplacePlatformManagedUserRoles(ctx context.Context, tenantID, platformAdminID, userID string, roleIDs []string, requestID string) (out *model.ManagedUser, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		if _, err := lockManagedUser(ctx, tx, tenantID, userID); err != nil {
@@ -160,6 +165,7 @@ func (r *MySQLRepository) ReplacePlatformManagedUserRoles(ctx context.Context, t
 	return r.loadManagedUser(ctx, tenantID, userID)
 }
 
+// ReplacePlatformManagedUserStores 由平台管理员替换目标租户用户的门店，并写入平台审计。
 func (r *MySQLRepository) ReplacePlatformManagedUserStores(ctx context.Context, tenantID, platformAdminID, userID string, storeIDs []string, requestID string) (out *model.ManagedUser, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		if _, err := lockManagedUser(ctx, tx, tenantID, userID); err != nil {
@@ -193,6 +199,7 @@ func (r *MySQLRepository) ReplacePlatformManagedUserStores(ctx context.Context, 
 	return r.loadManagedUser(ctx, tenantID, userID)
 }
 
+// insertPlatformUserAudit 写入平台管理用户相关的审计事件。
 func insertPlatformUserAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenantID, action, userID, requestID string, before, after any) error {
 	details, err := json.Marshal(map[string]any{"before": before, "after": after})
 	if err != nil {

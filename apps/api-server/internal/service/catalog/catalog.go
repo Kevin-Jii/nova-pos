@@ -143,52 +143,82 @@ type StoreSKUOverrideInput struct {
 type PutStoreSKUOverrideInput = StoreSKUOverrideInput
 
 type AuthorizationProvider interface {
+	// GetAuthorization 查询指定用户在租户下的授权结果。
 	GetAuthorization(ctx context.Context, tenantID, userID string) (identity.Authorization, error)
 }
 
 // Repository 方法必须始终按 tenantID 限制读写。Get 方法返回 nil 表示未找到；具体仓储遇到重复业务键时
 // 应返回 CodeConflict。
 type Repository interface {
+	// CreateCategory 创建商品分类。
 	CreateCategory(ctx context.Context, category model.CatalogCategory) error
+	// GetCategory 按 ID 查询商品分类。
 	GetCategory(ctx context.Context, tenantID, categoryID string) (*model.CatalogCategory, error)
+	// CreateProduct 创建商品。
 	CreateProduct(ctx context.Context, product model.CatalogProduct) error
+	// GetProduct 按 ID 查询商品。
 	GetProduct(ctx context.Context, tenantID, productID string) (*model.CatalogProduct, error)
+	// CreateSKU 创建商品 SKU。
 	CreateSKU(ctx context.Context, sku model.CatalogSKU) error
+	// GetSKU 按 ID 查询 SKU。
 	GetSKU(ctx context.Context, tenantID, skuID string) (*model.CatalogSKU, error)
+	// FindDraftMenu 组装当前门店的草稿菜单。
 	FindDraftMenu(ctx context.Context, tenantID, storeID string) (model.DraftMenu, error)
+	// FindLatestPublication 查询门店最新一次已发布菜单。
 	FindLatestPublication(ctx context.Context, tenantID, storeID string) (*model.MenuPublication, error)
+	// WithinPublishTransaction 在门店菜单状态事务中执行发布回调。
 	WithinPublishTransaction(ctx context.Context, tenantID, storeID string, fn func(MenuPublishTransaction) error) error
 }
 
 // CatalogDetailsRepository 包含规格和加料项持久化能力。该接口保持独立，以便实现早期商品目录核心契约的
 // 仓储仍保持源码兼容。
 type CatalogDetailsRepository interface {
+	// CreateSpecGroup 创建规格组。
 	CreateSpecGroup(ctx context.Context, group model.CatalogSpecGroup) error
+	// GetSpecGroup 按 ID 查询规格组。
 	GetSpecGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogSpecGroup, error)
+	// CreateSpecValue 创建规格值。
 	CreateSpecValue(ctx context.Context, value model.CatalogSpecValue) error
+	// GetSpecValue 按 ID 查询规格值。
 	GetSpecValue(ctx context.Context, tenantID, valueID string) (*model.CatalogSpecValue, error)
+	// BindProductSpecGroup 把规格组绑定到商品。
 	BindProductSpecGroup(ctx context.Context, binding model.CatalogProductSpecGroup) error
+	// BindSKUSpecValue 把规格值绑定到 SKU。
 	BindSKUSpecValue(ctx context.Context, binding model.CatalogSKUSpecValue) error
+	// CreateModifierGroup 创建加料分组。
 	CreateModifierGroup(ctx context.Context, group model.CatalogModifierGroup) error
+	// GetModifierGroup 按 ID 查询加料分组。
 	GetModifierGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogModifierGroup, error)
+	// CreateModifier 创建加料项。
 	CreateModifier(ctx context.Context, modifier model.CatalogModifier) error
+	// GetModifier 按 ID 查询加料项。
 	GetModifier(ctx context.Context, tenantID, modifierID string) (*model.CatalogModifier, error)
+	// BindProductModifierGroup 把加料分组绑定到商品。
 	BindProductModifierGroup(ctx context.Context, binding model.CatalogProductModifierGroup) error
 }
 
 // CatalogComboRepository 独立于核心和详情契约，使旧仓储替身在接入套餐功能时仍可构造 Service。
 type CatalogComboRepository interface {
+	// CreateCombo 创建套餐。
 	CreateCombo(ctx context.Context, combo model.CatalogCombo) error
+	// GetCombo 按 ID 查询套餐。
 	GetCombo(ctx context.Context, tenantID, comboID string) (*model.CatalogCombo, error)
+	// CreateComboGroup 创建套餐分组。
 	CreateComboGroup(ctx context.Context, group model.CatalogComboGroup) error
+	// GetComboGroup 按 ID 查询套餐分组。
 	GetComboGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogComboGroup, error)
+	// CreateComboOption 创建套餐选项。
 	CreateComboOption(ctx context.Context, option model.CatalogComboOption) error
+	// GetComboOption 按 ID 查询套餐选项。
 	GetComboOption(ctx context.Context, tenantID, optionID string) (*model.CatalogComboOption, error)
 }
 
 type StoreSKUOverrideRepository interface {
+	// GetStoreSKUOverride 查询门店对指定 SKU 的覆盖配置。
 	GetStoreSKUOverride(ctx context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error)
+	// PutStoreSKUOverride 新增或更新门店对指定 SKU 的覆盖配置。
 	PutStoreSKUOverride(ctx context.Context, override model.StoreSKUOverride) error
+	// ListStoreSKUOverrides 列出指定门店的 SKU 覆盖配置。
 	ListStoreSKUOverrides(ctx context.Context, tenantID, storeID string) ([]model.StoreSKUOverride, error)
 }
 
@@ -203,40 +233,75 @@ type ComboOptionUsage struct {
 // CatalogManagementRepository 提供列表、更新、停用和发布版本查询。独立于早期核心契约，
 // 以便旧仓储替身在未实现管理能力时仍可构造 Service。
 type CatalogManagementRepository interface {
+	// UpdateCategory 校验已选门店后更新商品分类。
 	UpdateCategory(ctx context.Context, category model.CatalogCategory) error
+	// SetCategoryStatus 校验已选门店后更新商品分类的启用状态。
 	SetCategoryStatus(ctx context.Context, tenantID, categoryID string, status uint8) error
+	// ListCategories 校验已选门店后列出商品分类。
 	ListCategories(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error)
+	// UpdateProduct 校验已选门店后更新商品资料。
 	UpdateProduct(ctx context.Context, product model.CatalogProduct) error
+	// SetProductStatus 校验已选门店后更新商品启用状态。
 	SetProductStatus(ctx context.Context, tenantID, productID string, status uint8) error
+	// CountOrderItemsBySKUs 统计指定 SKU 在订单明细中出现的次数。
 	CountOrderItemsBySKUs(ctx context.Context, tenantID string, skuIDs []string) (int, error)
+	// DeleteProduct 校验已选门店后删除指定商品。
 	DeleteProduct(ctx context.Context, tenantID, productID string) error
+	// ListProducts 校验已选门店后列出商品。
 	ListProducts(ctx context.Context, tenantID, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error)
+	// GetProductDetail 校验已选门店后获取商品详情，含规格和加料等绑定信息。
 	GetProductDetail(ctx context.Context, tenantID, storeID, productID string) (*model.CatalogProductDetail, error)
+	// UpdateSKU 校验已选门店后更新 SKU 资料与价格。
 	UpdateSKU(ctx context.Context, sku model.CatalogSKU) error
+	// SetSKUStatus 校验已选门店后更新 SKU 启用状态。
 	SetSKUStatus(ctx context.Context, tenantID, skuID string, status uint8) error
+	// UpdateSpecGroup 校验已选门店后更新规格组。
 	UpdateSpecGroup(ctx context.Context, group model.CatalogSpecGroup) error
+	// SetSpecGroupStatus 校验已选门店后更新规格组启用状态。
 	SetSpecGroupStatus(ctx context.Context, tenantID, groupID string, status uint8) error
+	// ListSpecGroups 校验已选门店后列出规格组。
 	ListSpecGroups(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogSpecGroupPage, error)
+	// UpdateSpecValue 校验已选门店后更新规格值。
 	UpdateSpecValue(ctx context.Context, value model.CatalogSpecValue) error
+	// SetSpecValueStatus 校验已选门店后更新规格值启用状态。
 	SetSpecValueStatus(ctx context.Context, tenantID, valueID string, status uint8) error
+	// UpdateModifierGroup 校验已选门店后更新加料组。
 	UpdateModifierGroup(ctx context.Context, group model.CatalogModifierGroup) error
+	// SetModifierGroupStatus 校验已选门店后更新加料组启用状态。
 	SetModifierGroupStatus(ctx context.Context, tenantID, groupID string, status uint8) error
+	// ListModifierGroups 校验已选门店后列出加料组。
 	ListModifierGroups(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogModifierGroupPage, error)
+	// UpdateModifier 校验已选门店后更新加料项。
 	UpdateModifier(ctx context.Context, modifier model.CatalogModifier) error
+	// SetModifierStatus 校验已选门店后更新加料项启用状态。
 	SetModifierStatus(ctx context.Context, tenantID, modifierID string, status uint8) error
+	// UpdateCombo 校验已选门店后更新套餐资料。
 	UpdateCombo(ctx context.Context, combo model.CatalogCombo) error
+	// SetComboStatus 校验已选门店后更新套餐启用状态。
 	SetComboStatus(ctx context.Context, tenantID, comboID string, status uint8) error
+	// ListCombos 校验已选门店后列出套餐。
 	ListCombos(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogComboPage, error)
+	// GetComboDetail 校验已选门店后获取套餐详情，含分组和选项。
 	GetComboDetail(ctx context.Context, tenantID, comboID string) (*model.CatalogComboDetail, error)
+	// UpdateComboGroup 校验已选门店后更新套餐分组。
 	UpdateComboGroup(ctx context.Context, group model.CatalogComboGroup) error
+	// UpdateComboOption 校验已选门店后更新套餐选项。
 	UpdateComboOption(ctx context.Context, option model.CatalogComboOption) error
+	// SetComboOptionStatus 校验已选门店后更新套餐选项启用状态。
 	SetComboOptionStatus(ctx context.Context, tenantID, optionID string, status uint8) error
+	// ListComboOptionsByGroup 列出指定套餐分组下的全部选项。
 	ListComboOptionsByGroup(ctx context.Context, tenantID, groupID string) ([]model.CatalogComboOption, error)
+	// ListComboOptionUsagesBySKU 列出指定 SKU 作为套餐选项时的分组引用情况。
 	ListComboOptionUsagesBySKU(ctx context.Context, tenantID, skuID string) ([]ComboOptionUsage, error)
+	// ListSKUIDsByProduct 列出指定商品下全部 SKU 的 ID。
 	ListSKUIDsByProduct(ctx context.Context, tenantID, productID string) ([]string, error)
+	// ListProductIDsByCategory 列出指定分类下全部商品的 ID。
 	ListProductIDsByCategory(ctx context.Context, tenantID, categoryID string) ([]string, error)
+	// GetComboByProductID 按商品 ID 查询对应套餐，不存在时返回空。
 	GetComboByProductID(ctx context.Context, tenantID, productID string) (*model.CatalogCombo, error)
+	// ListPublications 分页查询门店的菜单发布记录。
 	ListPublications(ctx context.Context, tenantID, storeID string, page, pageSize int) (model.MenuPublicationPage, error)
+	// GetPublicationByVersion 按版本号查询已发布菜单，不存在时返回空。
 	GetPublicationByVersion(ctx context.Context, tenantID, storeID string, version uint64) (*model.MenuPublication, error)
 }
 
@@ -244,11 +309,17 @@ type CatalogManagementRepository interface {
 // 创建状态行，并使用 SELECT ... FOR UPDATE 锁定。InsertPublication 和 SetCurrentVersion 必须使用
 // 同一事务。
 type MenuPublishTransaction interface {
+	// FindPublicationByIdempotency 按幂等键查找已有发布记录。
 	FindPublicationByIdempotency(ctx context.Context, idempotencyKey string) (*model.MenuPublication, error)
+	// LockCurrentVersion 锁定门店菜单状态并返回当前版本号。
 	LockCurrentVersion(ctx context.Context) (uint64, error)
+	// FindDraftMenu 组装当前门店的草稿菜单。
 	FindDraftMenu(ctx context.Context) (model.DraftMenu, error)
+	// InsertPublication 写入一条菜单发布记录。
 	InsertPublication(ctx context.Context, publication model.MenuPublication) error
+	// InsertPlatformPublishAudit 写入平台管理员发布菜单的审计事件。
 	InsertPlatformPublishAudit(ctx context.Context, publication model.MenuPublication) error
+	// SetCurrentVersion 更新门店菜单状态中的当前发布版本。
 	SetCurrentVersion(ctx context.Context, version uint64) error
 }
 
@@ -263,6 +334,7 @@ type Service struct {
 	newID             func() string
 }
 
+// NewService 构造商品目录服务，注入仓储与授权，并按需绑定详情、套餐、覆盖和管理仓储。
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("商品存储库和授权提供方不能为空")
@@ -275,6 +347,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	}, nil
 }
 
+// CreateCategory 校验写权限并校验编码名称后创建商品分类。
 func (s *Service) CreateCategory(ctx context.Context, actor Actor, storeID string, input CreateCategoryInput) (*model.CatalogCategory, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -293,6 +366,7 @@ func (s *Service) CreateCategory(ctx context.Context, actor Actor, storeID strin
 	return &category, nil
 }
 
+// GetCategory 校验读权限后查询商品分类，不存在时返回未找到。
 func (s *Service) GetCategory(ctx context.Context, actor Actor, storeID, categoryID string) (*model.CatalogCategory, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -307,6 +381,7 @@ func (s *Service) GetCategory(ctx context.Context, actor Actor, storeID, categor
 	return category, nil
 }
 
+// CreateProduct 校验写权限后创建商品，未指定类型时默认为标准商品。
 func (s *Service) CreateProduct(ctx context.Context, actor Actor, storeID string, input CreateProductInput) (*model.CatalogProduct, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -330,6 +405,7 @@ func (s *Service) CreateProduct(ctx context.Context, actor Actor, storeID string
 	return &product, nil
 }
 
+// GetProduct 校验读权限后查询商品，不存在时返回未找到。
 func (s *Service) GetProduct(ctx context.Context, actor Actor, storeID, productID string) (*model.CatalogProduct, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -344,6 +420,7 @@ func (s *Service) GetProduct(ctx context.Context, actor Actor, storeID, productI
 	return product, nil
 }
 
+// CreateSKU 校验写权限并校验商品、编码和名称后创建 SKU。
 func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, input CreateSKUInput) (*model.CatalogSKU, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -363,6 +440,7 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 	return &sku, nil
 }
 
+// GetSKU 校验读权限后查询 SKU，不存在时返回未找到。
 func (s *Service) GetSKU(ctx context.Context, actor Actor, storeID, skuID string) (*model.CatalogSKU, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -377,26 +455,31 @@ func (s *Service) GetSKU(ctx context.Context, actor Actor, storeID, skuID string
 	return sku, nil
 }
 
+// detailsRepositoryOrNil 若仓储实现了详情接口则返回该实现，否则返回空。
 func detailsRepositoryOrNil(repository Repository) CatalogDetailsRepository {
 	details, _ := repository.(CatalogDetailsRepository)
 	return details
 }
 
+// comboRepositoryOrNil 若仓储实现了套餐接口则返回该实现，否则返回空。
 func comboRepositoryOrNil(repository Repository) CatalogComboRepository {
 	combos, _ := repository.(CatalogComboRepository)
 	return combos
 }
 
+// storeSKUOverrideRepositoryOrNil 若仓储实现了门店 SKU 覆盖接口则返回该实现，否则返回空。
 func storeSKUOverrideRepositoryOrNil(repository Repository) StoreSKUOverrideRepository {
 	overrides, _ := repository.(StoreSKUOverrideRepository)
 	return overrides
 }
 
+// managementRepositoryOrNil 若仓储实现了目录管理接口则返回该实现，否则返回空。
 func managementRepositoryOrNil(repository Repository) CatalogManagementRepository {
 	management, _ := repository.(CatalogManagementRepository)
 	return management
 }
 
+// CreateSpecGroup 校验写权限并校验选择方式后创建规格组。
 func (s *Service) CreateSpecGroup(ctx context.Context, actor Actor, storeID string, input CreateSpecGroupInput) (*model.CatalogSpecGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -424,6 +507,7 @@ func (s *Service) CreateSpecGroup(ctx context.Context, actor Actor, storeID stri
 	return &group, nil
 }
 
+// GetSpecGroup 校验读权限后查询规格组，不存在时返回未找到。
 func (s *Service) GetSpecGroup(ctx context.Context, actor Actor, storeID, groupID string) (*model.CatalogSpecGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -441,6 +525,7 @@ func (s *Service) GetSpecGroup(ctx context.Context, actor Actor, storeID, groupI
 	return group, nil
 }
 
+// CreateSpecValue 校验写权限并校验规格组、编码和名称后创建规格值。
 func (s *Service) CreateSpecValue(ctx context.Context, actor Actor, storeID string, input CreateSpecValueInput) (*model.CatalogSpecValue, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -462,6 +547,7 @@ func (s *Service) CreateSpecValue(ctx context.Context, actor Actor, storeID stri
 	return &value, nil
 }
 
+// GetSpecValue 校验读权限后查询规格值，不存在时返回未找到。
 func (s *Service) GetSpecValue(ctx context.Context, actor Actor, storeID, valueID string) (*model.CatalogSpecValue, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -479,6 +565,7 @@ func (s *Service) GetSpecValue(ctx context.Context, actor Actor, storeID, valueI
 	return value, nil
 }
 
+// BindProductSpecGroup 校验写权限后把规格组绑定到指定商品。
 func (s *Service) BindProductSpecGroup(ctx context.Context, actor Actor, storeID string, input BindProductSpecGroupInput) (*model.CatalogProductSpecGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -496,6 +583,7 @@ func (s *Service) BindProductSpecGroup(ctx context.Context, actor Actor, storeID
 	return &binding, nil
 }
 
+// BindSKUSpecValue 校验写权限后把规格值绑定到指定 SKU。
 func (s *Service) BindSKUSpecValue(ctx context.Context, actor Actor, storeID string, input BindSKUSpecValueInput) (*model.CatalogSKUSpecValue, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -513,6 +601,7 @@ func (s *Service) BindSKUSpecValue(ctx context.Context, actor Actor, storeID str
 	return &binding, nil
 }
 
+// CreateModifierGroup 校验写权限并校验编码名称后创建加料分组。
 func (s *Service) CreateModifierGroup(ctx context.Context, actor Actor, storeID string, input CreateModifierGroupInput) (*model.CatalogModifierGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -533,6 +622,7 @@ func (s *Service) CreateModifierGroup(ctx context.Context, actor Actor, storeID 
 	return &group, nil
 }
 
+// GetModifierGroup 校验读权限后查询加料分组，不存在时返回未找到。
 func (s *Service) GetModifierGroup(ctx context.Context, actor Actor, storeID, groupID string) (*model.CatalogModifierGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -550,6 +640,7 @@ func (s *Service) GetModifierGroup(ctx context.Context, actor Actor, storeID, gr
 	return group, nil
 }
 
+// CreateModifier 校验写权限并校验分组、编码和名称后创建加料项。
 func (s *Service) CreateModifier(ctx context.Context, actor Actor, storeID string, input CreateModifierInput) (*model.CatalogModifier, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -571,6 +662,7 @@ func (s *Service) CreateModifier(ctx context.Context, actor Actor, storeID strin
 	return &modifier, nil
 }
 
+// GetModifier 校验读权限后查询加料项，不存在时返回未找到。
 func (s *Service) GetModifier(ctx context.Context, actor Actor, storeID, modifierID string) (*model.CatalogModifier, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -588,6 +680,7 @@ func (s *Service) GetModifier(ctx context.Context, actor Actor, storeID, modifie
 	return modifier, nil
 }
 
+// BindProductModifierGroup 校验写权限后把加料分组绑定到指定商品。
 func (s *Service) BindProductModifierGroup(ctx context.Context, actor Actor, storeID string, input BindProductModifierGroupInput) (*model.CatalogProductModifierGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -609,6 +702,7 @@ func (s *Service) BindProductModifierGroup(ctx context.Context, actor Actor, sto
 	return &binding, nil
 }
 
+// requireCatalogDetails 确认详情仓储可用，否则返回内部错误。
 func (s *Service) requireCatalogDetails() error {
 	if s.catalogDetails == nil {
 		return fail(consts.CodeInternal, "商品详情存储库不可用")
@@ -616,6 +710,7 @@ func (s *Service) requireCatalogDetails() error {
 	return nil
 }
 
+// CreateCombo 校验写权限并确认套餐仓储可用后，为指定商品创建套餐。
 func (s *Service) CreateCombo(ctx context.Context, actor Actor, storeID string, input CreateComboInput) (*model.CatalogCombo, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -636,6 +731,7 @@ func (s *Service) CreateCombo(ctx context.Context, actor Actor, storeID string, 
 	return &combo, nil
 }
 
+// GetCombo 校验读权限后查询套餐，不存在时返回未找到。
 func (s *Service) GetCombo(ctx context.Context, actor Actor, storeID, comboID string) (*model.CatalogCombo, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -653,6 +749,7 @@ func (s *Service) GetCombo(ctx context.Context, actor Actor, storeID, comboID st
 	return combo, nil
 }
 
+// CreateComboGroup 校验写权限并校验套餐和名称后创建套餐分组。
 func (s *Service) CreateComboGroup(ctx context.Context, actor Actor, storeID string, input CreateComboGroupInput) (*model.CatalogComboGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -674,6 +771,7 @@ func (s *Service) CreateComboGroup(ctx context.Context, actor Actor, storeID str
 	return &group, nil
 }
 
+// GetComboGroup 校验读权限后查询套餐分组，不存在时返回未找到。
 func (s *Service) GetComboGroup(ctx context.Context, actor Actor, storeID, groupID string) (*model.CatalogComboGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -691,6 +789,7 @@ func (s *Service) GetComboGroup(ctx context.Context, actor Actor, storeID, group
 	return group, nil
 }
 
+// CreateComboOption 校验写权限并校验分组和商品后创建套餐选项。
 func (s *Service) CreateComboOption(ctx context.Context, actor Actor, storeID string, input CreateComboOptionInput) (*model.CatalogComboOption, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -712,6 +811,7 @@ func (s *Service) CreateComboOption(ctx context.Context, actor Actor, storeID st
 	return &option, nil
 }
 
+// GetComboOption 校验读权限后查询套餐选项，不存在时返回未找到。
 func (s *Service) GetComboOption(ctx context.Context, actor Actor, storeID, optionID string) (*model.CatalogComboOption, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -729,6 +829,7 @@ func (s *Service) GetComboOption(ctx context.Context, actor Actor, storeID, opti
 	return option, nil
 }
 
+// GetStoreSKUOverride 校验读权限后查询门店对指定 SKU 的覆盖配置。
 func (s *Service) GetStoreSKUOverride(ctx context.Context, actor Actor, storeID, skuID string) (*model.StoreSKUOverride, error) {
 	// 授权按设计使用路径中的 storeID，而不是调用方在请求体中提供的值。
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
@@ -747,6 +848,7 @@ func (s *Service) GetStoreSKUOverride(ctx context.Context, actor Actor, storeID,
 	return override, nil
 }
 
+// PutStoreSKUOverride 校验写权限后新增或更新门店对指定 SKU 的价格或可售覆盖。
 func (s *Service) PutStoreSKUOverride(ctx context.Context, actor Actor, storeID, skuID string, input PutStoreSKUOverrideInput) (*model.StoreSKUOverride, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -767,6 +869,7 @@ func (s *Service) PutStoreSKUOverride(ctx context.Context, actor Actor, storeID,
 	return &override, nil
 }
 
+// GetDraftMenu 校验读权限后返回当前门店的草稿菜单。
 func (s *Service) GetDraftMenu(ctx context.Context, actor Actor, storeID string) (model.DraftMenu, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.DraftMenu{}, err
@@ -779,6 +882,7 @@ func (s *Service) GetDraftMenu(ctx context.Context, actor Actor, storeID string)
 	return menu, nil
 }
 
+// PublishMenu 校验发布权限并规范化校验草稿后发布菜单，支持幂等键回放。
 func (s *Service) PublishMenu(ctx context.Context, actor Actor, storeID, idempotencyKey string) (*model.MenuPublication, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionPublish); err != nil {
 		return nil, err
@@ -848,6 +952,7 @@ func (s *Service) PublishMenu(ctx context.Context, actor Actor, storeID, idempot
 	return result, nil
 }
 
+// GetLatestPublishedMenu 校验读权限后返回门店最新一次已发布菜单。
 func (s *Service) GetLatestPublishedMenu(ctx context.Context, actor Actor, storeID string) (*model.MenuPublication, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -865,6 +970,7 @@ func (s *Service) GetLatestPublishedMenu(ctx context.Context, actor Actor, store
 	return result, nil
 }
 
+// authorize 校验门店一致且当前身份具备指定权限；平台管理员直接通过。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	if actor.TenantID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
 		return fail(consts.CodeForbidden)
@@ -894,6 +1000,7 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 	return nil
 }
 
+// normalizeDraftMenu 把草稿菜单规范为 schema 第 2 版，并补齐空的分类、商品和附属切片。
 func normalizeDraftMenu(menu *model.DraftMenu) {
 	menu.SchemaVersion = 2
 	if menu.Categories == nil {
@@ -944,6 +1051,7 @@ func normalizeDraftMenu(menu *model.DraftMenu) {
 	}
 }
 
+// validatePublishableMenu 校验待发布菜单中套餐商品必须包含完整的套餐分组定义。
 func validatePublishableMenu(menu model.DraftMenu) error {
 	for _, category := range menu.Categories {
 		for _, product := range category.Products {
@@ -972,6 +1080,7 @@ func validatePublishableMenu(menu model.DraftMenu) error {
 	return nil
 }
 
+// contains 判断字符串切片是否包含目标值。
 func contains(values []string, wanted string) bool {
 	for _, value := range values {
 		if value == wanted {
@@ -981,6 +1090,7 @@ func contains(values []string, wanted string) bool {
 	return false
 }
 
+// preserveCode 包装错误时保留已有业务错误码，其余视为内部错误。
 func preserveCode(err error, message string) error {
 	if err == nil {
 		return nil

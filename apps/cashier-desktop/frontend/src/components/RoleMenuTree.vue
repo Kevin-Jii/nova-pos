@@ -21,12 +21,15 @@ const emit = defineEmits<{
 const typeLabel: Record<string, string> = { directory: '目录', page: '菜单', action: '按钮' }
 const collapsed = ref(new Set<string>())
 
+/** 判断节点是否包含子节点。 */
 function hasChildren(node: RoleMenuTreeNode) {
   return Boolean(node.children?.length)
 }
+/** 判断节点是否处于折叠状态。 */
 function isCollapsed(id: string) {
   return collapsed.value.has(id)
 }
+/** 切换节点的展开或折叠。 */
 function toggleCollapse(id: string) {
   const next = new Set(collapsed.value)
   if (next.has(id)) next.delete(id)

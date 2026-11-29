@@ -11,6 +11,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
+// ListManagedTenants 按关键字和状态分页查询平台管理的租户列表。
 func (r *MySQLRepository) ListManagedTenants(ctx context.Context, in ListManagedTenantsInput) (out model.ManagedTenantPage, err error) {
 	where, args := " WHERE 1=1", []any{}
 	if in.Keyword != "" {
@@ -34,6 +35,7 @@ func (r *MySQLRepository) ListManagedTenants(ctx context.Context, in ListManaged
 	return model.ManagedTenantPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: count.Total}, nil
 }
 
+// GetManagedTenant 按 ID 查询平台管理的租户，不存在时返回空。
 func (r *MySQLRepository) GetManagedTenant(ctx context.Context, tenantID string) (*model.ManagedTenant, error) {
 	var tenant model.ManagedTenant
 	err := g.DB().GetScan(ctx, &tenant, "SELECT id,code,name,status,created_at,updated_at FROM tenants WHERE id=?", tenantID)
@@ -46,6 +48,7 @@ func (r *MySQLRepository) GetManagedTenant(ctx context.Context, tenantID string)
 	return &tenant, nil
 }
 
+// GetManagedStore 按租户和门店 ID 查询平台管理的门店，不存在时返回空。
 func (r *MySQLRepository) GetManagedStore(ctx context.Context, tenantID, storeID string) (*model.ManagedStore, error) {
 	var store model.ManagedStore
 	err := g.DB().GetScan(ctx, &store, "SELECT id,code,name,status FROM stores WHERE tenant_id=? AND id=?", tenantID, storeID)

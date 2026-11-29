@@ -13,6 +13,7 @@ import (
 
 const platformRestaurantAdminID = "01J00000000000000000000004"
 
+// sequentialIDs 测试辅助：返回依次生成固定前缀 ID 的函数。
 func sequentialIDs() func() string {
 	n := 0
 	return func() string {
@@ -21,6 +22,7 @@ func sequentialIDs() func() string {
 	}
 }
 
+// TestCreateTenantRequiresDefaultStoreAndGeneratesCode 验证创建租户必须带默认门店，并由系统生成餐厅编码。
 func TestCreateTenantRequiresDefaultStoreAndGeneratesCode(t *testing.T) {
 	repository := &fakePlatformManagementRepository{}
 	service, err := NewPlatformManagementService(repository)
@@ -44,6 +46,7 @@ func TestCreateTenantRequiresDefaultStoreAndGeneratesCode(t *testing.T) {
 	}
 }
 
+// TestCreateTenantRetriesOnExistingRestaurantCode 验证餐厅编码冲突时会重试生成新的编码。
 func TestCreateTenantRetriesOnExistingRestaurantCode(t *testing.T) {
 	repository := &fakePlatformManagementRepository{tenant: &model.ManagedTenant{ID: "existing", Code: "12345678"}}
 	service, _ := NewPlatformManagementService(repository)
@@ -63,6 +66,7 @@ func TestCreateTenantRetriesOnExistingRestaurantCode(t *testing.T) {
 	}
 }
 
+// TestCreateTenantRejectsInvalidInput 验证创建租户在名称或请求 ID 非法时会被拒绝。
 func TestCreateTenantRejectsInvalidInput(t *testing.T) {
 	repository := &fakePlatformManagementRepository{}
 	service, _ := NewPlatformManagementService(repository)
@@ -87,6 +91,7 @@ func TestCreateTenantRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+// TestRestaurantManagementAllowsDisabledTenant 验证已停用租户仍可被查询和继续管理其门店。
 func TestRestaurantManagementAllowsDisabledTenant(t *testing.T) {
 	repository := &fakePlatformManagementRepository{
 		tenant: &model.ManagedTenant{ID: platformTestTenantID, Code: "demo", Name: "演示餐厅", Status: 2},
@@ -117,6 +122,7 @@ func TestRestaurantManagementAllowsDisabledTenant(t *testing.T) {
 	}
 }
 
+// TestCreateStoreBindsCodeToRestaurant 验证创建门店会把门店编码绑定到所属餐厅。
 func TestCreateStoreBindsCodeToRestaurant(t *testing.T) {
 	repository := &fakePlatformManagementRepository{
 		tenant: &model.ManagedTenant{ID: platformTestTenantID, Code: "12345678", Name: "新餐厅", Status: 1},
@@ -132,6 +138,7 @@ func TestCreateStoreBindsCodeToRestaurant(t *testing.T) {
 	}
 }
 
+// TestUpdateStoreAndSetStoreStatus 验证更新门店信息和启用、停用门店状态。
 func TestUpdateStoreAndSetStoreStatus(t *testing.T) {
 	storeID := "01J00000000000000000000002"
 	repository := &fakePlatformManagementRepository{

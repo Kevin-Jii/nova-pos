@@ -55,13 +55,16 @@ const timezoneOptions = computed(() => {
   return current && !timezones.includes(current) ? [current, ...timezones] : timezones
 })
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
+/** 把营业日切时间转为输入框可用的值。 */
 function toTimeInput(value?: string) {
   const text = (value || '').trim()
   return text.length >= 5 ? text.slice(0, 5) : text
 }
+/** 用当前门店设置填充表单。 */
 function fillForm(value: StoreSettingsDTO) {
   form.name = value.name
   form.timezone = value.timezone || 'Asia/Shanghai'
@@ -70,6 +73,7 @@ function fillForm(value: StoreSettingsDTO) {
   form.businessHoursEnd = toTimeInput(value.businessHoursEnd) || '22:00'
 }
 
+/** 加载当前页面所需的列表或详情数据。 */
 async function load() {
   loading.value = true
   error.value = ''
@@ -91,6 +95,7 @@ async function load() {
   }
 }
 
+/** 保存门店设置。 */
 async function saveSettings() {
   if (!canUpdate.value) return
   saving.value = true
@@ -114,6 +119,7 @@ async function saveSettings() {
   }
 }
 
+/** 启用或停用当前门店。 */
 async function toggleStore() {
   if (!settings.value || !canDisable.value) return
   const nextStatus = settings.value.status === 1 ? 2 : 1
@@ -133,6 +139,7 @@ async function toggleStore() {
   }
 }
 
+/** 打开新建钱箱对话框。 */
 function openCreateDrawer() {
   editingDrawer.value = null
   drawerForm.code = ''
@@ -140,6 +147,7 @@ function openCreateDrawer() {
   drawerForm.deviceId = ''
   dialog.value = 'create-drawer'
 }
+/** 打开编辑钱箱对话框。 */
 function openEditDrawer(drawer: CashDrawerDTO) {
   editingDrawer.value = drawer
   drawerForm.code = drawer.code
@@ -147,11 +155,13 @@ function openEditDrawer(drawer: CashDrawerDTO) {
   drawerForm.deviceId = drawer.deviceId || ''
   dialog.value = 'edit-drawer'
 }
+/** 关闭当前对话框。 */
 function closeDialog() {
   dialog.value = null
   editingDrawer.value = null
 }
 
+/** 提交钱箱新建或编辑表单。 */
 async function submitDrawer() {
   drawerSaving.value = true
   error.value = ''
@@ -180,6 +190,7 @@ async function submitDrawer() {
   }
 }
 
+/** 启用或停用指定钱箱。 */
 async function toggleDrawer(drawer: CashDrawerDTO) {
   if (!canDisableDrawer.value) return
   const nextStatus = drawer.status === 1 ? 2 : 1
@@ -195,6 +206,7 @@ async function toggleDrawer(drawer: CashDrawerDTO) {
   }
 }
 
+/** 把指定钱箱设为默认钱箱。 */
 async function setDefault(drawer: CashDrawerDTO) {
   if (!canUpdateDrawer.value || drawer.status !== 1) return
   error.value = ''

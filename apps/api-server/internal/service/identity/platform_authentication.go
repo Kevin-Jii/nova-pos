@@ -11,12 +11,19 @@ import (
 )
 
 type PlatformIdentityRepository interface {
+	// FindPlatformAdminByUsername 按用户名查询平台管理员。
 	FindPlatformAdminByUsername(ctx context.Context, username string) (*model.PlatformAdminIdentity, error)
+	// FindPlatformAdminByID 按 ID 查询平台管理员。
 	FindPlatformAdminByID(ctx context.Context, platformAdminID string) (*model.PlatformAdminIdentity, error)
+	// CreatePlatformLoginSession 创建平台登录会话。
 	CreatePlatformLoginSession(ctx context.Context, session model.PlatformAuthSession, loginAt time.Time) error
+	// FindPlatformSessionByRefreshHash 按刷新令牌哈希查询平台认证会话。
 	FindPlatformSessionByRefreshHash(ctx context.Context, refreshHash string) (*model.PlatformAuthSession, error)
+	// FindPlatformSessionByID 按会话 ID 查询平台认证会话。
 	FindPlatformSessionByID(ctx context.Context, sessionID string) (*model.PlatformAuthSession, error)
+	// RotatePlatformRefreshToken 在旧哈希匹配时轮换平台刷新令牌。
 	RotatePlatformRefreshToken(ctx context.Context, sessionID, oldHash, newHash string, usedAt, expiresAt time.Time) (bool, error)
+	// RevokePlatformSession 撤销指定的平台认证会话。
 	RevokePlatformSession(ctx context.Context, sessionID string, revokedAt time.Time) error
 }
 
@@ -35,6 +42,7 @@ type PlatformAuthenticationService struct {
 	now        func() time.Time
 }
 
+// NewPlatformAuthenticationService 构造平台认证服务，注入平台身份仓储、令牌管理器和刷新令牌有效期。
 func NewPlatformAuthenticationService(
 	repository PlatformIdentityRepository,
 	tokens *TokenManager,
@@ -51,6 +59,7 @@ func NewPlatformAuthenticationService(
 	}, nil
 }
 
+// Login 按用户名查找平台管理员并校验密码后签发访问令牌与刷新令牌。
 func (s *PlatformAuthenticationService) Login(
 	ctx context.Context,
 	input PlatformLoginInput,
@@ -87,6 +96,7 @@ func (s *PlatformAuthenticationService) Login(
 	return admin, pair, nil
 }
 
+// Refresh 用刷新令牌查找平台会话并轮换签发新的令牌对。
 func (s *PlatformAuthenticationService) Refresh(ctx context.Context, refreshToken string) (TokenPair, error) {
 	now := s.now()
 	oldHash := HashRefreshToken(refreshToken)
@@ -118,6 +128,7 @@ func (s *PlatformAuthenticationService) Refresh(ctx context.Context, refreshToke
 	return s.issuePair(now, admin, session.ID, newRefresh)
 }
 
+// Authenticate 解析平台访问令牌并校验会话仍然有效。
 func (s *PlatformAuthenticationService) Authenticate(
 	ctx context.Context,
 	accessToken string,
@@ -145,6 +156,7 @@ func (s *PlatformAuthenticationService) Authenticate(
 	return claims, nil
 }
 
+// CurrentAdmin 根据令牌声明加载当前平台管理员身份。
 func (s *PlatformAuthenticationService) CurrentAdmin(
 	ctx context.Context,
 	claims *PlatformAccessClaims,
@@ -162,6 +174,7 @@ func (s *PlatformAuthenticationService) CurrentAdmin(
 	return admin, nil
 }
 
+// Logout 撤销指定平台认证会话，会话 ID 为空时返回凭证无效。
 func (s *PlatformAuthenticationService) Logout(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return ErrInvalidCredentials
@@ -172,6 +185,7 @@ func (s *PlatformAuthenticationService) Logout(ctx context.Context, sessionID st
 	return nil
 }
 
+// issuePair 为平台管理员签发访问令牌并与刷新令牌组成令牌对。
 func (s *PlatformAuthenticationService) issuePair(
 	now time.Time,
 	admin *model.PlatformAdminIdentity,

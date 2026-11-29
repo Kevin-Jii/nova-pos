@@ -18,6 +18,7 @@ type fakeMenuCatalogRepository struct {
 	grants      []string
 }
 
+// newFakeMenuCatalogRepository 测试辅助：构造内存中的菜单目录仓储。
 func newFakeMenuCatalogRepository(items ...model.ManagedMenu) *fakeMenuCatalogRepository {
 	repo := &fakeMenuCatalogRepository{
 		menus:       map[string]model.ManagedMenu{},
@@ -30,6 +31,7 @@ func newFakeMenuCatalogRepository(items ...model.ManagedMenu) *fakeMenuCatalogRe
 	return repo
 }
 
+// ListAllMenus 测试仓储：返回内存中的全部菜单。
 func (f *fakeMenuCatalogRepository) ListAllMenus(context.Context) ([]model.ManagedMenu, error) {
 	items := make([]model.ManagedMenu, 0, len(f.menus))
 	for _, item := range f.menus {
@@ -37,6 +39,7 @@ func (f *fakeMenuCatalogRepository) ListAllMenus(context.Context) ([]model.Manag
 	}
 	return items, nil
 }
+// GetMenu 测试仓储：按 ID 从内存中查询菜单。
 func (f *fakeMenuCatalogRepository) GetMenu(_ context.Context, id string) (*model.ManagedMenu, error) {
 	item, ok := f.menus[id]
 	if !ok {
@@ -45,6 +48,7 @@ func (f *fakeMenuCatalogRepository) GetMenu(_ context.Context, id string) (*mode
 	clone := item
 	return &clone, nil
 }
+// CodeExists 测试仓储：判断内存中是否已存在指定菜单编码。
 func (f *fakeMenuCatalogRepository) CodeExists(_ context.Context, code string) (bool, error) {
 	for _, item := range f.menus {
 		if item.Code == code {
@@ -53,17 +57,21 @@ func (f *fakeMenuCatalogRepository) CodeExists(_ context.Context, code string) (
 	}
 	return false, nil
 }
+// PermissionExists 测试仓储：判断内存中是否存在指定权限编码。
 func (f *fakeMenuCatalogRepository) PermissionExists(_ context.Context, code string) (bool, error) {
 	return f.permissions[code], nil
 }
+// CreateMenu 测试仓储：把菜单保存到内存。
 func (f *fakeMenuCatalogRepository) CreateMenu(_ context.Context, menu model.ManagedMenu) error {
 	f.menus[menu.ID] = menu
 	return nil
 }
+// UpdateMenu 测试仓储：更新内存中的菜单记录。
 func (f *fakeMenuCatalogRepository) UpdateMenu(_ context.Context, menu model.ManagedMenu) error {
 	f.menus[menu.ID] = menu
 	return nil
 }
+// CountChildren 测试仓储：统计内存中指定菜单的子菜单数量。
 func (f *fakeMenuCatalogRepository) CountChildren(_ context.Context, id string) (int, error) {
 	count := 0
 	for _, item := range f.menus {
@@ -73,21 +81,26 @@ func (f *fakeMenuCatalogRepository) CountChildren(_ context.Context, id string) 
 	}
 	return count, nil
 }
+// CountRoleReferences 测试仓储：返回预设的角色引用计数。
 func (f *fakeMenuCatalogRepository) CountRoleReferences(_ context.Context, id string) (int, error) {
 	return f.roleRefs[id], nil
 }
+// DeleteMenu 测试仓储：从内存中删除指定菜单。
 func (f *fakeMenuCatalogRepository) DeleteMenu(_ context.Context, id string) error {
 	delete(f.menus, id)
 	return nil
 }
+// GrantMenuToSuperAdmins 测试仓储：记录已把菜单授权给超级管理员。
 func (f *fakeMenuCatalogRepository) GrantMenuToSuperAdmins(_ context.Context, menuID string, ancestorIDs []string) error {
 	f.grants = append(append([]string{menuID}, ancestorIDs...), f.grants...)
 	return nil
 }
+// ListPermissionOptions 测试仓储：返回内存中的权限选项。
 func (f *fakeMenuCatalogRepository) ListPermissionOptions(context.Context) ([]model.ManagedPermission, error) {
 	return []model.ManagedPermission{{ID: "1", Code: "user.read", Name: "查看员工", Module: "user"}}, nil
 }
 
+// TestGenerateMenuCodeBase 验证菜单基础编码由路由或名称正确生成。
 func TestGenerateMenuCodeBase(t *testing.T) {
 	if got := generateMenuCodeBase("catalog", "商品"); got != "menu.catalog" {
 		t.Fatalf("code=%s", got)
@@ -100,6 +113,7 @@ func TestGenerateMenuCodeBase(t *testing.T) {
 	}
 }
 
+// TestCreateMenuGeneratesCodeAndGrantsSuperAdmin 验证创建菜单会生成编码，并授权给超级管理员。
 func TestCreateMenuGeneratesCodeAndGrantsSuperAdmin(t *testing.T) {
 	repo := newFakeMenuCatalogRepository(model.ManagedMenu{ID: "01JMENU0000000000000000001", Code: "menu.org", Name: "组织管理", Type: menuTypeDirectory, Audience: MenuAudienceAll})
 	service, err := NewMenuCatalogService(repo)
@@ -122,6 +136,7 @@ func TestCreateMenuGeneratesCodeAndGrantsSuperAdmin(t *testing.T) {
 	}
 }
 
+// TestCreateMenuSuffixesConflictingCode 验证菜单编码冲突时会追加序号后缀。
 func TestCreateMenuSuffixesConflictingCode(t *testing.T) {
 	repo := newFakeMenuCatalogRepository(model.ManagedMenu{ID: "01JMENU0000000000000000030", Code: "menu.catalog", Name: "商品", Route: "catalog", Type: menuTypePage})
 	service, _ := NewMenuCatalogService(repo)
@@ -135,6 +150,7 @@ func TestCreateMenuSuffixesConflictingCode(t *testing.T) {
 	}
 }
 
+// TestCreateMenuRejectsUnknownPermission 验证绑定未知权限编码时拒绝创建菜单。
 func TestCreateMenuRejectsUnknownPermission(t *testing.T) {
 	service, _ := NewMenuCatalogService(newFakeMenuCatalogRepository())
 	_, err := service.CreateMenu(context.Background(), CreateManagedMenuInput{Name: "库存", Route: "stock", MenuType: menuTypePage, PermissionCode: "stock.missing", Audience: MenuAudienceTenant})
@@ -143,6 +159,7 @@ func TestCreateMenuRejectsUnknownPermission(t *testing.T) {
 	}
 }
 
+// TestDeleteMenuRejectsChildrenAndRoleReferences 验证菜单仍有子级或被角色引用时拒绝删除。
 func TestDeleteMenuRejectsChildrenAndRoleReferences(t *testing.T) {
 	parent := model.ManagedMenu{ID: "01JMENU0000000000000000001", Code: "menu.org", Name: "组织管理", Type: menuTypeDirectory}
 	child := model.ManagedMenu{ID: "01JMENU0000000000000000040", ParentID: parent.ID, Code: "menu.users", Name: "员工", Type: menuTypePage}
@@ -161,6 +178,7 @@ func TestDeleteMenuRejectsChildrenAndRoleReferences(t *testing.T) {
 	}
 }
 
+// TestUpdateMenuRejectsCycle 验证更新菜单上级时会拒绝形成循环。
 func TestUpdateMenuRejectsCycle(t *testing.T) {
 	parent := model.ManagedMenu{ID: "01JMENU0000000000000000001", Code: "menu.org", Name: "组织管理", Type: menuTypeDirectory, Audience: MenuAudienceAll}
 	child := model.ManagedMenu{ID: "01JMENU0000000000000000040", ParentID: parent.ID, Code: "menu.hr", Name: "人事", Type: menuTypeDirectory, Audience: MenuAudienceAll}
@@ -173,6 +191,7 @@ func TestUpdateMenuRejectsCycle(t *testing.T) {
 	}
 }
 
+// TestMenuHierarchyRules 验证目录、页面和按钮之间的层级约束。
 func TestMenuHierarchyRules(t *testing.T) {
 	directory := model.ManagedMenu{ID: "01JMENU0000000000000000001", Code: "menu.org", Name: "组织管理", Type: menuTypeDirectory, Audience: MenuAudienceAll}
 	page := model.ManagedMenu{ID: "01JMENU0000000000000000040", ParentID: directory.ID, Code: "menu.users", Name: "员工", Route: "users", Type: menuTypePage, Audience: MenuAudienceAll}

@@ -310,6 +310,7 @@ type StoreSKUOverrideInput struct {
 	IsAvailable *bool  `json:"isAvailable"`
 }
 
+// rejectPlatformCatalog 拒绝平台管理员维护租户商品目录。
 func (c *CloudClient) rejectPlatformCatalog() error {
 	if c.currentKind() == sessionKindPlatform {
 		return fmt.Errorf("平台管理员不能在收银桌面维护租户商品目录")
@@ -317,6 +318,7 @@ func (c *CloudClient) rejectPlatformCatalog() error {
 	return nil
 }
 
+// catalogListQuery 把目录列表查询参数编码为 URL 查询字符串。
 func (c *CloudClient) catalogListQuery(in CatalogListInput) string {
 	if in.Page == 0 {
 		in.Page = 1
@@ -337,6 +339,7 @@ func (c *CloudClient) catalogListQuery(in CatalogListInput) string {
 	return query.Encode()
 }
 
+// ListCatalogCategories 向云端发起列出商品分类的请求。
 func (c *CloudClient) ListCatalogCategories(ctx context.Context, in CatalogListInput) (CatalogCategoryPageDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogCategoryPageDTO{}, err
@@ -354,6 +357,7 @@ func (c *CloudClient) ListCatalogCategories(ctx context.Context, in CatalogListI
 	return out, nil
 }
 
+// CreateCatalogCategory 向云端发起创建商品分类的请求。
 func (c *CloudClient) CreateCatalogCategory(ctx context.Context, in CatalogCategoryInput) (CatalogCategoryDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogCategoryDTO{}, err
@@ -363,6 +367,7 @@ func (c *CloudClient) CreateCatalogCategory(ctx context.Context, in CatalogCateg
 	return out, err
 }
 
+// UpdateCatalogCategory 向云端发起更新商品分类的请求。
 func (c *CloudClient) UpdateCatalogCategory(ctx context.Context, categoryID string, in CatalogCategoryInput) (CatalogCategoryDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogCategoryDTO{}, err
@@ -372,6 +377,7 @@ func (c *CloudClient) UpdateCatalogCategory(ctx context.Context, categoryID stri
 	return out, err
 }
 
+// SetCatalogCategoryStatus 向云端发起设置商品分类状态的请求。
 func (c *CloudClient) SetCatalogCategoryStatus(ctx context.Context, categoryID string, status uint8) (CatalogCategoryDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogCategoryDTO{}, err
@@ -381,6 +387,7 @@ func (c *CloudClient) SetCatalogCategoryStatus(ctx context.Context, categoryID s
 	return out, err
 }
 
+// ListCatalogProducts 向云端发起列出商品的请求。
 func (c *CloudClient) ListCatalogProducts(ctx context.Context, in CatalogListInput) (CatalogProductPageDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogProductPageDTO{}, err
@@ -403,6 +410,7 @@ func (c *CloudClient) ListCatalogProducts(ctx context.Context, in CatalogListInp
 	return out, nil
 }
 
+// GetCatalogProductDetail 向云端发起查询商品管理详情的请求。
 func (c *CloudClient) GetCatalogProductDetail(ctx context.Context, productID string) (CatalogProductDetailDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogProductDetailDTO{}, err
@@ -417,6 +425,7 @@ func (c *CloudClient) GetCatalogProductDetail(ctx context.Context, productID str
 	return out, nil
 }
 
+// CreateCatalogProduct 向云端发起创建商品的请求。
 func (c *CloudClient) CreateCatalogProduct(ctx context.Context, in CatalogProductInput) (CatalogProductDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogProductDTO{}, err
@@ -426,6 +435,7 @@ func (c *CloudClient) CreateCatalogProduct(ctx context.Context, in CatalogProduc
 	return out, err
 }
 
+// UpdateCatalogProduct 向云端发起更新商品的请求。
 func (c *CloudClient) UpdateCatalogProduct(ctx context.Context, productID string, in CatalogProductInput) (CatalogProductDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogProductDTO{}, err
@@ -435,6 +445,7 @@ func (c *CloudClient) UpdateCatalogProduct(ctx context.Context, productID string
 	return out, err
 }
 
+// SetCatalogProductStatus 向云端发起设置商品状态的请求。
 func (c *CloudClient) SetCatalogProductStatus(ctx context.Context, productID string, status uint8) (CatalogProductDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogProductDTO{}, err
@@ -444,6 +455,7 @@ func (c *CloudClient) SetCatalogProductStatus(ctx context.Context, productID str
 	return out, err
 }
 
+// DeleteCatalogProduct 向云端发起删除商品的请求。
 func (c *CloudClient) DeleteCatalogProduct(ctx context.Context, productID string) (CatalogProductDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogProductDTO{}, err
@@ -453,6 +465,7 @@ func (c *CloudClient) DeleteCatalogProduct(ctx context.Context, productID string
 	return out, err
 }
 
+// CreateCatalogSKU 向云端发起创建商品 SKU的请求。
 func (c *CloudClient) CreateCatalogSKU(ctx context.Context, in CatalogSKUInput) (CatalogSKUDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSKUDTO{}, err
@@ -462,6 +475,7 @@ func (c *CloudClient) CreateCatalogSKU(ctx context.Context, in CatalogSKUInput) 
 	return out, err
 }
 
+// UpdateCatalogSKU 向云端发起更新商品 SKU的请求。
 func (c *CloudClient) UpdateCatalogSKU(ctx context.Context, skuID string, in CatalogSKUInput) (CatalogSKUDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSKUDTO{}, err
@@ -471,6 +485,7 @@ func (c *CloudClient) UpdateCatalogSKU(ctx context.Context, skuID string, in Cat
 	return out, err
 }
 
+// SetCatalogSKUStatus 向云端发起设置 SKU 状态的请求。
 func (c *CloudClient) SetCatalogSKUStatus(ctx context.Context, skuID string, status uint8) (CatalogSKUDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSKUDTO{}, err
@@ -480,6 +495,7 @@ func (c *CloudClient) SetCatalogSKUStatus(ctx context.Context, skuID string, sta
 	return out, err
 }
 
+// ListCatalogSpecGroups 向云端发起列出规格组的请求。
 func (c *CloudClient) ListCatalogSpecGroups(ctx context.Context, in CatalogListInput) (CatalogSpecGroupPageDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecGroupPageDTO{}, err
@@ -494,6 +510,7 @@ func (c *CloudClient) ListCatalogSpecGroups(ctx context.Context, in CatalogListI
 	return out, nil
 }
 
+// CreateCatalogSpecGroup 向云端发起创建规格组的请求。
 func (c *CloudClient) CreateCatalogSpecGroup(ctx context.Context, in CatalogSpecGroupInput) (CatalogSpecGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecGroupDTO{}, err
@@ -503,6 +520,7 @@ func (c *CloudClient) CreateCatalogSpecGroup(ctx context.Context, in CatalogSpec
 	return out, err
 }
 
+// UpdateCatalogSpecGroup 向云端发起更新规格组的请求。
 func (c *CloudClient) UpdateCatalogSpecGroup(ctx context.Context, groupID string, in CatalogSpecGroupInput) (CatalogSpecGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecGroupDTO{}, err
@@ -512,6 +530,7 @@ func (c *CloudClient) UpdateCatalogSpecGroup(ctx context.Context, groupID string
 	return out, err
 }
 
+// SetCatalogSpecGroupStatus 向云端发起设置规格组状态的请求。
 func (c *CloudClient) SetCatalogSpecGroupStatus(ctx context.Context, groupID string, status uint8) (CatalogSpecGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecGroupDTO{}, err
@@ -521,6 +540,7 @@ func (c *CloudClient) SetCatalogSpecGroupStatus(ctx context.Context, groupID str
 	return out, err
 }
 
+// CreateCatalogSpecValue 向云端发起创建规格值的请求。
 func (c *CloudClient) CreateCatalogSpecValue(ctx context.Context, in CatalogSpecValueInput) (CatalogSpecValueDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecValueDTO{}, err
@@ -530,6 +550,7 @@ func (c *CloudClient) CreateCatalogSpecValue(ctx context.Context, in CatalogSpec
 	return out, err
 }
 
+// UpdateCatalogSpecValue 向云端发起更新规格值的请求。
 func (c *CloudClient) UpdateCatalogSpecValue(ctx context.Context, valueID string, in CatalogSpecValueInput) (CatalogSpecValueDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecValueDTO{}, err
@@ -539,6 +560,7 @@ func (c *CloudClient) UpdateCatalogSpecValue(ctx context.Context, valueID string
 	return out, err
 }
 
+// SetCatalogSpecValueStatus 向云端发起设置规格值状态的请求。
 func (c *CloudClient) SetCatalogSpecValueStatus(ctx context.Context, valueID string, status uint8) (CatalogSpecValueDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogSpecValueDTO{}, err
@@ -548,6 +570,7 @@ func (c *CloudClient) SetCatalogSpecValueStatus(ctx context.Context, valueID str
 	return out, err
 }
 
+// BindProductSpecGroup 向云端发起把规格组绑定到商品的请求。
 func (c *CloudClient) BindProductSpecGroup(ctx context.Context, productID, specGroupID string, sortOrder int) error {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return err
@@ -555,6 +578,7 @@ func (c *CloudClient) BindProductSpecGroup(ctx context.Context, productID, specG
 	return c.request(ctx, http.MethodPost, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/spec-groups", map[string]any{"specGroupId": specGroupID, "sortOrder": sortOrder}, "", &struct{}{})
 }
 
+// BindSKUSpecValue 向云端发起把规格值绑定到 SKU的请求。
 func (c *CloudClient) BindSKUSpecValue(ctx context.Context, skuID, specValueID string) error {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return err
@@ -562,6 +586,7 @@ func (c *CloudClient) BindSKUSpecValue(ctx context.Context, skuID, specValueID s
 	return c.request(ctx, http.MethodPost, "/api/v1/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/spec-values", map[string]any{"specValueId": specValueID}, "", &struct{}{})
 }
 
+// ListCatalogModifierGroups 向云端发起列出加料分组的请求。
 func (c *CloudClient) ListCatalogModifierGroups(ctx context.Context, in CatalogListInput) (CatalogModifierGroupPageDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierGroupPageDTO{}, err
@@ -576,6 +601,7 @@ func (c *CloudClient) ListCatalogModifierGroups(ctx context.Context, in CatalogL
 	return out, nil
 }
 
+// CreateCatalogModifierGroup 向云端发起创建加料分组的请求。
 func (c *CloudClient) CreateCatalogModifierGroup(ctx context.Context, in CatalogModifierGroupInput) (CatalogModifierGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierGroupDTO{}, err
@@ -585,6 +611,7 @@ func (c *CloudClient) CreateCatalogModifierGroup(ctx context.Context, in Catalog
 	return out, err
 }
 
+// UpdateCatalogModifierGroup 向云端发起更新加料分组的请求。
 func (c *CloudClient) UpdateCatalogModifierGroup(ctx context.Context, groupID string, in CatalogModifierGroupInput) (CatalogModifierGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierGroupDTO{}, err
@@ -594,6 +621,7 @@ func (c *CloudClient) UpdateCatalogModifierGroup(ctx context.Context, groupID st
 	return out, err
 }
 
+// SetCatalogModifierGroupStatus 向云端发起设置加料分组状态的请求。
 func (c *CloudClient) SetCatalogModifierGroupStatus(ctx context.Context, groupID string, status uint8) (CatalogModifierGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierGroupDTO{}, err
@@ -603,6 +631,7 @@ func (c *CloudClient) SetCatalogModifierGroupStatus(ctx context.Context, groupID
 	return out, err
 }
 
+// CreateCatalogModifier 向云端发起创建加料项的请求。
 func (c *CloudClient) CreateCatalogModifier(ctx context.Context, in CatalogModifierInput) (CatalogModifierDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierDTO{}, err
@@ -612,6 +641,7 @@ func (c *CloudClient) CreateCatalogModifier(ctx context.Context, in CatalogModif
 	return out, err
 }
 
+// UpdateCatalogModifier 向云端发起更新加料项的请求。
 func (c *CloudClient) UpdateCatalogModifier(ctx context.Context, modifierID string, in CatalogModifierInput) (CatalogModifierDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierDTO{}, err
@@ -621,6 +651,7 @@ func (c *CloudClient) UpdateCatalogModifier(ctx context.Context, modifierID stri
 	return out, err
 }
 
+// SetCatalogModifierStatus 向云端发起设置加料项状态的请求。
 func (c *CloudClient) SetCatalogModifierStatus(ctx context.Context, modifierID string, status uint8) (CatalogModifierDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogModifierDTO{}, err
@@ -630,6 +661,7 @@ func (c *CloudClient) SetCatalogModifierStatus(ctx context.Context, modifierID s
 	return out, err
 }
 
+// BindProductModifierGroup 向云端发起把加料分组绑定到商品的请求。
 func (c *CloudClient) BindProductModifierGroup(ctx context.Context, productID, modifierGroupID string, minSelect, maxSelect *uint, sortOrder int) error {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return err
@@ -644,6 +676,7 @@ func (c *CloudClient) BindProductModifierGroup(ctx context.Context, productID, m
 	return c.request(ctx, http.MethodPost, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/modifier-groups", body, "", &struct{}{})
 }
 
+// ListCatalogCombos 向云端发起列出套餐的请求。
 func (c *CloudClient) ListCatalogCombos(ctx context.Context, in CatalogListInput) (CatalogComboPageDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboPageDTO{}, err
@@ -658,6 +691,7 @@ func (c *CloudClient) ListCatalogCombos(ctx context.Context, in CatalogListInput
 	return out, nil
 }
 
+// GetCatalogComboDetail 向云端发起查询套餐详情的请求。
 func (c *CloudClient) GetCatalogComboDetail(ctx context.Context, comboID string) (CatalogComboDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboDTO{}, err
@@ -667,6 +701,7 @@ func (c *CloudClient) GetCatalogComboDetail(ctx context.Context, comboID string)
 	return out, err
 }
 
+// CreateCatalogCombo 向云端发起创建套餐的请求。
 func (c *CloudClient) CreateCatalogCombo(ctx context.Context, in CatalogComboInput) (CatalogComboDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboDTO{}, err
@@ -676,6 +711,7 @@ func (c *CloudClient) CreateCatalogCombo(ctx context.Context, in CatalogComboInp
 	return out, err
 }
 
+// UpdateCatalogCombo 向云端发起更新套餐的请求。
 func (c *CloudClient) UpdateCatalogCombo(ctx context.Context, comboID string, in CatalogComboInput) (CatalogComboDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboDTO{}, err
@@ -685,6 +721,7 @@ func (c *CloudClient) UpdateCatalogCombo(ctx context.Context, comboID string, in
 	return out, err
 }
 
+// SetCatalogComboStatus 向云端发起设置套餐状态的请求。
 func (c *CloudClient) SetCatalogComboStatus(ctx context.Context, comboID string, status uint8) (CatalogComboDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboDTO{}, err
@@ -694,6 +731,7 @@ func (c *CloudClient) SetCatalogComboStatus(ctx context.Context, comboID string,
 	return out, err
 }
 
+// CreateCatalogComboGroup 向云端发起创建套餐分组的请求。
 func (c *CloudClient) CreateCatalogComboGroup(ctx context.Context, comboID string, in CatalogComboGroupInput) (CatalogComboGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboGroupDTO{}, err
@@ -703,6 +741,7 @@ func (c *CloudClient) CreateCatalogComboGroup(ctx context.Context, comboID strin
 	return out, err
 }
 
+// UpdateCatalogComboGroup 向云端发起更新套餐分组的请求。
 func (c *CloudClient) UpdateCatalogComboGroup(ctx context.Context, groupID string, in CatalogComboGroupInput) (CatalogComboGroupDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboGroupDTO{}, err
@@ -712,6 +751,7 @@ func (c *CloudClient) UpdateCatalogComboGroup(ctx context.Context, groupID strin
 	return out, err
 }
 
+// CreateCatalogComboOption 向云端发起创建套餐选项的请求。
 func (c *CloudClient) CreateCatalogComboOption(ctx context.Context, groupID string, in CatalogComboOptionInput) (CatalogComboOptionDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboOptionDTO{}, err
@@ -721,6 +761,7 @@ func (c *CloudClient) CreateCatalogComboOption(ctx context.Context, groupID stri
 	return out, err
 }
 
+// UpdateCatalogComboOption 向云端发起更新套餐选项的请求。
 func (c *CloudClient) UpdateCatalogComboOption(ctx context.Context, optionID string, in CatalogComboOptionInput) (CatalogComboOptionDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboOptionDTO{}, err
@@ -730,6 +771,7 @@ func (c *CloudClient) UpdateCatalogComboOption(ctx context.Context, optionID str
 	return out, err
 }
 
+// SetCatalogComboOptionStatus 向云端发起设置套餐选项状态的请求。
 func (c *CloudClient) SetCatalogComboOptionStatus(ctx context.Context, optionID string, status uint8) (CatalogComboOptionDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return CatalogComboOptionDTO{}, err
@@ -739,6 +781,7 @@ func (c *CloudClient) SetCatalogComboOptionStatus(ctx context.Context, optionID 
 	return out, err
 }
 
+// PutStoreSKUOverride 向云端发起设置门店 SKU 覆盖配置的请求。
 func (c *CloudClient) PutStoreSKUOverride(ctx context.Context, skuID string, in StoreSKUOverrideInput) (StoreSKUOverrideDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return StoreSKUOverrideDTO{}, err
@@ -752,6 +795,7 @@ func (c *CloudClient) PutStoreSKUOverride(ctx context.Context, skuID string, in 
 	return out, err
 }
 
+// MarkStoreSKUSoldOut 向云端发起将门店 SKU 标记为沽清的请求。
 func (c *CloudClient) MarkStoreSKUSoldOut(ctx context.Context, skuID string) (StoreSKUOverrideDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return StoreSKUOverrideDTO{}, err
@@ -765,6 +809,7 @@ func (c *CloudClient) MarkStoreSKUSoldOut(ctx context.Context, skuID string) (St
 	return out, err
 }
 
+// RestoreStoreSKUAvailability 向云端发起恢复门店 SKU 的可售状态的请求。
 func (c *CloudClient) RestoreStoreSKUAvailability(ctx context.Context, skuID string) (StoreSKUOverrideDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return StoreSKUOverrideDTO{}, err
@@ -778,6 +823,7 @@ func (c *CloudClient) RestoreStoreSKUAvailability(ctx context.Context, skuID str
 	return out, err
 }
 
+// GetDraftMenu 向云端发起查询草稿菜单的请求。
 func (c *CloudClient) GetDraftMenu(ctx context.Context) (DraftMenuDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return DraftMenuDTO{}, err
@@ -791,6 +837,7 @@ func (c *CloudClient) GetDraftMenu(ctx context.Context) (DraftMenuDTO, error) {
 	return out, err
 }
 
+// PublishMenu 向云端发起发布当前草稿菜单的请求。
 func (c *CloudClient) PublishMenu(ctx context.Context) (MenuPublicationDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return MenuPublicationDTO{}, err
@@ -808,6 +855,7 @@ func (c *CloudClient) PublishMenu(ctx context.Context) (MenuPublicationDTO, erro
 	return out, err
 }
 
+// ListMenuPublications 向云端发起列出已发布的菜单版本的请求。
 func (c *CloudClient) ListMenuPublications(ctx context.Context, page, pageSize int) (MenuPublicationPageDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return MenuPublicationPageDTO{}, err
@@ -835,6 +883,7 @@ func (c *CloudClient) ListMenuPublications(ctx context.Context, page, pageSize i
 	return out, nil
 }
 
+// GetPublishedMenuVersion 向云端发起查询指定版本的已发布菜单的请求。
 func (c *CloudClient) GetPublishedMenuVersion(ctx context.Context, version uint64) (MenuPublicationDTO, error) {
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return MenuPublicationDTO{}, err

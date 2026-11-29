@@ -32,15 +32,25 @@ type UpdateManagedDepartmentInput struct {
 }
 
 type DepartmentManagementRepository interface {
+	// ListDepartments 校验读权限后列出本租户部门并组装成树。
 	ListDepartments(ctx context.Context, tenantID string) ([]model.ManagedDepartment, error)
+	// GetDepartment 校验读权限后查询指定部门，不存在时返回未找到。
 	GetDepartment(ctx context.Context, tenantID, departmentID string) (*model.ManagedDepartment, error)
+	// CreateDepartment 校验创建权限后创建部门，并确认上级部门可用。
 	CreateDepartment(ctx context.Context, actor ManagementActor, value model.ManagedDepartment, requestID string) (*model.ManagedDepartment, error)
+	// UpdateDepartment 校验更新权限后修改部门名称、上级和备注，并防止形成循环。
 	UpdateDepartment(ctx context.Context, actor ManagementActor, tenantID, departmentID string, value model.ManagedDepartment, requestID string) (*model.ManagedDepartment, error)
+	// SetDepartmentStatus 启用或停用部门。
 	SetDepartmentStatus(ctx context.Context, actor ManagementActor, tenantID, departmentID string, status uint, requestID string) (*model.ManagedDepartment, error)
+	// DeleteDepartment 校验更新权限后删除指定部门，通常要求没有子部门和在用人员。
 	DeleteDepartment(ctx context.Context, actor ManagementActor, tenantID, departmentID, requestID string) error
+	// NextDepartmentCode 生成下一个尚未占用的部门编码。
 	NextDepartmentCode(ctx context.Context, tenantID string) (string, error)
+	// CountDepartmentChildren 统计指定部门的直接子部门数量。
 	CountDepartmentChildren(ctx context.Context, tenantID, departmentID string) (int, error)
+	// CountEnabledDepartmentChildren 统计指定部门下仍启用的直接子部门数量。
 	CountEnabledDepartmentChildren(ctx context.Context, tenantID, departmentID string) (int, error)
+	// CountDepartmentUsers 统计归属指定部门的用户数量。
 	CountDepartmentUsers(ctx context.Context, tenantID, departmentID string) (int, error)
 }
 
@@ -50,6 +60,7 @@ type DepartmentManagementService struct {
 	newID         func() string
 }
 
+// NewDepartmentManagementService 构造部门管理服务，注入仓储与授权，并设置默认的 ID 生成器。
 func NewDepartmentManagementService(repository DepartmentManagementRepository, authorization ManagementAuthorizationProvider) (*DepartmentManagementService, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("部门管理存储库和授权服务不能为空")
@@ -57,6 +68,7 @@ func NewDepartmentManagementService(repository DepartmentManagementRepository, a
 	return &DepartmentManagementService{repository: repository, authorization: authorization, newID: func() string { return ulid.Make().String() }}, nil
 }
 
+// ListDepartments 校验读权限后列出本租户部门并组装成树。
 func (s *DepartmentManagementService) ListDepartments(ctx context.Context, actor ManagementActor) (model.ManagedDepartmentList, error) {
 	if err := s.authorize(ctx, actor, PermissionDepartmentRead); err != nil {
 		return model.ManagedDepartmentList{}, err
@@ -68,6 +80,7 @@ func (s *DepartmentManagementService) ListDepartments(ctx context.Context, actor
 	return model.ManagedDepartmentList{Items: buildDepartmentTree(items)}, nil
 }
 
+// GetDepartment 校验读权限后查询指定部门，不存在时返回未找到。
 func (s *DepartmentManagementService) GetDepartment(ctx context.Context, actor ManagementActor, departmentID string) (*model.ManagedDepartment, error) {
 	if err := s.authorize(ctx, actor, PermissionDepartmentRead); err != nil {
 		return nil, err
@@ -88,6 +101,7 @@ func (s *DepartmentManagementService) GetDepartment(ctx context.Context, actor M
 	return department, nil
 }
 
+// CreateDepartment 校验创建权限后创建部门，并确认上级部门可用。
 func (s *DepartmentManagementService) CreateDepartment(ctx context.Context, actor ManagementActor, in CreateManagedDepartmentInput) (*model.ManagedDepartment, error) {
 	if err := s.authorize(ctx, actor, PermissionDepartmentCreate); err != nil {
 		return nil, err
@@ -114,6 +128,7 @@ func (s *DepartmentManagementService) CreateDepartment(ctx context.Context, acto
 	return s.repository.CreateDepartment(ctx, actor, value, in.RequestID)
 }
 
+// UpdateDepartment 校验更新权限后修改部门名称、上级和备注，并防止形成循环。
 func (s *DepartmentManagementService) UpdateDepartment(ctx context.Context, actor ManagementActor, departmentID string, in UpdateManagedDepartmentInput) (*model.ManagedDepartment, error) {
 	if err := s.authorize(ctx, actor, PermissionDepartmentUpdate); err != nil {
 		return nil, err
@@ -157,6 +172,7 @@ func (s *DepartmentManagementService) UpdateDepartment(ctx context.Context, acto
 	return s.repository.UpdateDepartment(ctx, actor, actor.TenantID, departmentID, value, in.RequestID)
 }
 
+// SetStatus 校验停用权限后启用或停用指定部门。
 func (s *DepartmentManagementService) SetStatus(ctx context.Context, actor ManagementActor, departmentID string, status uint, requestID string) (*model.ManagedDepartment, error) {
 	if err := s.authorize(ctx, actor, PermissionDepartmentDisable); err != nil {
 		return nil, err
@@ -196,6 +212,7 @@ func (s *DepartmentManagementService) SetStatus(ctx context.Context, actor Manag
 	return s.repository.SetDepartmentStatus(ctx, actor, actor.TenantID, departmentID, status, requestID)
 }
 
+// DeleteDepartment 校验更新权限后删除指定部门，通常要求没有子部门和在用人员。
 func (s *DepartmentManagementService) DeleteDepartment(ctx context.Context, actor ManagementActor, departmentID, requestID string) error {
 	if err := s.authorize(ctx, actor, PermissionDepartmentUpdate); err != nil {
 		return err
@@ -228,6 +245,7 @@ func (s *DepartmentManagementService) DeleteDepartment(ctx context.Context, acto
 	return s.repository.DeleteDepartment(ctx, actor, actor.TenantID, departmentID, requestID)
 }
 
+// authorize 校验当前身份具备指定部门权限；平台管理员直接通过。
 func (s *DepartmentManagementService) authorize(ctx context.Context, actor ManagementActor, permission string) error {
 	if actor.TenantID == "" || actor.UserID == "" {
 		return fail(consts.CodeUnauthenticated)
@@ -250,6 +268,7 @@ func (s *DepartmentManagementService) authorize(ctx context.Context, actor Manag
 	return fail(consts.CodeForbidden)
 }
 
+// ensureParentUsable 确认上级部门存在且可用，空上级则跳过。
 func (s *DepartmentManagementService) ensureParentUsable(ctx context.Context, tenantID, departmentID, parentID string, requireEnabled bool) error {
 	if parentID == "" {
 		return nil
@@ -270,10 +289,12 @@ func (s *DepartmentManagementService) ensureParentUsable(ctx context.Context, te
 	return nil
 }
 
+// validSortOrder 判断排序号是否落在允许的数值范围内。
 func validSortOrder(v int) bool {
 	return v >= -100000 && v <= 100000
 }
 
+// buildDepartmentTree 按父子关系把部门列表组装成树。
 func buildDepartmentTree(items []model.ManagedDepartment) []model.ManagedDepartment {
 	if items == nil {
 		return []model.ManagedDepartment{}
@@ -298,6 +319,7 @@ func buildDepartmentTree(items []model.ManagedDepartment) []model.ManagedDepartm
 	return rewireDepartmentChildren(roots, nodes)
 }
 
+// rewireDepartmentChildren 按最新节点映射重写部门树中的子节点引用。
 func rewireDepartmentChildren(nodes []model.ManagedDepartment, byID map[string]*model.ManagedDepartment) []model.ManagedDepartment {
 	for i := range nodes {
 		if src, ok := byID[nodes[i].ID]; ok {
@@ -310,6 +332,7 @@ func rewireDepartmentChildren(nodes []model.ManagedDepartment, byID map[string]*
 	return nodes
 }
 
+// departmentWouldCycle 判断把部门挂到指定上级是否会形成循环。
 func departmentWouldCycle(items []model.ManagedDepartment, departmentID, parentID string) bool {
 	if parentID == "" {
 		return false
@@ -336,6 +359,7 @@ func departmentWouldCycle(items []model.ManagedDepartment, departmentID, parentI
 	return false
 }
 
+// normalizeUserDepartmentID 规范化用户所属部门 ID，空值保持为空，非法格式则报错。
 func normalizeUserDepartmentID(departmentID string) (string, error) {
 	departmentID = strings.TrimSpace(departmentID)
 	if departmentID == "" {

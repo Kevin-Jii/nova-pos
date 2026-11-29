@@ -8,10 +8,12 @@ const tables: DiningTableDTO[] = [
   { id: 't4', areaId: 'a3', code: '打包-1', name: '打包-1', capacity: 1, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
 ]
 
+/** 楼面预览辅助：直接返回成功结果。 */
 function ok(data: unknown) {
   return Promise.resolve(data)
 }
 
+/** 在开发预览模式下安装楼面演示数据。 */
 export function installFloorPreview() {
   const app = {
     LoadLoginPreferences: () => ok({ remember: false, baseURL: '', username: '', password: '' }),

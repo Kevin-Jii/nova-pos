@@ -16,10 +16,12 @@ const menuSelectColumns = "id,COALESCE(parent_id,'') parent_id,code,name,route,i
 
 type MenuCatalogMySQLRepository struct{}
 
+// NewMenuCatalogMySQLRepository 构造平台菜单目录的 MySQL 仓储。
 func NewMenuCatalogMySQLRepository() *MenuCatalogMySQLRepository {
 	return &MenuCatalogMySQLRepository{}
 }
 
+// ListAllMenus 查询全部菜单定义。
 func (r *MenuCatalogMySQLRepository) ListAllMenus(ctx context.Context) ([]model.ManagedMenu, error) {
 	var items []model.ManagedMenu
 	if err := g.DB().GetScan(ctx, &items, "SELECT "+menuSelectColumns+" FROM menus ORDER BY sort_order,code,id"); err != nil {
@@ -31,6 +33,7 @@ func (r *MenuCatalogMySQLRepository) ListAllMenus(ctx context.Context) ([]model.
 	return items, nil
 }
 
+// GetMenu 按 ID 查询菜单，不存在时返回空。
 func (r *MenuCatalogMySQLRepository) GetMenu(ctx context.Context, menuID string) (*model.ManagedMenu, error) {
 	var item model.ManagedMenu
 	err := g.DB().GetScan(ctx, &item, "SELECT "+menuSelectColumns+" FROM menus WHERE id=?", menuID)
@@ -46,6 +49,7 @@ func (r *MenuCatalogMySQLRepository) GetMenu(ctx context.Context, menuID string)
 	return &item, nil
 }
 
+// CodeExists 判断指定菜单编码是否已被占用。
 func (r *MenuCatalogMySQLRepository) CodeExists(ctx context.Context, code string) (bool, error) {
 	value, err := g.DB().GetValue(ctx, "SELECT 1 FROM menus WHERE code=? LIMIT 1", code)
 	if err != nil {
@@ -54,6 +58,7 @@ func (r *MenuCatalogMySQLRepository) CodeExists(ctx context.Context, code string
 	return !value.IsEmpty(), nil
 }
 
+// PermissionExists 判断指定权限编码是否存在。
 func (r *MenuCatalogMySQLRepository) PermissionExists(ctx context.Context, code string) (bool, error) {
 	value, err := g.DB().GetValue(ctx, "SELECT 1 FROM permissions WHERE code=? LIMIT 1", code)
 	if err != nil {
@@ -62,6 +67,7 @@ func (r *MenuCatalogMySQLRepository) PermissionExists(ctx context.Context, code 
 	return !value.IsEmpty(), nil
 }
 
+// CreateMenu 插入一条菜单记录。
 func (r *MenuCatalogMySQLRepository) CreateMenu(ctx context.Context, menu model.ManagedMenu) error {
 	_, err := g.DB().Exec(ctx, `
 		INSERT INTO menus (id, parent_id, code, name, route, icon, permission_code, menu_type, sort_order, visible, audience)
@@ -73,6 +79,7 @@ func (r *MenuCatalogMySQLRepository) CreateMenu(ctx context.Context, menu model.
 	return nil
 }
 
+// UpdateMenu 按 ID 更新菜单字段。
 func (r *MenuCatalogMySQLRepository) UpdateMenu(ctx context.Context, menu model.ManagedMenu) error {
 	result, err := g.DB().Exec(ctx, `
 		UPDATE menus
@@ -88,6 +95,7 @@ func (r *MenuCatalogMySQLRepository) UpdateMenu(ctx context.Context, menu model.
 	return nil
 }
 
+// CountChildren 统计指定菜单的直接子菜单数量。
 func (r *MenuCatalogMySQLRepository) CountChildren(ctx context.Context, menuID string) (int, error) {
 	value, err := g.DB().GetValue(ctx, "SELECT COUNT(1) FROM menus WHERE parent_id=?", menuID)
 	if err != nil {
@@ -96,6 +104,7 @@ func (r *MenuCatalogMySQLRepository) CountChildren(ctx context.Context, menuID s
 	return value.Int(), nil
 }
 
+// CountRoleReferences 统计有多少角色引用了指定菜单。
 func (r *MenuCatalogMySQLRepository) CountRoleReferences(ctx context.Context, menuID string) (int, error) {
 	value, err := g.DB().GetValue(ctx, "SELECT COUNT(1) FROM role_menus WHERE menu_id=?", menuID)
 	if err != nil {
@@ -104,6 +113,7 @@ func (r *MenuCatalogMySQLRepository) CountRoleReferences(ctx context.Context, me
 	return value.Int(), nil
 }
 
+// DeleteMenu 删除指定菜单记录。
 func (r *MenuCatalogMySQLRepository) DeleteMenu(ctx context.Context, menuID string) error {
 	result, err := g.DB().Exec(ctx, "DELETE FROM menus WHERE id=?", menuID)
 	if err != nil {
@@ -115,6 +125,7 @@ func (r *MenuCatalogMySQLRepository) DeleteMenu(ctx context.Context, menuID stri
 	return nil
 }
 
+// GrantMenuToSuperAdmins 把新菜单授权给全部内置超级管理员角色。
 func (r *MenuCatalogMySQLRepository) GrantMenuToSuperAdmins(ctx context.Context, menuID string, ancestorIDs []string) error {
 	ids := uniqueMenuIDs(append([]string{menuID}, ancestorIDs...))
 	if len(ids) == 0 {
@@ -136,6 +147,7 @@ func (r *MenuCatalogMySQLRepository) GrantMenuToSuperAdmins(ctx context.Context,
 	})
 }
 
+// ListPermissionOptions 列出可供菜单绑定的权限选项。
 func (r *MenuCatalogMySQLRepository) ListPermissionOptions(ctx context.Context) ([]model.ManagedPermission, error) {
 	var items []model.ManagedPermission
 	if err := g.DB().GetScan(ctx, &items, "SELECT id,code,name,module,description FROM permissions ORDER BY module,code,id"); err != nil {
@@ -147,6 +159,7 @@ func (r *MenuCatalogMySQLRepository) ListPermissionOptions(ctx context.Context) 
 	return items, nil
 }
 
+// nullableMenuString 空字符串转为 SQL NULL，否则返回原值。
 func nullableMenuString(value string) any {
 	if value == "" {
 		return nil
@@ -154,6 +167,7 @@ func nullableMenuString(value string) any {
 	return value
 }
 
+// boolToTinyint 把布尔值转换为 TinyInt 的 1 或 0。
 func boolToTinyint(value bool) int {
 	if value {
 		return 1
@@ -161,6 +175,7 @@ func boolToTinyint(value bool) int {
 	return 0
 }
 
+// uniqueMenuIDs 去除菜单 ID 列表中的重复项。
 func uniqueMenuIDs(values []string) []string {
 	seen := map[string]struct{}{}
 	out := make([]string, 0, len(values))

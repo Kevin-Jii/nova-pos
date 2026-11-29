@@ -94,6 +94,7 @@ type UpdateComboOptionInput struct {
 	SortOrder        int
 }
 
+// requireManagement 确认目录管理仓储可用，否则返回内部错误。
 func (s *Service) requireManagement() error {
 	if s.management == nil {
 		return fail(consts.CodeInternal, "商品管理存储库不可用")
@@ -101,6 +102,7 @@ func (s *Service) requireManagement() error {
 	return nil
 }
 
+// normalizeListQuery 规范化列表查询的关键字、分类和分页参数。
 func normalizeListQuery(query model.CatalogListQuery) model.CatalogListQuery {
 	query.Keyword = strings.TrimSpace(query.Keyword)
 	query.CategoryID = strings.TrimSpace(query.CategoryID)
@@ -116,10 +118,12 @@ func normalizeListQuery(query model.CatalogListQuery) model.CatalogListQuery {
 	return query
 }
 
+// validCatalogStatus 判断状态是否为启用或停用。
 func validCatalogStatus(status uint8) bool {
 	return status == catalogStatusActive || status == catalogStatusDisabled
 }
 
+// ListCategories 校验读权限后分页列出商品分类。
 func (s *Service) ListCategories(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.CatalogCategoryPage{}, err
@@ -137,6 +141,7 @@ func (s *Service) ListCategories(ctx context.Context, actor Actor, storeID strin
 	return page, nil
 }
 
+// UpdateCategory 校验写权限后更新分类名称、排序和上级，并防止形成循环。
 func (s *Service) UpdateCategory(ctx context.Context, actor Actor, storeID, categoryID string, input UpdateCategoryInput) (*model.CatalogCategory, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -173,6 +178,7 @@ func (s *Service) UpdateCategory(ctx context.Context, actor Actor, storeID, cate
 	return category, nil
 }
 
+// ensureCategoryParentAcyclic 沿上级链路检查分类不会形成循环引用。
 func (s *Service) ensureCategoryParentAcyclic(ctx context.Context, tenantID, categoryID, parentID string) error {
 	seen := map[string]struct{}{categoryID: {}}
 	current := parentID
@@ -193,6 +199,7 @@ func (s *Service) ensureCategoryParentAcyclic(ctx context.Context, tenantID, cat
 	return nil
 }
 
+// SetCategoryStatus 校验写权限后将分类设置为启用或停用。
 func (s *Service) SetCategoryStatus(ctx context.Context, actor Actor, storeID, categoryID string, status uint8) (*model.CatalogCategory, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -226,6 +233,7 @@ func (s *Service) SetCategoryStatus(ctx context.Context, actor Actor, storeID, c
 	return category, nil
 }
 
+// ListProducts 校验读权限后按关键字和分类分页列出商品。
 func (s *Service) ListProducts(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.CatalogProductPage{}, err
@@ -248,6 +256,7 @@ func (s *Service) ListProducts(ctx context.Context, actor Actor, storeID string,
 	return page, nil
 }
 
+// GetProductDetail 校验读权限后查询商品的完整管理详情。
 func (s *Service) GetProductDetail(ctx context.Context, actor Actor, storeID, productID string) (*model.CatalogProductDetail, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -274,6 +283,7 @@ func (s *Service) GetProductDetail(ctx context.Context, actor Actor, storeID, pr
 	return detail, nil
 }
 
+// UpdateProduct 校验写权限后更新商品名称、分类和基础信息。
 func (s *Service) UpdateProduct(ctx context.Context, actor Actor, storeID, productID string, input UpdateProductInput) (*model.CatalogProduct, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -317,6 +327,7 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, storeID, produ
 	return product, nil
 }
 
+// SetProductStatus 校验写权限后将商品设置为启用或停用。
 func (s *Service) SetProductStatus(ctx context.Context, actor Actor, storeID, productID string, status uint8) (*model.CatalogProduct, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -346,6 +357,7 @@ func (s *Service) SetProductStatus(ctx context.Context, actor Actor, storeID, pr
 	return product, nil
 }
 
+// DeleteProduct 校验写权限后删除商品；若仍被套餐引用则拒绝。
 func (s *Service) DeleteProduct(ctx context.Context, actor Actor, storeID, productID string) (*model.CatalogProduct, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -388,6 +400,7 @@ func (s *Service) DeleteProduct(ctx context.Context, actor Actor, storeID, produ
 	return product, nil
 }
 
+// UpdateSKU 校验写权限后更新 SKU 的名称、价格等信息。
 func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID string, input UpdateSKUInput) (*model.CatalogSKU, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -418,6 +431,7 @@ func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID str
 	return sku, nil
 }
 
+// SetSKUStatus 校验写权限后将 SKU 设置为启用或停用；被套餐引用时拒绝停用。
 func (s *Service) SetSKUStatus(ctx context.Context, actor Actor, storeID, skuID string, status uint8) (*model.CatalogSKU, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -447,6 +461,7 @@ func (s *Service) SetSKUStatus(ctx context.Context, actor Actor, storeID, skuID 
 	return sku, nil
 }
 
+// ListSpecGroups 校验读权限后分页列出规格组。
 func (s *Service) ListSpecGroups(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogSpecGroupPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.CatalogSpecGroupPage{}, err
@@ -464,6 +479,7 @@ func (s *Service) ListSpecGroups(ctx context.Context, actor Actor, storeID strin
 	return page, nil
 }
 
+// UpdateSpecGroup 校验写权限后更新规格组名称和选择方式。
 func (s *Service) UpdateSpecGroup(ctx context.Context, actor Actor, storeID, groupID string, input UpdateSpecGroupInput) (*model.CatalogSpecGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -500,6 +516,7 @@ func (s *Service) UpdateSpecGroup(ctx context.Context, actor Actor, storeID, gro
 	return group, nil
 }
 
+// SetSpecGroupStatus 校验写权限后将规格组设置为启用或停用。
 func (s *Service) SetSpecGroupStatus(ctx context.Context, actor Actor, storeID, groupID string, status uint8) (*model.CatalogSpecGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -527,6 +544,7 @@ func (s *Service) SetSpecGroupStatus(ctx context.Context, actor Actor, storeID, 
 	return group, nil
 }
 
+// UpdateSpecValue 校验写权限后更新规格值名称和排序。
 func (s *Service) UpdateSpecValue(ctx context.Context, actor Actor, storeID, valueID string, input UpdateSpecValueInput) (*model.CatalogSpecValue, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -556,6 +574,7 @@ func (s *Service) UpdateSpecValue(ctx context.Context, actor Actor, storeID, val
 	return value, nil
 }
 
+// SetSpecValueStatus 校验写权限后将规格值设置为启用或停用。
 func (s *Service) SetSpecValueStatus(ctx context.Context, actor Actor, storeID, valueID string, status uint8) (*model.CatalogSpecValue, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -583,6 +602,7 @@ func (s *Service) SetSpecValueStatus(ctx context.Context, actor Actor, storeID, 
 	return value, nil
 }
 
+// ListModifierGroups 校验读权限后分页列出加料分组。
 func (s *Service) ListModifierGroups(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogModifierGroupPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.CatalogModifierGroupPage{}, err
@@ -600,6 +620,7 @@ func (s *Service) ListModifierGroups(ctx context.Context, actor Actor, storeID s
 	return page, nil
 }
 
+// UpdateModifierGroup 校验写权限后更新加料分组名称和选择规则。
 func (s *Service) UpdateModifierGroup(ctx context.Context, actor Actor, storeID, groupID string, input UpdateModifierGroupInput) (*model.CatalogModifierGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -632,6 +653,7 @@ func (s *Service) UpdateModifierGroup(ctx context.Context, actor Actor, storeID,
 	return group, nil
 }
 
+// SetModifierGroupStatus 校验写权限后将加料分组设置为启用或停用。
 func (s *Service) SetModifierGroupStatus(ctx context.Context, actor Actor, storeID, groupID string, status uint8) (*model.CatalogModifierGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -659,6 +681,7 @@ func (s *Service) SetModifierGroupStatus(ctx context.Context, actor Actor, store
 	return group, nil
 }
 
+// UpdateModifier 校验写权限后更新加料项名称和加价。
 func (s *Service) UpdateModifier(ctx context.Context, actor Actor, storeID, modifierID string, input UpdateModifierInput) (*model.CatalogModifier, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -689,6 +712,7 @@ func (s *Service) UpdateModifier(ctx context.Context, actor Actor, storeID, modi
 	return modifier, nil
 }
 
+// SetModifierStatus 校验写权限后将加料项设置为启用或停用。
 func (s *Service) SetModifierStatus(ctx context.Context, actor Actor, storeID, modifierID string, status uint8) (*model.CatalogModifier, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -716,6 +740,7 @@ func (s *Service) SetModifierStatus(ctx context.Context, actor Actor, storeID, m
 	return modifier, nil
 }
 
+// ListCombos 校验读权限后分页列出套餐。
 func (s *Service) ListCombos(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogComboPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.CatalogComboPage{}, err
@@ -733,6 +758,7 @@ func (s *Service) ListCombos(ctx context.Context, actor Actor, storeID string, q
 	return page, nil
 }
 
+// GetComboDetail 校验读权限后查询套餐的完整管理详情。
 func (s *Service) GetComboDetail(ctx context.Context, actor Actor, storeID, comboID string) (*model.CatalogComboDetail, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -753,6 +779,7 @@ func (s *Service) GetComboDetail(ctx context.Context, actor Actor, storeID, comb
 	return detail, nil
 }
 
+// UpdateCombo 校验写权限后更新套餐基础信息。
 func (s *Service) UpdateCombo(ctx context.Context, actor Actor, storeID, comboID string, input UpdateComboInput) (*model.CatalogCombo, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -781,6 +808,7 @@ func (s *Service) UpdateCombo(ctx context.Context, actor Actor, storeID, comboID
 	return combo, nil
 }
 
+// SetComboStatus 校验写权限后将套餐设置为启用或停用。
 func (s *Service) SetComboStatus(ctx context.Context, actor Actor, storeID, comboID string, status uint8) (*model.CatalogCombo, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -817,6 +845,7 @@ func (s *Service) SetComboStatus(ctx context.Context, actor Actor, storeID, comb
 	return combo, nil
 }
 
+// UpdateComboGroup 校验写权限后更新套餐分组名称和选择规则。
 func (s *Service) UpdateComboGroup(ctx context.Context, actor Actor, storeID, groupID string, input UpdateComboGroupInput) (*model.CatalogComboGroup, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -847,6 +876,7 @@ func (s *Service) UpdateComboGroup(ctx context.Context, actor Actor, storeID, gr
 	return group, nil
 }
 
+// UpdateComboOption 校验写权限后更新套餐选项的加价和默认标记。
 func (s *Service) UpdateComboOption(ctx context.Context, actor Actor, storeID, optionID string, input UpdateComboOptionInput) (*model.CatalogComboOption, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -877,6 +907,7 @@ func (s *Service) UpdateComboOption(ctx context.Context, actor Actor, storeID, o
 	return option, nil
 }
 
+// SetComboOptionStatus 校验写权限后启用或停用套餐选项，并保证分组规则仍然成立。
 func (s *Service) SetComboOptionStatus(ctx context.Context, actor Actor, storeID, optionID string, status uint8) (*model.CatalogComboOption, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -909,6 +940,7 @@ func (s *Service) SetComboOptionStatus(ctx context.Context, actor Actor, storeID
 	return option, nil
 }
 
+// SetStoreSKUAvailability 校验写权限后设置门店指定 SKU 的可售状态覆盖。
 func (s *Service) SetStoreSKUAvailability(ctx context.Context, actor Actor, storeID, skuID string, available bool) (*model.StoreSKUOverride, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -940,6 +972,7 @@ func (s *Service) SetStoreSKUAvailability(ctx context.Context, actor Actor, stor
 	return &override, nil
 }
 
+// ListMenuPublications 校验读权限后分页列出已发布的菜单版本。
 func (s *Service) ListMenuPublications(ctx context.Context, actor Actor, storeID string, page, pageSize int) (model.MenuPublicationPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return model.MenuPublicationPage{}, err
@@ -958,6 +991,7 @@ func (s *Service) ListMenuPublications(ctx context.Context, actor Actor, storeID
 	return result, nil
 }
 
+// GetPublishedMenuVersion 校验读权限后查询指定版本的已发布菜单，并套用门店实时可售覆盖。
 func (s *Service) GetPublishedMenuVersion(ctx context.Context, actor Actor, storeID string, version uint64) (*model.MenuPublication, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -978,6 +1012,7 @@ func (s *Service) GetPublishedMenuVersion(ctx context.Context, actor Actor, stor
 	return result, nil
 }
 
+// normalizePage 把页码和每页条数规范到合法范围。
 func normalizePage(page, pageSize int) (int, int) {
 	if page < 1 {
 		page = 1
@@ -991,6 +1026,7 @@ func normalizePage(page, pageSize int) (int, int) {
 	return page, pageSize
 }
 
+// ensureProductsNotRequiredByCombos 确认待删除或停用的商品及其 SKU 没有被套餐选项必需引用。
 func (s *Service) ensureProductsNotRequiredByCombos(ctx context.Context, tenantID string, productIDs []string, message string) error {
 	var skuIDs []string
 	for _, productID := range productIDs {
@@ -1003,6 +1039,7 @@ func (s *Service) ensureProductsNotRequiredByCombos(ctx context.Context, tenantI
 	return s.ensureSKUsNotRequiredByCombos(ctx, tenantID, skuIDs, message)
 }
 
+// ensureSKUsNotRequiredByCombos 确认指定 SKU 不是套餐分组中不可缺少的选项。
 func (s *Service) ensureSKUsNotRequiredByCombos(ctx context.Context, tenantID string, skuIDs []string, message string) error {
 	disabled := make(map[string]struct{}, len(skuIDs))
 	for _, id := range skuIDs {
@@ -1032,6 +1069,7 @@ func (s *Service) ensureSKUsNotRequiredByCombos(ctx context.Context, tenantID st
 	return nil
 }
 
+// ensureComboGroupValidAfterOptionChange 在套餐选项变更后重新校验分组的可选数量和默认项规则。
 func (s *Service) ensureComboGroupValidAfterOptionChange(ctx context.Context, tenantID string, option *model.CatalogComboOption, remainingEnabled bool) error {
 	if s.catalogCombos == nil {
 		return fail(consts.CodeInternal, "商品套餐存储库不可用")
@@ -1055,6 +1093,7 @@ func (s *Service) ensureComboGroupValidAfterOptionChange(ctx context.Context, te
 	return validateComboGroupAfterDisabling(*group, options, disabled)
 }
 
+// validateComboGroupAfterDisabling 在部分选项停用后检查分组是否仍满足最少选择和默认项要求。
 func validateComboGroupAfterDisabling(group model.CatalogComboGroup, options []model.CatalogComboOption, disabled map[string]struct{}) error {
 	enabled, defaults := uint(0), uint(0)
 	for _, option := range options {
@@ -1081,6 +1120,7 @@ func validateComboGroupAfterDisabling(group model.CatalogComboGroup, options []m
 	return nil
 }
 
+// applyLiveAvailability 把门店 SKU 可售覆盖应用到已发布菜单快照。
 func (s *Service) applyLiveAvailability(ctx context.Context, tenantID, storeID string, publication *model.MenuPublication) error {
 	if publication == nil || s.storeSKUOverrides == nil || len(publication.Snapshot) == 0 {
 		return nil
@@ -1115,6 +1155,7 @@ func (s *Service) applyLiveAvailability(ctx context.Context, tenantID, storeID s
 	return nil
 }
 
+// applyAvailabilityToSnapshot 按覆盖表更新快照中 SKU 的可售状态，有变更时返回 true。
 func applyAvailabilityToSnapshot(snapshot *model.MenuSnapshot, availability map[string]*bool) bool {
 	changed := false
 	for ci := range snapshot.Categories {

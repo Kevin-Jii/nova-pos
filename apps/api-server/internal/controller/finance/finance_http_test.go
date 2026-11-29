@@ -19,6 +19,7 @@ import (
 
 type financeAuthn struct{}
 
+// Authenticate 测试用认证：有效令牌返回固定用户；token 为 unselected 时表示未选门店。
 func (financeAuthn) Authenticate(_ context.Context, token string) (*identity.AccessClaims, error) {
 	claims := &identity.AccessClaims{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
 	if token == "unselected" {
@@ -36,6 +37,7 @@ type financeAuthz struct {
 	byUser         map[string]identity.Authorization
 }
 
+// GetAuthorization 测试用授权：优先按用户返回预设授权，否则按开关组合班次、钱箱、收款和退款权限。
 func (a *financeAuthz) GetAuthorization(_ context.Context, _, userID string) (identity.Authorization, error) {
 	if a.byUser != nil {
 		if value, ok := a.byUser[userID]; ok {
@@ -58,10 +60,12 @@ func (a *financeAuthz) GetAuthorization(_ context.Context, _, userID string) (id
 	return identity.Authorization{Permissions: permissions, Stores: []model.StoreScope{{StoreID: "store-1"}}}, nil
 }
 
+// ListActiveUsers 测试授权：返回内存中的在职用户列表。
 func (a *financeAuthz) ListActiveUsers(context.Context, string) ([]identity.ActiveUser, error) {
 	return append([]identity.ActiveUser(nil), a.users...), nil
 }
 
+// FindActiveUser 测试授权：按 ID 查找内存中的在职用户。
 func (a *financeAuthz) FindActiveUser(_ context.Context, _, userID string) (*identity.ActiveUser, error) {
 	for _, user := range a.users {
 		if user.ID == userID {
@@ -82,12 +86,15 @@ type financeRepo struct {
 	refundCompletionCommands []model.CashRefundCommand
 }
 
+// ListAuditEvents 测试仓储：按查询条件返回一条示例审计事件。
 func (*financeRepo) ListAuditEvents(_ context.Context, tenantID, storeID string, in financeService.ListAuditEventsInput) (model.AuditEventPage, error) {
 	return model.AuditEventPage{Items: []model.AuditEvent{{ID: "audit-1", TenantID: tenantID, StoreID: storeID, Action: in.Action, ResourceType: in.ResourceType, ResourceID: in.ResourceID, RequestID: in.RequestID}}, Page: in.Page, PageSize: in.PageSize, Total: 1}, nil
 }
+// ListDrawers 测试仓储：返回内存中的钱箱列表。
 func (r *financeRepo) ListDrawers(context.Context, string, string) ([]model.CashDrawer, error) {
 	return r.drawers, nil
 }
+// CreateDrawer 测试仓储：将新钱箱追加到内存并记录请求 ID；编号为空时使用 D01。
 func (r *financeRepo) CreateDrawer(_ context.Context, v *model.CashDrawer, _, _, requestID string) error {
 	if v.Code == "" {
 		v.Code = "D01"
@@ -96,6 +103,7 @@ func (r *financeRepo) CreateDrawer(_ context.Context, v *model.CashDrawer, _, _,
 	r.requestIDs = append(r.requestIDs, requestID)
 	return nil
 }
+// UpdateDrawer 测试仓储：按 ID 更新内存中的钱箱名称和设备。
 func (r *financeRepo) UpdateDrawer(_ context.Context, _, _, drawerID, name, deviceID, _, _, requestID string) (*model.CashDrawer, error) {
 	for i := range r.drawers {
 		if r.drawers[i].ID == drawerID {
@@ -108,6 +116,7 @@ func (r *financeRepo) UpdateDrawer(_ context.Context, _, _, drawerID, name, devi
 	}
 	return nil, nil
 }
+// SetDrawerStatus 测试仓储：按 ID 更新内存中的钱箱状态。
 func (r *financeRepo) SetDrawerStatus(_ context.Context, _, _, drawerID, _, _ string, status uint, requestID string) (*model.CashDrawer, error) {
 	for i := range r.drawers {
 		if r.drawers[i].ID == drawerID {
@@ -119,6 +128,7 @@ func (r *financeRepo) SetDrawerStatus(_ context.Context, _, _, drawerID, _, _ st
 	}
 	return nil, nil
 }
+// SetDefaultDrawer 测试仓储：将指定钱箱设为默认，并取消其他钱箱的默认标记。
 func (r *financeRepo) SetDefaultDrawer(_ context.Context, _, _, drawerID, _, _, requestID string) (*model.CashDrawer, error) {
 	var found *model.CashDrawer
 	for i := range r.drawers {
@@ -132,6 +142,7 @@ func (r *financeRepo) SetDefaultDrawer(_ context.Context, _, _, drawerID, _, _, 
 	return found, nil
 }
 
+// ListShifts 测试仓储：按租户、门店和状态过滤内存中的班次并分页返回。
 func (r *financeRepo) ListShifts(_ context.Context, tenantID, storeID string, in financeService.ListShiftsInput) (model.ShiftPage, error) {
 	items := make([]model.Shift, 0)
 	for _, shift := range r.shifts {
@@ -141,6 +152,7 @@ func (r *financeRepo) ListShifts(_ context.Context, tenantID, storeID string, in
 	}
 	return model.ShiftPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: len(items)}, nil
 }
+// GetShift 测试仓储：返回指定班次详情及期望现金汇总；无记录则返回空。
 func (r *financeRepo) GetShift(_ context.Context, tenantID, storeID, shiftID string) (*model.ShiftDetail, error) {
 	shift, ok := r.shifts[shiftID]
 	if !ok || shift.TenantID != tenantID || shift.StoreID != storeID {
@@ -154,6 +166,7 @@ func (r *financeRepo) GetShift(_ context.Context, tenantID, storeID, shiftID str
 	}
 	return &model.ShiftDetail{Shift: shift, Summary: model.ShiftCashSummary{OpeningFloatAmount: shift.OpeningFloatAmount, ExpectedCashAmount: expected}, Movements: []model.CashMovement{}}, nil
 }
+// CreateShiftCashMovement 测试仓储：记录请求 ID 并返回该笔现金出入；序号为空时设为 2。
 func (r *financeRepo) CreateShiftCashMovement(_ context.Context, _, _, _, _ string, movement model.CashMovement) (model.CashMovement, error) {
 	r.requestIDs = append(r.requestIDs, movement.RequestID)
 	if movement.SequenceNo == 0 {
@@ -161,6 +174,7 @@ func (r *financeRepo) CreateShiftCashMovement(_ context.Context, _, _, _, _ stri
 	}
 	return movement, nil
 }
+// GetCurrentOpenShift 测试仓储：返回指定门店和开班人最近的开放班次。
 func (r *financeRepo) GetCurrentOpenShift(_ context.Context, tenantID, storeID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
 	for _, shift := range r.shifts {
@@ -173,6 +187,7 @@ func (r *financeRepo) GetCurrentOpenShift(_ context.Context, tenantID, storeID, 
 	}
 	return current, nil
 }
+// GetCurrentOpenShiftForUser 测试仓储：返回指定开班人在租户内最近的开放班次，不限定门店。
 func (r *financeRepo) GetCurrentOpenShiftForUser(_ context.Context, tenantID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
 	for _, shift := range r.shifts {
@@ -185,19 +200,23 @@ func (r *financeRepo) GetCurrentOpenShiftForUser(_ context.Context, tenantID, op
 	}
 	return current, nil
 }
+// OpenShift 测试仓储：将新开班次写入内存并记录请求 ID。
 func (r *financeRepo) OpenShift(_ context.Context, v model.Shift, requestID string) error {
 	r.shifts[v.ID] = v
 	r.requestIDs = append(r.requestIDs, requestID)
 	return nil
 }
+// CreateCashPayment 测试仓储：记录收款命令并按实收计算找零后返回结果。
 func (r *financeRepo) CreateCashPayment(_ context.Context, command model.CashPaymentCommand) (model.CashPaymentResult, error) {
 	r.paymentCommands = append(r.paymentCommands, command)
 	return model.CashPaymentResult{Payment: model.CashPaymentTransaction{ID: command.TransactionID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, ShiftID: command.ShiftID, Amount: command.Amount, ReceivedAmount: command.ReceivedAmount, ChangeAmount: command.ReceivedAmount - command.Amount}}, nil
 }
+// RequestCashRefund 测试仓储：记录退款申请并返回待审批状态。
 func (r *financeRepo) RequestCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundResult, error) {
 	r.refundCommands = append(r.refundCommands, command)
 	return model.CashRefundResult{Refund: model.CashRefund{ID: command.RefundID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, PaymentTransactionID: command.PaymentTransactionID, RequestedAmount: command.Amount, Reason: command.Reason, Status: model.RefundStatusPending}}, nil
 }
+// DecideCashRefund 测试仓储：记录审批命令并按是否通过返回对应退款状态。
 func (r *financeRepo) DecideCashRefund(_ context.Context, command model.CashRefundDecisionCommand) (model.CashRefundResult, error) {
 	r.refundDecisionCommands = append(r.refundDecisionCommands, command)
 	status := model.RefundStatusRejected
@@ -206,10 +225,12 @@ func (r *financeRepo) DecideCashRefund(_ context.Context, command model.CashRefu
 	}
 	return model.CashRefundResult{Refund: model.CashRefund{ID: command.RefundID, TenantID: command.TenantID, StoreID: command.StoreID, Status: status, RejectionReason: command.RejectionReason}}, nil
 }
+// CompleteCashRefund 测试仓储：记录完成退款命令并返回成功的退款交易。
 func (r *financeRepo) CompleteCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundCompletionResult, error) {
 	r.refundCompletionCommands = append(r.refundCompletionCommands, command)
 	return model.CashRefundCompletionResult{Refund: model.CashRefund{ID: command.RefundID, TenantID: command.TenantID, StoreID: command.StoreID, Status: model.RefundStatusCompleted}, Transaction: model.CashRefundTransaction{ID: command.TransactionID, RefundID: command.RefundID, ShiftID: command.ShiftID, Status: "succeeded"}}, nil
 }
+// CloseShift 测试仓储：按实盘现金关闭班次，并计算与期望现金的差异。
 func (r *financeRepo) CloseShift(_ context.Context, tenantID, storeID, shiftID, actorID, _ string, actual int64, note, requestID string, at time.Time) (*model.Shift, error) {
 	v := r.shifts[shiftID]
 	expected := v.OpeningFloatAmount
@@ -228,6 +249,7 @@ func (r *financeRepo) CloseShift(_ context.Context, tenantID, storeID, shiftID, 
 	r.requestIDs = append(r.requestIDs, requestID)
 	return &v, nil
 }
+// HandoverShift 测试仓储：先关闭当前班次，再为继任者开出以实盘现金为备用金的新班次。
 func (r *financeRepo) HandoverShift(_ context.Context, command financeService.HandoverShiftCommand) (*model.HandoverShiftResult, error) {
 	closed, err := r.CloseShift(context.Background(), command.TenantID, command.StoreID, command.ShiftID, command.ActorID, command.PlatformActorID, command.Actual, command.Note, command.RequestID, command.At)
 	if err != nil {
@@ -248,6 +270,7 @@ type financeEnvelope struct {
 	Data    json.RawMessage `json:"data"`
 }
 
+// financeCall 测试辅助：发起收银财务 HTTP 请求，可附带令牌和请求 ID。
 func financeCall(t *testing.T, method, url, token, requestID, body string) (int, financeEnvelope) {
 	t.Helper()
 	req, _ := http.NewRequest(method, url, bytes.NewBufferString(body))
@@ -270,6 +293,7 @@ func financeCall(t *testing.T, method, url, token, requestID, body string) (int,
 	}
 	return res.StatusCode, out
 }
+// financeIdempotentCall 测试辅助：发起带幂等键的收银财务 POST 请求。
 func financeIdempotentCall(t *testing.T, url, token, idempotencyKey, requestID, body string) (int, financeEnvelope) {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, url, bytes.NewBufferString(body))
@@ -295,10 +319,12 @@ func financeIdempotentCall(t *testing.T, url, token, idempotencyKey, requestID, 
 	}
 	return res.StatusCode, out
 }
+// financeCashPaymentCall 测试辅助：向指定门店发起现金收款请求。
 func financeCashPaymentCall(t *testing.T, base, storeID, token, idempotencyKey, requestID, body string) (int, financeEnvelope) {
 	return financeIdempotentCall(t, base+"/api/v1/stores/"+storeID+"/orders/order-1/payments/cash", token, idempotencyKey, requestID, body)
 }
 
+// TestFinanceHTTPRoutesStoreAndFreshPermissions 验证收银财务接口要求已选门店，并按最新权限判断能否操作。
 func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	repository := &financeRepo{shifts: map[string]model.Shift{}}
 	authorization := &financeAuthz{allowed: true, paymentAllowed: true, refundAllowed: true, approveAllowed: true}
@@ -504,6 +530,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	}
 }
 
+// TestCashDrawerHTTPUpdateStatusAndDefault 验证钱箱更新、停用和设为默认的 HTTP 流程。
 func TestCashDrawerHTTPUpdateStatusAndDefault(t *testing.T) {
 	repository := &financeRepo{shifts: map[string]model.Shift{}}
 	authorization := &financeAuthz{allowed: true}
@@ -557,6 +584,7 @@ func TestCashDrawerHTTPUpdateStatusAndDefault(t *testing.T) {
 	}
 }
 
+// TestMyCurrentShiftHTTPAllowsUnselectedStore 验证查询我的当前班次在尚未选择门店时也可以访问。
 func TestMyCurrentShiftHTTPAllowsUnselectedStore(t *testing.T) {
 	repository := &financeRepo{shifts: map[string]model.Shift{
 		"shift-2": {ID: "shift-2", TenantID: "tenant-1", StoreID: "store-1", DrawerID: "drawer-1", ShiftNo: "S-2", Status: model.ShiftStatusOpen, OpenedBy: "user-1", OpeningFloatAmount: 1000},
@@ -597,6 +625,7 @@ func TestMyCurrentShiftHTTPAllowsUnselectedStore(t *testing.T) {
 	}
 }
 
+// TestShiftHandoverHTTP 验证班次交接接口会关闭当前班次并为继任者开出新班次。
 func TestShiftHandoverHTTP(t *testing.T) {
 	expected := int64(1000)
 	repository := &financeRepo{shifts: map[string]model.Shift{

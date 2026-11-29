@@ -18,6 +18,7 @@ type LoginPreferencesDTO struct {
 
 var loginPreferencesConfigDir = os.UserConfigDir
 
+// loginPreferencesFile 返回登录偏好设置 JSON 文件的完整路径。
 func loginPreferencesFile() (string, error) {
 	dir, err := loginPreferencesConfigDir()
 	if err != nil {
@@ -26,6 +27,7 @@ func loginPreferencesFile() (string, error) {
 	return filepath.Join(dir, "nova-pos", "login-preferences.json"), nil
 }
 
+// LoadLoginPreferences 从本地配置目录读取已保存的登录偏好，文件不存在时返回空设置。
 func (a *App) LoadLoginPreferences() (LoginPreferencesDTO, error) {
 	path, err := loginPreferencesFile()
 	if err != nil {
@@ -48,6 +50,7 @@ func (a *App) LoadLoginPreferences() (LoginPreferencesDTO, error) {
 	return prefs, nil
 }
 
+// SaveLoginPreferences 把登录偏好写入本地配置目录；取消记住时删除已保存的文件。
 func (a *App) SaveLoginPreferences(in LoginPreferencesDTO) error {
 	path, err := loginPreferencesFile()
 	if err != nil {

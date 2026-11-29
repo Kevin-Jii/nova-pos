@@ -20,6 +20,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// TestMySQLDiningRepositoryVerticalSlice 在测试库上验证堂食仓储从区域到开闭台的垂直链路；未配置 DSN 时跳过。
 func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -125,6 +126,7 @@ func TestMySQLDiningRepositoryVerticalSlice(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%v", e)
 	}
 }
+// must 测试辅助：返回一个在 SQL 执行失败时立即结束测试的函数。
 func must(t *testing.T) func(sql.Result, error) {
 	t.Helper()
 	return func(_ sql.Result, e error) {

@@ -37,15 +37,19 @@ const kindCapacity = { hall: '4', room: '8', pack: '1' }
 const { hasPermission } = usePermission()
 const canManage = computed(() => hasPermission('dining.manage'))
 
+/** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
 }
+/** 按 ID 查找就餐区域。 */
 function areaOf(id: string) {
   return areas.value.find((area) => area.id === id)
 }
+/** 返回就餐区域的显示名称。 */
 function areaNameOf(id: string) {
   return areaOf(id)?.name || '未分区'
 }
+/** 返回桌台或区域的类型标签。 */
 function areaKind(id: string) {
   const area = areaOf(id)
   const code = (area?.code || '').toLowerCase()
@@ -55,9 +59,11 @@ function areaKind(id: string) {
   if (code === 'pack' || name === '打包') return 'pack'
   return ''
 }
+/** 根据表单组装提交给接口的数据。 */
 function payload(token: string) {
   return `nova-pos:table:${token}`
 }
+/** 绘制或刷新桌码展示。 */
 async function paintCodes(items: DiningTableDTO[]) {
   const next: Record<string, string> = {}
   await Promise.all(items.map(async (table) => {
@@ -66,6 +72,7 @@ async function paintCodes(items: DiningTableDTO[]) {
   }))
   codes.value = next
 }
+/** 加载当前页面所需的列表或详情数据。 */
 async function load() {
   loading.value = true
   error.value = ''
@@ -80,27 +87,32 @@ async function load() {
     loading.value = false
   }
 }
+/** 打开新建或编辑就餐区域。 */
 function openArea() {
   areaCode.value = ''
   areaName.value = ''
   error.value = ''
   dialog.value = 'area'
 }
+/** 打开新建或编辑桌台。 */
 function openTable() {
   tableKind.value = 'hall'
   tableCapacity.value = kindCapacity.hall
   error.value = ''
   dialog.value = 'table'
 }
+/** 选择要创建的桌台类型。 */
 function chooseKind(kind: 'hall' | 'room' | 'pack') {
   tableKind.value = kind
   tableCapacity.value = kindCapacity[kind]
 }
+/** 解析并校验桌台人数容量。 */
 function parseCapacity(value: string) {
   if (!/^\d+$/.test(value.trim())) return null
   const count = Number(value)
   return count >= 1 && count <= 65535 ? count : null
 }
+/** 保存就餐区域。 */
 async function saveArea() {
   if (!canManage.value || !areaCode.value.trim() || !areaName.value.trim()) return
   saving.value = true
@@ -116,6 +128,7 @@ async function saveArea() {
     saving.value = false
   }
 }
+/** 保存桌台。 */
 async function saveTable() {
   const capacity = parseCapacity(tableCapacity.value)
   if (!canManage.value || capacity === null) {
@@ -135,6 +148,7 @@ async function saveTable() {
     saving.value = false
   }
 }
+/** 下载或保存桌码图片。 */
 async function download(table: DiningTableDTO) {
   const href = codes.value[table.id]
   if (!href || qrSave.value) return

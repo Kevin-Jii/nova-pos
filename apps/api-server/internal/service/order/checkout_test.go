@@ -18,10 +18,12 @@ type checkoutRepo struct {
 	steps  []string
 }
 
+// GetOrder 测试仓储：返回预设状态与金额的订单详情。
 func (r *checkoutRepo) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
 	return &model.OrderDetail{ID: "order-1", OrderNo: "O1", Status: r.status, TotalAmount: r.total, Items: []model.OrderLine{}}, nil
 }
 
+// TransitionOrder 测试仓储：记录目标状态并把订单迁移到该状态。
 func (r *checkoutRepo) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
 	r.steps = append(r.steps, command.ToStatus)
 	r.status = command.ToStatus
@@ -35,6 +37,7 @@ type recordingPayer struct {
 	amount      int64
 }
 
+// PayCash 测试收款器：记录收款次数、收款时订单状态和金额，并返回固定支付结果。
 func (p *recordingPayer) PayCash(_ context.Context, _ Actor, _ string, in CashPayInput) (model.CashPaymentResult, error) {
 	p.calls++
 	p.statusAtPay = p.repo.status
@@ -42,6 +45,7 @@ func (p *recordingPayer) PayCash(_ context.Context, _ Actor, _ string, in CashPa
 	return model.CashPaymentResult{Payment: model.CashPaymentTransaction{ID: "pay-1", OrderID: in.OrderID, Amount: in.Amount, ReceivedAmount: in.ReceivedAmount, ChangeAmount: in.ReceivedAmount - in.Amount, Status: "succeeded"}}, nil
 }
 
+// checkoutService 测试辅助：构造带读写与结账权限的结账服务。
 func checkoutService(t *testing.T, repo *checkoutRepo) *Service {
 	t.Helper()
 	auth := &fakeAuth{result: identity.Authorization{Permissions: []string{PermissionRead, PermissionConfirm, PermissionComplete}, Stores: []model.StoreScope{{StoreID: "store-1"}}}}
@@ -52,6 +56,7 @@ func checkoutService(t *testing.T, repo *checkoutRepo) *Service {
 	return service
 }
 
+// TestCheckoutTablePaysOnceThenCompletes 验证已确认订单结账时只收款一次，并将订单推进到已完成。
 func TestCheckoutTablePaysOnceThenCompletes(t *testing.T) {
 	repo := &checkoutRepo{status: model.OrderStatusConfirmed, total: 1800}
 	payer := &recordingPayer{repo: repo}
@@ -76,6 +81,7 @@ func TestCheckoutTablePaysOnceThenCompletes(t *testing.T) {
 	}
 }
 
+// TestCheckoutTableReplaySkipsStatusWalk 验证已完成订单再次结账时仍收款一次，但不再重复推进状态。
 func TestCheckoutTableReplaySkipsStatusWalk(t *testing.T) {
 	repo := &checkoutRepo{status: model.OrderStatusCompleted, total: 1800}
 	payer := &recordingPayer{repo: repo}
@@ -88,6 +94,7 @@ func TestCheckoutTableReplaySkipsStatusWalk(t *testing.T) {
 	}
 }
 
+// TestCheckoutTableConfirmsDraftBeforePayment 验证草稿订单会先确认再收款，最终进入已完成。
 func TestCheckoutTableConfirmsDraftBeforePayment(t *testing.T) {
 	repo := &checkoutRepo{status: model.OrderStatusDraft, total: 1800}
 	payer := &recordingPayer{repo: repo}
@@ -100,6 +107,7 @@ func TestCheckoutTableConfirmsDraftBeforePayment(t *testing.T) {
 	}
 }
 
+// TestCheckoutTableRejectsShortPaymentBeforeCharging 验证实收金额不足时在收款前就拒绝，不会发起支付。
 func TestCheckoutTableRejectsShortPaymentBeforeCharging(t *testing.T) {
 	repo := &checkoutRepo{status: model.OrderStatusConfirmed, total: 1800}
 	payer := &recordingPayer{repo: repo}

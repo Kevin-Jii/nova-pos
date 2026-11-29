@@ -12,6 +12,7 @@ import (
 	"api-server/internal/cmd"
 )
 
+// main 加载环境与数据库配置，确认远程库可用后启动 HTTP 服务。
 func main() {
 	ctx := gctx.GetInitCtx()
 	if err := bootstrap.LoadLocalEnvironment(); err != nil {

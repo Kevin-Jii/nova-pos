@@ -11,6 +11,7 @@ import (
 	"api-server/internal/service/identity"
 )
 
+// main 从标准输入读取密码并输出哈希；参数为 verify 时校验密码与哈希是否匹配。
 func main() {
 	reader := bufio.NewReader(os.Stdin)
 	password, err := readLine(reader, "读取密码失败")
@@ -47,6 +48,7 @@ func main() {
 	fmt.Println(hash)
 }
 
+// readLine 从输入读取一行并去掉换行符，失败时带上给定说明。
 func readLine(reader *bufio.Reader, message string) (string, error) {
 	value, err := reader.ReadString('\n')
 	if err != nil {

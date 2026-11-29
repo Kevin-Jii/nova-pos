@@ -23,8 +23,10 @@ const activeCatalogStatus = 1
 
 type MySQLRepository struct{}
 
+// NewMySQLRepository 构造商品目录模块的 MySQL 仓储。
 func NewMySQLRepository() *MySQLRepository { return &MySQLRepository{} }
 
+// CreateCategory 插入一条商品分类记录，空的上级分类写入 SQL NULL。
 func (r *MySQLRepository) CreateCategory(ctx context.Context, value model.CatalogCategory) error {
 	parentID := any(nil)
 	if value.ParentID != "" {
@@ -37,6 +39,7 @@ func (r *MySQLRepository) CreateCategory(ctx context.Context, value model.Catalo
 	return catalogWriteError(err, "写入商品分类")
 }
 
+// GetCategory 按租户和 ID 查询商品分类，不存在时返回空。
 func (r *MySQLRepository) GetCategory(ctx context.Context, tenantID, categoryID string) (*model.CatalogCategory, error) {
 	var row entity.CatalogCategories
 	err := dao.CatalogCategories.Ctx(ctx).Where(do.CatalogCategories{TenantId: tenantID, Id: categoryID}).Scan(&row)
@@ -49,6 +52,7 @@ func (r *MySQLRepository) GetCategory(ctx context.Context, tenantID, categoryID 
 	return categoryFromEntity(row), nil
 }
 
+// CreateProduct 插入一条商品记录。
 func (r *MySQLRepository) CreateProduct(ctx context.Context, value model.CatalogProduct) error {
 	_, err := dao.CatalogProducts.Ctx(ctx).Data(do.CatalogProducts{
 		Id: value.ID, TenantId: value.TenantID, CategoryId: value.CategoryID, Code: value.Code,
@@ -58,6 +62,7 @@ func (r *MySQLRepository) CreateProduct(ctx context.Context, value model.Catalog
 	return catalogWriteError(err, "写入商品")
 }
 
+// GetProduct 按租户和 ID 查询商品，不存在时返回空。
 func (r *MySQLRepository) GetProduct(ctx context.Context, tenantID, productID string) (*model.CatalogProduct, error) {
 	var row entity.CatalogProducts
 	err := dao.CatalogProducts.Ctx(ctx).Where(do.CatalogProducts{TenantId: tenantID, Id: productID}).Scan(&row)
@@ -70,6 +75,7 @@ func (r *MySQLRepository) GetProduct(ctx context.Context, tenantID, productID st
 	return productFromEntity(row), nil
 }
 
+// CreateSKU 插入一条 SKU 记录，空的成本和条码写入 SQL NULL。
 func (r *MySQLRepository) CreateSKU(ctx context.Context, value model.CatalogSKU) error {
 	var cost any
 	if value.CostAmount != nil {
@@ -87,6 +93,7 @@ func (r *MySQLRepository) CreateSKU(ctx context.Context, value model.CatalogSKU)
 	return catalogWriteError(err, "写入商品 SKU")
 }
 
+// GetSKU 按租户和 ID 查询 SKU，不存在时返回空。
 func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*model.CatalogSKU, error) {
 	var row struct {
 		Id          string  `orm:"id"`
@@ -117,6 +124,7 @@ func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*
 		IsDefault: row.IsDefault == 1, SortOrder: row.SortOrder, Status: uint8(row.Status)}, nil
 }
 
+// CreateSpecGroup 插入一条规格组记录。
 func (r *MySQLRepository) CreateSpecGroup(ctx context.Context, value model.CatalogSpecGroup) error {
 	_, err := dao.CatalogSpecGroups.Ctx(ctx).Data(do.CatalogSpecGroups{
 		Id: value.ID, TenantId: value.TenantID, Code: value.Code, Name: value.Name,
@@ -126,6 +134,7 @@ func (r *MySQLRepository) CreateSpecGroup(ctx context.Context, value model.Catal
 	return catalogWriteError(err, "写入商品规格组")
 }
 
+// GetSpecGroup 按租户和 ID 查询规格组，不存在时返回空。
 func (r *MySQLRepository) GetSpecGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogSpecGroup, error) {
 	var row entity.CatalogSpecGroups
 	err := dao.CatalogSpecGroups.Ctx(ctx).Where(do.CatalogSpecGroups{TenantId: tenantID, Id: groupID}).Scan(&row)
@@ -138,6 +147,7 @@ func (r *MySQLRepository) GetSpecGroup(ctx context.Context, tenantID, groupID st
 	return specGroupFromEntity(row), nil
 }
 
+// CreateSpecValue 插入一条规格值记录。
 func (r *MySQLRepository) CreateSpecValue(ctx context.Context, value model.CatalogSpecValue) error {
 	_, err := dao.CatalogSpecValues.Ctx(ctx).Data(do.CatalogSpecValues{
 		Id: value.ID, TenantId: value.TenantID, SpecGroupId: value.SpecGroupID,
@@ -146,6 +156,7 @@ func (r *MySQLRepository) CreateSpecValue(ctx context.Context, value model.Catal
 	return catalogWriteError(err, "写入商品规格值")
 }
 
+// GetSpecValue 按租户和 ID 查询规格值，不存在时返回空。
 func (r *MySQLRepository) GetSpecValue(ctx context.Context, tenantID, valueID string) (*model.CatalogSpecValue, error) {
 	var row entity.CatalogSpecValues
 	err := dao.CatalogSpecValues.Ctx(ctx).Where(do.CatalogSpecValues{TenantId: tenantID, Id: valueID}).Scan(&row)
@@ -158,6 +169,7 @@ func (r *MySQLRepository) GetSpecValue(ctx context.Context, tenantID, valueID st
 	return specValueFromEntity(row), nil
 }
 
+// BindProductSpecGroup 插入商品与规格组的绑定关系。
 func (r *MySQLRepository) BindProductSpecGroup(ctx context.Context, value model.CatalogProductSpecGroup) error {
 	_, err := dao.CatalogProductSpecGroups.Ctx(ctx).Data(do.CatalogProductSpecGroups{
 		TenantId: value.TenantID, ProductId: value.ProductID,
@@ -166,6 +178,7 @@ func (r *MySQLRepository) BindProductSpecGroup(ctx context.Context, value model.
 	return catalogWriteError(err, "写入商品规格组绑定关系")
 }
 
+// BindSKUSpecValue 在事务中校验 SKU 与规格组归属后绑定规格值，并处理单选冲突。
 func (r *MySQLRepository) BindSKUSpecValue(ctx context.Context, value model.CatalogSKUSpecValue) error {
 	return dao.CatalogSkuSpecValues.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var target struct {
@@ -209,6 +222,7 @@ func (r *MySQLRepository) BindSKUSpecValue(ctx context.Context, value model.Cata
 	})
 }
 
+// CreateModifierGroup 插入一条加料分组记录。
 func (r *MySQLRepository) CreateModifierGroup(ctx context.Context, value model.CatalogModifierGroup) error {
 	_, err := dao.CatalogModifierGroups.Ctx(ctx).Data(do.CatalogModifierGroups{
 		Id: value.ID, TenantId: value.TenantID, Code: value.Code, Name: value.Name,
@@ -218,6 +232,7 @@ func (r *MySQLRepository) CreateModifierGroup(ctx context.Context, value model.C
 	return catalogWriteError(err, "写入商品加料组")
 }
 
+// GetModifierGroup 按租户和 ID 查询加料分组，不存在时返回空。
 func (r *MySQLRepository) GetModifierGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogModifierGroup, error) {
 	var row entity.CatalogModifierGroups
 	err := dao.CatalogModifierGroups.Ctx(ctx).Where(do.CatalogModifierGroups{TenantId: tenantID, Id: groupID}).Scan(&row)
@@ -230,6 +245,7 @@ func (r *MySQLRepository) GetModifierGroup(ctx context.Context, tenantID, groupI
 	return modifierGroupFromEntity(row), nil
 }
 
+// CreateModifier 插入一条加料项记录。
 func (r *MySQLRepository) CreateModifier(ctx context.Context, value model.CatalogModifier) error {
 	_, err := dao.CatalogModifiers.Ctx(ctx).Data(do.CatalogModifiers{
 		Id: value.ID, TenantId: value.TenantID, ModifierGroupId: value.ModifierGroupID,
@@ -239,6 +255,7 @@ func (r *MySQLRepository) CreateModifier(ctx context.Context, value model.Catalo
 	return catalogWriteError(err, "写入商品加料项")
 }
 
+// GetModifier 按租户和 ID 查询加料项，不存在时返回空。
 func (r *MySQLRepository) GetModifier(ctx context.Context, tenantID, modifierID string) (*model.CatalogModifier, error) {
 	var row entity.CatalogModifiers
 	err := dao.CatalogModifiers.Ctx(ctx).Where(do.CatalogModifiers{TenantId: tenantID, Id: modifierID}).Scan(&row)
@@ -251,6 +268,7 @@ func (r *MySQLRepository) GetModifier(ctx context.Context, tenantID, modifierID 
 	return modifierFromEntity(row), nil
 }
 
+// BindProductModifierGroup 在事务中校验加料分组后绑定到指定商品。
 func (r *MySQLRepository) BindProductModifierGroup(ctx context.Context, value model.CatalogProductModifierGroup) error {
 	return dao.CatalogProductModifierGroups.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var group entity.CatalogModifierGroups
@@ -284,6 +302,7 @@ func (r *MySQLRepository) BindProductModifierGroup(ctx context.Context, value mo
 	})
 }
 
+// CreateCombo 在事务中确认商品为套餐类型后插入套餐记录。
 func (r *MySQLRepository) CreateCombo(ctx context.Context, value model.CatalogCombo) error {
 	return dao.CatalogCombos.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var product struct {
@@ -310,6 +329,7 @@ func (r *MySQLRepository) CreateCombo(ctx context.Context, value model.CatalogCo
 	})
 }
 
+// GetCombo 按租户和 ID 查询套餐，不存在时返回空。
 func (r *MySQLRepository) GetCombo(ctx context.Context, tenantID, comboID string) (*model.CatalogCombo, error) {
 	var row entity.CatalogCombos
 	err := dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: tenantID, Id: comboID}).Scan(&row)
@@ -322,6 +342,7 @@ func (r *MySQLRepository) GetCombo(ctx context.Context, tenantID, comboID string
 	return comboFromEntity(row), nil
 }
 
+// CreateComboGroup 在事务中确认套餐存在后插入套餐分组。
 func (r *MySQLRepository) CreateComboGroup(ctx context.Context, value model.CatalogComboGroup) error {
 	return dao.CatalogComboGroups.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var combo struct {
@@ -344,6 +365,7 @@ func (r *MySQLRepository) CreateComboGroup(ctx context.Context, value model.Cata
 	})
 }
 
+// GetComboGroup 按租户和 ID 查询套餐分组，不存在时返回空。
 func (r *MySQLRepository) GetComboGroup(ctx context.Context, tenantID, groupID string) (*model.CatalogComboGroup, error) {
 	var row entity.CatalogComboGroups
 	err := dao.CatalogComboGroups.Ctx(ctx).Where(do.CatalogComboGroups{TenantId: tenantID, Id: groupID}).Scan(&row)
@@ -356,6 +378,7 @@ func (r *MySQLRepository) GetComboGroup(ctx context.Context, tenantID, groupID s
 	return comboGroupFromEntity(row), nil
 }
 
+// CreateComboOption 在事务中确认分组和 SKU 有效后插入套餐选项。
 func (r *MySQLRepository) CreateComboOption(ctx context.Context, value model.CatalogComboOption) error {
 	return dao.CatalogComboOptions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		// 先锁定完整的 group -> combo 关系链，并限定租户作用域。
@@ -395,6 +418,7 @@ func (r *MySQLRepository) CreateComboOption(ctx context.Context, value model.Cat
 	})
 }
 
+// GetComboOption 按租户和 ID 查询套餐选项，不存在时返回空。
 func (r *MySQLRepository) GetComboOption(ctx context.Context, tenantID, optionID string) (*model.CatalogComboOption, error) {
 	var row entity.CatalogComboOptions
 	err := dao.CatalogComboOptions.Ctx(ctx).Where(do.CatalogComboOptions{TenantId: tenantID, Id: optionID}).Scan(&row)
@@ -407,6 +431,7 @@ func (r *MySQLRepository) GetComboOption(ctx context.Context, tenantID, optionID
 	return comboOptionFromEntity(row), nil
 }
 
+// GetStoreSKUOverride 查询门店对指定 SKU 的价格或可售覆盖，不存在时返回空。
 func (r *MySQLRepository) GetStoreSKUOverride(ctx context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error) {
 	var row struct {
 		TenantID    string `orm:"tenant_id"`
@@ -434,6 +459,7 @@ func (r *MySQLRepository) GetStoreSKUOverride(ctx context.Context, tenantID, sto
 	}, nil
 }
 
+// PutStoreSKUOverride 在事务中校验门店和 SKU 后新增或更新门店覆盖配置。
 func (r *MySQLRepository) PutStoreSKUOverride(ctx context.Context, value model.StoreSKUOverride) error {
 	return dao.StoreSkuOverrides.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var store struct {
@@ -501,6 +527,7 @@ type draftMenuRow struct {
 type menuProductLocation struct{ category, product int }
 type menuSKULocation struct{ category, product, sku int }
 
+// FindDraftMenu 在事务中组装当前门店的草稿菜单。
 func (r *MySQLRepository) FindDraftMenu(ctx context.Context, tenantID, storeID string) (menu model.DraftMenu, err error) {
 	err = dao.CatalogCategories.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		menu, err = findDraftMenu(ctx, tx, tenantID, storeID)
@@ -510,9 +537,11 @@ func (r *MySQLRepository) FindDraftMenu(ctx context.Context, tenantID, storeID s
 }
 
 type rawModeler interface {
+	// Raw 按原始 SQL 创建查询模型。
 	Raw(rawSQL string, args ...interface{}) *gdb.Model
 }
 
+// findDraftMenu 查询启用中的分类和商品，并加载规格、加料和套餐以组装草稿菜单。
 func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string) (model.DraftMenu, error) {
 	menu := model.DraftMenu{SchemaVersion: 2, StoreID: storeID, Categories: make([]model.DraftMenuCategory, 0)}
 	var rows []draftMenuRow
@@ -581,6 +610,7 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 	return menu, nil
 }
 
+// loadDraftSpecGroups 为草稿菜单加载商品规格组及其规格值。
 func loadDraftSpecGroups(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
 	var rows []struct {
 		ProductID, GroupID, Code, Name, SelectionMode string
@@ -620,6 +650,7 @@ func loadDraftSpecGroups(ctx context.Context, db rawModeler, tenantID, storeID s
 	return nil
 }
 
+// loadDraftSKUSpecValues 为草稿菜单加载 SKU 已绑定的规格值。
 func loadDraftSKUSpecValues(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, skus map[string]menuSKULocation) error {
 	var rows []struct{ SKUID, ValueID string }
 	query := "SELECT s.id sku_id,v.id value_id FROM catalog_skus s " +
@@ -643,6 +674,7 @@ func loadDraftSKUSpecValues(ctx context.Context, db rawModeler, tenantID, storeI
 	return nil
 }
 
+// loadDraftModifierGroups 为草稿菜单加载商品加料分组及其加料项。
 func loadDraftModifierGroups(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
 	var rows []struct {
 		ProductID, GroupID, Code, Name string
@@ -687,6 +719,7 @@ func loadDraftModifierGroups(ctx context.Context, db rawModeler, tenantID, store
 	return nil
 }
 
+// loadDraftCombos 为草稿菜单加载套餐定义、分组和选项。
 func loadDraftCombos(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
 	var comboRows []struct {
 		ProductID, ComboID, ComboCode, ComboName string
@@ -758,6 +791,7 @@ func loadDraftCombos(ctx context.Context, db rawModeler, tenantID, storeID strin
 	return nil
 }
 
+// FindLatestPublication 查询门店版本号最大的已发布菜单，不存在时返回空。
 func (r *MySQLRepository) FindLatestPublication(ctx context.Context, tenantID, storeID string) (*model.MenuPublication, error) {
 	var row entity.StoreMenuPublications
 	c := dao.StoreMenuPublications.Columns()
@@ -771,6 +805,7 @@ func (r *MySQLRepository) FindLatestPublication(ctx context.Context, tenantID, s
 	return publicationFromEntity(row), nil
 }
 
+// WithinPublishTransaction 在门店菜单状态事务中执行发布回调。
 func (r *MySQLRepository) WithinPublishTransaction(ctx context.Context, tenantID, storeID string, fn func(MenuPublishTransaction) error) error {
 	return dao.StoreMenuStates.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		return fn(&mysqlPublishTransaction{tx: tx, tenantID: tenantID, storeID: storeID})
@@ -782,6 +817,7 @@ type mysqlPublishTransaction struct {
 	tenantID, storeID string
 }
 
+// FindPublicationByIdempotency 按幂等键查找已有发布记录，用于回放。
 func (t *mysqlPublishTransaction) FindPublicationByIdempotency(ctx context.Context, key string) (*model.MenuPublication, error) {
 	var row entity.StoreMenuPublications
 	err := t.tx.Model(dao.StoreMenuPublications.Table()).Safe().Ctx(ctx).Where(do.StoreMenuPublications{TenantId: t.tenantID, StoreId: t.storeID, IdempotencyKey: key}).Scan(&row)
@@ -794,6 +830,7 @@ func (t *mysqlPublishTransaction) FindPublicationByIdempotency(ctx context.Conte
 	return publicationFromEntity(row), nil
 }
 
+// LockCurrentVersion 初始化或锁定门店菜单状态，并返回当前版本号。
 func (t *mysqlPublishTransaction) LockCurrentVersion(ctx context.Context) (uint64, error) {
 	_, err := t.tx.Model(dao.StoreMenuStates.Table()).Safe().Ctx(ctx).Data(do.StoreMenuStates{TenantId: t.tenantID, StoreId: t.storeID, CurrentVersion: 0}).InsertIgnore()
 	if err != nil {
@@ -810,9 +847,11 @@ func (t *mysqlPublishTransaction) LockCurrentVersion(ctx context.Context) (uint6
 	return row.CurrentVersion, nil
 }
 
+// FindDraftMenu 在发布事务中组装当前门店的草稿菜单。
 func (t *mysqlPublishTransaction) FindDraftMenu(ctx context.Context) (model.DraftMenu, error) {
 	return findDraftMenu(ctx, t.tx, t.tenantID, t.storeID)
 }
+// InsertPublication 写入一条菜单发布记录，发布者 ID 为空时写入 SQL NULL。
 func (t *mysqlPublishTransaction) InsertPublication(ctx context.Context, p model.MenuPublication) error {
 	var tenantPublisher, platformPublisher any
 	if p.PublishedBy != "" {
@@ -828,6 +867,7 @@ func (t *mysqlPublishTransaction) InsertPublication(ctx context.Context, p model
 	}).Insert()
 	return catalogWriteError(err, "写入门店菜单发布记录")
 }
+// InsertPlatformPublishAudit 写入平台管理员发布菜单的审计事件。
 func (t *mysqlPublishTransaction) InsertPlatformPublishAudit(ctx context.Context, p model.MenuPublication) error {
 	details, err := json.Marshal(map[string]any{"storeId": p.StoreID, "version": p.Version, "idempotencyKey": p.IdempotencyKey})
 	if err != nil {
@@ -839,6 +879,7 @@ func (t *mysqlPublishTransaction) InsertPlatformPublishAudit(ctx context.Context
 	)
 	return catalogWriteError(err, "写入平台菜单发布审计")
 }
+// SetCurrentVersion 更新门店菜单状态中的当前发布版本。
 func (t *mysqlPublishTransaction) SetCurrentVersion(ctx context.Context, version uint64) error {
 	result, err := t.tx.Model(dao.StoreMenuStates.Table()).Safe().Ctx(ctx).Where(do.StoreMenuStates{TenantId: t.tenantID, StoreId: t.storeID}).Data(do.StoreMenuStates{CurrentVersion: version}).Update()
 	if err != nil {
@@ -854,6 +895,7 @@ func (t *mysqlPublishTransaction) SetCurrentVersion(ctx context.Context, version
 	return nil
 }
 
+// catalogWriteError 把 MySQL 唯一冲突等错误映射为对应业务错误。
 func catalogWriteError(err error, operation string) error {
 	if err == nil {
 		return nil
@@ -871,33 +913,43 @@ func catalogWriteError(err error, operation string) error {
 	}
 	return gerror.Wrap(err, operation)
 }
+// categoryFromEntity 把分类数据实体转换为业务模型。
 func categoryFromEntity(row entity.CatalogCategories) *model.CatalogCategory {
 	return &model.CatalogCategory{ID: row.Id, TenantID: row.TenantId, ParentID: row.ParentId, Code: row.Code, Name: row.Name, Description: row.Description, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// productFromEntity 把商品数据实体转换为业务模型。
 func productFromEntity(row entity.CatalogProducts) *model.CatalogProduct {
 	return &model.CatalogProduct{ID: row.Id, TenantID: row.TenantId, CategoryID: row.CategoryId, Code: row.Code, Name: row.Name, Description: row.Description, ImageURL: row.ImageUrl, ProductType: row.ProductType, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// specGroupFromEntity 把规格组数据实体转换为业务模型。
 func specGroupFromEntity(row entity.CatalogSpecGroups) *model.CatalogSpecGroup {
 	return &model.CatalogSpecGroup{ID: row.Id, TenantID: row.TenantId, Code: row.Code, Name: row.Name, SelectionMode: row.SelectionMode, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// specValueFromEntity 把规格值数据实体转换为业务模型。
 func specValueFromEntity(row entity.CatalogSpecValues) *model.CatalogSpecValue {
 	return &model.CatalogSpecValue{ID: row.Id, TenantID: row.TenantId, SpecGroupID: row.SpecGroupId, Code: row.Code, Name: row.Name, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// modifierGroupFromEntity 把加料分组数据实体转换为业务模型。
 func modifierGroupFromEntity(row entity.CatalogModifierGroups) *model.CatalogModifierGroup {
 	return &model.CatalogModifierGroup{ID: row.Id, TenantID: row.TenantId, Code: row.Code, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, AllowRepeat: row.AllowRepeat != 0, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// modifierFromEntity 把加料项数据实体转换为业务模型。
 func modifierFromEntity(row entity.CatalogModifiers) *model.CatalogModifier {
 	return &model.CatalogModifier{ID: row.Id, TenantID: row.TenantId, ModifierGroupID: row.ModifierGroupId, Code: row.Code, Name: row.Name, PriceAmount: row.PriceAmount, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// comboFromEntity 把套餐数据实体转换为业务模型。
 func comboFromEntity(row entity.CatalogCombos) *model.CatalogCombo {
 	return &model.CatalogCombo{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code, Name: row.Name, Status: uint8(row.Status)}
 }
+// comboGroupFromEntity 把套餐分组数据实体转换为业务模型。
 func comboGroupFromEntity(row entity.CatalogComboGroups) *model.CatalogComboGroup {
 	return &model.CatalogComboGroup{ID: row.Id, TenantID: row.TenantId, ComboID: row.ComboId, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.SortOrder}
 }
+// comboOptionFromEntity 把套餐选项数据实体转换为业务模型。
 func comboOptionFromEntity(row entity.CatalogComboOptions) *model.CatalogComboOption {
 	return &model.CatalogComboOption{ID: row.Id, TenantID: row.TenantId, ComboGroupID: row.ComboGroupId, SKUID: row.SkuId, PriceDeltaAmount: row.PriceDeltaAmount, IsDefault: row.IsDefault != 0, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+// publicationFromEntity 把菜单发布记录实体转换为业务模型。
 func publicationFromEntity(row entity.StoreMenuPublications) *model.MenuPublication {
 	p := &model.MenuPublication{ID: row.Id, TenantID: row.TenantId, StoreID: row.StoreId, Version: row.Version, IdempotencyKey: row.IdempotencyKey, Snapshot: []byte(row.Snapshot), SnapshotSHA256: row.SnapshotSha256, PublishedBy: row.PublishedBy, PlatformPublishedBy: row.PlatformPublishedBy}
 	if row.PublishedAt != nil {
@@ -905,24 +957,28 @@ func publicationFromEntity(row entity.StoreMenuPublications) *model.MenuPublicat
 	}
 	return p
 }
+// stringValue 把字符串指针转为字符串，空指针返回空串。
 func stringValue(v *string) string {
 	if v == nil {
 		return ""
 	}
 	return *v
 }
+// intValue 把整型指针转为 int，空指针返回 0。
 func intValue(v *int) int {
 	if v == nil {
 		return 0
 	}
 	return *v
 }
+// int64Value 把 int64 指针转为 int64，空指针返回 0。
 func int64Value(v *int64) int64 {
 	if v == nil {
 		return 0
 	}
 	return *v
 }
+// uintValue 把无符号整型指针转为 uint，空指针返回 0。
 func uintValue(v *uint) uint {
 	if v == nil {
 		return 0

@@ -28,6 +28,7 @@ type managedDepartmentRow struct {
 	CreatedAt, UpdatedAt             time.Time
 }
 
+// ListDepartments 查询租户下的全部部门。
 func (r *MySQLRepository) ListDepartments(ctx context.Context, tenantID string) ([]model.ManagedDepartment, error) {
 	var rows []managedDepartmentRow
 	err := g.DB().GetScan(ctx, &rows, "SELECT id,COALESCE(parent_id,'') parent_id,code,name,sort_order,status,COALESCE(remark,'') remark,created_at,updated_at FROM departments WHERE tenant_id=? ORDER BY sort_order ASC,name ASC,id ASC", tenantID)
@@ -41,6 +42,7 @@ func (r *MySQLRepository) ListDepartments(ctx context.Context, tenantID string) 
 	return items, nil
 }
 
+// GetDepartment 按 ID 查询部门，不存在时返回空。
 func (r *MySQLRepository) GetDepartment(ctx context.Context, tenantID, departmentID string) (*model.ManagedDepartment, error) {
 	var row managedDepartmentRow
 	err := g.DB().GetScan(ctx, &row, "SELECT id,COALESCE(parent_id,'') parent_id,code,name,sort_order,status,COALESCE(remark,'') remark,created_at,updated_at FROM departments WHERE tenant_id=? AND id=?", tenantID, departmentID)
@@ -54,6 +56,7 @@ func (r *MySQLRepository) GetDepartment(ctx context.Context, tenantID, departmen
 	return &value, nil
 }
 
+// CreateDepartment 在事务中写入部门并分配编码，同时记审计。
 func (r *MySQLRepository) CreateDepartment(ctx context.Context, actor ManagementActor, value model.ManagedDepartment, requestID string) (out *model.ManagedDepartment, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		code, e := nextDepartmentCode(ctx, tx, actor.TenantID)
@@ -79,6 +82,7 @@ func (r *MySQLRepository) CreateDepartment(ctx context.Context, actor Management
 	return r.GetDepartment(ctx, actor.TenantID, value.ID)
 }
 
+// UpdateDepartment 锁定部门后更新名称、上级和备注，并记审计。
 func (r *MySQLRepository) UpdateDepartment(ctx context.Context, actor ManagementActor, tenantID, departmentID string, value model.ManagedDepartment, requestID string) (out *model.ManagedDepartment, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, e := lockManagedDepartment(ctx, tx, tenantID, departmentID)
@@ -105,6 +109,7 @@ func (r *MySQLRepository) UpdateDepartment(ctx context.Context, actor Management
 	return r.GetDepartment(ctx, tenantID, departmentID)
 }
 
+// SetDepartmentStatus 锁定部门后更新启用状态，并记审计。
 func (r *MySQLRepository) SetDepartmentStatus(ctx context.Context, actor ManagementActor, tenantID, departmentID string, status uint, requestID string) (out *model.ManagedDepartment, err error) {
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, e := lockManagedDepartment(ctx, tx, tenantID, departmentID)
@@ -127,6 +132,7 @@ func (r *MySQLRepository) SetDepartmentStatus(ctx context.Context, actor Managem
 	return r.GetDepartment(ctx, tenantID, departmentID)
 }
 
+// DeleteDepartment 锁定部门后删除该部门记录，并记审计。
 func (r *MySQLRepository) DeleteDepartment(ctx context.Context, actor ManagementActor, tenantID, departmentID, requestID string) error {
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		before, e := lockManagedDepartment(ctx, tx, tenantID, departmentID)
@@ -140,22 +146,27 @@ func (r *MySQLRepository) DeleteDepartment(ctx context.Context, actor Management
 	})
 }
 
+// NextDepartmentCode 生成下一个尚未占用的部门编码。
 func (r *MySQLRepository) NextDepartmentCode(ctx context.Context, tenantID string) (string, error) {
 	return nextDepartmentCode(ctx, g.DB(), tenantID)
 }
 
+// CountDepartmentChildren 统计指定部门的直接子部门数量。
 func (r *MySQLRepository) CountDepartmentChildren(ctx context.Context, tenantID, departmentID string) (int, error) {
 	return countDepartments(ctx, "SELECT COUNT(*) total FROM departments WHERE tenant_id=? AND parent_id=?", tenantID, departmentID)
 }
 
+// CountEnabledDepartmentChildren 统计指定部门下仍启用的直接子部门数量。
 func (r *MySQLRepository) CountEnabledDepartmentChildren(ctx context.Context, tenantID, departmentID string) (int, error) {
 	return countDepartments(ctx, "SELECT COUNT(*) total FROM departments WHERE tenant_id=? AND parent_id=? AND status=?", tenantID, departmentID, DepartmentStatusEnabled)
 }
 
+// CountDepartmentUsers 统计归属指定部门的用户数量。
 func (r *MySQLRepository) CountDepartmentUsers(ctx context.Context, tenantID, departmentID string) (int, error) {
 	return countDepartments(ctx, "SELECT COUNT(*) total FROM users WHERE tenant_id=? AND department_id=?", tenantID, departmentID)
 }
 
+// nextDepartmentCode 按已占用编号生成下一个部门编码。
 func nextDepartmentCode(ctx context.Context, db any, tenantID string) (string, error) {
 	var codes []string
 	var err error
@@ -181,6 +192,7 @@ func nextDepartmentCode(ctx context.Context, db any, tenantID string) (string, e
 	return fmt.Sprintf("DEP%04d", max+1), nil
 }
 
+// countDepartments 按条件统计部门数量。
 func countDepartments(ctx context.Context, query string, args ...any) (int, error) {
 	var row struct{ Total int }
 	if err := g.DB().GetScan(ctx, &row, query, args...); err != nil {
@@ -189,6 +201,7 @@ func countDepartments(ctx context.Context, query string, args ...any) (int, erro
 	return row.Total, nil
 }
 
+// lockManagedDepartment 在事务中锁定并查询指定部门，不存在时返回未找到。
 func lockManagedDepartment(ctx context.Context, tx gdb.TX, tenantID, departmentID string) (model.ManagedDepartment, error) {
 	var row managedDepartmentRow
 	err := tx.Ctx(ctx).GetScan(&row, "SELECT id,COALESCE(parent_id,'') parent_id,code,name,sort_order,status,COALESCE(remark,'') remark,created_at,updated_at FROM departments WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, departmentID)
@@ -201,6 +214,7 @@ func lockManagedDepartment(ctx context.Context, tx gdb.TX, tenantID, departmentI
 	return departmentFromRow(row), nil
 }
 
+// departmentFromRow 把部门查询行转换为业务模型。
 func departmentFromRow(row managedDepartmentRow) model.ManagedDepartment {
 	return model.ManagedDepartment{
 		ID:        row.ID,
@@ -225,10 +239,12 @@ type departmentAuditPayload struct {
 	Remark    string `json:"remark,omitempty"`
 }
 
+// departmentAuditData 构造部门审计所需的变更数据。
 func departmentAuditData(value model.ManagedDepartment) departmentAuditPayload {
 	return departmentAuditPayload{ParentID: value.ParentID, Code: value.Code, Name: value.Name, SortOrder: value.SortOrder, Status: value.Status, Remark: value.Remark}
 }
 
+// insertDepartmentAudit 写入部门管理审计事件。
 func insertDepartmentAudit(ctx context.Context, tx gdb.TX, actor ManagementActor, action, departmentID, requestID string, before, after any) error {
 	encode := func(v any) (any, error) {
 		if v == nil {

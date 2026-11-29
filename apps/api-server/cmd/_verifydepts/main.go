@@ -12,6 +12,7 @@ import (
 	_ "github.com/gogf/gf/v2/contrib/drivers/mysql/v2"
 )
 
+// main 诊断用命令，打印迁移版本、departments 表以及部门相关权限是否就绪。
 func main() {
 	if err := bootstrap.LoadLocalEnvironment(); err != nil {
 		fmt.Fprintf(os.Stderr, "加载本地 .env 失败：%v\n", err)

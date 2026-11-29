@@ -13,12 +13,15 @@ type fakePlatformIdentityRepository struct {
 	sessions map[string]model.PlatformAuthSession
 }
 
+// FindPlatformAdminByUsername 测试仓储：按用户名查找内存中的平台管理员。
 func (f *fakePlatformIdentityRepository) FindPlatformAdminByUsername(context.Context, string) (*model.PlatformAdminIdentity, error) {
 	return f.admin, nil
 }
+// FindPlatformAdminByID 测试仓储：按 ID 查找内存中的平台管理员。
 func (f *fakePlatformIdentityRepository) FindPlatformAdminByID(context.Context, string) (*model.PlatformAdminIdentity, error) {
 	return f.admin, nil
 }
+// CreatePlatformLoginSession 测试仓储：把平台登录会话保存到内存。
 func (f *fakePlatformIdentityRepository) CreatePlatformLoginSession(_ context.Context, session model.PlatformAuthSession, _ time.Time) error {
 	if f.admin == nil || f.admin.Status != activeStatus || f.admin.TokenVersion != session.TokenVersion {
 		return ErrInvalidCredentials
@@ -26,6 +29,7 @@ func (f *fakePlatformIdentityRepository) CreatePlatformLoginSession(_ context.Co
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
+// FindPlatformSessionByRefreshHash 测试仓储：按刷新令牌哈希查找平台会话。
 func (f *fakePlatformIdentityRepository) FindPlatformSessionByRefreshHash(_ context.Context, hash string) (*model.PlatformAuthSession, error) {
 	session, ok := f.sessions[hash]
 	if !ok {
@@ -33,6 +37,7 @@ func (f *fakePlatformIdentityRepository) FindPlatformSessionByRefreshHash(_ cont
 	}
 	return &session, nil
 }
+// FindPlatformSessionByID 测试仓储：按 ID 查找平台会话。
 func (f *fakePlatformIdentityRepository) FindPlatformSessionByID(_ context.Context, sessionID string) (*model.PlatformAuthSession, error) {
 	for _, session := range f.sessions {
 		if session.ID == sessionID {
@@ -41,6 +46,7 @@ func (f *fakePlatformIdentityRepository) FindPlatformSessionByID(_ context.Conte
 	}
 	return nil, nil
 }
+// RotatePlatformRefreshToken 测试仓储：在旧哈希匹配时轮换平台刷新令牌。
 func (f *fakePlatformIdentityRepository) RotatePlatformRefreshToken(_ context.Context, sessionID, oldHash, newHash string, _, expiresAt time.Time) (bool, error) {
 	session, ok := f.sessions[oldHash]
 	if !ok || session.ID != sessionID {
@@ -52,6 +58,7 @@ func (f *fakePlatformIdentityRepository) RotatePlatformRefreshToken(_ context.Co
 	f.sessions[newHash] = session
 	return true, nil
 }
+// RevokePlatformSession 测试仓储：把内存中的平台会话标记为已撤销。
 func (f *fakePlatformIdentityRepository) RevokePlatformSession(_ context.Context, sessionID string, revokedAt time.Time) error {
 	for hash, session := range f.sessions {
 		if session.ID == sessionID {
@@ -62,6 +69,7 @@ func (f *fakePlatformIdentityRepository) RevokePlatformSession(_ context.Context
 	return nil
 }
 
+// newPlatformAuthenticationFixture 测试辅助：构造平台认证服务及其内存仓储和令牌管理器。
 func newPlatformAuthenticationFixture(t *testing.T) (*PlatformAuthenticationService, *fakePlatformIdentityRepository, *TokenManager, time.Time) {
 	t.Helper()
 	hash, err := HashPassword("correct-horse-battery")
@@ -88,6 +96,7 @@ func newPlatformAuthenticationFixture(t *testing.T) (*PlatformAuthenticationServ
 	return service, repository, tokens, now
 }
 
+// TestPlatformLoginRefreshAuthenticateAndLogout 验证平台登录、刷新、鉴权和退出的完整流程。
 func TestPlatformLoginRefreshAuthenticateAndLogout(t *testing.T) {
 	service, repository, tokens, now := newPlatformAuthenticationFixture(t)
 	admin, first, err := service.Login(context.Background(), PlatformLoginInput{
@@ -125,6 +134,7 @@ func TestPlatformLoginRefreshAuthenticateAndLogout(t *testing.T) {
 	}
 }
 
+// TestPlatformAuthenticationRejectsWrongPasswordDisabledAdminAndTenantToken 验证错误密码、已停用管理员和租户令牌都会被平台认证拒绝。
 func TestPlatformAuthenticationRejectsWrongPasswordDisabledAdminAndTenantToken(t *testing.T) {
 	service, repository, tenantTokens, now := newPlatformAuthenticationFixture(t)
 	if _, _, err := service.Login(context.Background(), PlatformLoginInput{Username: "root", Password: "wrong-password"}); err == nil {

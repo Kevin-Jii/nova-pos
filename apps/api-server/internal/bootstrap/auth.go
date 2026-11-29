@@ -19,7 +19,7 @@ type AuthConfig struct {
 	RefreshTTL       time.Duration
 }
 
-// LoadAuthConfig 仅允许本地开发使用已提交的密钥。生产进程必须通过密钥存储提供
+// LoadAuthConfig 读取鉴权配置。仅允许本地开发使用已提交的密钥。生产进程必须通过密钥存储提供
 // NOVA_POS_AUTH_SECRET。
 func LoadAuthConfig(ctx context.Context) (AuthConfig, error) {
 	var config AuthConfig

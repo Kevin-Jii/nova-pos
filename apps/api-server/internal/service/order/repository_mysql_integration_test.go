@@ -20,6 +20,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+// TestMySQLOrderRepositoryIntegration 在测试库上验证订单仓储的创建、改单、退菜和状态迁移；未配置 DSN 时跳过。
 func TestMySQLOrderRepositoryIntegration(t *testing.T) {
 	dsn := os.Getenv("NOVA_POS_TEST_DATABASE_DSN")
 	if dsn == "" {
@@ -396,6 +397,7 @@ func TestMySQLOrderRepositoryIntegration(t *testing.T) {
 	})
 }
 
+// insertProcessingRequest 测试辅助：插入一条处理中的创建订单幂等请求。
 func insertProcessingRequest(t *testing.T, ctx context.Context, command model.OrderCreateCommand, owner string, leaseExpiresAt time.Time) {
 	t.Helper()
 	id := ulid.Make().String()
@@ -412,6 +414,7 @@ func insertProcessingRequest(t *testing.T, ctx context.Context, command model.Or
 	}
 }
 
+// assertOrderCounts 测试辅助：断言订单、明细和事件的记录数。
 func assertOrderCounts(t *testing.T, ctx context.Context, tenantID, orderID string, orders, items, events int) {
 	t.Helper()
 	assertCount(t, "orders", dao.Orders.Ctx(ctx).Where(do.Orders{TenantId: tenantID, Id: orderID}), orders)
@@ -419,6 +422,7 @@ func assertOrderCounts(t *testing.T, ctx context.Context, tenantID, orderID stri
 	assertCount(t, "order events", dao.OrderEvents.Ctx(ctx).Where(do.OrderEvents{TenantId: tenantID, OrderId: orderID}), events)
 }
 
+// assertCount 测试辅助：断言指定查询的记录数是否等于期望值。
 func assertCount(t *testing.T, label string, query *gdb.Model, want int) {
 	t.Helper()
 	got, err := query.Count()
@@ -430,6 +434,7 @@ func assertCount(t *testing.T, label string, query *gdb.Model, want int) {
 	}
 }
 
+// mustInsertOrder 测试辅助：返回一个在插入失败时立即结束测试的函数。
 func mustInsertOrder(t *testing.T) func(interface{}, error) {
 	t.Helper()
 	return func(_ interface{}, err error) {

@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// TestPasswordHashAndVerification 验证密码哈希与验证明文匹配、错误密码不匹配。
 func TestPasswordHashAndVerification(t *testing.T) {
 	hash, err := HashPassword("correct-horse-battery")
 	if err != nil {
@@ -18,6 +19,7 @@ func TestPasswordHashAndVerification(t *testing.T) {
 	}
 }
 
+// TestPasswordPolicy 验证密码长度不在 10 到 72 字节时拒绝哈希。
 func TestPasswordPolicy(t *testing.T) {
 	if _, err := HashPassword("short"); err == nil {
 		t.Fatal("测试未通过")
@@ -27,6 +29,7 @@ func TestPasswordPolicy(t *testing.T) {
 	}
 }
 
+// TestAccessTokenRoundTripAndExpiry 验证访问令牌可以签发并解析，过期令牌会被拒绝。
 func TestAccessTokenRoundTripAndExpiry(t *testing.T) {
 	manager, err := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
 	if err != nil {
@@ -49,6 +52,7 @@ func TestAccessTokenRoundTripAndExpiry(t *testing.T) {
 	}
 }
 
+// TestPlatformAndTenantAccessTokensAreMutuallyExclusive 验证平台令牌和租户令牌不能互相解析。
 func TestPlatformAndTenantAccessTokensAreMutuallyExclusive(t *testing.T) {
 	manager, err := NewTokenManager("nova-pos", "nova-pos-clients", "0123456789abcdef0123456789abcdef", 15*time.Minute)
 	if err != nil {
@@ -78,6 +82,7 @@ func TestPlatformAndTenantAccessTokensAreMutuallyExclusive(t *testing.T) {
 	}
 }
 
+// TestRefreshTokensAreRandomAndStoredAsHashes 验证刷新令牌随机生成，并且只以哈希形式保存。
 func TestRefreshTokensAreRandomAndStoredAsHashes(t *testing.T) {
 	first, firstHash, err := NewRefreshToken()
 	if err != nil {

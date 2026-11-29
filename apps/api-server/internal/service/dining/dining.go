@@ -49,24 +49,38 @@ type OpenSessionInput struct {
 
 // Port 是 HTTP 适配器使用的用餐应用服务边界。
 type Port interface {
+	// ListAreas 校验读权限后列出就餐区域，没有数据时返回空列表。
 	ListAreas(context.Context, Actor, string) ([]model.DiningArea, error)
+	// CreateArea 校验管理权限后校验编码和名称并创建就餐区域。
 	CreateArea(context.Context, Actor, string, CreateAreaInput) (*model.DiningArea, error)
+	// ListTables 校验读权限后列出桌台，可按区域过滤，并为每张桌计算楼面状态。
 	ListTables(context.Context, Actor, string, string) ([]model.DiningTable, error)
+	// CreateTable 校验管理权限后创建桌台：指定类型时自动编号并生成桌码，否则在指定区域按编码名称创建。
 	CreateTable(context.Context, Actor, string, CreateTableInput) (*model.DiningTable, error)
+	// OpenSession 校验开台权限后为桌台开启就餐会话；未传服务方式时默认为堂食。
 	OpenSession(context.Context, Actor, string, string, OpenSessionInput) (*model.DiningSession, error)
+	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, Actor, string, string) (*model.DiningSession, error)
 }
 
 type AuthorizationProvider interface {
+	// GetAuthorization 查询指定用户在租户下的授权结果。
 	GetAuthorization(context.Context, string, string) (identity.Authorization, error)
 }
 type Repository interface {
+	// ListAreas 校验读权限后列出就餐区域，没有数据时返回空列表。
 	ListAreas(context.Context, string, string) ([]model.DiningArea, error)
+	// CreateArea 校验管理权限后校验编码和名称并创建就餐区域。
 	CreateArea(context.Context, model.DiningArea, string) error
+	// ListTables 校验读权限后列出桌台，可按区域过滤，并为每张桌计算楼面状态。
 	ListTables(context.Context, string, string, string) ([]model.DiningTable, error)
+	// CreateTable 校验管理权限后创建桌台：指定类型时自动编号并生成桌码，否则在指定区域按编码名称创建。
 	CreateTable(context.Context, model.DiningTable, string) error
+	// CreateKindTable 在事务中确保类型区域存在，按已占用编号生成下一张该类型桌台并写入。
 	CreateKindTable(context.Context, model.DiningTable, string, string) (model.DiningTable, error)
+	// OpenSession 校验开台权限后为桌台开启就餐会话；未传服务方式时默认为堂食。
 	OpenSession(context.Context, model.DiningSession) error
+	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, string, string, string, string, string, time.Time) (*model.DiningSession, error)
 }
 
@@ -79,6 +93,7 @@ type Service struct {
 
 var _ Port = (*Service)(nil)
 
+// NewService 构造堂食服务，注入仓储与授权，并设置默认的当前时间和 ID 生成器。
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("餐台存储库和授权提供方不能为空")
@@ -86,6 +101,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
 }
 
+// ListAreas 校验读权限后列出就餐区域，没有数据时返回空列表。
 func (s *Service) ListAreas(ctx context.Context, actor Actor, storeID string) ([]model.DiningArea, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -99,6 +115,7 @@ func (s *Service) ListAreas(ctx context.Context, actor Actor, storeID string) ([
 	}
 	return values, nil
 }
+// CreateArea 校验管理权限后校验编码和名称并创建就餐区域。
 func (s *Service) CreateArea(ctx context.Context, actor Actor, storeID string, in CreateAreaInput) (*model.DiningArea, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
 		return nil, err
@@ -114,6 +131,7 @@ func (s *Service) CreateArea(ctx context.Context, actor Actor, storeID string, i
 	}
 	return &v, nil
 }
+// ListTables 校验读权限后列出桌台，可按区域过滤，并为每张桌计算楼面状态。
 func (s *Service) ListTables(ctx context.Context, actor Actor, storeID, areaID string) ([]model.DiningTable, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
 		return nil, err
@@ -133,6 +151,7 @@ func (s *Service) ListTables(ctx context.Context, actor Actor, storeID, areaID s
 	}
 	return values, nil
 }
+// CreateTable 校验管理权限后创建桌台：指定类型时自动编号并生成桌码，否则在指定区域按编码名称创建。
 func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, in CreateTableInput) (*model.DiningTable, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
 		return nil, err
@@ -169,6 +188,7 @@ func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, 
 	}
 	return &v, nil
 }
+// OpenSession 校验开台权限后为桌台开启就餐会话；未传服务方式时默认为堂食。
 func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID string, in OpenSessionInput) (*model.DiningSession, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionSessionOpen); err != nil {
 		return nil, err
@@ -186,6 +206,7 @@ func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID
 	}
 	return &v, nil
 }
+// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessionID string) (*model.DiningSession, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionSessionClose); err != nil {
 		return nil, err
@@ -202,6 +223,7 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 	}
 	return v, nil
 }
+// authorize 校验请求门店与当前选择一致；平台管理员直接通过，租户用户必须具备对应权限。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	if actor.TenantID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
 		return fail(consts.CodeForbidden, "当前选择的门店与请求门店不一致")
@@ -252,6 +274,7 @@ var tableKindByCode = map[string]tableKindSpec{
 	"pack": {areaCode: "pack", areaName: "打包", areaSort: 3, sortBase: 3000, pattern: regexp.MustCompile(`^打包-(\d+)$`), format: "打包-%d"},
 }
 
+// nextKindLabel 按已占用编号生成下一张大厅/包厢/打包桌的名称和排序值，超出上限时返回冲突。
 func nextKindLabel(kind string, taken []string) (string, int, error) {
 	spec, ok := tableKindByCode[kind]
 	if !ok {
@@ -276,6 +299,7 @@ func nextKindLabel(kind string, taken []string) (string, int, error) {
 	return label, spec.sortBase + next, nil
 }
 
+// newTableQRToken 生成 16 字节随机数并编码为十六进制桌码。
 func newTableQRToken() (string, error) {
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
@@ -283,6 +307,7 @@ func newTableQRToken() (string, error) {
 	}
 	return hex.EncodeToString(buf), nil
 }
+// deriveFloorStatus 根据桌台启用状态和未完成订单情况推导楼面状态：空闲、已开台、就餐中、待结账或停用。
 func deriveFloorStatus(table model.DiningTable) string {
 	if table.Status != model.DiningStatusActive {
 		return model.DiningFloorDisabled
@@ -299,6 +324,7 @@ func deriveFloorStatus(table model.DiningTable) string {
 	return model.DiningFloorOpened
 }
 
+// preserveCode 包装错误时保留已有业务错误码，其余视为内部错误。
 func preserveCode(err error, message string) error {
 	if err == nil {
 		return nil
