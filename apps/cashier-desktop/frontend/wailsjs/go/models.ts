@@ -80,6 +80,347 @@ export namespace main {
 		    return a;
 		}
 	}
+
+	export class AdminDictionaryTypeDTO {
+	    id: string;
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	    status: number;
+	    remark?: string;
+	    itemCount: number;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminDictionaryTypeDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.remark = source["remark"];
+	        this.itemCount = source["itemCount"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AdminDictionaryTypePageDTO {
+	    items: AdminDictionaryTypeDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminDictionaryTypePageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], AdminDictionaryTypeDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CreateAdminDictionaryTypeInput {
+	    code: string;
+	    name: string;
+	    sortOrder: number;
+	    remark: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateAdminDictionaryTypeInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	        this.remark = source["remark"];
+	    }
+	}
+	export class UpdateAdminDictionaryTypeInput {
+	    name: string;
+	    sortOrder: number;
+	    remark: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateAdminDictionaryTypeInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.sortOrder = source["sortOrder"];
+	        this.remark = source["remark"];
+	    }
+	}
+	export class ListAdminDictionaryTypesInput {
+	    keyword: string;
+	    status: number;
+	    page: number;
+	    pageSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ListAdminDictionaryTypesInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keyword = source["keyword"];
+	        this.status = source["status"];
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	    }
+	}
+	export class AdminDictionaryItemDTO {
+	    id: string;
+	    typeId: string;
+	    code: string;
+	    name: string;
+	    value?: string;
+	    sortOrder: number;
+	    status: number;
+	    remark?: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminDictionaryItemDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.typeId = source["typeId"];
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.value = source["value"];
+	        this.sortOrder = source["sortOrder"];
+	        this.status = source["status"];
+	        this.remark = source["remark"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AdminDictionaryItemPageDTO {
+	    items: AdminDictionaryItemDTO[];
+	    page: number;
+	    pageSize: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminDictionaryItemPageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], AdminDictionaryItemDTO);
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CreateAdminDictionaryItemInput {
+	    code: string;
+	    name: string;
+	    value: string;
+	    sortOrder: number;
+	    remark: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateAdminDictionaryItemInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.name = source["name"];
+	        this.value = source["value"];
+	        this.sortOrder = source["sortOrder"];
+	        this.remark = source["remark"];
+	    }
+	}
+	export class UpdateAdminDictionaryItemInput {
+	    name: string;
+	    value: string;
+	    sortOrder: number;
+	    remark: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateAdminDictionaryItemInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.value = source["value"];
+	        this.sortOrder = source["sortOrder"];
+	        this.remark = source["remark"];
+	    }
+	}
+	export class ListAdminDictionaryItemsInput {
+	    keyword: string;
+	    status: number;
+	    page: number;
+	    pageSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ListAdminDictionaryItemsInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keyword = source["keyword"];
+	        this.status = source["status"];
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	    }
+	}
+	export class DictionaryLookupDTO {
+	    type: AdminDictionaryTypeDTO;
+	    items: AdminDictionaryItemDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DictionaryLookupDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = this.convertValues(source["type"], AdminDictionaryTypeDTO);
+	        this.items = this.convertValues(source["items"], AdminDictionaryItemDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DictionaryLookupMapDTO {
+	    items: {[key: string]: DictionaryLookupDTO};
+	
+	    static createFrom(source: any = {}) {
+	        return new DictionaryLookupMapDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], DictionaryLookupDTO, true);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AdminMenuDTO {
 	    id: string;
 	    parentId?: string;

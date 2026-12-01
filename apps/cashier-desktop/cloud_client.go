@@ -34,6 +34,7 @@ var platformAdminPermissions = []string{
 	"user.password.reset", "user.role.assign", "user.store.assign",
 	"role.read", "role.create", "role.update", "role.disable",
 	"role.permission.assign", "role.member.assign",
+	"dictionary.read", "dictionary.create", "dictionary.update", "dictionary.disable",
 }
 
 type PlatformMenuDTO struct {
@@ -168,6 +169,7 @@ func NewCloudClient() *CloudClient {
 		},
 	}}
 }
+
 // Configure 校验并设置云端 API 的基础地址，地址变更时会清空当前会话。
 func (c *CloudClient) Configure(base string) error {
 	u, err := url.Parse(strings.TrimSpace(base))
@@ -192,6 +194,7 @@ func (c *CloudClient) Configure(base string) error {
 	c.mu.Unlock()
 	return nil
 }
+
 // setTokens 保存当前访问令牌和刷新令牌。
 func (c *CloudClient) setTokens(access, refresh string) {
 	c.mu.Lock()
@@ -199,8 +202,10 @@ func (c *CloudClient) setTokens(access, refresh string) {
 	c.refreshToken = refresh
 	c.mu.Unlock()
 }
+
 // token 返回当前访问令牌。
 func (c *CloudClient) token() string { c.mu.RLock(); defer c.mu.RUnlock(); return c.accessToken }
+
 // ClearSession 清空本地保存的令牌、门店、租户和会话类型，不请求云端。
 func (c *CloudClient) ClearSession() {
 	c.mu.Lock()
@@ -377,6 +382,78 @@ func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string,
 	return path, nil
 }
 
+// adminDictionaryTypesPath 返回字典类型管理接口路径，平台会话下会落到所选租户。
+func (c *CloudClient) adminDictionaryTypesPath(typeID, suffix string) (string, error) {
+	if c.currentKind() == sessionKindPlatform {
+		tenantID, err := c.requirePlatformTenant()
+		if err != nil {
+			return "", err
+		}
+		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-types"
+		if typeID != "" {
+			path += "/" + url.PathEscape(typeID)
+		}
+		if suffix != "" {
+			path += "/" + suffix
+		}
+		return path, nil
+	}
+	path := "/api/v1/admin/dictionary-types"
+	if typeID != "" {
+		path += "/" + url.PathEscape(typeID)
+	}
+	if suffix != "" {
+		path += "/" + suffix
+	}
+	return path, nil
+}
+
+// adminDictionaryItemsPath 返回字典项管理接口路径，平台会话下会落到所选租户。
+func (c *CloudClient) adminDictionaryItemsPath(itemID, suffix string) (string, error) {
+	if c.currentKind() == sessionKindPlatform {
+		tenantID, err := c.requirePlatformTenant()
+		if err != nil {
+			return "", err
+		}
+		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-items"
+		if itemID != "" {
+			path += "/" + url.PathEscape(itemID)
+		}
+		if suffix != "" {
+			path += "/" + suffix
+		}
+		return path, nil
+	}
+	path := "/api/v1/admin/dictionary-items"
+	if itemID != "" {
+		path += "/" + url.PathEscape(itemID)
+	}
+	if suffix != "" {
+		path += "/" + suffix
+	}
+	return path, nil
+}
+
+// dictionariesLookupPath 返回字典查询接口路径，平台会话下会落到所选租户。
+func (c *CloudClient) dictionariesLookupPath(suffix string) (string, error) {
+	if c.currentKind() == sessionKindPlatform {
+		tenantID, err := c.requirePlatformTenant()
+		if err != nil {
+			return "", err
+		}
+		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/dictionaries"
+		if suffix != "" {
+			path += "/" + suffix
+		}
+		return path, nil
+	}
+	path := "/api/v1/dictionaries"
+	if suffix != "" {
+		path += "/" + suffix
+	}
+	return path, nil
+}
+
 // adminPermissionTreePath 返回权限树接口路径，平台会话下会落到所选租户。
 func (c *CloudClient) adminPermissionTreePath() (string, error) {
 	if c.currentKind() == sessionKindPlatform {
@@ -388,6 +465,7 @@ func (c *CloudClient) adminPermissionTreePath() (string, error) {
 	}
 	return "/api/v1/admin/role-options/permissions", nil
 }
+
 // request 向云端发送 HTTP 请求，必要时自动刷新令牌并解析统一响应。
 func (c *CloudClient) request(ctx context.Context, method, path string, body any, idempotency string, out any) error {
 	var payload io.Reader
@@ -762,6 +840,7 @@ func makeIdempotencyKey() (string, error) {
 	}
 	return hex.EncodeToString(b), nil
 }
+
 // Login 先尝试租户登录，失败且为未授权时再回退到平台登录。
 func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, error) {
 	c.ClearSession()
@@ -820,6 +899,7 @@ func (c *CloudClient) bindSolePlatformTenant(ctx context.Context) {
 	}
 	_, _ = c.SelectTenant(ctx, items[0].ID)
 }
+
 // GetMe 向云端发起查询当前登录用户资料的请求。
 func (c *CloudClient) GetMe(ctx context.Context) (MeDTO, error) {
 	if c.currentKind() == sessionKindPlatform {
@@ -845,6 +925,7 @@ func (c *CloudClient) GetMe(ctx context.Context) (MeDTO, error) {
 	}
 	return result, nil
 }
+
 // GetPermissions 向云端发起查询当前用户权限的请求。
 func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 	if c.currentKind() == sessionKindPlatform {
@@ -861,6 +942,7 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 	}
 	return result.Permissions, nil
 }
+
 // GetMyMenus 向云端发起查询当前用户可见菜单的请求。
 func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
 	path := "/api/v1/me/menus"
@@ -966,6 +1048,7 @@ func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 	}
 	return result.Stores, nil
 }
+
 // GetMyCurrentShift 向云端发起查询当前用户的开放班次的请求。
 func (c *CloudClient) GetMyCurrentShift(ctx context.Context) (ShiftDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
@@ -980,6 +1063,7 @@ func (c *CloudClient) GetMyCurrentShift(ctx context.Context) (ShiftDTO, error) {
 	}
 	return current, nil
 }
+
 // SelectStore 向云端发起选择当前工作门店的请求。
 func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
@@ -1001,6 +1085,7 @@ func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionD
 	session.Authenticated = true
 	return session, nil
 }
+
 // GetSession 向云端发起返回当前本地会话信息的请求。
 func (c *CloudClient) GetSession() SessionDTO {
 	c.mu.RLock()
@@ -1013,6 +1098,7 @@ func (c *CloudClient) GetSession() SessionDTO {
 		Authenticated: c.accessToken != "",
 	}
 }
+
 // Logout 向云端发起退出登录并撤销云端会话的请求。
 func (c *CloudClient) Logout(ctx context.Context) error {
 	path := "/api/v1/auth/logout"
@@ -1319,6 +1405,7 @@ func (c *CloudClient) ListAdminDepartments(ctx context.Context) (AdminDepartment
 	}
 	return out, err
 }
+
 // GetAdminDepartment 向云端发起查询部门详情的请求。
 func (c *CloudClient) GetAdminDepartment(ctx context.Context, departmentID string) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath(departmentID, "")
@@ -1332,6 +1419,7 @@ func (c *CloudClient) GetAdminDepartment(ctx context.Context, departmentID strin
 	}
 	return out, err
 }
+
 // CreateAdminDepartment 向云端发起创建部门的请求。
 func (c *CloudClient) CreateAdminDepartment(ctx context.Context, in CreateAdminDepartmentInput) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath("", "")
@@ -1342,6 +1430,7 @@ func (c *CloudClient) CreateAdminDepartment(ctx context.Context, in CreateAdminD
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
 }
+
 // UpdateAdminDepartment 向云端发起更新部门的请求。
 func (c *CloudClient) UpdateAdminDepartment(ctx context.Context, departmentID string, in UpdateAdminDepartmentInput) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath(departmentID, "")
@@ -1352,6 +1441,7 @@ func (c *CloudClient) UpdateAdminDepartment(ctx context.Context, departmentID st
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+
 // SetAdminDepartmentStatus 向云端发起设置部门启用状态的请求。
 func (c *CloudClient) SetAdminDepartmentStatus(ctx context.Context, departmentID string, status uint) (AdminDepartmentDTO, error) {
 	path, err := c.adminDepartmentsPath(departmentID, "status")
@@ -1362,6 +1452,7 @@ func (c *CloudClient) SetAdminDepartmentStatus(ctx context.Context, departmentID
 	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
 	return out, err
 }
+
 // DeleteAdminDepartment 向云端发起删除部门的请求。
 func (c *CloudClient) DeleteAdminDepartment(ctx context.Context, departmentID string) error {
 	path, err := c.adminDepartmentsPath(departmentID, "")
@@ -1369,6 +1460,265 @@ func (c *CloudClient) DeleteAdminDepartment(ctx context.Context, departmentID st
 		return err
 	}
 	return c.request(ctx, http.MethodDelete, path, nil, "", nil)
+}
+
+type AdminDictionaryTypeDTO struct {
+	ID        string    `json:"id"`
+	Code      string    `json:"code"`
+	Name      string    `json:"name"`
+	SortOrder int       `json:"sortOrder"`
+	Status    uint      `json:"status"`
+	Remark    string    `json:"remark,omitempty"`
+	ItemCount int       `json:"itemCount"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+type AdminDictionaryTypePageDTO struct {
+	Items    []AdminDictionaryTypeDTO `json:"items"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"pageSize"`
+	Total    int                      `json:"total"`
+}
+type ListAdminDictionaryTypesInput struct {
+	Keyword  string `json:"keyword"`
+	Status   uint   `json:"status"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+type CreateAdminDictionaryTypeInput struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+	Remark    string `json:"remark"`
+}
+type UpdateAdminDictionaryTypeInput struct {
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+	Remark    string `json:"remark"`
+}
+type AdminDictionaryItemDTO struct {
+	ID        string    `json:"id"`
+	TypeID    string    `json:"typeId"`
+	Code      string    `json:"code"`
+	Name      string    `json:"name"`
+	Value     string    `json:"value,omitempty"`
+	SortOrder int       `json:"sortOrder"`
+	Status    uint      `json:"status"`
+	Remark    string    `json:"remark,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+type AdminDictionaryItemPageDTO struct {
+	Items    []AdminDictionaryItemDTO `json:"items"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"pageSize"`
+	Total    int                      `json:"total"`
+}
+type ListAdminDictionaryItemsInput struct {
+	Keyword  string `json:"keyword"`
+	Status   uint   `json:"status"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+type CreateAdminDictionaryItemInput struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	Value     string `json:"value"`
+	SortOrder int    `json:"sortOrder"`
+	Remark    string `json:"remark"`
+}
+type UpdateAdminDictionaryItemInput struct {
+	Name      string `json:"name"`
+	Value     string `json:"value"`
+	SortOrder int    `json:"sortOrder"`
+	Remark    string `json:"remark"`
+}
+type DictionaryLookupDTO struct {
+	Type  AdminDictionaryTypeDTO   `json:"type"`
+	Items []AdminDictionaryItemDTO `json:"items"`
+}
+type DictionaryLookupMapDTO struct {
+	Items map[string]DictionaryLookupDTO `json:"items"`
+}
+
+// ListAdminDictionaryTypes 向云端发起分页查询字典类型的请求。
+func (c *CloudClient) ListAdminDictionaryTypes(ctx context.Context, in ListAdminDictionaryTypesInput) (AdminDictionaryTypePageDTO, error) {
+	path, err := c.adminDictionaryTypesPath("", "")
+	if err != nil {
+		return AdminDictionaryTypePageDTO{}, err
+	}
+	query := url.Values{}
+	query.Set("page", fmt.Sprint(in.Page))
+	query.Set("pageSize", fmt.Sprint(in.PageSize))
+	if strings.TrimSpace(in.Keyword) != "" {
+		query.Set("keyword", strings.TrimSpace(in.Keyword))
+	}
+	if in.Status != 0 {
+		query.Set("status", fmt.Sprint(in.Status))
+	}
+	var out AdminDictionaryTypePageDTO
+	err = c.request(ctx, http.MethodGet, path+"?"+query.Encode(), nil, "", &out)
+	if out.Items == nil {
+		out.Items = []AdminDictionaryTypeDTO{}
+	}
+	return out, err
+}
+
+// GetAdminDictionaryType 向云端发起查询字典类型详情的请求。
+func (c *CloudClient) GetAdminDictionaryType(ctx context.Context, typeID string) (AdminDictionaryTypeDTO, error) {
+	path, err := c.adminDictionaryTypesPath(typeID, "")
+	if err != nil {
+		return AdminDictionaryTypeDTO{}, err
+	}
+	var out AdminDictionaryTypeDTO
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
+	return out, err
+}
+
+// CreateAdminDictionaryType 向云端发起创建字典类型的请求。
+func (c *CloudClient) CreateAdminDictionaryType(ctx context.Context, in CreateAdminDictionaryTypeInput) (AdminDictionaryTypeDTO, error) {
+	path, err := c.adminDictionaryTypesPath("", "")
+	if err != nil {
+		return AdminDictionaryTypeDTO{}, err
+	}
+	var out AdminDictionaryTypeDTO
+	err = c.request(ctx, http.MethodPost, path, in, "", &out)
+	return out, err
+}
+
+// UpdateAdminDictionaryType 向云端发起更新字典类型的请求。
+func (c *CloudClient) UpdateAdminDictionaryType(ctx context.Context, typeID string, in UpdateAdminDictionaryTypeInput) (AdminDictionaryTypeDTO, error) {
+	path, err := c.adminDictionaryTypesPath(typeID, "")
+	if err != nil {
+		return AdminDictionaryTypeDTO{}, err
+	}
+	var out AdminDictionaryTypeDTO
+	err = c.request(ctx, http.MethodPut, path, in, "", &out)
+	return out, err
+}
+
+// SetAdminDictionaryTypeStatus 向云端发起设置字典类型启用状态的请求。
+func (c *CloudClient) SetAdminDictionaryTypeStatus(ctx context.Context, typeID string, status uint) (AdminDictionaryTypeDTO, error) {
+	path, err := c.adminDictionaryTypesPath(typeID, "status")
+	if err != nil {
+		return AdminDictionaryTypeDTO{}, err
+	}
+	var out AdminDictionaryTypeDTO
+	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
+	return out, err
+}
+
+// DeleteAdminDictionaryType 向云端发起删除字典类型的请求。
+func (c *CloudClient) DeleteAdminDictionaryType(ctx context.Context, typeID string) error {
+	path, err := c.adminDictionaryTypesPath(typeID, "")
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, "", nil)
+}
+
+// ListAdminDictionaryItems 向云端发起分页查询指定类型下字典项的请求。
+func (c *CloudClient) ListAdminDictionaryItems(ctx context.Context, typeID string, in ListAdminDictionaryItemsInput) (AdminDictionaryItemPageDTO, error) {
+	path, err := c.adminDictionaryTypesPath(typeID, "items")
+	if err != nil {
+		return AdminDictionaryItemPageDTO{}, err
+	}
+	query := url.Values{}
+	query.Set("page", fmt.Sprint(in.Page))
+	query.Set("pageSize", fmt.Sprint(in.PageSize))
+	if strings.TrimSpace(in.Keyword) != "" {
+		query.Set("keyword", strings.TrimSpace(in.Keyword))
+	}
+	if in.Status != 0 {
+		query.Set("status", fmt.Sprint(in.Status))
+	}
+	var out AdminDictionaryItemPageDTO
+	err = c.request(ctx, http.MethodGet, path+"?"+query.Encode(), nil, "", &out)
+	if out.Items == nil {
+		out.Items = []AdminDictionaryItemDTO{}
+	}
+	return out, err
+}
+
+// GetAdminDictionaryItem 向云端发起查询字典项详情的请求。
+func (c *CloudClient) GetAdminDictionaryItem(ctx context.Context, itemID string) (AdminDictionaryItemDTO, error) {
+	path, err := c.adminDictionaryItemsPath(itemID, "")
+	if err != nil {
+		return AdminDictionaryItemDTO{}, err
+	}
+	var out AdminDictionaryItemDTO
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
+	return out, err
+}
+
+// CreateAdminDictionaryItem 向云端发起在指定类型下创建字典项的请求。
+func (c *CloudClient) CreateAdminDictionaryItem(ctx context.Context, typeID string, in CreateAdminDictionaryItemInput) (AdminDictionaryItemDTO, error) {
+	path, err := c.adminDictionaryTypesPath(typeID, "items")
+	if err != nil {
+		return AdminDictionaryItemDTO{}, err
+	}
+	var out AdminDictionaryItemDTO
+	err = c.request(ctx, http.MethodPost, path, in, "", &out)
+	return out, err
+}
+
+// UpdateAdminDictionaryItem 向云端发起更新字典项的请求。
+func (c *CloudClient) UpdateAdminDictionaryItem(ctx context.Context, itemID string, in UpdateAdminDictionaryItemInput) (AdminDictionaryItemDTO, error) {
+	path, err := c.adminDictionaryItemsPath(itemID, "")
+	if err != nil {
+		return AdminDictionaryItemDTO{}, err
+	}
+	var out AdminDictionaryItemDTO
+	err = c.request(ctx, http.MethodPut, path, in, "", &out)
+	return out, err
+}
+
+// SetAdminDictionaryItemStatus 向云端发起设置字典项启用状态的请求。
+func (c *CloudClient) SetAdminDictionaryItemStatus(ctx context.Context, itemID string, status uint) (AdminDictionaryItemDTO, error) {
+	path, err := c.adminDictionaryItemsPath(itemID, "status")
+	if err != nil {
+		return AdminDictionaryItemDTO{}, err
+	}
+	var out AdminDictionaryItemDTO
+	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
+	return out, err
+}
+
+// DeleteAdminDictionaryItem 向云端发起删除字典项的请求。
+func (c *CloudClient) DeleteAdminDictionaryItem(ctx context.Context, itemID string) error {
+	path, err := c.adminDictionaryItemsPath(itemID, "")
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, "", nil)
+}
+
+// GetDictionary 向云端发起按类型编码查询单个启用字典的请求。
+func (c *CloudClient) GetDictionary(ctx context.Context, typeCode string) (DictionaryLookupDTO, error) {
+	path, err := c.dictionariesLookupPath(url.PathEscape(strings.TrimSpace(typeCode)))
+	if err != nil {
+		return DictionaryLookupDTO{}, err
+	}
+	var out DictionaryLookupDTO
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
+	if out.Items == nil {
+		out.Items = []AdminDictionaryItemDTO{}
+	}
+	return out, err
+}
+
+// QueryDictionaries 向云端发起按多个类型编码批量查询启用字典的请求。
+func (c *CloudClient) QueryDictionaries(ctx context.Context, codes []string) (DictionaryLookupMapDTO, error) {
+	path, err := c.dictionariesLookupPath("query")
+	if err != nil {
+		return DictionaryLookupMapDTO{}, err
+	}
+	var out DictionaryLookupMapDTO
+	err = c.request(ctx, http.MethodPost, path, map[string][]string{"codes": codes}, "", &out)
+	if out.Items == nil {
+		out.Items = map[string]DictionaryLookupDTO{}
+	}
+	return out, err
 }
 
 // ListAdminUsers 向云端发起列出用户的请求。
@@ -1393,6 +1743,7 @@ func (c *CloudClient) ListAdminUsers(ctx context.Context, in ListAdminUsersInput
 	}
 	return out, err
 }
+
 // GetAdminUser 向云端发起查询用户详情的请求。
 func (c *CloudClient) GetAdminUser(ctx context.Context, userID string) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
@@ -1403,6 +1754,7 @@ func (c *CloudClient) GetAdminUser(ctx context.Context, userID string) (AdminUse
 	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
 	return out, err
 }
+
 // CreateAdminUser 向云端发起创建用户的请求。
 func (c *CloudClient) CreateAdminUser(ctx context.Context, in CreateAdminUserInput) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath("")
@@ -1413,6 +1765,7 @@ func (c *CloudClient) CreateAdminUser(ctx context.Context, in CreateAdminUserInp
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
 }
+
 // UpdateAdminUser 向云端发起更新用户的请求。
 func (c *CloudClient) UpdateAdminUser(ctx context.Context, userID string, in UpdateAdminUserInput) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
@@ -1423,6 +1776,7 @@ func (c *CloudClient) UpdateAdminUser(ctx context.Context, userID string, in Upd
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+
 // SetAdminUserStatus 向云端发起设置用户启用状态的请求。
 func (c *CloudClient) SetAdminUserStatus(ctx context.Context, userID string, status uint) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
@@ -1433,6 +1787,7 @@ func (c *CloudClient) SetAdminUserStatus(ctx context.Context, userID string, sta
 	err = c.request(ctx, http.MethodPut, path+"/status", map[string]uint{"status": status}, "", &out)
 	return out, err
 }
+
 // ResetAdminUserPassword 向云端发起重置用户密码的请求。
 func (c *CloudClient) ResetAdminUserPassword(ctx context.Context, userID, password string) error {
 	path, err := c.adminUsersPath(userID)
@@ -1441,6 +1796,7 @@ func (c *CloudClient) ResetAdminUserPassword(ctx context.Context, userID, passwo
 	}
 	return c.request(ctx, http.MethodPut, path+"/password", map[string]string{"password": password}, "", nil)
 }
+
 // ReplaceAdminUserRoles 向云端发起替换用户角色的请求。
 func (c *CloudClient) ReplaceAdminUserRoles(ctx context.Context, userID string, roleIDs []string) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
@@ -1451,6 +1807,7 @@ func (c *CloudClient) ReplaceAdminUserRoles(ctx context.Context, userID string, 
 	err = c.request(ctx, http.MethodPut, path+"/roles", map[string][]string{"roleIds": roleIDs}, "", &out)
 	return out, err
 }
+
 // ReplaceAdminUserStores 向云端发起替换用户可访问门店的请求。
 func (c *CloudClient) ReplaceAdminUserStores(ctx context.Context, userID string, storeIDs []string) (AdminUserDTO, error) {
 	path, err := c.adminUsersPath(userID)
@@ -1461,6 +1818,7 @@ func (c *CloudClient) ReplaceAdminUserStores(ctx context.Context, userID string,
 	err = c.request(ctx, http.MethodPut, path+"/stores", map[string][]string{"storeIds": storeIDs}, "", &out)
 	return out, err
 }
+
 // ListAdminRoleOptions 向云端发起列出可供分配的角色选项的请求。
 func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO, error) {
 	path := "/api/v1/admin/user-options/roles"
@@ -1480,6 +1838,7 @@ func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO,
 	}
 	return out.Items, err
 }
+
 // ListAdminStoreOptions 向云端发起列出可供分配的门店选项的请求。
 func (c *CloudClient) ListAdminStoreOptions(ctx context.Context) ([]AdminStoreDTO, error) {
 	path := "/api/v1/admin/user-options/stores"
@@ -1597,6 +1956,7 @@ func (c *CloudClient) ListAdminRoles(ctx context.Context, in ListAdminRolesInput
 	}
 	return out, err
 }
+
 // GetAdminRole 向云端发起查询角色详情的请求。
 func (c *CloudClient) GetAdminRole(ctx context.Context, roleID string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "")
@@ -1607,6 +1967,7 @@ func (c *CloudClient) GetAdminRole(ctx context.Context, roleID string) (AdminRol
 	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
 	return out, err
 }
+
 // CreateAdminRole 向云端发起创建角色的请求。
 func (c *CloudClient) CreateAdminRole(ctx context.Context, in CreateAdminRoleInput) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath("", "")
@@ -1623,6 +1984,7 @@ func (c *CloudClient) CreateAdminRole(ctx context.Context, in CreateAdminRoleInp
 	err = c.request(ctx, http.MethodPost, path, in, "", &out)
 	return out, err
 }
+
 // UpdateAdminRole 向云端发起更新角色的请求。
 func (c *CloudClient) UpdateAdminRole(ctx context.Context, roleID string, in UpdateAdminRoleInput) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "")
@@ -1633,6 +1995,7 @@ func (c *CloudClient) UpdateAdminRole(ctx context.Context, roleID string, in Upd
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+
 // SetAdminRoleStatus 向云端发起设置角色启用状态的请求。
 func (c *CloudClient) SetAdminRoleStatus(ctx context.Context, roleID string, status uint) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "status")
@@ -1643,6 +2006,7 @@ func (c *CloudClient) SetAdminRoleStatus(ctx context.Context, roleID string, sta
 	err = c.request(ctx, http.MethodPut, path, map[string]uint{"status": status}, "", &out)
 	return out, err
 }
+
 // ReplaceAdminRolePermissions 向云端发起替换角色的权限和菜单的请求。
 func (c *CloudClient) ReplaceAdminRolePermissions(ctx context.Context, roleID string, permissionIDs, menuIDs []string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "permissions")
@@ -1659,6 +2023,7 @@ func (c *CloudClient) ReplaceAdminRolePermissions(ctx context.Context, roleID st
 	err = c.request(ctx, http.MethodPut, path, map[string][]string{"permissionIds": permissionIDs, "menuIds": menuIDs}, "", &out)
 	return out, err
 }
+
 // ListAdminRoleMembers 向云端发起列出角色成员的请求。
 func (c *CloudClient) ListAdminRoleMembers(ctx context.Context, roleID string, keyword string, page, pageSize int) (AdminRoleMemberPageDTO, error) {
 	path, err := c.adminRolesPath(roleID, "members")
@@ -1678,6 +2043,7 @@ func (c *CloudClient) ListAdminRoleMembers(ctx context.Context, roleID string, k
 	}
 	return out, err
 }
+
 // ListAdminRoleMemberCandidates 向云端发起列出可加入角色的用户的请求。
 func (c *CloudClient) ListAdminRoleMemberCandidates(ctx context.Context, roleID string, keyword string, page, pageSize int) (AdminRoleMemberPageDTO, error) {
 	path, err := c.adminRolesPath(roleID, "member-candidates")
@@ -1697,6 +2063,7 @@ func (c *CloudClient) ListAdminRoleMemberCandidates(ctx context.Context, roleID 
 	}
 	return out, err
 }
+
 // AddAdminRoleMember 向云端发起把用户加入角色的请求。
 func (c *CloudClient) AddAdminRoleMember(ctx context.Context, roleID, userID string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "members")
@@ -1707,6 +2074,7 @@ func (c *CloudClient) AddAdminRoleMember(ctx context.Context, roleID, userID str
 	err = c.request(ctx, http.MethodPost, path, map[string]string{"userId": userID}, "", &out)
 	return out, err
 }
+
 // RemoveAdminRoleMember 向云端发起把用户从角色移除的请求。
 func (c *CloudClient) RemoveAdminRoleMember(ctx context.Context, roleID, userID string) (AdminRoleDetailDTO, error) {
 	path, err := c.adminRolesPath(roleID, "members/"+url.PathEscape(userID))
@@ -1717,6 +2085,7 @@ func (c *CloudClient) RemoveAdminRoleMember(ctx context.Context, roleID, userID 
 	err = c.request(ctx, http.MethodDelete, path, nil, "", &out)
 	return out, err
 }
+
 // GetAdminPermissionTree 向云端发起查询权限树的请求。
 func (c *CloudClient) GetAdminPermissionTree(ctx context.Context) (AdminPermissionTreeDTO, error) {
 	path, err := c.adminPermissionTreePath()
@@ -1749,6 +2118,7 @@ func (c *CloudClient) OpenShift(ctx context.Context, in OpenShiftInput) (ShiftDT
 	err := c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts", in, "", &out)
 	return out, err
 }
+
 // rejectPlatformFinanceWrite 拒绝平台管理员写入班次资金相关接口。
 func (c *CloudClient) rejectPlatformFinanceWrite() error {
 	if c.currentKind() == sessionKindPlatform {
@@ -1756,6 +2126,7 @@ func (c *CloudClient) rejectPlatformFinanceWrite() error {
 	}
 	return nil
 }
+
 // requireSelectedStore 确认当前已选择门店，否则返回错误。
 func (c *CloudClient) requireSelectedStore() (string, error) {
 	c.mu.RLock()
@@ -1766,6 +2137,7 @@ func (c *CloudClient) requireSelectedStore() (string, error) {
 	}
 	return store, nil
 }
+
 // ListShifts 向云端发起列出班次的请求。
 func (c *CloudClient) ListShifts(ctx context.Context, in ListShiftsInput) (ShiftPageDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
@@ -1797,6 +2169,7 @@ func (c *CloudClient) ListShifts(ctx context.Context, in ListShiftsInput) (Shift
 	}
 	return out, nil
 }
+
 // GetShift 向云端发起查询班次详情的请求。
 func (c *CloudClient) GetShift(ctx context.Context, shiftID string) (ShiftDetailDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
@@ -1820,6 +2193,7 @@ func (c *CloudClient) GetShift(ctx context.Context, shiftID string) (ShiftDetail
 	}
 	return out, nil
 }
+
 // CreateShiftCashMovement 向云端发起登记班次现金出入的请求。
 func (c *CloudClient) CreateShiftCashMovement(ctx context.Context, shiftID string, in CreateShiftCashMovementInput) (CashMovementDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
@@ -1837,6 +2211,7 @@ func (c *CloudClient) CreateShiftCashMovement(ctx context.Context, shiftID strin
 	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/movements", in, "", &out)
 	return out, err
 }
+
 // CloseShift 向云端发起关闭班次的请求。
 func (c *CloudClient) CloseShift(ctx context.Context, shiftID string, in CloseShiftInput) (ShiftDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
@@ -1854,6 +2229,7 @@ func (c *CloudClient) CloseShift(ctx context.Context, shiftID string, in CloseSh
 	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/close", in, "", &out)
 	return out, err
 }
+
 // ListHandoverCandidates 向云端发起列出交班候选人的请求。
 func (c *CloudClient) ListHandoverCandidates(ctx context.Context, shiftID string) ([]HandoverCandidateDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
@@ -1879,6 +2255,7 @@ func (c *CloudClient) ListHandoverCandidates(ctx context.Context, shiftID string
 	}
 	return out.Items, nil
 }
+
 // HandoverShift 向云端发起将班次交接给继任者的请求。
 func (c *CloudClient) HandoverShift(ctx context.Context, shiftID string, in HandoverShiftInput) (HandoverShiftResultDTO, error) {
 	if err := c.rejectPlatformFinanceWrite(); err != nil {
@@ -1981,6 +2358,7 @@ func (c *CloudClient) diningBase() (string, error) {
 	}
 	return "/api/v1/stores/" + url.PathEscape(store) + "/dining", nil
 }
+
 // ListDiningAreas 向云端发起列出就餐区域的请求。
 func (c *CloudClient) ListDiningAreas(ctx context.Context) (DiningAreaListDTO, error) {
 	base, err := c.diningBase()
@@ -1996,6 +2374,7 @@ func (c *CloudClient) ListDiningAreas(ctx context.Context) (DiningAreaListDTO, e
 	}
 	return out, nil
 }
+
 // ListDiningTables 向云端发起列出桌台的请求。
 func (c *CloudClient) ListDiningTables(ctx context.Context) (DiningTableListDTO, error) {
 	base, err := c.diningBase()
@@ -2011,6 +2390,7 @@ func (c *CloudClient) ListDiningTables(ctx context.Context) (DiningTableListDTO,
 	}
 	return out, nil
 }
+
 // CreateDiningArea 向云端发起创建就餐区域的请求。
 func (c *CloudClient) CreateDiningArea(ctx context.Context, in CreateDiningAreaInput) (DiningAreaDTO, error) {
 	base, err := c.diningBase()
@@ -2021,6 +2401,7 @@ func (c *CloudClient) CreateDiningArea(ctx context.Context, in CreateDiningAreaI
 	err = c.request(ctx, http.MethodPost, base+"/areas", in, "", &out)
 	return out, err
 }
+
 // CreateDiningTable 向云端发起创建桌台的请求。
 func (c *CloudClient) CreateDiningTable(ctx context.Context, in CreateDiningTableInput) (DiningTableDTO, error) {
 	base, err := c.diningBase()
@@ -2031,6 +2412,7 @@ func (c *CloudClient) CreateDiningTable(ctx context.Context, in CreateDiningTabl
 	err = c.request(ctx, http.MethodPost, base+"/tables", in, "", &out)
 	return out, err
 }
+
 // OpenDiningSession 向云端发起开启桌台就餐会话的请求。
 func (c *CloudClient) OpenDiningSession(ctx context.Context, tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	base, err := c.diningBase()
@@ -2045,6 +2427,7 @@ func (c *CloudClient) OpenDiningSession(ctx context.Context, tableID string, in 
 	err = c.request(ctx, http.MethodPost, base+"/tables/"+url.PathEscape(tableID)+"/sessions", in, "", &out)
 	return out, err
 }
+
 // CloseDiningSession 向云端发起关闭桌台就餐会话的请求。
 func (c *CloudClient) CloseDiningSession(ctx context.Context, sessionID string) (DiningSessionDTO, error) {
 	base, err := c.diningBase()
@@ -2059,6 +2442,7 @@ func (c *CloudClient) CloseDiningSession(ctx context.Context, sessionID string) 
 	err = c.request(ctx, http.MethodPost, base+"/sessions/"+url.PathEscape(sessionID)+"/close", map[string]any{}, "", &out)
 	return out, err
 }
+
 // GetOrder 向云端发起查询订单详情的请求。
 func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetailDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
@@ -2081,6 +2465,7 @@ func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetail
 	}
 	return out, err
 }
+
 // SubmitTableOrder 向云端发起提交桌台订单并结账的请求。
 func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (QuickSaleResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {

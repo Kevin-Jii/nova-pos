@@ -42,6 +42,14 @@ export function CreateAdminDepartment(arg1) {
   return window['go']['main']['App']['CreateAdminDepartment'](arg1);
 }
 
+
+export function CreateAdminDictionaryItem(arg1, arg2) {
+  return window['go']['main']['App']['CreateAdminDictionaryItem'](arg1, arg2);
+}
+
+export function CreateAdminDictionaryType(arg1) {
+  return window['go']['main']['App']['CreateAdminDictionaryType'](arg1);
+}
 export function CreateAdminRole(arg1) {
   return window['go']['main']['App']['CreateAdminRole'](arg1);
 }
@@ -130,6 +138,14 @@ export function DeletePlatformMenu(arg1) {
   return window['go']['main']['App']['DeletePlatformMenu'](arg1);
 }
 
+
+export function DeleteAdminDictionaryItem(arg1) {
+  return window['go']['main']['App']['DeleteAdminDictionaryItem'](arg1);
+}
+
+export function DeleteAdminDictionaryType(arg1) {
+  return window['go']['main']['App']['DeleteAdminDictionaryType'](arg1);
+}
 export function GetAdminDepartment(arg1) {
   return window['go']['main']['App']['GetAdminDepartment'](arg1);
 }
@@ -138,6 +154,14 @@ export function GetAdminPermissionTree() {
   return window['go']['main']['App']['GetAdminPermissionTree']();
 }
 
+
+export function GetAdminDictionaryItem(arg1) {
+  return window['go']['main']['App']['GetAdminDictionaryItem'](arg1);
+}
+
+export function GetAdminDictionaryType(arg1) {
+  return window['go']['main']['App']['GetAdminDictionaryType'](arg1);
+}
 export function GetAdminRole(arg1) {
   return window['go']['main']['App']['GetAdminRole'](arg1);
 }
@@ -158,6 +182,10 @@ export function GetDraftMenu() {
   return window['go']['main']['App']['GetDraftMenu']();
 }
 
+
+export function GetDictionary(arg1) {
+  return window['go']['main']['App']['GetDictionary'](arg1);
+}
 export function GetMe() {
   return window['go']['main']['App']['GetMe']();
 }
@@ -214,6 +242,14 @@ export function ListAdminRoleOptions() {
   return window['go']['main']['App']['ListAdminRoleOptions']();
 }
 
+
+export function ListAdminDictionaryItems(arg1, arg2) {
+  return window['go']['main']['App']['ListAdminDictionaryItems'](arg1, arg2);
+}
+
+export function ListAdminDictionaryTypes(arg1) {
+  return window['go']['main']['App']['ListAdminDictionaryTypes'](arg1);
+}
 export function ListAdminRoles(arg1) {
   return window['go']['main']['App']['ListAdminRoles'](arg1);
 }
@@ -366,10 +402,22 @@ export function SelectTenant(arg1) {
   return window['go']['main']['App']['SelectTenant'](arg1);
 }
 
+
+export function QueryDictionaries(arg1) {
+  return window['go']['main']['App']['QueryDictionaries'](arg1);
+}
 export function SetAdminDepartmentStatus(arg1, arg2) {
   return window['go']['main']['App']['SetAdminDepartmentStatus'](arg1, arg2);
 }
 
+
+export function SetAdminDictionaryItemStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetAdminDictionaryItemStatus'](arg1, arg2);
+}
+
+export function SetAdminDictionaryTypeStatus(arg1, arg2) {
+  return window['go']['main']['App']['SetAdminDictionaryTypeStatus'](arg1, arg2);
+}
 export function SetAdminRoleStatus(arg1, arg2) {
   return window['go']['main']['App']['SetAdminRoleStatus'](arg1, arg2);
 }
@@ -442,6 +490,14 @@ export function UpdateAdminDepartment(arg1, arg2) {
   return window['go']['main']['App']['UpdateAdminDepartment'](arg1, arg2);
 }
 
+
+export function UpdateAdminDictionaryItem(arg1, arg2) {
+  return window['go']['main']['App']['UpdateAdminDictionaryItem'](arg1, arg2);
+}
+
+export function UpdateAdminDictionaryType(arg1, arg2) {
+  return window['go']['main']['App']['UpdateAdminDictionaryType'](arg1, arg2);
+}
 export function UpdateAdminRole(arg1, arg2) {
   return window['go']['main']['App']['UpdateAdminRole'](arg1, arg2);
 }

@@ -60,4 +60,28 @@ type IAdminV1 interface {
 	SetDepartmentStatus(context.Context, *v1.SetDepartmentStatusReq) (*v1.SetDepartmentStatusRes, error)
 	// DeleteDepartment 删除指定部门。
 	DeleteDepartment(context.Context, *v1.DeleteDepartmentReq) (*v1.DeleteDepartmentRes, error)
+	// ListDictionaryTypes 分页查询本租户字典类型，支持关键字和状态过滤。
+	ListDictionaryTypes(context.Context, *v1.ListDictionaryTypesReq) (*v1.ListDictionaryTypesRes, error)
+	// GetDictionaryType 获取指定字典类型详情。
+	GetDictionaryType(context.Context, *v1.GetDictionaryTypeReq) (*v1.GetDictionaryTypeRes, error)
+	// CreateDictionaryType 创建字典类型。
+	CreateDictionaryType(context.Context, *v1.CreateDictionaryTypeReq) (*v1.CreateDictionaryTypeRes, error)
+	// UpdateDictionaryType 更新字典类型信息。
+	UpdateDictionaryType(context.Context, *v1.UpdateDictionaryTypeReq) (*v1.UpdateDictionaryTypeRes, error)
+	// SetDictionaryTypeStatus 更新字典类型启用状态。
+	SetDictionaryTypeStatus(context.Context, *v1.SetDictionaryTypeStatusReq) (*v1.SetDictionaryTypeStatusRes, error)
+	// DeleteDictionaryType 删除指定字典类型。
+	DeleteDictionaryType(context.Context, *v1.DeleteDictionaryTypeReq) (*v1.DeleteDictionaryTypeRes, error)
+	// ListDictionaryItems 分页查询指定字典类型下的字典项。
+	ListDictionaryItems(context.Context, *v1.ListDictionaryItemsReq) (*v1.ListDictionaryItemsRes, error)
+	// GetDictionaryItem 获取指定字典项详情。
+	GetDictionaryItem(context.Context, *v1.GetDictionaryItemReq) (*v1.GetDictionaryItemRes, error)
+	// CreateDictionaryItem 在指定字典类型下创建字典项。
+	CreateDictionaryItem(context.Context, *v1.CreateDictionaryItemReq) (*v1.CreateDictionaryItemRes, error)
+	// UpdateDictionaryItem 更新字典项信息。
+	UpdateDictionaryItem(context.Context, *v1.UpdateDictionaryItemReq) (*v1.UpdateDictionaryItemRes, error)
+	// SetDictionaryItemStatus 更新字典项启用状态。
+	SetDictionaryItemStatus(context.Context, *v1.SetDictionaryItemStatusReq) (*v1.SetDictionaryItemStatusRes, error)
+	// DeleteDictionaryItem 删除指定字典项。
+	DeleteDictionaryItem(context.Context, *v1.DeleteDictionaryItemReq) (*v1.DeleteDictionaryItemRes, error)
 }

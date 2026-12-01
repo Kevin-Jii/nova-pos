@@ -9,6 +9,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AdminCatalog: typeof import('./components/AdminCatalog.vue')['default']
     AdminDepartments: typeof import('./components/AdminDepartments.vue')['default']
+    AdminDictionaries: typeof import('./components/AdminDictionaries.vue')['default']
     AdminLayout: typeof import('./components/shell/AdminLayout.vue')['default']
     AdminMenus: typeof import('./components/AdminMenus.vue')['default']
     AdminRestaurants: typeof import('./components/AdminRestaurants.vue')['default']

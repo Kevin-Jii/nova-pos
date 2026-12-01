@@ -107,7 +107,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 	server.Group("/", func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(authenticator))
-			protected.Bind(NewV1(userService, roleService, nil))
+			protected.Bind(NewV1(userService, roleService, nil, nil))
 		})
 	})
 	if err = server.Start(); err != nil {

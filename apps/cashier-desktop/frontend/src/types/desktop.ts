@@ -301,6 +301,22 @@ export interface AdminDepartmentDTO {
 export interface AdminDepartmentListDTO { items: AdminDepartmentDTO[] }
 export interface CreateAdminDepartmentInput { name: string; parentId: string; sortOrder: number; remark: string }
 export interface UpdateAdminDepartmentInput { name: string; parentId: string; sortOrder: number; remark: string }
+export interface AdminDictionaryTypeDTO {
+  id: string; code: string; name: string; sortOrder: number; status: number; remark?: string; itemCount: number; createdAt: string; updatedAt: string
+}
+export interface AdminDictionaryTypePageDTO { items: AdminDictionaryTypeDTO[]; page: number; pageSize: number; total: number }
+export interface CreateAdminDictionaryTypeInput { code: string; name: string; sortOrder: number; remark: string }
+export interface UpdateAdminDictionaryTypeInput { name: string; sortOrder: number; remark: string }
+export interface ListAdminDictionaryTypesInput { keyword: string; status: number; page: number; pageSize: number }
+export interface AdminDictionaryItemDTO {
+  id: string; typeId: string; code: string; name: string; value?: string; sortOrder: number; status: number; remark?: string; createdAt: string; updatedAt: string
+}
+export interface AdminDictionaryItemPageDTO { items: AdminDictionaryItemDTO[]; page: number; pageSize: number; total: number }
+export interface CreateAdminDictionaryItemInput { code: string; name: string; value: string; sortOrder: number; remark: string }
+export interface UpdateAdminDictionaryItemInput { name: string; value: string; sortOrder: number; remark: string }
+export interface ListAdminDictionaryItemsInput { keyword: string; status: number; page: number; pageSize: number }
+export interface DictionaryLookupDTO { type: AdminDictionaryTypeDTO; items: AdminDictionaryItemDTO[] }
+export interface DictionaryLookupMapDTO { items: Record<string, DictionaryLookupDTO> }
 
 export interface AdminPermissionDTO { id: string; code: string; name: string; module: string; description: string }
 export interface AdminMenuDTO {

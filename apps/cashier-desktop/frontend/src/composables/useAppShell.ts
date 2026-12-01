@@ -32,7 +32,7 @@ function createAppShell() {
     return cashier.selectedStore?.name || '未选择门店'
   })
   const upcomingMenuName = computed(() => menuNameOf(activeView.value) || '该功能')
-  const knownViews = new Set(['pos', 'users', 'roles', 'departments', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
+  const knownViews = new Set(['pos', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
   const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
   const needsStore = computed(() => !isPlatform.value && !cashier.selectedStore && (activeView.value === 'pos' || !canAccessView(activeView.value)))
   const showAdmin = computed(() => activeView.value !== 'pos' && canAccessView(activeView.value))

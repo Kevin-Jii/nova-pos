@@ -1,9 +1,9 @@
 import type {
   AdminPermissionTreeDTO, AdminRoleDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO,
-  AdminDepartmentDTO, AdminDepartmentListDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminDepartmentInput, CreateAdminRoleInput, CreateAdminUserInput,
+  AdminDepartmentDTO, AdminDepartmentListDTO, AdminDictionaryItemDTO, AdminDictionaryItemPageDTO, AdminDictionaryTypeDTO, AdminDictionaryTypePageDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminDepartmentInput, CreateAdminDictionaryItemInput, CreateAdminDictionaryTypeInput, CreateAdminRoleInput, CreateAdminUserInput, DictionaryLookupDTO, DictionaryLookupMapDTO,
   ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
   ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
-  TenantDTO, TenantPageDTO, UpdateAdminDepartmentInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
+  TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
@@ -56,6 +56,20 @@ interface DesktopApp {
   UpdateAdminDepartment(departmentID: string, input: UpdateAdminDepartmentInput): Promise<AdminDepartmentDTO>
   SetAdminDepartmentStatus(departmentID: string, status: number): Promise<AdminDepartmentDTO>
   DeleteAdminDepartment(departmentID: string): Promise<void>
+  ListAdminDictionaryTypes(input: ListAdminDictionaryTypesInput): Promise<AdminDictionaryTypePageDTO>
+  GetAdminDictionaryType(typeID: string): Promise<AdminDictionaryTypeDTO>
+  CreateAdminDictionaryType(input: CreateAdminDictionaryTypeInput): Promise<AdminDictionaryTypeDTO>
+  UpdateAdminDictionaryType(typeID: string, input: UpdateAdminDictionaryTypeInput): Promise<AdminDictionaryTypeDTO>
+  SetAdminDictionaryTypeStatus(typeID: string, status: number): Promise<AdminDictionaryTypeDTO>
+  DeleteAdminDictionaryType(typeID: string): Promise<void>
+  ListAdminDictionaryItems(typeID: string, input: ListAdminDictionaryItemsInput): Promise<AdminDictionaryItemPageDTO>
+  GetAdminDictionaryItem(itemID: string): Promise<AdminDictionaryItemDTO>
+  CreateAdminDictionaryItem(typeID: string, input: CreateAdminDictionaryItemInput): Promise<AdminDictionaryItemDTO>
+  UpdateAdminDictionaryItem(itemID: string, input: UpdateAdminDictionaryItemInput): Promise<AdminDictionaryItemDTO>
+  SetAdminDictionaryItemStatus(itemID: string, status: number): Promise<AdminDictionaryItemDTO>
+  DeleteAdminDictionaryItem(itemID: string): Promise<void>
+  GetDictionary(typeCode: string): Promise<DictionaryLookupDTO>
+  QueryDictionaries(codes: string[]): Promise<DictionaryLookupMapDTO>
   ListAdminUsers(input: ListAdminUsersInput): Promise<AdminUserPageDTO>
   GetAdminUser(userID: string): Promise<AdminUserDTO>
   CreateAdminUser(input: CreateAdminUserInput): Promise<AdminUserDTO>
@@ -184,6 +198,20 @@ export const desktop = {
   updateAdminDepartment: (id: string, input: UpdateAdminDepartmentInput) => app().UpdateAdminDepartment(id, input),
   setAdminDepartmentStatus: (id: string, status: number) => app().SetAdminDepartmentStatus(id, status),
   deleteAdminDepartment: (id: string) => app().DeleteAdminDepartment(id),
+  listAdminDictionaryTypes: (input: ListAdminDictionaryTypesInput) => app().ListAdminDictionaryTypes(input),
+  getAdminDictionaryType: (id: string) => app().GetAdminDictionaryType(id),
+  createAdminDictionaryType: (input: CreateAdminDictionaryTypeInput) => app().CreateAdminDictionaryType(input),
+  updateAdminDictionaryType: (id: string, input: UpdateAdminDictionaryTypeInput) => app().UpdateAdminDictionaryType(id, input),
+  setAdminDictionaryTypeStatus: (id: string, status: number) => app().SetAdminDictionaryTypeStatus(id, status),
+  deleteAdminDictionaryType: (id: string) => app().DeleteAdminDictionaryType(id),
+  listAdminDictionaryItems: (typeID: string, input: ListAdminDictionaryItemsInput) => app().ListAdminDictionaryItems(typeID, input),
+  getAdminDictionaryItem: (id: string) => app().GetAdminDictionaryItem(id),
+  createAdminDictionaryItem: (typeID: string, input: CreateAdminDictionaryItemInput) => app().CreateAdminDictionaryItem(typeID, input),
+  updateAdminDictionaryItem: (id: string, input: UpdateAdminDictionaryItemInput) => app().UpdateAdminDictionaryItem(id, input),
+  setAdminDictionaryItemStatus: (id: string, status: number) => app().SetAdminDictionaryItemStatus(id, status),
+  deleteAdminDictionaryItem: (id: string) => app().DeleteAdminDictionaryItem(id),
+  getDictionary: (typeCode: string) => app().GetDictionary(typeCode),
+  queryDictionaries: (codes: string[]) => app().QueryDictionaries(codes),
   listAdminUsers: (input: ListAdminUsersInput) => app().ListAdminUsers(input), getAdminUser: (id: string) => app().GetAdminUser(id),
   createAdminUser: (input: CreateAdminUserInput) => app().CreateAdminUser(input),
   updateAdminUser: (id: string, input: UpdateAdminUserInput) => app().UpdateAdminUser(id, input),

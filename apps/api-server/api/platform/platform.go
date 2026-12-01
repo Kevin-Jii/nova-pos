@@ -102,4 +102,34 @@ type IProtectedV1 interface {
 	SetTenantDepartmentStatus(context.Context, *v1.SetTenantDepartmentStatusReq) (*v1.SetTenantDepartmentStatusRes, error)
 	// DeleteTenantDepartment 删除目标租户中的指定部门。
 	DeleteTenantDepartment(context.Context, *v1.DeleteTenantDepartmentReq) (*v1.DeleteTenantDepartmentRes, error)
+	// ListTenantDictionaryTypes 分页查询目标租户字典类型。
+	ListTenantDictionaryTypes(context.Context, *v1.ListTenantDictionaryTypesReq) (*v1.ListTenantDictionaryTypesRes, error)
+	// GetTenantDictionaryType 获取目标租户中指定字典类型的详情。
+	GetTenantDictionaryType(context.Context, *v1.GetTenantDictionaryTypeReq) (*v1.GetTenantDictionaryTypeRes, error)
+	// CreateTenantDictionaryType 在目标租户下创建字典类型。
+	CreateTenantDictionaryType(context.Context, *v1.CreateTenantDictionaryTypeReq) (*v1.CreateTenantDictionaryTypeRes, error)
+	// UpdateTenantDictionaryType 更新目标租户中的字典类型信息。
+	UpdateTenantDictionaryType(context.Context, *v1.UpdateTenantDictionaryTypeReq) (*v1.UpdateTenantDictionaryTypeRes, error)
+	// SetTenantDictionaryTypeStatus 更新目标租户中字典类型的启用状态。
+	SetTenantDictionaryTypeStatus(context.Context, *v1.SetTenantDictionaryTypeStatusReq) (*v1.SetTenantDictionaryTypeStatusRes, error)
+	// DeleteTenantDictionaryType 删除目标租户中的指定字典类型。
+	DeleteTenantDictionaryType(context.Context, *v1.DeleteTenantDictionaryTypeReq) (*v1.DeleteTenantDictionaryTypeRes, error)
+	// ListTenantDictionaryItems 分页查询目标租户指定字典类型下的字典项。
+	ListTenantDictionaryItems(context.Context, *v1.ListTenantDictionaryItemsReq) (*v1.ListTenantDictionaryItemsRes, error)
+	// GetTenantDictionaryItem 获取目标租户中指定字典项的详情。
+	GetTenantDictionaryItem(context.Context, *v1.GetTenantDictionaryItemReq) (*v1.GetTenantDictionaryItemRes, error)
+	// CreateTenantDictionaryItem 在目标租户指定字典类型下创建字典项。
+	CreateTenantDictionaryItem(context.Context, *v1.CreateTenantDictionaryItemReq) (*v1.CreateTenantDictionaryItemRes, error)
+	// UpdateTenantDictionaryItem 更新目标租户中的字典项信息。
+	UpdateTenantDictionaryItem(context.Context, *v1.UpdateTenantDictionaryItemReq) (*v1.UpdateTenantDictionaryItemRes, error)
+	// SetTenantDictionaryItemStatus 更新目标租户中字典项的启用状态。
+	SetTenantDictionaryItemStatus(context.Context, *v1.SetTenantDictionaryItemStatusReq) (*v1.SetTenantDictionaryItemStatusRes, error)
+	// DeleteTenantDictionaryItem 删除目标租户中的指定字典项。
+	DeleteTenantDictionaryItem(context.Context, *v1.DeleteTenantDictionaryItemReq) (*v1.DeleteTenantDictionaryItemRes, error)
+	// GetTenantDictionary 按类型编码查询目标租户的单个启用字典。
+	GetTenantDictionary(context.Context, *v1.GetTenantDictionaryReq) (*v1.GetTenantDictionaryRes, error)
+	// ListTenantDictionaries 按多个类型编码批量查询目标租户的启用字典。
+	ListTenantDictionaries(context.Context, *v1.ListTenantDictionariesReq) (*v1.ListTenantDictionariesRes, error)
+	// QueryTenantDictionaries 以请求体传入多个类型编码批量查询目标租户的启用字典。
+	QueryTenantDictionaries(context.Context, *v1.QueryTenantDictionariesReq) (*v1.QueryTenantDictionariesRes, error)
 }

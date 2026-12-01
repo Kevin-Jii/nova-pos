@@ -22,6 +22,10 @@ export function Configure(arg1:string):Promise<void>;
 
 export function CreateAdminDepartment(arg1:main.CreateAdminDepartmentInput):Promise<main.AdminDepartmentDTO>;
 
+export function CreateAdminDictionaryItem(arg1:string,arg2:main.CreateAdminDictionaryItemInput):Promise<main.AdminDictionaryItemDTO>;
+
+export function CreateAdminDictionaryType(arg1:main.CreateAdminDictionaryTypeInput):Promise<main.AdminDictionaryTypeDTO>;
+
 export function CreateAdminRole(arg1:main.CreateAdminRoleInput):Promise<main.AdminRoleDetailDTO>;
 
 export function CreateAdminUser(arg1:main.CreateAdminUserInput):Promise<main.AdminUserDTO>;
@@ -62,11 +66,19 @@ export function CreateShiftCashMovement(arg1:string,arg2:main.CreateShiftCashMov
 
 export function DeleteAdminDepartment(arg1:string):Promise<void>;
 
+export function DeleteAdminDictionaryItem(arg1:string):Promise<void>;
+
+export function DeleteAdminDictionaryType(arg1:string):Promise<void>;
+
 export function DeleteCatalogProduct(arg1:string):Promise<main.CatalogProductDTO>;
 
 export function DeletePlatformMenu(arg1:string):Promise<void>;
 
 export function GetAdminDepartment(arg1:string):Promise<main.AdminDepartmentDTO>;
+
+export function GetAdminDictionaryItem(arg1:string):Promise<main.AdminDictionaryItemDTO>;
+
+export function GetAdminDictionaryType(arg1:string):Promise<main.AdminDictionaryTypeDTO>;
 
 export function GetAdminPermissionTree():Promise<main.AdminPermissionTreeDTO>;
 
@@ -77,6 +89,8 @@ export function GetAdminUser(arg1:string):Promise<main.AdminUserDTO>;
 export function GetCatalogComboDetail(arg1:string):Promise<main.CatalogComboDTO>;
 
 export function GetCatalogProductDetail(arg1:string):Promise<main.CatalogProductDetailDTO>;
+
+export function GetDictionary(arg1:string):Promise<main.DictionaryLookupDTO>;
 
 export function GetDraftMenu():Promise<main.DraftMenuDTO>;
 
@@ -101,6 +115,10 @@ export function GetStoreSettings():Promise<main.StoreSettingsDTO>;
 export function HandoverShift(arg1:string,arg2:main.HandoverShiftInput):Promise<main.HandoverShiftResultDTO>;
 
 export function ListAdminDepartments():Promise<main.AdminDepartmentListDTO>;
+
+export function ListAdminDictionaryItems(arg1:string,arg2:main.ListAdminDictionaryItemsInput):Promise<main.AdminDictionaryItemPageDTO>;
+
+export function ListAdminDictionaryTypes(arg1:main.ListAdminDictionaryTypesInput):Promise<main.AdminDictionaryTypePageDTO>;
 
 export function ListAdminRoleMemberCandidates(arg1:string,arg2:any):Promise<main.AdminRoleMemberPageDTO>;
 
@@ -164,6 +182,8 @@ export function PublishMenu():Promise<main.MenuPublicationDTO>;
 
 export function PutStoreSKUOverride(arg1:string,arg2:main.StoreSKUOverrideInput):Promise<main.StoreSKUOverrideDTO>;
 
+export function QueryDictionaries(arg1:Array<string>):Promise<main.DictionaryLookupMapDTO>;
+
 export function RemoveAdminRoleMember(arg1:string,arg2:string):Promise<main.AdminRoleDetailDTO>;
 
 export function ReplaceAdminRolePermissions(arg1:string,arg2:Array<string>,arg3:Array<string>):Promise<main.AdminRoleDetailDTO>;
@@ -185,6 +205,10 @@ export function SelectStore(arg1:string):Promise<main.SessionDTO>;
 export function SelectTenant(arg1:string):Promise<main.SessionDTO>;
 
 export function SetAdminDepartmentStatus(arg1:string,arg2:number):Promise<main.AdminDepartmentDTO>;
+
+export function SetAdminDictionaryItemStatus(arg1:string,arg2:number):Promise<main.AdminDictionaryItemDTO>;
+
+export function SetAdminDictionaryTypeStatus(arg1:string,arg2:number):Promise<main.AdminDictionaryTypeDTO>;
 
 export function SetAdminRoleStatus(arg1:string,arg2:number):Promise<main.AdminRoleDetailDTO>;
 
@@ -221,6 +245,10 @@ export function SetStoreStatus(arg1:number):Promise<main.StoreSettingsDTO>;
 export function SubmitTableOrder(arg1:main.TableSaleInput):Promise<main.QuickSaleResultDTO>;
 
 export function UpdateAdminDepartment(arg1:string,arg2:main.UpdateAdminDepartmentInput):Promise<main.AdminDepartmentDTO>;
+
+export function UpdateAdminDictionaryItem(arg1:string,arg2:main.UpdateAdminDictionaryItemInput):Promise<main.AdminDictionaryItemDTO>;
+
+export function UpdateAdminDictionaryType(arg1:string,arg2:main.UpdateAdminDictionaryTypeInput):Promise<main.AdminDictionaryTypeDTO>;
 
 export function UpdateAdminRole(arg1:string,arg2:main.UpdateAdminRoleInput):Promise<main.AdminRoleDetailDTO>;
 
