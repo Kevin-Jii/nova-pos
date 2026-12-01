@@ -13,10 +13,10 @@ api-migrate-up:
 	$(MAKE) -C apps/api-server migrate-up
 
 desktop-dev:
-	cd apps/cashier-desktop && wails dev
+	cd apps/cashier-desktop && wails3 dev
 
 desktop-build:
-	cd apps/cashier-desktop && wails build
+	cd apps/cashier-desktop && wails3 build
 
 frontend-install:
 	cd apps/cashier-desktop/frontend && pnpm install --frozen-lockfile
@@ -25,4 +25,4 @@ frontend-build:
 	cd apps/cashier-desktop/frontend && pnpm build
 
 verify: api-verify frontend-build
-	cd apps/cashier-desktop && go test ./... && go vet ./... && go build ./...
+	cd apps/cashier-desktop && go test . && go vet . && go build .

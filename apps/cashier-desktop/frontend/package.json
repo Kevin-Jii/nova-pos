@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:dev": "vue-tsc --noEmit && vite build --minify false --mode development"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
@@ -23,7 +24,8 @@
     "tailwind-merge": "^3.7.0",
     "tailwindcss-animate": "^1.0.7",
     "vue": "^3.5.44",
-    "vue-router": "^4.5.1"
+    "vue-router": "^4.5.1",
+    "@wailsio/runtime": "3.1.0"
   },
   "devDependencies": {
     "@babel/types": "^7.18.10",

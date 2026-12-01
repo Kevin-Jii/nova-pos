@@ -1,19 +1,31 @@
-# README
+# Nova POS 收银台
 
-## About
+Wails v3 + Vue 3 收银台桌面应用。项目配置在 `build/config.yml` 和根目录 `Taskfile.yml`。
 
-This is the official Wails Vue-TS template.
+## 实时开发
 
-You can configure the project by editing `wails.json`. More information about the project settings can be found
-here: https://wails.io/docs/reference/project-config
+在本目录运行：
 
-## Live Development
+```
+wails3 dev
+```
 
-To run in live development mode, run `wails dev` in the project directory. This will run a Vite development
-server that will provide very fast hot reload of your frontend changes. If you want to develop in a browser
-and have access to your Go methods, there is also a dev server that runs on http://localhost:34115. Connect
-to this in your browser, and you can call your Go code from devtools.
+这会启动 Vite 开发服务器（默认端口 9245），并对前端和 Go 代码提供热重载。
 
-## Building
+## 构建
 
-To build a redistributable, production mode package, use `wails build`.
+生产包构建：
+
+```
+wails3 build
+```
+
+构建产物在 `bin/`。如需打包安装包，使用 `wails3 package`。
+
+绑定生成：
+
+```
+wails3 generate bindings
+```
+
+生成结果在 `frontend/bindings/`。

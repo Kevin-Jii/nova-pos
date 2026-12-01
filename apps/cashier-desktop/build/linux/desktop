@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Nova POS 收银台
+Comment=Nova POS 收银台
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/cashier-desktop %u
+Terminal=false
+Type=Application
+Icon=cashier-desktop
+Categories=Utility;
+StartupWMClass=cashier-desktop
+
+ 

@@ -11,7 +11,8 @@ import { DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { AlertTriangle, Armchair, LoaderCircle, Plus, QrCode, RefreshCw } from '@lucide/vue'
 import QRCode from 'qrcode'
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { Events } from '@wailsio/runtime'
+import { TableQrSaveProgress } from '../../bindings/events'
 import { desktop } from '../api/desktop'
 import { usePermission } from '../composables/usePermission'
 import type { DiningAreaDTO, DiningTableDTO } from '../types/desktop'
@@ -173,7 +174,8 @@ async function download(table: DiningTableDTO) {
 
 onMounted(() => {
   void load()
-  stopQRProgress = EventsOn('table-qr-save-progress', (progress: { percent?: number; label?: string }) => {
+  stopQRProgress = Events.On(TableQrSaveProgress, (ev) => {
+    const progress = ev.data as { percent?: number; label?: string }
     if (!qrSave.value || typeof progress?.percent !== 'number') return
     qrSave.value = { ...qrSave.value, percent: progress.percent, label: progress.label || qrSave.value.label }
   })

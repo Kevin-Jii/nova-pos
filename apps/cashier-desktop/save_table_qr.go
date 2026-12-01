@@ -7,10 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const tableQRSaveProgressEvent = "table-qr-save-progress"
+
+// init 向 Wails 注册桌码保存进度事件及其数据类型，便于生成类型化前端绑定。
+func init() {
+	application.RegisterEvent[tableQRSaveProgress](tableQRSaveProgressEvent)
+}
 
 type tableQRSaveProgress struct {
 	Percent int    `json:"percent"`
@@ -32,16 +37,16 @@ func (a *App) SaveTableQR(filename, dataURL string) (string, error) {
 			directory = downloads
 		}
 	}
-	selected, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	selected, err := application.Get().Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
 		Title:                "保存桌码",
-		DefaultDirectory:     directory,
-		DefaultFilename:      name,
+		Directory:            directory,
+		Filename:             name,
 		CanCreateDirectories: true,
-		Filters: []runtime.FileFilter{{
+		Filters: []application.FileFilter{{
 			DisplayName: "PNG 图片 (*.png)",
 			Pattern:     "*.png",
 		}},
-	})
+	}).PromptForSingleSelection()
 	if err != nil {
 		return "", fmt.Errorf("打开保存窗口失败：%w", err)
 	}
@@ -91,7 +96,9 @@ func (a *App) emitQRProgress(percent int, label string) {
 	if percent > 100 {
 		percent = 100
 	}
-	runtime.EventsEmit(a.ctx, tableQRSaveProgressEvent, tableQRSaveProgress{Percent: percent, Label: label})
+	if app := application.Get(); app != nil {
+		app.Event.Emit(tableQRSaveProgressEvent, tableQRSaveProgress{Percent: percent, Label: label})
+	}
 }
 
 // sanitizeQRFilename 清理桌码文件名中的非法字符，并确保以 .png 结尾。

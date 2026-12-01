@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // App 收银台桌面应用，保存运行上下文和云端客户端。
@@ -15,9 +17,10 @@ func NewApp() *App {
 	return &App{cloud: NewCloudClient()}
 }
 
-// startup 保存应用启动上下文，以便后续调用 Wails 运行时方法。
-func (a *App) startup(ctx context.Context) {
+// ServiceStartup 保存应用生命周期上下文，供后续云端请求在应用退出时取消。
+func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
 	a.ctx = ctx
+	return nil
 }
 
 // Configure 通过云端客户端设置云端 API 的基础地址。

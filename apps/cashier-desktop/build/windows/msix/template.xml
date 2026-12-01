@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MsixPackagingToolTemplate
+    xmlns="http://schemas.microsoft.com/msix/packaging/msixpackagingtool/template/2022">
+    <Settings
+        AllowTelemetry="false"
+        ApplyACLsToPackageFiles="true"
+        GenerateCommandLineFile="true"
+        AllowPromptForPassword="false">
+    </Settings>
+    <Installer
+        Path="cashier-desktop"
+        Arguments=""
+        InstallLocation="C:\Program Files\Sigma\Nova POS 收银台">
+    </Installer>
+    <PackageInformation
+        PackageName="Nova POS 收银台"
+        PackageDisplayName="Nova POS 收银台"
+        PublisherName="CN=Sigma"
+        PublisherDisplayName="Sigma"
+        Version="0.1.0.0"
+        PackageDescription="Nova POS 收银台">
+        <Capabilities>
+            <Capability Name="runFullTrust" />
+            
+        </Capabilities>
+        <Applications>
+            <Application
+                Id="com.wails.cashier-desktop"
+                Description="Nova POS 收银台"
+                DisplayName="Nova POS 收银台"
+                ExecutableName="cashier-desktop"
+                EntryPoint="Windows.FullTrustApplication">
+                
+            </Application>
+        </Applications>
+        <Resources>
+            <Resource Language="en-us" />
+        </Resources>
+        <Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+        </Dependencies>
+        <Properties>
+            <Framework>false</Framework>
+            <DisplayName>Nova POS 收银台</DisplayName>
+            <PublisherDisplayName>Sigma</PublisherDisplayName>
+            <Description>Nova POS 收银台</Description>
+            <Logo>Assets\AppIcon.png</Logo>
+        </Properties>
+    </PackageInformation>
+    <SaveLocation PackagePath="cashier-desktop.msix" />
+    <PackageIntegrity>
+        <CertificatePath></CertificatePath>
+    </PackageIntegrity>
+</MsixPackagingToolTemplate>

@@ -8,7 +8,7 @@
 - GoFrame CLI (`gf`)
 - Node.js 20+
 - pnpm
-- Wails 2
+- Wails 3（收银桌面端，CLI 为 `wails3`，需要 Go 1.26+）
 
 ## 运行
 
@@ -19,7 +19,7 @@ cp .env.example .env
 gf run main.go
 
 # 桌面端开发模式
-cd apps/cashier-desktop && wails dev
+cd apps/cashier-desktop && wails3 dev
 
 # 只运行前端
 cd apps/cashier-desktop/frontend && pnpm dev

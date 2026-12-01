@@ -5,7 +5,7 @@ import Components from 'unplugin-vue-components/vite'
 import path from 'node:path'
 
 // Vite 3 cannot resolve @fontsource/inter v5 package "exports" for "*.css" subpaths
-// (e.g. "@fontsource/inter/400.css"), which makes `wails dev` / `pnpm run build` fail.
+// (e.g. "@fontsource/inter/400.css"), which makes `wails3 dev` / `pnpm run build` fail.
 const interRoot = path.resolve(__dirname, 'node_modules/@fontsource/inter')
 const interCss = Object.fromEntries(
   [400, 500, 600, 700].map((weight) => [
@@ -15,6 +15,11 @@ const interCss = Object.fromEntries(
 )
 
 export default defineConfig({
+  server: {
+    host: "127.0.0.1",
+    port: Number(process.env.WAILS_VITE_PORT) || 9245,
+    strictPort: true,
+  },
   plugins: [
     vue(),
     AutoImport({

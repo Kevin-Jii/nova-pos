@@ -23,6 +23,9 @@ importers:
       '@vueuse/core':
         specifier: ^15.1.0
         version: 15.1.0(vue@3.5.44(typescript@4.9.5))
+      '@wailsio/runtime':
+        specifier: 3.1.0
+        version: 3.1.0
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -315,6 +318,9 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       vue: ^3.5.0
+
+  '@wailsio/runtime@3.1.0':
+    resolution: {integrity: sha512-noEAedvRyO8TLCrqhGwzrp+mbMxAIDa2rYmdJQOzvJV9MxgaZeXAJGNBiMiKMTSSy4ESOtQi4VH/5heSzi6ZmA==}
 
   acorn@8.19.0:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
@@ -1401,6 +1407,8 @@ snapshots:
   '@vueuse/shared@15.1.0(vue@3.5.44(typescript@4.9.5))':
     dependencies:
       vue: 3.5.44(typescript@4.9.5)
+
+  '@wailsio/runtime@3.1.0': {}
 
   acorn@8.19.0: {}
 

@@ -14,6 +14,8 @@ import type {
   StoreSKUOverrideDTO, StoreSKUOverrideInput, DraftMenuDTO, MenuPublicationDTO, MenuPublicationPageDTO,
 } from '../types/desktop'
 
+import * as appBindings from '../../bindings/cashier-desktop/app'
+
 interface DesktopApp {
   Configure(baseURL: string): Promise<void>
   Login(input: { username: string; password: string; deviceId?: string }): Promise<SessionDTO>
@@ -162,12 +164,9 @@ interface DesktopApp {
 
 
 
-declare global { interface Window { go?: { main?: { App?: DesktopApp } } } }
-/** 创建并返回 Wails 桌面应用的前端调用封装。 */
+/** 返回 Wails v3 生成的收银台绑定，供页面调用 Go 方法。 */
 function app(): DesktopApp {
-  const binding = window.go?.main?.App
-  if (!binding) throw new Error('Wails 桌面桥接尚未就绪，请在 Nova POS 桌面应用中运行。')
-  return binding
+  return appBindings as unknown as DesktopApp
 }
 export const desktop = {
   configure: (baseURL: string) => app().Configure(baseURL), login: (input: { username: string; password: string; deviceId?: string }) => app().Login(input),
