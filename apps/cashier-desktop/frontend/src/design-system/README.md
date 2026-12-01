@@ -8,25 +8,22 @@
 
 - 共享令牌：`tokens/`（品牌色阶、字体栈与字号、间距、圆角）
 - 主题：`themes/`，每个主题一份独立配置（`light.ts`、`dark.ts`）。默认浅色；切换用 `applyTheme('dark')`，或根节点 `data-theme="dark"` / `theme-dark`。暗色令牌已就绪，当前产品界面未提供主题开关。
-- 组件：`components/`，从 `@/design-system/components` 引入
+- 组件：`components/`，从 `@/design-system/components` 引入。这些 `Ds*` 是对 `src/components/ui/` 里 shadcn-vue 组件的薄封装。
 - Tailwind 字号 `text-xs` … `text-2xl` 已映射到 `tokens/typography.css`。页面标题使用 `text-xl`（20px）。圆角使用 `rounded-ds-*`。
 
 暗色主题仍使用品牌蓝 `#2563EB`，不会回到旧的薄荷绿体系。新增主题的步骤见 `themes/README.md`。
 
 ## 业务页组件约定
 
-业务页面使用 shadcn-vue（`src/components/ui/`）+ 本目录令牌 + `DsStatusTag`（启用/停用、班次、桌态等状态）。
+新的产品界面优先使用本目录的封装（`@/design-system/components`），也可以直接使用 shadcn-vue + 本目录令牌。不要再新增第三套原生 HTML 控件。已经直接引入 shadcn-vue 的业务页可以继续使用，不必立刻改成 `Ds*`。
 
-以下组件已冻结，不要在新的业务页引入：
-
-- `DsButton`、`DsInput`、`DsDialog`、`DsDataTable`（仅设计系统内部或遗留引用）
-- `src/components/StatCard.vue`（不要把它当作经营指标卡默认语言）
-
-归属类标签（角色名、门店名、规格值、区域）使用 shadcn `Badge`，不要用 `Badge` 表示启用/停用状态。
+- 启用/停用、班次、桌态等状态使用 `DsStatusTag`（不要用 shadcn `Badge` 的默认样式表示这些状态）
+- 归属类标签（角色名、门店名、规格值、区域）使用 shadcn `Badge`
+- `src/components/StatCard.vue` 不要把它当作经营指标卡默认语言
 
 ## shadcn-vue
 
-本项目使用官方 Tailwind v3 套件 `shadcn-vue@radix`（https://radix.shadcn-vue.com / https://v3.shadcn-vue.com）。组件在 `src/components/ui/<name>/`，与本目录的 `Ds*` 组件并存。
+本项目使用官方 Tailwind v3 套件 `shadcn-vue@radix`（https://radix.shadcn-vue.com / https://v3.shadcn-vue.com）。组件在 `src/components/ui/<name>/`，设计系统的 `Ds*` 在其之上做薄封装。
 
 新增组件：
 

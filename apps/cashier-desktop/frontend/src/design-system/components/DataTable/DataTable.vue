@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import { Inbox } from '@lucide/vue'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
 export type DsTableAlign = 'left' | 'center' | 'right'
@@ -43,54 +52,59 @@ function cellText(row: Record<string, unknown>, key: string) {
 
 <template>
   <div class="overflow-hidden bg-surface border border-border rounded-ds-lg shadow-card font-sans">
-    <div class="overflow-x-auto">
-      <table class="w-full border-collapse text-body">
-        <thead>
-          <tr class="bg-surface-secondary border-b border-border">
-            <th
-              v-for="column in columns"
-              :key="column.key"
-              :style="column.width ? { width: column.width } : undefined"
-              :class="cn('px-4 py-2.5 text-xs font-semibold text-fg-muted tracking-wide whitespace-nowrap', alignClass(column.align), column.class)"
-              scope="col"
-            >
-              {{ column.label }}
-            </th>
-          </tr>
-        </thead>
-        <tbody v-if="rows.length">
-          <tr
-            v-for="(row, index) in rows"
-            :key="(row.id as string | number | undefined) ?? index"
-            class="border-b border-border last:border-b-0 hover:bg-surface-secondary"
+    <Table class="border-collapse text-body">
+      <TableHeader class="bg-surface-secondary">
+        <TableRow class="border-border hover:bg-transparent">
+          <TableHead
+            v-for="column in columns"
+            :key="column.key"
+            :style="column.width ? { width: column.width } : undefined"
+            :class="cn(
+              'h-auto px-4 py-2.5 text-xs font-semibold tracking-wide whitespace-nowrap text-fg-muted',
+              alignClass(column.align),
+              column.class,
+            )"
           >
-            <td
-              v-for="column in columns"
-              :key="column.key"
-              :class="cn('px-4 py-3 text-fg align-middle', alignClass(column.align), column.class)"
+            {{ column.label }}
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody v-if="rows.length">
+        <TableRow
+          v-for="(row, index) in rows"
+          :key="(row.id as string | number | undefined) ?? index"
+          class="border-border hover:bg-surface-secondary"
+        >
+          <TableCell
+            v-for="column in columns"
+            :key="column.key"
+            :class="cn('px-4 py-3 text-fg align-middle', alignClass(column.align), column.class)"
+          >
+            <slot
+              :name="`cell-${column.key}`"
+              :row="row"
+              :column="column"
+              :value="row[column.key]"
             >
-              <slot
-                :name="`cell-${column.key}`"
-                :row="row"
-                :column="column"
-                :value="row[column.key]"
-              >
-                {{ cellText(row, column.key) }}
-              </slot>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div
-      v-if="!rows.length"
-      class="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center"
-    >
-      <slot name="empty">
-        <Inbox :size="28" class="text-fg-placeholder" />
-        <p class="text-body font-medium text-fg">{{ emptyTitle }}</p>
-        <p class="text-sm text-fg-muted">{{ emptyDescription }}</p>
-      </slot>
-    </div>
+              {{ cellText(row, column.key) }}
+            </slot>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+      <TableBody v-else>
+        <TableEmpty
+          :colspan="columns.length"
+          class="px-6 py-6 text-center hover:bg-transparent"
+        >
+          <slot name="empty">
+            <div class="flex flex-col items-center justify-center gap-2">
+              <Inbox :size="28" class="text-fg-placeholder" />
+              <p class="text-body font-medium text-fg">{{ emptyTitle }}</p>
+              <p class="text-sm text-fg-muted">{{ emptyDescription }}</p>
+            </div>
+          </slot>
+        </TableEmpty>
+      </TableBody>
+    </Table>
   </div>
 </template>

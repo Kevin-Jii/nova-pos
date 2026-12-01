@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { X } from '@lucide/vue'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import DsButton from '../Button/Button.vue'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     modelValue: boolean
     title?: string
@@ -29,69 +34,49 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const titleId = computed(() => 'ds-dialog-title')
-
-/** 关闭对话框。 */
-function close() {
-  emit('update:modelValue', false)
-  emit('cancel')
+/** 同步对话框开关，关闭时同时发出取消事件。 */
+function onOpenChange(open: boolean) {
+  emit('update:modelValue', open)
+  if (!open) emit('cancel')
 }
 
-/** 确认对话框并关闭。 */
+/** 确认对话框，由外部决定是否关闭。 */
 function confirm() {
   emit('confirm')
 }
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="modelValue"
-      class="fixed inset-0 z-50 flex items-center justify-center p-6 font-sans"
+  <Dialog :open="modelValue" @update:open="onOpenChange">
+    <DialogContent
+      :aria-describedby="undefined"
+      :class="cn(
+        'max-w-md gap-0 border-border bg-surface p-0 font-sans text-fg shadow-dropdown',
+        '!rounded-ds-xl sm:!rounded-ds-xl',
+      )"
     >
-      <div
-        class="absolute inset-0 bg-overlay"
-        aria-hidden="true"
-        @click="close"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        :aria-labelledby="title ? titleId : undefined"
-        :class="cn('relative z-10 w-full max-w-md bg-surface rounded-ds-xl shadow-dropdown border border-border')"
+      <DialogHeader
+        v-if="title || $slots.title"
+        class="space-y-0 px-6 pb-3 pr-12 pt-5 text-left"
       >
-        <div class="flex items-start justify-between gap-4 px-6 pt-5 pb-3">
-          <h2
-            v-if="title || $slots.title"
-            :id="titleId"
-            class="m-0 text-lg font-semibold text-fg tracking-tight"
-          >
-            <slot name="title">{{ title }}</slot>
-          </h2>
-          <button
-            type="button"
-            class="inline-flex items-center justify-center w-8 h-8 -mr-1 text-fg-muted bg-transparent border-0 rounded-ds-sm hover:bg-surface-secondary hover:text-fg"
-            aria-label="关闭"
-            @click="close"
-          >
-            <X :size="16" />
-          </button>
-        </div>
-        <div class="px-6 py-2 text-body text-fg-secondary">
-          <slot />
-        </div>
-        <div
-          v-if="!hideFooter"
-          class="flex items-center justify-end gap-2 px-6 pt-4 pb-5"
-        >
-          <slot name="footer">
-            <DsButton variant="ghost" @click="close">{{ cancelText }}</DsButton>
-            <DsButton :variant="confirmVariant" :disabled="confirmDisabled" @click="confirm">
-              {{ confirmText }}
-            </DsButton>
-          </slot>
-        </div>
+        <DialogTitle class="text-lg font-semibold tracking-tight text-fg">
+          <slot name="title">{{ title }}</slot>
+        </DialogTitle>
+      </DialogHeader>
+      <div class="px-6 py-2 text-body text-fg-secondary">
+        <slot />
       </div>
-    </div>
-  </Teleport>
+      <DialogFooter
+        v-if="!hideFooter"
+        class="flex-row justify-end gap-2 px-6 pb-5 pt-4 sm:justify-end"
+      >
+        <slot name="footer">
+          <DsButton variant="ghost" @click="onOpenChange(false)">{{ cancelText }}</DsButton>
+          <DsButton :variant="confirmVariant" :disabled="confirmDisabled" @click="confirm">
+            {{ confirmText }}
+          </DsButton>
+        </slot>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

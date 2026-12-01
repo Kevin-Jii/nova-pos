@@ -1,3 +1,3 @@
-/** DsInput 已冻结，业务页请使用对应的 shadcn-vue 组件。 */
+/** DsInput 是对 shadcn-vue Input / Label 的薄封装。 */
 export { default as DsInput } from './Input.vue'
 export { default } from './Input.vue'

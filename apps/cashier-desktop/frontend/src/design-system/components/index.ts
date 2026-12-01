@@ -1,6 +1,6 @@
 /**
- * 业务页请使用 shadcn-vue（@/components/ui）+ 设计令牌 + DsStatusTag。
- * DsButton、DsInput、DsDataTable、DsDialog 已冻结，不要在新的业务页引入。
+ * 设计系统组件是对 shadcn-vue 的薄封装，从 `@/design-system/components` 引入。
+ * 也可以直接使用 `@/components/ui` 与设计令牌；不要再写一套原生 HTML 控件。
  */
 export { DsButton } from './Button'
 export { DsInput } from './Input'

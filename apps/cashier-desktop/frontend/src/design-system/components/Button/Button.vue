@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { ButtonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const props = withDefaults(
@@ -19,30 +21,31 @@ const props = withDefaults(
   },
 )
 
-const classes = computed(() =>
-  cn(
-    'inline-flex items-center justify-center gap-2 font-semibold font-sans select-none',
-    'transition-colors duration-150 ease-out',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-    'disabled:pointer-events-none disabled:opacity-40',
-    props.block && 'w-full',
-    props.size === 'emphasis'
-      ? 'h-12 px-6 text-base rounded-ds-lg shadow-card'
-      : 'h-10 px-4 text-sm rounded-ds-md',
-    props.variant === 'primary' &&
-      'bg-primary text-white hover:bg-primary-hover active:bg-primary-active',
-    props.variant === 'secondary' &&
-      'bg-surface text-fg border border-border-strong hover:bg-surface-secondary active:bg-surface-secondary',
-    props.variant === 'ghost' &&
-      'bg-transparent text-fg-secondary hover:bg-surface-secondary hover:text-fg active:bg-surface-secondary',
-    props.variant === 'danger' &&
-      'bg-danger text-white hover:bg-[#B91C1C] active:bg-[#991B1B]',
-  ),
-)
+/** 把设计系统按钮变体映射到 shadcn-vue Button 的变体。 */
+function mapVariant(variant: 'primary' | 'secondary' | 'ghost' | 'danger'): NonNullable<ButtonVariants['variant']> {
+  if (variant === 'danger') return 'destructive'
+  if (variant === 'secondary') return 'outline'
+  if (variant === 'ghost') return 'ghost'
+  return 'default'
+}
+
+/** 把设计系统按钮尺寸映射到 shadcn-vue Button 的尺寸。 */
+function mapSize(size: 'default' | 'emphasis'): NonNullable<ButtonVariants['size']> {
+  return size === 'emphasis' ? 'lg' : 'default'
+}
+
+const mappedVariant = computed(() => mapVariant(props.variant))
+const mappedSize = computed(() => mapSize(props.size))
 </script>
 
 <template>
-  <button :type="type" :disabled="disabled" :class="classes">
+  <Button
+    :type="type"
+    :disabled="disabled"
+    :variant="mappedVariant"
+    :size="mappedSize"
+    :class="cn(block && 'w-full')"
+  >
     <slot />
-  </button>
+  </Button>
 </template>

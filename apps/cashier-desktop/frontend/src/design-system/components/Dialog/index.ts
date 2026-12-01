@@ -1,3 +1,3 @@
-/** DsDialog 已冻结，业务页请使用对应的 shadcn-vue 组件。 */
+/** DsDialog 是对 shadcn-vue Dialog 的薄封装。 */
 export { default as DsDialog } from './Dialog.vue'
 export { default } from './Dialog.vue'

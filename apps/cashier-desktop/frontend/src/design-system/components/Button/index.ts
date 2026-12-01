@@ -1,3 +1,3 @@
-/** DsButton 已冻结，业务页请使用对应的 shadcn-vue 组件。 */
+/** DsButton 是对 shadcn-vue Button 的薄封装。 */
 export { default as DsButton } from './Button.vue'
 export { default } from './Button.vue'
