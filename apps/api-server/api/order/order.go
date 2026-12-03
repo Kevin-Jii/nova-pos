@@ -9,6 +9,8 @@ import (
 type IOrderV1 interface {
 	// GetOrder 查询指定订单的详情。
 	GetOrder(context.Context, *v1.GetOrderReq) (*v1.GetOrderRes, error)
+	// ListOrders 分页查询当前门店的历史订单。
+	ListOrders(context.Context, *v1.ListOrdersReq) (*v1.ListOrdersRes, error)
 	// CreateOrder 按幂等键创建订单。
 	CreateOrder(context.Context, *v1.CreateOrderReq) (*v1.CreateOrderRes, error)
 	// ListHeldOrders 查询当前门店的草稿挂单。

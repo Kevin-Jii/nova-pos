@@ -2,12 +2,51 @@ package order
 
 import (
 	"context"
+	"strings"
 
 	"api-server/api/order/v1"
 	"api-server/internal/consts"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
 )
+
+// ListOrders 校验已选门店后分页查询历史订单。
+func (c *ControllerV1) ListOrders(ctx context.Context, req *v1.ListOrdersReq) (*v1.ListOrdersRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	held, err := optionalHeld(req.Held)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.ListOrders(ctx, actor, req.StoreID, orderService.ListOrdersInput{
+		OrderNo: req.OrderNo, CreatedFrom: req.CreatedFrom, CreatedTo: req.CreatedTo, BusinessDay: req.BusinessDay,
+		Status: req.Status, Payment: req.Payment, CashierID: req.CashierID, TableID: req.TableID, Source: req.Source,
+		Incomplete: req.Incomplete, Held: held, Page: req.Page, PageSize: req.PageSize,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.ListOrdersRes(result)
+	return &response, nil
+}
+
+// optionalHeld 把挂单查询参数解析成可选布尔值。空值表示不按挂单筛选。
+func optionalHeld(value string) (*bool, error) {
+	switch strings.TrimSpace(value) {
+	case "":
+		return nil, nil
+	case "true", "1":
+		held := true
+		return &held, nil
+	case "false", "0":
+		held := false
+		return &held, nil
+	default:
+		return nil, fail(consts.CodeInvalidRequest, "挂单筛选无效")
+	}
+}
 
 // GetOrder 校验已选门店后查询订单详情。
 func (c *ControllerV1) GetOrder(ctx context.Context, req *v1.GetOrderReq) (*v1.GetOrderRes, error) {

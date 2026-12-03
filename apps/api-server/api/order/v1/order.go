@@ -48,6 +48,26 @@ type GetOrderReq struct {
 
 type GetOrderRes model.OrderDetail
 
+type ListOrdersReq struct {
+	g.Meta      `path:"/api/v1/stores/{storeId}/orders" tags:"订单管理" method:"get" summary:"分页查询历史订单" security:"Bearer"`
+	StoreID     string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderNo     string `json:"orderNo" in:"query" v:"length:0,64"`
+	CreatedFrom string `json:"createdFrom" in:"query" v:"length:0,40"`
+	CreatedTo   string `json:"createdTo" in:"query" v:"length:0,40"`
+	BusinessDay string `json:"businessDay" in:"query" v:"length:0,10"`
+	Status      string `json:"status" in:"query" v:"length:0,16"`
+	Payment     string `json:"payment" in:"query" v:"length:0,16"`
+	CashierID   string `json:"cashierId" in:"query" v:"length:0,26"`
+	TableID     string `json:"tableId" in:"query" v:"length:0,26"`
+	Source      string `json:"source" in:"query" v:"length:0,32"`
+	Incomplete  bool   `json:"incomplete" in:"query"`
+	Held        string `json:"held" in:"query" v:"in:,true,false,1,0"`
+	Page        int    `json:"page" in:"query" d:"1" v:"min:1"`
+	PageSize    int    `json:"pageSize" in:"query" d:"20" v:"between:1,100"`
+}
+
+type ListOrdersRes model.OrderPage
+
 type ListHeldOrdersReq struct {
 	g.Meta  `path:"/api/v1/stores/{storeId}/orders/held" tags:"订单管理" method:"get" summary:"查询当前挂单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`

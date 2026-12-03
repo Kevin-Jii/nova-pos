@@ -166,15 +166,10 @@ func decodeOrderSnapshot(raw string, dest any) error {
 	return json.Unmarshal([]byte(raw), dest)
 }
 
-// GetOrder 查询订单头信息及明细行。
+// GetOrder 查询订单头、仍需结账的明细，以及支付、退款、退菜和事件。订单不存在时返回空。
 func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, orderID string) (*model.OrderDetail, error) {
-	var header struct {
-		ID          string `orm:"id"`
-		OrderNo     string `orm:"order_no"`
-		Status      string `orm:"status"`
-		TotalAmount int64  `orm:"total_amount"`
-	}
-	err := dao.Orders.Ctx(ctx).Where(do.Orders{TenantId: tenantID, StoreId: storeID, Id: orderID}).Scan(&header)
+	var header historyOrderHeader
+	err := g.DB().GetScan(ctx, &header, historyOrderSelectSQL, tenantID, storeID, orderID)
 	if errors.Is(err, sql.ErrNoRows) || header.ID == "" {
 		return nil, nil
 	}
@@ -195,7 +190,23 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 	if err != nil {
 		return nil, err
 	}
-	return &model.OrderDetail{ID: header.ID, OrderNo: header.OrderNo, Status: header.Status, TotalAmount: header.TotalAmount, Items: items}, nil
+	detail := header.toDetail(items)
+	if detail.Payment.Payments, err = loadOrderPayments(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	if detail.Refund.Refunds, detail.Refund.CompletedAmount, detail.Refund.ReservedAmount, err = loadOrderRefunds(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	detail.Payment.PaidAmount = succeededPaymentAmount(detail.Payment.Payments)
+	detail.Payment.RefundedAmount = detail.Refund.CompletedAmount
+	detail.Refund.RefundableAmount = refundableAmount(detail.Payment.PaidAmount, detail.Refund.ReservedAmount)
+	if detail.Events, err = loadOrderEvents(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	if detail.Returns, err = loadOrderReturns(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	return &detail, nil
 }
 
 // LoadDiningSession 按租户和门店读取就餐会话。记录不存在时返回空。

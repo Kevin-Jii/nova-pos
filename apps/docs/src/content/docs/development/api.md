@@ -82,6 +82,24 @@ GoFrame 服务还挂载了 MCP 端点，用于健康检查等工具调用，说�
 
 订单状态调用 `PATCH /api/v1/stores/{storeId}/orders/{orderId}/status`。草稿可以确认或取消；已确认可以进入制作或取消；制作中可以出餐；已出餐可以完成。挂起的草稿必须先取回。确认、制作和出餐需要 `order.confirm`，完成需要 `order.complete`，取消需要 `order.cancel`。
 
+## 历史订单
+
+历史订单只增加查询，不改变创建、挂单、状态、加菜、退菜、收款和退款写入。租户和门店来自已登录身份。金额在接口上仍使用分。
+
+| 接口 | 作用 | 权限 |
+| --- | --- | --- |
+| `GET /api/v1/stores/{storeId}/orders` | 分页查询历史订单 | `order.read` |
+| `GET /api/v1/stores/{storeId}/orders/{orderId}` | 订单详情、支付与退款汇总、退菜记录和事件时间线 | `order.read` |
+| `GET /api/v1/stores/{storeId}/orders/held` | 当前仍挂起的草稿，供收银台取单 | `order.read` |
+
+列表默认第 1 页、每页 20 条，最多 100 条，按创建时间倒序。可以按订单号前缀、下单时间、营业日、订单状态、支付状态、收银员、桌台和来源筛选。`incomplete=true` 只返回草稿、已确认、制作中和已出餐。`held=true` 只返回挂单；取单列表仍用上面的挂单接口，不另做一套。
+
+营业日按门店时区和营业日切换时间计算，切换点属于新的一天。例如切换时间是 04:00，凌晨 03:59 的订单算前一个营业日。时间和营业日同时传入时取交集。
+
+支付状态由服务端推导：没有已完成退款时，未收款是 `unpaid`，已收但未付清是 `partial`，收齐是 `paid`；只要有已完成退款就是 `refunded`。收银员匹配开单人或成功收款的收银员。来源当前写入 `pos`，也可以筛选 `waiter`、`qr_order`、`delivery` 和 `open_api`。
+
+订单详情里的 `items` 仍是扣除退菜后需要结账的商品行。`returns` 是退菜记录，`payment` 和 `refund` 是收款与退款汇总，`events` 是追加的订单事件。退菜不是退款。发起现金退款时，逐笔可退金额仍以 `GET /orders/{orderId}/cash-refunds` 为准。
+
 ## 错误码
 
 云端通过统一 JSON 信封把业务码返回给前端。`code` 是稳定契约，不得把已停用的码复用到其他含义。HTTP 状态只表示传输层结果，前端应以业务码为准。

@@ -36,6 +36,24 @@ type fakeRepo struct {
 	returnCommands     []model.OrderReturnItemCommand
 	sessions           map[string]*model.DiningSession
 	heldOrders         []model.HeldOrder
+	listCalls          []listCall
+	listPage           model.OrderPage
+	calendar           *StoreCalendar
+	calendarMissing    bool
+	detail             *model.OrderDetail
+	getScopes          []scopeCall
+}
+
+type listCall struct {
+	TenantID string
+	StoreID  string
+	Query    ListOrdersQuery
+}
+
+type scopeCall struct {
+	TenantID string
+	StoreID  string
+	OrderID  string
 }
 
 // LoadPublication 测试仓储：返回预设的菜单发布快照。
@@ -73,9 +91,37 @@ func (f *fakeRepo) ListHeldOrders(context.Context, string, string) ([]model.Held
 	return f.heldOrders, nil
 }
 
-// GetOrder 测试仓储：返回固定的已确认订单详情。
-func (f *fakeRepo) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
+// GetOrder 测试仓储：返回固定的已确认订单详情，并记录租户和门店。
+func (f *fakeRepo) GetOrder(_ context.Context, tenantID, storeID, orderID string) (*model.OrderDetail, error) {
+	f.getScopes = append(f.getScopes, scopeCall{TenantID: tenantID, StoreID: storeID, OrderID: orderID})
+	if f.detail != nil {
+		copy := *f.detail
+		return &copy, nil
+	}
 	return &model.OrderDetail{ID: "order-1", OrderNo: "O1", Status: model.OrderStatusConfirmed, TotalAmount: 2800, Items: []model.OrderLine{{ID: "item-1", ProductName: "番茄牛腩", SKUName: "标准", Quantity: 1, Amount: 2800}}}, nil
+}
+
+// ListOrders 测试仓储：记录查询范围并返回预设分页。
+func (f *fakeRepo) ListOrders(_ context.Context, tenantID, storeID string, query ListOrdersQuery) (model.OrderPage, error) {
+	f.listCalls = append(f.listCalls, listCall{TenantID: tenantID, StoreID: storeID, Query: query})
+	page := f.listPage
+	if page.Items == nil {
+		page.Items = []model.OrderSummary{}
+	}
+	page.Page, page.PageSize = query.Page, query.PageSize
+	return page, nil
+}
+
+// LoadStoreCalendar 测试仓储：返回预设营业日，未预设时使用上海时区和 04:00 切换。
+func (f *fakeRepo) LoadStoreCalendar(context.Context, string, string) (*StoreCalendar, error) {
+	if f.calendarMissing {
+		return nil, nil
+	}
+	if f.calendar != nil {
+		copy := *f.calendar
+		return &copy, nil
+	}
+	return &StoreCalendar{Timezone: "Asia/Shanghai", Cutoff: "04:00:00"}, nil
 }
 
 // CreateOrder 测试仓储：记录创建命令并原样返回订单。

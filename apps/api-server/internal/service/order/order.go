@@ -79,8 +79,12 @@ type Repository interface {
 	LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error)
 	// LoadStorePricingRules 读取门店服务费、打包费和抹零规则。规则不存在时返回未找到。
 	LoadStorePricingRules(context.Context, string, string) (model.StorePricingRules, error)
-	// GetOrder 查询订单详情。
+	// GetOrder 查询订单详情，包含支付、退款和事件。订单不存在时返回空。
 	GetOrder(context.Context, string, string, string) (*model.OrderDetail, error)
+	// ListOrders 按租户和门店分页查询历史订单。过滤条件已由服务层校验。
+	ListOrders(context.Context, string, string, ListOrdersQuery) (model.OrderPage, error)
+	// LoadStoreCalendar 读取门店时区与营业日切换时间。门店不存在时返回空。
+	LoadStoreCalendar(context.Context, string, string) (*StoreCalendar, error)
 	// LoadDiningSession 按会话 ID 读取就餐会话。不存在时返回空，不视为错误。
 	LoadDiningSession(context.Context, string, string, string) (*model.DiningSession, error)
 	// ListHeldOrders 列出当前门店仍挂起的草稿订单，供收银台取单。
@@ -149,8 +153,8 @@ func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID st
 	if detail == nil {
 		return model.OrderDetail{}, fail(consts.CodeNotFound, "未找到订单")
 	}
-	if detail.Items == nil {
-		detail.Items = []model.OrderLine{}
+	if err = s.decorateOrderDetail(ctx, actor.TenantID, storeID, detail); err != nil {
+		return model.OrderDetail{}, err
 	}
 	return *detail, nil
 }
