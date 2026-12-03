@@ -78,6 +78,13 @@ export function CloseShift(shiftID: string, $in: $models.CloseShiftInput): $Canc
 }
 
 /**
+ * CompleteCashRefund 按幂等键在当前班次完成已批准的现金退款。
+ */
+export function CompleteCashRefund($in: $models.CompleteCashRefundInput): $CancellablePromise<$models.CashRefundCompletionDTO> {
+    return $Call.ByID(3517525447, $in);
+}
+
+/**
  * Configure 通过云端客户端设置云端 API 的基础地址。
  */
 export function Configure(baseURL: string): $CancellablePromise<void> {
@@ -241,6 +248,13 @@ export function CreateShiftCashMovement(shiftID: string, $in: $models.CreateShif
 /**
  * DeleteAdminDepartment 通过云端客户端删除部门。
  */
+/**
+ * DecideCashRefund 按幂等键批准或拒绝现金退款。
+ */
+export function DecideCashRefund($in: $models.DecideCashRefundInput): $CancellablePromise<$models.CashRefundResultDTO> {
+    return $Call.ByID(737241892, $in);
+}
+
 export function DeleteAdminDepartment(departmentID: string): $CancellablePromise<void> {
     return $Call.ByID(3015370251, departmentID);
 }
@@ -372,6 +386,13 @@ export function GetOrder(orderID: string): $CancellablePromise<$models.OrderDeta
 }
 
 /**
+ * GetOrderCashRefund 读取一张订单上已成功现金支付的可退余额。可退金额由服务端计算。
+ */
+export function GetOrderCashRefund(orderID: string): $CancellablePromise<$models.OrderCashRefundContextDTO> {
+    return $Call.ByID(964790316, orderID);
+}
+
+/**
  * GetPermissions 通过云端客户端查询当前用户权限。
  */
 export function GetPermissions(): $CancellablePromise<string[] | null> {
@@ -488,6 +509,13 @@ export function ListAdminUsers($in: $models.ListAdminUsersInput): $CancellablePr
  */
 export function ListCashDrawers(): $CancellablePromise<$models.CashDrawerDTO[] | null> {
     return $Call.ByID(3237412012);
+}
+
+/**
+ * ListCashRefunds 分页查询当前门店的现金退款，供审批、拒绝或完成。
+ */
+export function ListCashRefunds($in: $models.ListCashRefundsInput): $CancellablePromise<$models.CashRefundPageDTO> {
+    return $Call.ByID(402061125, $in);
 }
 
 /**
@@ -724,6 +752,13 @@ export function ReplaceAdminUserStores(userID: string, storeIDs: string[] | null
 /**
  * ResetAdminUserPassword 通过云端客户端重置用户密码。
  */
+/**
+ * RequestCashRefund 按幂等键从订单发起现金退款申请。请求只带本次金额。
+ */
+export function RequestCashRefund($in: $models.RequestCashRefundInput): $CancellablePromise<$models.CashRefundResultDTO> {
+    return $Call.ByID(1735223095, $in);
+}
+
 export function ResetAdminUserPassword(userID: string, password: string): $CancellablePromise<void> {
     return $Call.ByID(870202237, userID, password);
 }

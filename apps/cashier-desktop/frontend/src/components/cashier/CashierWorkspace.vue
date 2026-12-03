@@ -128,6 +128,9 @@ usePageTitle(orderingTitle)
         <DsButton variant="secondary" class="h-9 w-9 p-0" title="刷新收银数据" :disabled="cashier.loading" @click="shell.refresh">
           <RefreshCw :class="{ 'animate-spin motion-reduce:animate-none': cashier.loading }" :size="16" />
         </DsButton>
+        <DsButton v-if="cashier.canOpenCashRefund" variant="secondary" :disabled="cashier.loading" @click="cashier.openCashRefund()">
+          <CircleDollarSign :size="16" />现金退款
+        </DsButton>
         <DsButton v-if="shell.canHandover" variant="secondary" :disabled="cashier.loading" @click="shell.openHandover">
           <ArrowRightLeft :size="16" />交接班
         </DsButton>

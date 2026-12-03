@@ -111,21 +111,47 @@ type PreviewHeld = { id: string; orderNo: string; orderType: string; diningSessi
 const heldTickets: PreviewHeld[] = []
 const recalledTickets = new Map<string, PreviewHeld>()
 let heldSerial = 1
+let saleSerial = 1
+let refundSerial = 1
+type PreviewPayment = { id: string; orderId: string; amount: number }
+type PreviewRefund = { id: string; orderId: string; paymentTransactionId: string; refundNo: string; requestedAmount: number; reason: string; status: 'pending' | 'approved' | 'rejected' | 'completed'; rejectionReason?: string }
+const previewPayments: PreviewPayment[] = []
+const previewRefunds: PreviewRefund[] = []
+
+/** 记住预览里的一笔现金收款，供退款申请读取可退余额。 */
+function rememberPreviewPayment(orderId: string, amount: number) {
+  const existing = previewPayments.find((item) => item.orderId === orderId)
+  if (existing) return existing.id
+  const id = `pay-${orderId}`
+  previewPayments.push({ id, orderId, amount })
+  return id
+}
+
+/** 待审批、已批准和已完成占用可退余额，已拒绝不占用。 */
+function reservedOf(paymentId: string) {
+  return previewRefunds.filter((item) => item.paymentTransactionId === paymentId && item.status !== 'rejected').reduce((sum, item) => sum + item.requestedAmount, 0)
+}
 
 /** 在开发预览模式下安装楼面演示数据。 */
 export function installFloorPreview() {
-  const noShift = new URLSearchParams(location.search).has('noShift')
+  const params = new URLSearchParams(location.search)
+  const noShift = params.has('noShift')
+  const refundRole = params.get('refundRole') || 'both'
+  const refundApprovalRequired = !params.has('refundSkipApproval')
+  const permissions = ['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.read', 'order.create', 'order.modify', 'order.confirm', 'order.complete', 'order.cancel', 'order.return', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read']
+  if (refundRole !== 'approve') permissions.push('refund.cash.create')
+  if (refundRole !== 'create') permissions.push('refund.approve')
   const app = {
     LoadLoginPreferences: () => ok({ remember: false, baseURL: '', username: '', password: '' }),
     GetSession: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     GetMe: () => ok({ tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' }),
     ListStores: () => ok([{ storeId: 'store-1', code: 'S001', name: '示例门店' }]),
-    GetPermissions: () => ok(['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.read', 'order.create', 'order.modify', 'order.confirm', 'order.complete', 'order.cancel', 'order.return', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read']),
+    GetPermissions: () => ok(permissions),
     GetMyMenus: () => ok([{ id: 'pos', code: 'menu.pos', name: '收银台', route: 'pos', type: 'page', sortOrder: 0, visible: true }]),
     SelectStore: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     LoadCashierData: () => ok({
       me: { tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' },
-      permissions: ['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.read', 'order.create', 'order.modify', 'order.confirm', 'order.complete', 'order.cancel', 'order.return', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read'],
+      permissions,
       menu: { id: 'menu-1', storeId: 'store-1', version: 3, snapshotSha256: 'preview', publishedAt: openedAt, snapshot: previewMenu },
       cashDrawers: [{ id: 'd1', storeId: 'store-1', code: 'D01', name: '默认钱箱', deviceId: '', isDefault: true, status: 1 }],
       currentShift: noShift ? undefined : { id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 },
@@ -266,14 +292,17 @@ export function installFloorPreview() {
       const total = order?.totalAmount ?? ticket?.totalAmount ?? input.receivedAmount
       if (input.receivedAmount < total) return Promise.reject(new Error('实收金额不能少于成交价'))
       recalledTickets.delete(input.orderId)
-      return ok({ order: { id: input.orderId, totalAmount: total, status: 'confirmed' }, payment: { id: 'pay-recalled', orderId: input.orderId, amount: total, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - total, status: 'succeeded' } })
+      const paymentId = rememberPreviewPayment(input.orderId, total)
+      return ok({ order: { id: input.orderId, totalAmount: total, status: 'confirmed' }, payment: { id: paymentId, orderId: input.orderId, amount: total, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - total, status: 'succeeded' } })
     },
     CheckoutQuickSale: (input: { orderType?: string; items: PreviewItem[]; shiftId: string; receivedAmount: number }) => {
       if (input.orderType === 'dine_in') return Promise.reject(new Error('堂食必须绑定已开台桌台'))
       if (!input.shiftId) return Promise.reject(new Error('请先开班'))
       const quoted = quotePreview({ orderType: input.orderType || 'quick_sale', items: input.items })
       if (input.receivedAmount < quoted.totalAmount) return Promise.reject(new Error('实收金额不能少于成交价'))
-      return ok({ order: { id: 'quick-preview', totalAmount: quoted.totalAmount, status: 'confirmed' }, payment: { id: 'pay-quick', orderId: 'quick-preview', amount: quoted.totalAmount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - quoted.totalAmount, status: 'succeeded' } })
+      const orderId = `quick-${saleSerial++}`
+      const paymentId = rememberPreviewPayment(orderId, quoted.totalAmount)
+      return ok({ order: { id: orderId, totalAmount: quoted.totalAmount, status: 'confirmed' }, payment: { id: paymentId, orderId, amount: quoted.totalAmount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - quoted.totalAmount, status: 'succeeded' } })
     },
     SubmitTableOrder: (input: { pay: boolean; sessionId: string; orderType?: string; items: PreviewItem[]; receivedAmount: number; activeOrderId?: string; activeOrderTotal: number; expectedAmount: number; shiftId?: string }) => {
       if (input.pay && !input.shiftId) return Promise.reject(new Error('请先开班'))
@@ -317,7 +346,45 @@ export function installFloorPreview() {
           table.floorStatus = 'dining'
         }
       }
-      return ok({ order: { id: order.id, totalAmount: order.totalAmount, status: order.status }, payment: input.pay ? { id: 'pay-1', orderId: order.id, amount: order.totalAmount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - order.totalAmount, status: 'succeeded' } : { id: '', orderId: '', amount: 0, receivedAmount: 0, changeAmount: 0, status: '' } })
+      const paymentId = input.pay ? rememberPreviewPayment(order.id, order.totalAmount) : ''
+      return ok({ order: { id: order.id, totalAmount: order.totalAmount, status: order.status }, payment: input.pay ? { id: paymentId, orderId: order.id, amount: order.totalAmount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - order.totalAmount, status: 'succeeded' } : { id: '', orderId: '', amount: 0, receivedAmount: 0, changeAmount: 0, status: '' } })
+    },
+    GetOrderCashRefund: (orderID: string) => {
+      const payments = previewPayments.filter((item) => item.orderId === orderID).map((payment) => {
+        const reservedAmount = reservedOf(payment.id)
+        return { paymentTransactionId: payment.id, amount: payment.amount, reservedAmount, refundableAmount: Math.max(0, payment.amount - reservedAmount), refunds: previewRefunds.filter((item) => item.paymentTransactionId === payment.id) }
+      })
+      if (!payments.length && !previewOrders.has(orderID) && !orderID.startsWith('quick-')) return Promise.reject(new Error('未找到订单'))
+      return ok({ orderId: orderID, orderNo: orderID, status: 'completed', refundApprovalRequired, payments })
+    },
+    ListCashRefunds: (input: { status?: string }) => {
+      const items = previewRefunds.filter((item) => input.status ? item.status === input.status : item.status === 'pending' || item.status === 'approved')
+      return ok({ items, page: 1, pageSize: 50, total: items.length })
+    },
+    RequestCashRefund: (input: { orderId: string; paymentTransactionId: string; amount: number; reason: string }) => {
+      const payment = previewPayments.find((item) => item.id === input.paymentTransactionId && item.orderId === input.orderId)
+      if (!payment) return Promise.reject(new Error('未找到支付交易'))
+      if (!input.reason.trim() || input.amount < 1) return Promise.reject(new Error('现金退款请求无效'))
+      const refundable = payment.amount - reservedOf(payment.id)
+      if (input.amount > refundable) return Promise.reject(new Error('现金退款金额超过可退支付金额'))
+      const refund: PreviewRefund = { id: `refund-${refundSerial++}`, orderId: input.orderId, paymentTransactionId: payment.id, refundNo: `R-${refundSerial}`, requestedAmount: input.amount, reason: input.reason.trim(), status: refundApprovalRequired ? 'pending' : 'approved' }
+      previewRefunds.push(refund)
+      return ok({ refund, idempotent: false })
+    },
+    DecideCashRefund: (input: { refundId: string; approve: boolean; rejectionReason?: string }) => {
+      const refund = previewRefunds.find((item) => item.id === input.refundId)
+      if (!refund || refund.status !== 'pending') return Promise.reject(new Error('退款不处于待审批状态'))
+      if (!input.approve && !input.rejectionReason?.trim()) return Promise.reject(new Error('现金退款审批请求无效'))
+      refund.status = input.approve ? 'approved' : 'rejected'
+      refund.rejectionReason = input.approve ? '' : input.rejectionReason?.trim()
+      return ok({ refund, idempotent: false })
+    },
+    CompleteCashRefund: (input: { refundId: string; shiftId: string }) => {
+      if (!input.shiftId) return Promise.reject(new Error('请先开班'))
+      const refund = previewRefunds.find((item) => item.id === input.refundId)
+      if (!refund || refund.status !== 'approved') return Promise.reject(new Error('退款未获批准'))
+      refund.status = 'completed'
+      return ok({ refund, transaction: { id: `rt-${refund.id}`, shiftId: input.shiftId, amount: refund.requestedAmount, status: 'succeeded' }, idempotent: false })
     },
     ClearSession: () => ok(undefined),
     Logout: () => ok(undefined),

@@ -209,6 +209,72 @@ export interface CashMovementDTO {
     "occurredAt": string;
 }
 
+/**
+ * CashRefundCompletionDTO 是完成现金退款的结果。
+ */
+export interface CashRefundCompletionDTO {
+    "refund": CashRefundDTO;
+    "transaction": CashRefundTransactionDTO;
+    "idempotent": boolean;
+}
+
+/**
+ * CashRefundDTO 是一笔现金退款申请。金额单位为分。
+ */
+export interface CashRefundDTO {
+    "id": string;
+    "orderId": string;
+    "paymentTransactionId": string;
+    "refundNo": string;
+    "requestedAmount": number;
+    "reason": string;
+    "status": string;
+    "requestedAt": string;
+    "approvedAt"?: string;
+    "rejectedAt"?: string;
+    "rejectionReason"?: string;
+    "completedAt"?: string;
+}
+
+/**
+ * CashRefundPageDTO 是现金退款分页。
+ */
+export interface CashRefundPageDTO {
+    "items": CashRefundDTO[] | null;
+    "page": number;
+    "pageSize": number;
+    "total": number;
+}
+
+/**
+ * CashRefundResultDTO 是申请或审批后的退款结果。
+ */
+export interface CashRefundResultDTO {
+    "refund": CashRefundDTO;
+    "idempotent": boolean;
+}
+
+/**
+ * CashRefundTransactionDTO 是完成退款后的退款流水。对应钱箱流水为负数。
+ */
+export interface CashRefundTransactionDTO {
+    "id": string;
+    "shiftId": string;
+    "amount": number;
+    "status": string;
+}
+
+/**
+ * CashRefundablePaymentDTO 是一笔已成功现金支付的可退余额。可退金额由服务端计算。
+ */
+export interface CashRefundablePaymentDTO {
+    "paymentTransactionId": string;
+    "amount": number;
+    "reservedAmount": number;
+    "refundableAmount": number;
+    "refunds": CashRefundDTO[] | null;
+}
+
 export interface CashierDataDTO {
     "me": MeDTO;
     "permissions": string[] | null;
@@ -502,6 +568,14 @@ export interface CloseShiftInput {
     "note"?: string;
 }
 
+/**
+ * CompleteCashRefundInput 是在当前班次完成一笔已批准的现金退款。
+ */
+export interface CompleteCashRefundInput {
+    "refundId": string;
+    "shiftId": string;
+}
+
 export interface CreateAdminDepartmentInput {
     "name": string;
     "parentId": string;
@@ -588,6 +662,15 @@ export interface CreateShiftCashMovementInput {
     "movementType": string;
     "amount": number;
     "reason": string;
+}
+
+/**
+ * DecideCashRefundInput 是批准或拒绝一笔待审批退款。拒绝时原因必填。
+ */
+export interface DecideCashRefundInput {
+    "refundId": string;
+    "approve": boolean;
+    "rejectionReason"?: string;
 }
 
 export interface DictionaryLookupDTO {
@@ -731,6 +814,15 @@ export interface ListAdminUsersInput {
     "pageSize": number;
 }
 
+/**
+ * ListCashRefundsInput 是现金退款查询条件。
+ */
+export interface ListCashRefundsInput {
+    "status"?: string;
+    "page": number;
+    "pageSize": number;
+}
+
 export interface ListShiftsInput {
     "status"?: string;
     "page": number;
@@ -806,6 +898,17 @@ export interface OpenShiftInput {
     "drawerId": string;
     "openingFloatAmount": number;
     "note"?: string;
+}
+
+/**
+ * OrderCashRefundContextDTO 是从一张订单发起现金退款时的只读结果。
+ */
+export interface OrderCashRefundContextDTO {
+    "orderId": string;
+    "orderNo": string;
+    "status": string;
+    "refundApprovalRequired": boolean;
+    "payments": CashRefundablePaymentDTO[] | null;
 }
 
 export interface OrderDTO {
@@ -934,6 +1037,16 @@ export interface QuoteOrderInput {
     "publicationId"?: string;
     "orderId"?: string;
     "items": QuickSaleItem[] | null;
+}
+
+/**
+ * RequestCashRefundInput 只提交本次申请金额和原因，不提交累计可退合计。
+ */
+export interface RequestCashRefundInput {
+    "orderId": string;
+    "paymentTransactionId": string;
+    "amount": number;
+    "reason": string;
 }
 
 export interface RestaurantStoreDTO {

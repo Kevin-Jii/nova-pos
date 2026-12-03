@@ -284,6 +284,31 @@ func (a *App) ReturnOrderItem(in ReturnOrderItemInput) (OrderDetailDTO, error) {
 	return a.cloud.ReturnOrderItem(a.ctx, in)
 }
 
+// GetOrderCashRefund 读取一张订单上已成功现金支付的可退余额。可退金额由服务端计算。
+func (a *App) GetOrderCashRefund(orderID string) (OrderCashRefundContextDTO, error) {
+	return a.cloud.GetOrderCashRefund(a.ctx, orderID)
+}
+
+// ListCashRefunds 分页查询当前门店的现金退款，供审批、拒绝或完成。
+func (a *App) ListCashRefunds(in ListCashRefundsInput) (CashRefundPageDTO, error) {
+	return a.cloud.ListCashRefunds(a.ctx, in)
+}
+
+// RequestCashRefund 按幂等键从订单发起现金退款申请。请求只带本次金额。
+func (a *App) RequestCashRefund(in RequestCashRefundInput) (CashRefundResultDTO, error) {
+	return a.cloud.RequestCashRefund(a.ctx, in)
+}
+
+// DecideCashRefund 按幂等键批准或拒绝现金退款。
+func (a *App) DecideCashRefund(in DecideCashRefundInput) (CashRefundResultDTO, error) {
+	return a.cloud.DecideCashRefund(a.ctx, in)
+}
+
+// CompleteCashRefund 按幂等键在当前班次完成已批准的现金退款。
+func (a *App) CompleteCashRefund(in CompleteCashRefundInput) (CashRefundCompletionDTO, error) {
+	return a.cloud.CompleteCashRefund(a.ctx, in)
+}
+
 // TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
 func (a *App) TransitionOrder(orderID, status string) (OrderDetailDTO, error) {
 	return a.cloud.TransitionOrder(a.ctx, orderID, status)

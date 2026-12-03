@@ -36,6 +36,7 @@ declare module 'vue' {
     CardTitle: typeof import('./components/ui/card/CardTitle.vue')['default']
     CashierFloor: typeof import('./components/CashierFloor.vue')['default']
     CashierWorkspace: typeof import('./components/cashier/CashierWorkspace.vue')['default']
+    CashRefundDialog: typeof import('./components/cashier/CashRefundDialog.vue')['default']
     Checkbox: typeof import('./components/ui/checkbox/Checkbox.vue')['default']
     Dialog: typeof import('./components/ui/dialog/Dialog.vue')['default']
     DialogClose: typeof import('./components/ui/dialog/DialogClose.vue')['default']

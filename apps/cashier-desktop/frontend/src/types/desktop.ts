@@ -313,6 +313,84 @@ export interface QuickSaleResultDTO {
   idempotencyKey: string
 }
 
+export interface PaidTicket {
+  orderId: string
+  paymentId: string
+  amount: number
+  paidAt: string
+}
+
+export interface CashRefundDTO {
+  id: string
+  orderId: string
+  paymentTransactionId: string
+  refundNo: string
+  requestedAmount: number
+  reason: string
+  status: string
+  requestedAt?: string
+  rejectionReason?: string
+  completedAt?: string
+}
+
+export interface CashRefundablePaymentDTO {
+  paymentTransactionId: string
+  amount: number
+  reservedAmount: number
+  refundableAmount: number
+  refunds: CashRefundDTO[]
+}
+
+export interface OrderCashRefundContextDTO {
+  orderId: string
+  orderNo: string
+  status: string
+  refundApprovalRequired: boolean
+  payments: CashRefundablePaymentDTO[]
+}
+
+export interface CashRefundPageDTO {
+  items: CashRefundDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface ListCashRefundsInput {
+  status?: string
+  page: number
+  pageSize: number
+}
+
+export interface RequestCashRefundInput {
+  orderId: string
+  paymentTransactionId: string
+  amount: number
+  reason: string
+}
+
+export interface CashRefundResultDTO {
+  refund: CashRefundDTO
+  idempotent: boolean
+}
+
+export interface DecideCashRefundInput {
+  refundId: string
+  approve: boolean
+  rejectionReason?: string
+}
+
+export interface CompleteCashRefundInput {
+  refundId: string
+  shiftId: string
+}
+
+export interface CashRefundCompletionDTO {
+  refund: CashRefundDTO
+  transaction: { id: string; shiftId: string; amount: number; status: string }
+  idempotent: boolean
+}
+
 export interface SaleModifierSelection {
   groupId: string
   modifierId: string

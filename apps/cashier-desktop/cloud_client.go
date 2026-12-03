@@ -145,6 +145,9 @@ type CloudClient struct {
 	pendingRecallPay                            *pendingRecallPay
 	pendingAdd                                  *pendingMutation
 	pendingReturn                               *pendingMutation
+	pendingRefundRequest                        *pendingMutation
+	pendingRefundDecision                       *pendingMutation
+	pendingRefundComplete                       *pendingMutation
 	httpClient                                  *http.Client
 }
 
@@ -219,6 +222,9 @@ func (c *CloudClient) Configure(base string) error {
 		c.pendingRecallPay = nil
 		c.pendingAdd = nil
 		c.pendingReturn = nil
+		c.pendingRefundRequest = nil
+		c.pendingRefundDecision = nil
+		c.pendingRefundComplete = nil
 	}
 	c.baseURL = next
 	c.mu.Unlock()
@@ -251,6 +257,9 @@ func (c *CloudClient) ClearSession() {
 	c.pendingRecallPay = nil
 	c.pendingAdd = nil
 	c.pendingReturn = nil
+	c.pendingRefundRequest = nil
+	c.pendingRefundDecision = nil
+	c.pendingRefundComplete = nil
 	c.mu.Unlock()
 }
 
@@ -858,6 +867,97 @@ type QuickSaleResultDTO struct {
 	Order          OrderDTO   `json:"order"`
 	Payment        PaymentDTO `json:"payment"`
 	IdempotencyKey string     `json:"idempotencyKey"`
+}
+
+// CashRefundDTO 是一笔现金退款申请。金额单位为分。
+type CashRefundDTO struct {
+	ID                   string     `json:"id"`
+	OrderID              string     `json:"orderId"`
+	PaymentTransactionID string     `json:"paymentTransactionId"`
+	RefundNo             string     `json:"refundNo"`
+	RequestedAmount      int64      `json:"requestedAmount"`
+	Reason               string     `json:"reason"`
+	Status               string     `json:"status"`
+	RequestedAt          time.Time  `json:"requestedAt"`
+	ApprovedAt           *time.Time `json:"approvedAt,omitempty"`
+	RejectedAt           *time.Time `json:"rejectedAt,omitempty"`
+	RejectionReason      string     `json:"rejectionReason,omitempty"`
+	CompletedAt          *time.Time `json:"completedAt,omitempty"`
+}
+
+// CashRefundablePaymentDTO 是一笔已成功现金支付的可退余额。可退金额由服务端计算。
+type CashRefundablePaymentDTO struct {
+	PaymentTransactionID string          `json:"paymentTransactionId"`
+	Amount               int64           `json:"amount"`
+	ReservedAmount       int64           `json:"reservedAmount"`
+	RefundableAmount     int64           `json:"refundableAmount"`
+	Refunds              []CashRefundDTO `json:"refunds"`
+}
+
+// OrderCashRefundContextDTO 是从一张订单发起现金退款时的只读结果。
+type OrderCashRefundContextDTO struct {
+	OrderID                string                     `json:"orderId"`
+	OrderNo                string                     `json:"orderNo"`
+	Status                 string                     `json:"status"`
+	RefundApprovalRequired bool                       `json:"refundApprovalRequired"`
+	Payments               []CashRefundablePaymentDTO `json:"payments"`
+}
+
+// CashRefundPageDTO 是现金退款分页。
+type CashRefundPageDTO struct {
+	Items    []CashRefundDTO `json:"items"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"pageSize"`
+	Total    int             `json:"total"`
+}
+
+// ListCashRefundsInput 是现金退款查询条件。
+type ListCashRefundsInput struct {
+	Status   string `json:"status,omitempty"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+
+// RequestCashRefundInput 只提交本次申请金额和原因，不提交累计可退合计。
+type RequestCashRefundInput struct {
+	OrderID              string `json:"orderId"`
+	PaymentTransactionID string `json:"paymentTransactionId"`
+	Amount               int64  `json:"amount"`
+	Reason               string `json:"reason"`
+}
+
+// CashRefundResultDTO 是申请或审批后的退款结果。
+type CashRefundResultDTO struct {
+	Refund     CashRefundDTO `json:"refund"`
+	Idempotent bool          `json:"idempotent"`
+}
+
+// DecideCashRefundInput 是批准或拒绝一笔待审批退款。拒绝时原因必填。
+type DecideCashRefundInput struct {
+	RefundID        string `json:"refundId"`
+	Approve         bool   `json:"approve"`
+	RejectionReason string `json:"rejectionReason,omitempty"`
+}
+
+// CompleteCashRefundInput 是在当前班次完成一笔已批准的现金退款。
+type CompleteCashRefundInput struct {
+	RefundID string `json:"refundId"`
+	ShiftID  string `json:"shiftId"`
+}
+
+// CashRefundTransactionDTO 是完成退款后的退款流水。对应钱箱流水为负数。
+type CashRefundTransactionDTO struct {
+	ID      string `json:"id"`
+	ShiftID string `json:"shiftId"`
+	Amount  int64  `json:"amount"`
+	Status  string `json:"status"`
+}
+
+// CashRefundCompletionDTO 是完成现金退款的结果。
+type CashRefundCompletionDTO struct {
+	Refund      CashRefundDTO            `json:"refund"`
+	Transaction CashRefundTransactionDTO `json:"transaction"`
+	Idempotent  bool                     `json:"idempotent"`
 }
 
 // HoldTicketInput 是把当前购物车挂成云端草稿的请求。金额由服务端按已发布菜单计算。
@@ -3233,6 +3333,149 @@ func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInp
 		return OrderDetailDTO{}, err
 	}
 	return c.GetOrder(ctx, in.OrderID)
+}
+
+// selectedStoreID 返回已选门店。平台会话和未选门店不能做现金退款。
+func (c *CloudClient) selectedStoreID() (string, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return "", err
+	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return "", fmt.Errorf("请先选择门店")
+	}
+	return store, nil
+}
+
+// GetOrderCashRefund 读取一张订单上已成功现金支付的可退余额。可退金额由服务端计算。
+func (c *CloudClient) GetOrderCashRefund(ctx context.Context, orderID string) (OrderCashRefundContextDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return OrderCashRefundContextDTO{}, err
+	}
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return OrderCashRefundContextDTO{}, fmt.Errorf("请选择订单")
+	}
+	var out OrderCashRefundContextDTO
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/cash-refunds"
+	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return OrderCashRefundContextDTO{}, err
+	}
+	if out.Payments == nil {
+		out.Payments = []CashRefundablePaymentDTO{}
+	}
+	return out, nil
+}
+
+// ListCashRefunds 分页查询当前门店的现金退款。未指定状态时服务端只返回待审批和已批准。
+func (c *CloudClient) ListCashRefunds(ctx context.Context, in ListCashRefundsInput) (CashRefundPageDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return CashRefundPageDTO{}, err
+	}
+	query := url.Values{}
+	if status := strings.TrimSpace(in.Status); status != "" {
+		query.Set("status", status)
+	}
+	if in.Page > 0 {
+		query.Set("page", strconv.Itoa(in.Page))
+	}
+	if in.PageSize > 0 {
+		query.Set("pageSize", strconv.Itoa(in.PageSize))
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/refunds"
+	if encoded := query.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	var out CashRefundPageDTO
+	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return CashRefundPageDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []CashRefundDTO{}
+	}
+	return out, nil
+}
+
+// RequestCashRefund 按幂等键从订单发起现金退款申请。请求只带本次金额，不带客户端计算的可退合计。
+func (c *CloudClient) RequestCashRefund(ctx context.Context, in RequestCashRefundInput) (CashRefundResultDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	in.OrderID = strings.TrimSpace(in.OrderID)
+	in.PaymentTransactionID = strings.TrimSpace(in.PaymentTransactionID)
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.OrderID == "" || in.PaymentTransactionID == "" || in.Amount <= 0 || in.Reason == "" {
+		return CashRefundResultDTO{}, fmt.Errorf("请选择订单、现金支付、退款金额和原因")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/refunds/cash"
+	var out CashRefundResultDTO
+	body := map[string]any{"paymentTransactionId": in.PaymentTransactionID, "amount": in.Amount, "reason": in.Reason}
+	if err = c.postIdempotent(ctx, &c.pendingRefundRequest, fingerprint, "上一笔退款申请尚未确认，请重试同一笔后再开始新的申请", path, body, &out); err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	return out, nil
+}
+
+// DecideCashRefund 按幂等键批准或拒绝现金退款。拒绝必须填写原因。
+func (c *CloudClient) DecideCashRefund(ctx context.Context, in DecideCashRefundInput) (CashRefundResultDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	in.RefundID = strings.TrimSpace(in.RefundID)
+	in.RejectionReason = strings.TrimSpace(in.RejectionReason)
+	if in.RefundID == "" || (!in.Approve && in.RejectionReason == "") || (in.Approve && in.RejectionReason != "") {
+		return CashRefundResultDTO{}, fmt.Errorf("请选择退款，拒绝时填写原因")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/decision"
+	var out CashRefundResultDTO
+	body := map[string]any{"approve": in.Approve, "rejectionReason": in.RejectionReason}
+	if err = c.postIdempotent(ctx, &c.pendingRefundDecision, fingerprint, "上一笔退款审批尚未确认，请重试同一笔后再开始新的审批", path, body, &out); err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	return out, nil
+}
+
+// CompleteCashRefund 按幂等键在当前班次完成已批准的现金退款。服务端写入钱箱负数流水。
+func (c *CloudClient) CompleteCashRefund(ctx context.Context, in CompleteCashRefundInput) (CashRefundCompletionDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return CashRefundCompletionDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	in.RefundID = strings.TrimSpace(in.RefundID)
+	in.ShiftID = strings.TrimSpace(in.ShiftID)
+	if in.RefundID == "" || in.ShiftID == "" {
+		return CashRefundCompletionDTO{}, fmt.Errorf("请选择已批准的退款和当前班次")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return CashRefundCompletionDTO{}, err
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/complete"
+	var out CashRefundCompletionDTO
+	if err = c.postIdempotent(ctx, &c.pendingRefundComplete, fingerprint, "上一笔退款完成尚未确认，请重试同一笔后再完成其他退款", path, map[string]any{"shiftId": in.ShiftID}, &out); err != nil {
+		return CashRefundCompletionDTO{}, err
+	}
+	return out, nil
 }
 
 // TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。

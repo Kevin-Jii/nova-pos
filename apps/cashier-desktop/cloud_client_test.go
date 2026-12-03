@@ -1587,5 +1587,88 @@ func TestPayRecalledConfirmedOrderSkipsSecondConfirm(t *testing.T) {
 	}
 }
 
+// TestCashRefundUsesIdempotencyAndServerAmounts 验证退款申请、审批和完成各自带幂等键，且请求体只有本次金额。
+func TestCashRefundUsesIdempotencyAndServerAmounts(t *testing.T) {
+	var requestKeys []string
+	var requestBodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/order-1/cash-refunds":
+			fmt.Fprint(w, envelope(OrderCashRefundContextDTO{OrderID: "order-1", OrderNo: "A-1", Status: "completed", RefundApprovalRequired: true, Payments: []CashRefundablePaymentDTO{{PaymentTransactionID: "pay-1", Amount: 600, ReservedAmount: 0, RefundableAmount: 600, Refunds: []CashRefundDTO{}}}}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/refunds":
+			if r.URL.Query().Get("status") != "" || r.URL.Query().Get("page") != "1" {
+				t.Errorf("query=%s", r.URL.RawQuery)
+			}
+			fmt.Fprint(w, envelope(CashRefundPageDTO{Items: []CashRefundDTO{{ID: "refund-1", Status: "pending", RequestedAmount: 200}}, Page: 1, PageSize: 20, Total: 1}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders/order-1/refunds/cash":
+			requestKeys = append(requestKeys, r.Header.Get("Idempotency-Key"))
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			requestBodies = append(requestBodies, body)
+			if _, ok := body["refundableAmount"]; ok {
+				t.Errorf("客户端不应提交可退合计：%v", body)
+			}
+			if len(requestKeys) == 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				fmt.Fprint(w, `{"code":10500,"message":"系统暂时不可用","data":{},"requestId":"req-retry"}`)
+				return
+			}
+			fmt.Fprint(w, envelope(CashRefundResultDTO{Refund: CashRefundDTO{ID: "refund-1", OrderID: "order-1", Status: "pending", RequestedAmount: 200}}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/refunds/refund-1/decision":
+			if r.Header.Get("Idempotency-Key") == "" {
+				t.Error("审批缺少幂等键")
+			}
+			fmt.Fprint(w, envelope(CashRefundResultDTO{Refund: CashRefundDTO{ID: "refund-1", Status: "approved", RequestedAmount: 200}}))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/refunds/refund-1/complete":
+			if r.Header.Get("Idempotency-Key") == "" {
+				t.Error("完成缺少幂等键")
+			}
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["shiftId"] != "shift-1" {
+				t.Errorf("shift=%v", body["shiftId"])
+			}
+			fmt.Fprint(w, envelope(CashRefundCompletionDTO{Refund: CashRefundDTO{ID: "refund-1", Status: "completed"}, Transaction: CashRefundTransactionDTO{ID: "rt-1", ShiftID: "shift-1", Amount: 200, Status: "succeeded"}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.kind = sessionKindTenant
+	c.mu.Unlock()
+	contextResult, err := c.GetOrderCashRefund(context.Background(), "order-1")
+	if err != nil || contextResult.Payments[0].RefundableAmount != 600 || !contextResult.RefundApprovalRequired {
+		t.Fatalf("context=%+v err=%v", contextResult, err)
+	}
+	page, err := c.ListCashRefunds(context.Background(), ListCashRefundsInput{Page: 1, PageSize: 20})
+	if err != nil || page.Total != 1 || page.Items[0].ID != "refund-1" {
+		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	requested, err := c.RequestCashRefund(context.Background(), RequestCashRefundInput{OrderID: "order-1", PaymentTransactionID: "pay-1", Amount: 200, Reason: "客人不想要了"})
+	if err != nil || requested.Refund.Status != "pending" || requested.Refund.RequestedAmount != 200 {
+		t.Fatalf("requested=%+v err=%v", requested, err)
+	}
+	if len(requestKeys) != 2 || requestKeys[0] == "" || requestKeys[0] != requestKeys[1] || len(requestBodies) != 2 || requestBodies[0]["amount"] != float64(200) || requestBodies[1]["reason"] != "客人不想要了" {
+		t.Fatalf("瞬时失败应沿用同一幂等键：keys=%v bodies=%v", requestKeys, requestBodies)
+	}
+	decided, err := c.DecideCashRefund(context.Background(), DecideCashRefundInput{RefundID: "refund-1", Approve: true})
+	if err != nil || decided.Refund.Status != "approved" {
+		t.Fatalf("decided=%+v err=%v", decided, err)
+	}
+	completed, err := c.CompleteCashRefund(context.Background(), CompleteCashRefundInput{RefundID: "refund-1", ShiftID: "shift-1"})
+	if err != nil || completed.Refund.Status != "completed" || completed.Transaction.Amount != 200 {
+		t.Fatalf("completed=%+v err=%v", completed, err)
+	}
+	if _, err = c.DecideCashRefund(context.Background(), DecideCashRefundInput{RefundID: "refund-1", Approve: false}); err == nil {
+		t.Fatal("拒绝时缺少原因应在客户端被拦住")
+	}
+}
+
 // boolPtr 测试辅助：返回布尔值的指针。
 func boolPtr(v bool) *bool { return &v }

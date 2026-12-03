@@ -8,6 +8,7 @@ import type {
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
+  OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
   CatalogSKUDTO, CatalogSKUInput, CatalogSpecGroupPageDTO, CatalogSpecGroupDTO, CatalogSpecGroupInput, CatalogSpecValueDTO, CatalogSpecValueInput,
   CatalogModifierGroupPageDTO, CatalogModifierGroupDTO, CatalogModifierGroupInput, CatalogModifierDTO, CatalogModifierInput,
@@ -52,6 +53,11 @@ interface DesktopApp {
   PayRecalledOrder(input: PayRecalledOrderInput): Promise<QuickSaleResultDTO>
   AddOrderItems(input: { orderId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<OrderDetailDTO>
   ReturnOrderItem(input: { orderId: string; itemId: string; quantity: number; reason: string }): Promise<OrderDetailDTO>
+  GetOrderCashRefund(orderID: string): Promise<OrderCashRefundContextDTO>
+  ListCashRefunds(input: ListCashRefundsInput): Promise<CashRefundPageDTO>
+  RequestCashRefund(input: RequestCashRefundInput): Promise<CashRefundResultDTO>
+  DecideCashRefund(input: DecideCashRefundInput): Promise<CashRefundResultDTO>
+  CompleteCashRefund(input: CompleteCashRefundInput): Promise<CashRefundCompletionDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
@@ -204,6 +210,11 @@ export const desktop = {
   payRecalledOrder: (input: PayRecalledOrderInput) => app().PayRecalledOrder(input),
   addOrderItems: (input: { orderId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().AddOrderItems(input),
   returnOrderItem: (input: { orderId: string; itemId: string; quantity: number; reason: string }) => app().ReturnOrderItem(input),
+  getOrderCashRefund: (orderID: string) => app().GetOrderCashRefund(orderID),
+  listCashRefunds: (input: ListCashRefundsInput) => app().ListCashRefunds(input),
+  requestCashRefund: (input: RequestCashRefundInput) => app().RequestCashRefund(input),
+  decideCashRefund: (input: DecideCashRefundInput) => app().DecideCashRefund(input),
+  completeCashRefund: (input: CompleteCashRefundInput) => app().CompleteCashRefund(input),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),

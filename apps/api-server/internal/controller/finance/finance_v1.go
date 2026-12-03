@@ -24,6 +24,7 @@ func (c *ControllerV1) ListCashDrawers(ctx context.Context, req *v1.ListCashDraw
 	}
 	return &v1.ListCashDrawersRes{Items: items}, nil
 }
+
 // CreateCashDrawer 校验已选门店后创建钱箱。
 func (c *ControllerV1) CreateCashDrawer(ctx context.Context, req *v1.CreateCashDrawerReq) (*v1.CreateCashDrawerRes, error) {
 	actor, err := selectedActor(ctx)
@@ -37,6 +38,7 @@ func (c *ControllerV1) CreateCashDrawer(ctx context.Context, req *v1.CreateCashD
 	response := v1.CreateCashDrawerRes(*value)
 	return &response, nil
 }
+
 // UpdateCashDrawer 校验已选门店后更新钱箱名称和绑定设备。
 func (c *ControllerV1) UpdateCashDrawer(ctx context.Context, req *v1.UpdateCashDrawerReq) (*v1.UpdateCashDrawerRes, error) {
 	actor, err := selectedActor(ctx)
@@ -50,6 +52,7 @@ func (c *ControllerV1) UpdateCashDrawer(ctx context.Context, req *v1.UpdateCashD
 	response := v1.UpdateCashDrawerRes(*value)
 	return &response, nil
 }
+
 // SetCashDrawerStatus 校验已选门店后更新钱箱启用状态。
 func (c *ControllerV1) SetCashDrawerStatus(ctx context.Context, req *v1.SetCashDrawerStatusReq) (*v1.SetCashDrawerStatusRes, error) {
 	actor, err := selectedActor(ctx)
@@ -63,6 +66,7 @@ func (c *ControllerV1) SetCashDrawerStatus(ctx context.Context, req *v1.SetCashD
 	response := v1.SetCashDrawerStatusRes(*value)
 	return &response, nil
 }
+
 // SetDefaultCashDrawer 校验已选门店后将指定钱箱设为默认钱箱。
 func (c *ControllerV1) SetDefaultCashDrawer(ctx context.Context, req *v1.SetDefaultCashDrawerReq) (*v1.SetDefaultCashDrawerRes, error) {
 	actor, err := selectedActor(ctx)
@@ -124,6 +128,7 @@ func (c *ControllerV1) ListShifts(ctx context.Context, req *v1.ListShiftsReq) (*
 	response := v1.ListShiftsRes(result)
 	return &response, nil
 }
+
 // GetShift 校验已选门店后获取指定班次详情。
 func (c *ControllerV1) GetShift(ctx context.Context, req *v1.GetShiftReq) (*v1.GetShiftRes, error) {
 	actor, err := selectedActor(ctx)
@@ -137,6 +142,7 @@ func (c *ControllerV1) GetShift(ctx context.Context, req *v1.GetShiftReq) (*v1.G
 	response := v1.GetShiftRes(*value)
 	return &response, nil
 }
+
 // CreateShiftCashMovement 校验已选门店后为班次登记一笔现金出入。
 func (c *ControllerV1) CreateShiftCashMovement(ctx context.Context, req *v1.CreateShiftCashMovementReq) (*v1.CreateShiftCashMovementRes, error) {
 	actor, err := selectedActor(ctx)
@@ -152,6 +158,7 @@ func (c *ControllerV1) CreateShiftCashMovement(ctx context.Context, req *v1.Crea
 	response := v1.CreateShiftCashMovementRes(value)
 	return &response, nil
 }
+
 // OpenShift 校验已选门店后在指定钱箱上开班，并记录备用金。
 func (c *ControllerV1) OpenShift(ctx context.Context, req *v1.OpenShiftReq) (*v1.OpenShiftRes, error) {
 	actor, err := selectedActor(ctx)
@@ -165,6 +172,7 @@ func (c *ControllerV1) OpenShift(ctx context.Context, req *v1.OpenShiftReq) (*v1
 	response := v1.OpenShiftRes(*value)
 	return &response, nil
 }
+
 // CloseShift 校验已选门店后按实盘现金关闭指定班次。
 func (c *ControllerV1) CloseShift(ctx context.Context, req *v1.CloseShiftReq) (*v1.CloseShiftRes, error) {
 	actor, err := selectedActor(ctx)
@@ -178,6 +186,7 @@ func (c *ControllerV1) CloseShift(ctx context.Context, req *v1.CloseShiftReq) (*
 	response := v1.CloseShiftRes(*value)
 	return &response, nil
 }
+
 // ListHandoverCandidates 校验已选门店后列出可交接该班次的人员；无候选人时返回空列表。
 func (c *ControllerV1) ListHandoverCandidates(ctx context.Context, req *v1.ListHandoverCandidatesReq) (*v1.ListHandoverCandidatesRes, error) {
 	actor, err := selectedActor(ctx)
@@ -193,6 +202,7 @@ func (c *ControllerV1) ListHandoverCandidates(ctx context.Context, req *v1.ListH
 	}
 	return &v1.ListHandoverCandidatesRes{Items: items}, nil
 }
+
 // HandoverShift 校验已选门店后将班次交接给指定继任者，并按实盘现金结转。
 func (c *ControllerV1) HandoverShift(ctx context.Context, req *v1.HandoverShiftReq) (*v1.HandoverShiftRes, error) {
 	actor, err := selectedActor(ctx)
@@ -208,6 +218,7 @@ func (c *ControllerV1) HandoverShift(ctx context.Context, req *v1.HandoverShiftR
 	response := v1.HandoverShiftRes(*value)
 	return &response, nil
 }
+
 // CreateCashPayment 校验已选门店后为订单创建现金收款，幂等键作为请求 ID。
 func (c *ControllerV1) CreateCashPayment(ctx context.Context, req *v1.CreateCashPaymentReq) (*v1.CreateCashPaymentRes, error) {
 	actor, err := selectedActor(ctx)
@@ -223,6 +234,7 @@ func (c *ControllerV1) CreateCashPayment(ctx context.Context, req *v1.CreateCash
 	response := v1.CreateCashPaymentRes(result)
 	return &response, nil
 }
+
 // ListAuditEvents 校验已选门店后分页查询收银相关审计事件。
 func (c *ControllerV1) ListAuditEvents(ctx context.Context, req *v1.ListAuditEventsReq) (*v1.ListAuditEventsRes, error) {
 	actor, err := selectedActor(ctx)
@@ -234,6 +246,34 @@ func (c *ControllerV1) ListAuditEvents(ctx context.Context, req *v1.ListAuditEve
 		return nil, err
 	}
 	response := v1.ListAuditEventsRes(result)
+	return &response, nil
+}
+
+// GetOrderCashRefund 校验已选门店后查询订单的现金可退金额。
+func (c *ControllerV1) GetOrderCashRefund(ctx context.Context, req *v1.GetOrderCashRefundReq) (*v1.GetOrderCashRefundRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.GetOrderCashRefundContext(ctx, actor, req.StoreID, req.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	response := v1.GetOrderCashRefundRes(result)
+	return &response, nil
+}
+
+// ListCashRefunds 校验已选门店后分页查询现金退款。
+func (c *ControllerV1) ListCashRefunds(ctx context.Context, req *v1.ListCashRefundsReq) (*v1.ListCashRefundsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.ListCashRefunds(ctx, actor, req.StoreID, financeService.ListCashRefundsInput{Status: req.Status, Page: req.Page, PageSize: req.PageSize})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.ListCashRefundsRes(result)
 	return &response, nil
 }
 
@@ -252,6 +292,7 @@ func (c *ControllerV1) RequestCashRefund(ctx context.Context, req *v1.RequestCas
 	response := v1.RequestCashRefundRes(result)
 	return &response, nil
 }
+
 // DecideCashRefund 校验已选门店后审批现金退款；approve 为空时返回参数错误。
 func (c *ControllerV1) DecideCashRefund(ctx context.Context, req *v1.DecideCashRefundReq) (*v1.DecideCashRefundRes, error) {
 	actor, err := selectedActor(ctx)
@@ -270,6 +311,7 @@ func (c *ControllerV1) DecideCashRefund(ctx context.Context, req *v1.DecideCashR
 	response := v1.DecideCashRefundRes(result)
 	return &response, nil
 }
+
 // CompleteCashRefund 校验已选门店后在指定班次上完成现金退款。
 func (c *ControllerV1) CompleteCashRefund(ctx context.Context, req *v1.CompleteCashRefundReq) (*v1.CompleteCashRefundRes, error) {
 	actor, err := selectedActor(ctx)
@@ -285,6 +327,7 @@ func (c *ControllerV1) CompleteCashRefund(ctx context.Context, req *v1.CompleteC
 	response := v1.CompleteCashRefundRes(result)
 	return &response, nil
 }
+
 // selectedActor 从登录声明构造已选门店的收银操作者，未选门店时拒绝。
 func selectedActor(ctx context.Context) (financeService.Actor, error) {
 	actor, err := sessionActor(ctx)
@@ -296,6 +339,7 @@ func selectedActor(ctx context.Context) (financeService.Actor, error) {
 	}
 	return actor, nil
 }
+
 // sessionActor 从登录声明构造收银操作者，允许尚未选择门店。
 func sessionActor(ctx context.Context) (financeService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
@@ -304,6 +348,7 @@ func sessionActor(ctx context.Context) (financeService.Actor, error) {
 	}
 	return financeService.Actor{TenantID: claims.TenantID, UserID: claims.UserID, StoreID: claims.StoreID}, nil
 }
+
 // requestID 从当前请求头读取 X-Request-ID。
 func requestID(ctx context.Context) string {
 	if request := ghttp.RequestFromCtx(ctx); request != nil {

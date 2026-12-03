@@ -20,8 +20,9 @@ const cashier = useCashierStore()
         <div class="flex justify-between text-sm"><span class="text-fg-secondary">现金实收</span><strong class="tabular-nums text-fg">{{ money(cashier.lastSale?.payment.receivedAmount) }}</strong></div>
         <div class="flex justify-between text-sm"><span class="text-fg-secondary">找零</span><strong class="tabular-nums text-success">{{ money(cashier.lastSale?.payment.changeAmount) }}</strong></div>
       </div>
-      <DialogFooter>
-        <DsButton @click="cashier.lastSale = null" block>开始下一单</DsButton>
+      <DialogFooter class="gap-2 sm:flex-col">
+        <DsButton v-if="cashier.canRequestCashRefund" variant="secondary" block @click="cashier.openCashRefund(cashier.lastSale?.order.id || '')">申请现金退款</DsButton>
+        <DsButton block @click="cashier.lastSale = null">开始下一单</DsButton>
       </DialogFooter>
     </DialogContent>
   </Dialog>

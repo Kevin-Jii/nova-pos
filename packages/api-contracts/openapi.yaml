@@ -1553,6 +1553,29 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/{orderId}/cash-refunds:
+    get:
+      operationId: getOrderCashRefund
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      summary: 查询订单现金可退金额
+      description: 返回该订单上已成功的现金支付，以及待审批、已批准和已完成退款占用后的可退余额。可退金额由服务端计算，客户端提交的合计不会被采用。需要最新的 refund.cash.create 权限。这不是历史订单列表。
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 26 }
+      responses:
+        '200':
+          description: 订单现金可退金额
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/OrderCashRefundContextEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/stores/{storeId}/orders/{orderId}/refunds/cash:
     post:
       operationId: requestCashRefund
@@ -1582,6 +1605,27 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/refunds:
+    get:
+      operationId: listCashRefunds
+      tags: [Finance]
+      security: [{ bearerAuth: [] }]
+      summary: 查询现金退款
+      description: 分页返回当前门店的现金退款，供审批、拒绝或完成。未传 status 时只返回 pending 和 approved。需要最新的 refund.cash.create 或 refund.approve 之一。批准和拒绝仍只接受 refund.approve，完成仍只接受 refund.cash.create。
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, completed] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 现金退款分页
+          headers: { X-Request-ID: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CashRefundPageEnvelope' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/stores/{storeId}/refunds/{refundId}/decision:
     post:
@@ -3065,6 +3109,44 @@ components:
         - type: object
           required: [data]
           properties: { data: { $ref: '#/components/schemas/CashRefundCompletionResult' } }
+    CashRefundablePayment:
+      type: object
+      required: [paymentTransactionId, amount, reservedAmount, refundableAmount, refunds]
+      properties:
+        paymentTransactionId: { type: string }
+        amount: { type: integer, format: int64, minimum: 1, description: 原现金支付金额，单位分。 }
+        reservedAmount: { type: integer, format: int64, minimum: 0, description: 待审批、已批准和已完成退款占用的金额，单位分。已拒绝不占用。 }
+        refundableAmount: { type: integer, format: int64, minimum: 0, description: 服务端计算的仍可退金额，单位分。 }
+        refunds: { type: array, items: { $ref: '#/components/schemas/CashRefund' } }
+    OrderCashRefundContext:
+      type: object
+      required: [orderId, orderNo, status, refundApprovalRequired, payments]
+      properties:
+        orderId: { type: string }
+        orderNo: { type: string }
+        status: { type: string }
+        refundApprovalRequired: { type: boolean, description: 沿用门店设置。为 true 时新申请保持待审批，为 false 时直接记为已批准。 }
+        payments: { type: array, items: { $ref: '#/components/schemas/CashRefundablePayment' } }
+    OrderCashRefundContextEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties: { data: { $ref: '#/components/schemas/OrderCashRefundContext' } }
+    CashRefundPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CashRefund' } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, minimum: 0 }
+    CashRefundPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties: { data: { $ref: '#/components/schemas/CashRefundPage' } }
     AuditEvent:
       type: object
       required: [id, tenantId, storeId, actorUserId, action, resourceType, resourceId, requestId, ipAddress, createdAt]

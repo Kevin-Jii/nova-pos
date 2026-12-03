@@ -311,8 +311,8 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%v", count, countErr)
 	}
 
-	closed, err := repository.CloseShift(ctx, tenantID, storeID, opened.ID, userID, "", 1550, "short", "close-1", now.Add(time.Hour))
-	if err != nil || closed.ExpectedCashAmount == nil || *closed.ExpectedCashAmount != 1600 || closed.ActualCashAmount == nil || *closed.ActualCashAmount != 1550 || closed.VarianceAmount == nil || *closed.VarianceAmount != -50 {
+	closed, err := repository.CloseShift(ctx, tenantID, storeID, opened.ID, userID, "", 1150, "short", "close-1", now.Add(time.Hour))
+	if err != nil || closed.ExpectedCashAmount == nil || *closed.ExpectedCashAmount != 1200 || closed.ActualCashAmount == nil || *closed.ActualCashAmount != 1150 || closed.VarianceAmount == nil || *closed.VarianceAmount != -50 {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", closed, err)
 	}
 	closedComplete := complete(closedCandidate.Refund.ID, "refund-closed-shift", strings.Repeat("4", 64), userID)
@@ -371,6 +371,7 @@ func TestMySQLFinanceRepositoryVerticalSlice(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%v", movements, err)
 	}
 }
+
 // mustFinance 测试辅助：返回一个在 SQL 执行失败时立即结束测试的函数。
 func mustFinance(t *testing.T) func(sql.Result, error) {
 	t.Helper()

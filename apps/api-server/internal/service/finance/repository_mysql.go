@@ -616,6 +616,8 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 	return
 }
 
+const refundSelectSQL = "SELECT id,tenant_id,store_id,order_id,payment_transaction_id,refund_no,requested_amount,reason,status,COALESCE(requested_by,'') requested_by,requested_at,COALESCE(approved_by,'') approved_by,approved_at,COALESCE(rejected_by,'') rejected_by,rejected_at,rejection_reason,completed_at FROM refunds"
+
 type refundRow struct {
 	ID, TenantID, StoreID, OrderID, PaymentTransactionID string
 	RefundNo, Reason, Status, RequestedBy                string
@@ -640,6 +642,106 @@ func refundModel(row refundRow) model.CashRefund {
 		out.CompletedAt = &v
 	}
 	return out
+}
+
+// GetOrderCashRefundContext 读取订单上已成功的现金支付，并按待审批、已批准和已完成退款计算可退余额。
+func (r *MySQLRepository) GetOrderCashRefundContext(ctx context.Context, tenantID, storeID, orderID string) (model.OrderCashRefundContext, error) {
+	var order struct {
+		ID      string
+		OrderNo string `orm:"order_no"`
+		Status  string
+	}
+	err := g.DB().GetScan(ctx, &order, "SELECT id,order_no,status FROM orders WHERE tenant_id=? AND store_id=? AND id=?", tenantID, storeID, orderID)
+	if errors.Is(err, sql.ErrNoRows) || order.ID == "" {
+		return model.OrderCashRefundContext{}, fail(consts.CodeNotFound, "未找到订单")
+	}
+	if err != nil {
+		return model.OrderCashRefundContext{}, gerror.Wrap(err, "查询退款订单")
+	}
+	var store struct {
+		ID       string
+		Required int `orm:"refund_approval_required"`
+	}
+	err = g.DB().GetScan(ctx, &store, "SELECT id,refund_approval_required FROM stores WHERE tenant_id=? AND id=?", tenantID, storeID)
+	if errors.Is(err, sql.ErrNoRows) || store.ID == "" {
+		return model.OrderCashRefundContext{}, fail(consts.CodeNotFound, "未找到门店")
+	}
+	if err != nil {
+		return model.OrderCashRefundContext{}, gerror.Wrap(err, "查询退款审批配置")
+	}
+	var payments []struct {
+		ID     string
+		Amount int64
+	}
+	if err = g.DB().Ctx(ctx).Raw("SELECT id,amount FROM payment_transactions WHERE tenant_id=? AND store_id=? AND order_id=? AND channel='cash' AND status='succeeded' ORDER BY paid_at ASC, id ASC", tenantID, storeID, orderID).Scan(&payments); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return model.OrderCashRefundContext{}, gerror.Wrap(err, "查询可退现金支付")
+	}
+	var refunds []refundRow
+	if err = g.DB().Ctx(ctx).Raw(refundSelectSQL+" WHERE tenant_id=? AND store_id=? AND order_id=? ORDER BY requested_at ASC, id ASC", tenantID, storeID, orderID).Scan(&refunds); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return model.OrderCashRefundContext{}, gerror.Wrap(err, "查询订单现金退款")
+	}
+	grouped := make(map[string][]model.CashRefund, len(payments))
+	reserved := make(map[string]int64, len(payments))
+	for _, row := range refunds {
+		item := refundModel(row)
+		grouped[row.PaymentTransactionID] = append(grouped[row.PaymentTransactionID], item)
+		if row.Status != model.RefundStatusPending && row.Status != model.RefundStatusApproved && row.Status != model.RefundStatusCompleted {
+			continue
+		}
+		next, addErr := addReservedAmount(reserved[row.PaymentTransactionID], row.RequestedAmount)
+		if addErr != nil {
+			return model.OrderCashRefundContext{}, addErr
+		}
+		reserved[row.PaymentTransactionID] = next
+	}
+	out := model.OrderCashRefundContext{OrderID: order.ID, OrderNo: order.OrderNo, Status: order.Status, RefundApprovalRequired: store.Required != 0, Payments: make([]model.CashRefundablePayment, 0, len(payments))}
+	for _, payment := range payments {
+		held := reserved[payment.ID]
+		refundable := payment.Amount - held
+		if held > payment.Amount {
+			refundable = 0
+		}
+		items := grouped[payment.ID]
+		if items == nil {
+			items = make([]model.CashRefund, 0)
+		}
+		out.Payments = append(out.Payments, model.CashRefundablePayment{PaymentTransactionID: payment.ID, Amount: payment.Amount, ReservedAmount: held, RefundableAmount: refundable, Refunds: items})
+	}
+	return out, nil
+}
+
+// ListCashRefunds 按状态分页查询门店现金退款。未指定状态时只返回待审批和已批准。
+func (r *MySQLRepository) ListCashRefunds(ctx context.Context, tenantID, storeID string, in ListCashRefundsInput) (model.CashRefundPage, error) {
+	args := []any{tenantID, storeID}
+	where := " WHERE tenant_id=? AND store_id=?"
+	if in.Status != "" {
+		where += " AND status=?"
+		args = append(args, in.Status)
+	} else {
+		where += " AND status IN ('pending','approved')"
+	}
+	var count struct{ Total int }
+	if err := g.DB().GetScan(ctx, &count, "SELECT COUNT(1) total FROM refunds"+where, args...); err != nil {
+		return model.CashRefundPage{}, gerror.Wrap(err, "统计现金退款")
+	}
+	queryArgs := append(append([]any(nil), args...), in.PageSize, (in.Page-1)*in.PageSize)
+	var rows []refundRow
+	if err := g.DB().Ctx(ctx).Raw(refundSelectSQL+where+" ORDER BY requested_at DESC, id DESC LIMIT ? OFFSET ?", queryArgs...).Scan(&rows); err != nil {
+		return model.CashRefundPage{}, gerror.Wrap(err, "查询现金退款")
+	}
+	items := make([]model.CashRefund, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, refundModel(row))
+	}
+	return model.CashRefundPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: count.Total}, nil
+}
+
+// addReservedAmount 安全累加已占用的退款金额，溢出时拒绝。
+func addReservedAmount(total, amount int64) (int64, error) {
+	if amount <= 0 || total > math.MaxInt64-amount {
+		return 0, fail(consts.CodeConflict, "退款汇总数据无效")
+	}
+	return total + amount, nil
 }
 
 // claimFinanceRequest 插入或查询资金操作的幂等请求，已完成则返回可回放的响应体。

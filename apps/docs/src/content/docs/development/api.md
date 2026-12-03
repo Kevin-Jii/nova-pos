@@ -62,6 +62,24 @@ GoFrame 服务还挂载了 MCP 端点，用于健康检查等工具调用，说�
 
 退菜调用 `POST /api/v1/stores/{storeId}/orders/{orderId}/items/{itemId}/returns`，需要 `order.return`、数量和原因，并带幂等键。只允许已确认、制作中或已出餐且未挂起的订单。退菜金额按原明细成交价分摊，然后用同一公式重算服务费、打包费和抹零。退菜只记录菜品退回，不代表现金已经退回。
 
+## 现金退款
+
+现金退款只走云端，没有离线队列。退菜和退款是两条流程。是否需要审批沿用门店设置 `refundApprovalRequired`，不另设开关。
+
+| 接口 | 作用 | 权限 |
+| --- | --- | --- |
+| `GET /api/v1/stores/{storeId}/orders/{orderId}/cash-refunds` | 查询该订单已成功现金支付的可退余额 | `refund.cash.create` |
+| `POST /api/v1/stores/{storeId}/orders/{orderId}/refunds/cash` | 从这张订单发起退款申请 | `refund.cash.create` |
+| `GET /api/v1/stores/{storeId}/refunds` | 查看待审批和已批准的退款；可按状态筛选 | `refund.cash.create` 或 `refund.approve` |
+| `POST /api/v1/stores/{storeId}/refunds/{refundId}/decision` | 批准或拒绝 | `refund.approve` |
+| `POST /api/v1/stores/{storeId}/refunds/{refundId}/complete` | 在当前收银员的开放班次上完成退款 | `refund.cash.create` |
+
+金额单位为分。可退余额由服务端按待审批、已批准和已完成的申请累加，已拒绝不占用。申请只提交本次金额和原因，服务端再校验累计不超过原现金支付金额。申请、审批和完成各自带幂等键。
+
+门店要求审批时，新申请为待审批。不要求审批且操作人是租户用户时，申请直接记为已批准。完成退款仍要单独调用，并写入一笔负数 `cash_refund` 流水。当班预期现金是钱箱流水的有符号合计，因此这笔退款会减少预期现金。
+
+收银台可以从本班刚收过的订单打开退款。这不是历史订单列表。
+
 订单状态调用 `PATCH /api/v1/stores/{storeId}/orders/{orderId}/status`。草稿可以确认或取消；已确认可以进入制作或取消；制作中可以出餐；已出餐可以完成。挂起的草稿必须先取回。确认、制作和出餐需要 `order.confirm`，完成需要 `order.complete`，取消需要 `order.cancel`。
 
 ## 错误码

@@ -131,6 +131,32 @@ type CashRefundCompletionResult struct {
 	Idempotent  bool                  `json:"idempotent"`
 }
 
+// CashRefundablePayment 是一笔已成功的现金支付，以及服务端算出的已占用和仍可退金额。金额单位为分。
+type CashRefundablePayment struct {
+	PaymentTransactionID string       `json:"paymentTransactionId"`
+	Amount               int64        `json:"amount"`
+	ReservedAmount       int64        `json:"reservedAmount"`
+	RefundableAmount     int64        `json:"refundableAmount"`
+	Refunds              []CashRefund `json:"refunds"`
+}
+
+// OrderCashRefundContext 是从一张订单发起现金退款时需要的只读结果。可退金额不接受客户端合计。
+type OrderCashRefundContext struct {
+	OrderID                string                  `json:"orderId"`
+	OrderNo                string                  `json:"orderNo"`
+	Status                 string                  `json:"status"`
+	RefundApprovalRequired bool                    `json:"refundApprovalRequired"`
+	Payments               []CashRefundablePayment `json:"payments"`
+}
+
+// CashRefundPage 是当前门店待处理或按状态筛选的现金退款分页。
+type CashRefundPage struct {
+	Items    []CashRefund `json:"items"`
+	Page     int          `json:"page"`
+	PageSize int          `json:"pageSize"`
+	Total    int          `json:"total"`
+}
+
 type AuditEvent struct {
 	ID              string          `json:"id"`
 	TenantID        string          `json:"tenantId"`

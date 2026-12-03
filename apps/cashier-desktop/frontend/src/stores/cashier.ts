@@ -13,6 +13,7 @@ import type {
   HeldOrderDTO,
   ItemSelection,
   OrderDetailDTO,
+  PaidTicket,
   QuickSaleResultDTO,
   SaleChannel,
   QuoteOrderDTO,
@@ -70,6 +71,9 @@ export const useCashierStore = defineStore('cashier', () => {
   const heldOrders = ref<HeldOrderDTO[]>([])
   const placedOrder = ref<OrderDetailDTO | null>(null)
   const lastSale = ref<QuickSaleResultDTO | null>(null)
+  const paidTickets = ref<PaidTicket[]>([])
+  const showCashRefund = ref(false)
+  const refundFocusOrderId = ref('')
   const loading = ref(false)
   const error = ref('')
 
@@ -135,6 +139,9 @@ export const useCashierStore = defineStore('cashier', () => {
   const canCompleteOrder = computed(() => cashierData.value?.permissions.includes('order.complete') ?? false)
   const canCancelOrder = computed(() => cashierData.value?.permissions.includes('order.cancel') ?? false)
   const canHoldOrder = computed(() => ['order.create', 'order.modify'].every((permission) => cashierData.value?.permissions.includes(permission)))
+  const canRequestCashRefund = computed(() => cashierData.value?.permissions.includes('refund.cash.create') ?? false)
+  const canApproveCashRefund = computed(() => cashierData.value?.permissions.includes('refund.approve') ?? false)
+  const canOpenCashRefund = computed(() => canRequestCashRefund.value || canApproveCashRefund.value)
   const canRecallOrder = computed(() => ['order.read', 'order.modify'].every((permission) => cashierData.value?.permissions.includes(permission)))
   const openOrderId = computed(() => placedOrder.value?.id || recalled.value?.id || orderingTable.value?.openSession?.activeOrderId || '')
   const blocksNewItems = computed(() => {
@@ -310,7 +317,24 @@ export const useCashierStore = defineStore('cashier', () => {
     heldOrders.value = []
     placedOrder.value = null
     lastSale.value = null
+    paidTickets.value = []
+    showCashRefund.value = false
+    refundFocusOrderId.value = ''
     return refreshData()
+  }
+
+  /** 记住本班刚收过的现金订单，便于从这张订单发起退款。这不是历史订单列表。 */
+  function rememberPaid(result: QuickSaleResultDTO) {
+    if (!result.payment?.id || !result.order?.id) return
+    const ticket: PaidTicket = { orderId: result.order.id, paymentId: result.payment.id, amount: result.payment.amount, paidAt: new Date().toISOString() }
+    paidTickets.value = [ticket, ...paidTickets.value.filter((item) => item.orderId !== ticket.orderId)].slice(0, 20)
+  }
+
+  /** 打开现金退款。可以从刚收的订单进入，也可以只处理待审批和待完成的退款。 */
+  function openCashRefund(orderId = '') {
+    refundFocusOrderId.value = orderId
+    showCashRefund.value = true
+    lastSale.value = null
   }
 
   /** 加载堂食楼面的区域和桌台。 */
@@ -445,6 +469,7 @@ export const useCashierStore = defineStore('cashier', () => {
     }))
     if (!result) return false
     lastSale.value = result
+    rememberPaid(result)
     cart.value = []
     return true
   }
@@ -616,7 +641,10 @@ export const useCashierStore = defineStore('cashier', () => {
     if (!result) return false
     cart.value = []
     if (pay) {
-      if (result.payment?.id) lastSale.value = result
+      if (result.payment?.id) {
+        lastSale.value = result
+        rememberPaid(result)
+      }
       recalled.value = null
       orderingTable.value = null
       placedOrder.value = null
@@ -747,6 +775,7 @@ export const useCashierStore = defineStore('cashier', () => {
     const result = await run(() => desktop.payRecalledOrder({ orderId, shiftId: shift.value!.id, receivedAmount }))
     if (!result) return false
     lastSale.value = result
+    rememberPaid(result)
     recalled.value = null
     placedOrder.value = null
     cart.value = []
@@ -918,6 +947,9 @@ export const useCashierStore = defineStore('cashier', () => {
     heldOrders.value = []
     placedOrder.value = null
     lastSale.value = null
+    paidTickets.value = []
+    showCashRefund.value = false
+    refundFocusOrderId.value = ''
     error.value = ''
   }
 
@@ -950,8 +982,8 @@ export const useCashierStore = defineStore('cashier', () => {
   watch(quoteFingerprint, () => { void refreshQuote() })
 
   return {
-    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, loading, error,
-    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform,
+    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, paidTickets, showCashRefund, refundFocusOrderId, loading, error,
+    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
     areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
     checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
