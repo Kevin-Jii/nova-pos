@@ -29,3 +29,5 @@ wails3 generate bindings
 ```
 
 生成结果在 `frontend/bindings/`。
+
+前端说明（含全局 Loading 的 JS 调用和 `v-loading` 用法）见 [frontend/README.md](frontend/README.md)。

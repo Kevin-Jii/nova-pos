@@ -13,6 +13,7 @@ import { installThemes } from './design-system/themes'
 import './design-system/index.css'
 import App from './App.vue'
 import './style.css'
+import { registerLoadingDirective } from './directives/loading'
 import { registerPermissionDirectives } from './directives/permission'
 
 installThemes()
@@ -26,6 +27,7 @@ async function boot() {
   const app = createApp(App)
   app.use(createPinia())
   registerPermissionDirectives(app)
+  registerLoadingDirective(app)
   app.mount('#app')
 }
 

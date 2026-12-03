@@ -5,6 +5,7 @@ import gsap from 'gsap'
 import AppLogo from './AppLogo.vue'
 import { desktop } from '../api/desktop'
 import { useCashierStore } from '../stores/cashier'
+import { useLoading } from '@/composables/useLoading'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -15,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 const emit = defineEmits<{ completed: [] }>()
 const cashier = useCashierStore()
+const { run: runLoading, visible: globalLoading } = useLoading()
 const root = ref<HTMLElement | null>(null)
 const baseURL = ref('http://127.0.0.1:8000')
 const username = ref('')
@@ -83,16 +85,20 @@ function playExit() {
   })
 }
 
-/** 提交登录表单。 */
+/** 提交登录表单。请求期间打开全页加载，成功后再播放离场动画。 */
 async function submitLogin() {
   if (!baseURL.value.trim() || !username.value.trim() || !password.value) return
-  const ok = await cashier.login({
-    baseURL: baseURL.value.trim(),
-    username: username.value,
-    password: password.value,
-  })
+  const ok = await runLoading(async () => {
+    const loggedIn = await cashier.login({
+      baseURL: baseURL.value.trim(),
+      username: username.value,
+      password: password.value,
+    })
+    if (!loggedIn) return false
+    await persistLoginPreferences()
+    return true
+  }, '正在登录…', { block: true })
   if (!ok) return
-  await persistLoginPreferences()
   if (!rememberCredentials.value) password.value = ''
   await playExit()
   emit('completed')
@@ -361,10 +367,10 @@ onUnmounted(() => {
             <AlertTriangle :size="16" />
             <AlertDescription>{{ cashier.error }}</AlertDescription>
           </Alert>
-          <Button type="submit" class="login-submit opacity-0 mt-2 h-12 w-full will-change-transform" :disabled="cashier.loading">
-            <LoaderCircle v-if="cashier.loading" class="animate-spin motion-reduce:animate-none" :size="18" />
-            <span>{{ cashier.loading ? '正在连接…' : '登录并连接' }}</span>
-            <ChevronRight v-if="!cashier.loading" :size="18" />
+          <Button type="submit" class="login-submit opacity-0 mt-2 h-12 w-full will-change-transform" :disabled="cashier.loading || globalLoading">
+            <LoaderCircle v-if="cashier.loading || globalLoading" class="animate-spin motion-reduce:animate-none" :size="18" />
+            <span>{{ cashier.loading || globalLoading ? '正在连接…' : '登录并连接' }}</span>
+            <ChevronRight v-if="!cashier.loading && !globalLoading" :size="18" />
           </Button>
         </CardContent>
       </Card>

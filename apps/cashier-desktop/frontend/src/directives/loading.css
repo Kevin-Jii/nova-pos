@@ -1,0 +1,102 @@
+/* 局部 v-loading 遮罩样式，仅使用 np-loading-* 前缀，不写入全局 style.css。 */
+
+.np-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: auto;
+  user-select: none;
+  background: color-mix(in srgb, var(--background) 72%, transparent);
+}
+
+.np-loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.5rem;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.np-loading-typewriter {
+  transform-origin: center center;
+}
+
+.np-loading-overlay[data-mode="bar"] .np-loading-typewriter {
+  display: none;
+}
+
+.np-loading-overlay[data-mode="typewriter"] .np-loading-bar,
+.np-loading-overlay[data-mode="typewriter-sm"] .np-loading-bar {
+  display: none;
+}
+
+.np-loading-overlay[data-mode="typewriter-sm"] .np-loading-typewriter {
+  transform: scale(0.7);
+}
+
+.np-loading-bar {
+  position: relative;
+  height: 3px;
+  width: 72px;
+  max-width: 100%;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.np-loading-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--primary);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--primary) 50%, transparent);
+  animation: np-loading-slide 1.2s ease-in-out infinite;
+}
+
+.np-loading-text {
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface, #fff);
+  color: var(--fg, inherit);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  padding: 0.375rem 0.75rem;
+  box-shadow: var(--shadow-card, 0 1px 2px color-mix(in srgb, var(--foreground, #0b1730) 8%, transparent));
+}
+
+.np-loading-overlay[data-mode="bar"] .np-loading-content {
+  gap: 0.625rem;
+}
+
+.np-loading-overlay:not([data-has-text="true"]) .np-loading-text {
+  display: none;
+}
+
+@keyframes np-loading-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(390%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-loading-bar > span {
+    width: 100%;
+    animation: none;
+    opacity: 0.85;
+    box-shadow: none;
+  }
+}

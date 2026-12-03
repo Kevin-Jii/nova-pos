@@ -98,5 +98,6 @@ declare module 'vue' {
     TabsList: typeof import('./components/ui/tabs/TabsList.vue')['default']
     TabsTrigger: typeof import('./components/ui/tabs/TabsTrigger.vue')['default']
     Textarea: typeof import('./components/ui/textarea/Textarea.vue')['default']
+    TypewriterLoader: typeof import('./components/ui/loading/TypewriterLoader.vue')['default']
   }
 }

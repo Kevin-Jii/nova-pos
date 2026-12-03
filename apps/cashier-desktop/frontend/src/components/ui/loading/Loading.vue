@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useLoading } from '@/composables/useLoading'
+import TypewriterLoader from './TypewriterLoader.vue'
 
 const props = withDefaults(defineProps<{
   /** 额外的显示开关，例如收银台 store 自己的 loading。 */
@@ -21,6 +22,8 @@ const text = computed(() => {
   return props.placement === 'global' ? loading.message.value : ''
 })
 const blocking = computed(() => props.placement === 'global' && loading.blocking.value)
+const color = computed(() => loading.color.value)
+const colorDark = computed(() => loading.colorDark.value)
 const statusText = computed(() => text.value || '正在加载')
 </script>
 
@@ -43,8 +46,20 @@ const statusText = computed(() => text.value || '正在加载')
       >
         <div class="absolute inset-y-0 left-0 w-[35%] animate-[loading-slide_1.2s_ease-in-out_infinite] bg-primary shadow-[0_0_18px_color-mix(in_srgb,var(--primary)_50%,transparent)] motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-85 motion-reduce:shadow-none" />
       </div>
+      <div
+        v-if="blocking"
+        class="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-4 px-4"
+      >
+        <TypewriterLoader :color="color" :color-dark="colorDark" />
+        <p
+          v-if="text"
+          class="m-0 whitespace-nowrap rounded-ds-md border border-solid border-border bg-surface px-3 py-1.5 text-sm text-fg shadow-card"
+        >
+          {{ text }}
+        </p>
+      </div>
       <p
-        v-if="text"
+        v-else-if="text"
         :class="placement === 'inline'
           ? 'm-0 text-sm text-fg-secondary'
           : 'absolute left-1/2 top-3 m-0 -translate-x-1/2 whitespace-nowrap rounded-ds-md border border-solid border-border bg-surface px-3 py-1.5 text-sm text-fg shadow-card'"
