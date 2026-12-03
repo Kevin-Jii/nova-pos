@@ -920,9 +920,41 @@ export interface OrderDTO {
 export interface OrderDetailDTO {
     "id": string;
     "orderNo": string;
+    "orderType"?: string;
+    "source"?: string;
     "status": string;
+    "held": boolean;
+    "businessDay"?: string;
+    "guestCount"?: number;
+    "tableCode"?: string;
+    "createdAt"?: string;
+    "subtotalAmount"?: number;
+    "discountAmount"?: number;
+    "serviceChargeAmount"?: number;
+    "packagingFeeAmount"?: number;
+    "taxAmount"?: number;
+    "roundingAmount"?: number;
     "totalAmount": number;
+    "note"?: string;
     "items": OrderLineDTO[] | null;
+    "payment": OrderPaymentSummaryDTO;
+    "refund": OrderRefundSummaryDTO;
+    "events": OrderTimelineEventDTO[] | null;
+    "returns": OrderItemReturnDTO[] | null;
+}
+
+/**
+ * OrderItemReturnDTO 是一条退菜记录。它不是支付退款。金额单位为分。
+ */
+export interface OrderItemReturnDTO {
+    "id": string;
+    "orderItemId": string;
+    "productName": string;
+    "quantity": number;
+    "returnAmount": number;
+    "reason": string;
+    "returnedBy"?: string;
+    "returnedAt": string;
 }
 
 /**
@@ -933,6 +965,25 @@ export interface OrderHeldDTO {
     "held": boolean;
 }
 
+/**
+ * ListOrdersInput 是历史订单列表的筛选条件。时间使用 RFC3339，营业日使用 YYYY-MM-DD。
+ */
+export interface ListOrdersInput {
+    "orderNo"?: string;
+    "createdFrom"?: string;
+    "createdTo"?: string;
+    "businessDay"?: string;
+    "status"?: string;
+    "payment"?: string;
+    "cashierId"?: string;
+    "tableId"?: string;
+    "source"?: string;
+    "incomplete"?: boolean;
+    "held"?: string;
+    "page": number;
+    "pageSize": number;
+}
+
 export interface OrderLineDTO {
     "id": string;
     "productName": string;
@@ -941,6 +992,85 @@ export interface OrderLineDTO {
     "amount": number;
     "note"?: string;
     "selectionSummary"?: string;
+}
+
+/**
+ * OrderPageDTO 是当前门店的历史订单分页。
+ */
+export interface OrderPageDTO {
+    "items": OrderSummaryDTO[] | null;
+    "page": number;
+    "pageSize": number;
+    "total": number;
+}
+
+/**
+ * OrderPaymentSummaryDTO 是一张订单的收款汇总。PaidAmount 只计成功交易。
+ */
+export interface OrderPaymentSummaryDTO {
+    "status": string;
+    "paidAmount": number;
+    "refundedAmount": number;
+    "payments": OrderPaymentViewDTO[] | null;
+}
+
+/**
+ * OrderPaymentViewDTO 是历史订单详情里的一笔收款。金额单位为分。
+ */
+export interface OrderPaymentViewDTO {
+    "id": string;
+    "transactionNo": string;
+    "channel": string;
+    "amount": number;
+    "receivedAmount": number;
+    "changeAmount": number;
+    "status": string;
+    "paidAt": string;
+}
+
+/**
+ * OrderRefundSummaryDTO 是一张订单的退款汇总。金额单位为分。退菜记录不在这里。
+ */
+export interface OrderRefundSummaryDTO {
+    "completedAmount": number;
+    "reservedAmount": number;
+    "refundableAmount": number;
+    "refunds": CashRefundDTO[] | null;
+}
+
+/**
+ * OrderSummaryDTO 是历史订单列表中的一行。金额单位为分。
+ */
+export interface OrderSummaryDTO {
+    "id": string;
+    "orderNo": string;
+    "orderType": string;
+    "source": string;
+    "status": string;
+    "held": boolean;
+    "paymentStatus": string;
+    "businessDay"?: string;
+    "createdBy"?: string;
+    "tableId"?: string;
+    "tableCode"?: string;
+    "guestCount": number;
+    "totalAmount": number;
+    "paidAmount": number;
+    "refundedAmount": number;
+    "createdAt": string;
+}
+
+/**
+ * OrderTimelineEventDTO 是订单事件时间线上的一条记录。
+ */
+export interface OrderTimelineEventDTO {
+    "id": string;
+    "sequenceNo": number;
+    "eventType": string;
+    "fromStatus"?: string;
+    "toStatus"?: string;
+    "actorUserId"?: string;
+    "createdAt": string;
 }
 
 /**

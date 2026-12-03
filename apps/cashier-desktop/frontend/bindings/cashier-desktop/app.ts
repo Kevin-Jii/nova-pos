@@ -589,6 +589,13 @@ export function ListMenuPublications(page: number, pageSize: number): $Cancellab
 }
 
 /**
+ * ListOrders 按当前门店分页查询历史订单。
+ */
+export function ListOrders($in: $models.ListOrdersInput): $CancellablePromise<$models.OrderPageDTO> {
+    return $Call.ByID(1197864376, $in);
+}
+
+/**
  * ListPlatformMenuPermissionOptions 通过云端客户端列出平台菜单可绑定的权限选项。
  */
 export function ListPlatformMenuPermissionOptions(): $CancellablePromise<$models.PlatformPermissionOptionDTO[] | null> {

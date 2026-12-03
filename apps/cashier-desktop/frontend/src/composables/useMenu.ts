@@ -8,6 +8,7 @@ export type AppView = string
 /** 已开放视图的页面标题。与侧栏菜单简称不同时以此为准，供顶栏动态展示。 */
 export const VIEW_PAGE_TITLES: Record<string, string> = {
   pos: '桌台',
+  orders: '历史订单',
   users: '员工管理',
   roles: '角色与权限',
   departments: '部门管理',

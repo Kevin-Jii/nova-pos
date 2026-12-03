@@ -836,11 +836,125 @@ type OrderLineDTO struct {
 	SelectionSummary string `json:"selectionSummary,omitempty"`
 }
 type OrderDetailDTO struct {
-	ID          string         `json:"id"`
-	OrderNo     string         `json:"orderNo"`
-	Status      string         `json:"status"`
-	TotalAmount int64          `json:"totalAmount"`
-	Items       []OrderLineDTO `json:"items"`
+	ID                  string                  `json:"id"`
+	OrderNo             string                  `json:"orderNo"`
+	OrderType           string                  `json:"orderType,omitempty"`
+	Source              string                  `json:"source,omitempty"`
+	Status              string                  `json:"status"`
+	Held                bool                    `json:"held"`
+	BusinessDay         string                  `json:"businessDay,omitempty"`
+	GuestCount          uint                    `json:"guestCount,omitempty"`
+	TableCode           string                  `json:"tableCode,omitempty"`
+	CreatedAt           time.Time               `json:"createdAt,omitempty"`
+	SubtotalAmount      int64                   `json:"subtotalAmount,omitempty"`
+	DiscountAmount      int64                   `json:"discountAmount,omitempty"`
+	ServiceChargeAmount int64                   `json:"serviceChargeAmount,omitempty"`
+	PackagingFeeAmount  int64                   `json:"packagingFeeAmount,omitempty"`
+	TaxAmount           int64                   `json:"taxAmount,omitempty"`
+	RoundingAmount      int64                   `json:"roundingAmount,omitempty"`
+	TotalAmount         int64                   `json:"totalAmount"`
+	Note                string                  `json:"note,omitempty"`
+	Items               []OrderLineDTO          `json:"items"`
+	Payment             OrderPaymentSummaryDTO  `json:"payment"`
+	Refund              OrderRefundSummaryDTO   `json:"refund"`
+	Events              []OrderTimelineEventDTO `json:"events"`
+	Returns             []OrderItemReturnDTO    `json:"returns"`
+}
+
+// OrderPaymentViewDTO 是历史订单详情里的一笔收款。金额单位为分。
+type OrderPaymentViewDTO struct {
+	ID             string    `json:"id"`
+	TransactionNo  string    `json:"transactionNo"`
+	Channel        string    `json:"channel"`
+	Amount         int64     `json:"amount"`
+	ReceivedAmount int64     `json:"receivedAmount"`
+	ChangeAmount   int64     `json:"changeAmount"`
+	Status         string    `json:"status"`
+	PaidAt         time.Time `json:"paidAt"`
+}
+
+// OrderPaymentSummaryDTO 是一张订单的收款汇总。PaidAmount 只计成功交易。
+type OrderPaymentSummaryDTO struct {
+	Status         string                `json:"status"`
+	PaidAmount     int64                 `json:"paidAmount"`
+	RefundedAmount int64                 `json:"refundedAmount"`
+	Payments       []OrderPaymentViewDTO `json:"payments"`
+}
+
+// OrderRefundSummaryDTO 是一张订单的退款汇总。金额单位为分。退菜记录不在这里。
+type OrderRefundSummaryDTO struct {
+	CompletedAmount  int64           `json:"completedAmount"`
+	ReservedAmount   int64           `json:"reservedAmount"`
+	RefundableAmount int64           `json:"refundableAmount"`
+	Refunds          []CashRefundDTO `json:"refunds"`
+}
+
+// OrderTimelineEventDTO 是订单事件时间线上的一条记录。
+type OrderTimelineEventDTO struct {
+	ID          string    `json:"id"`
+	SequenceNo  uint64    `json:"sequenceNo"`
+	EventType   string    `json:"eventType"`
+	FromStatus  string    `json:"fromStatus,omitempty"`
+	ToStatus    string    `json:"toStatus,omitempty"`
+	ActorUserID string    `json:"actorUserId,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// OrderItemReturnDTO 是一条退菜记录。它不是支付退款。金额单位为分。
+type OrderItemReturnDTO struct {
+	ID           string    `json:"id"`
+	OrderItemID  string    `json:"orderItemId"`
+	ProductName  string    `json:"productName"`
+	Quantity     uint      `json:"quantity"`
+	ReturnAmount int64     `json:"returnAmount"`
+	Reason       string    `json:"reason"`
+	ReturnedBy   string    `json:"returnedBy,omitempty"`
+	ReturnedAt   time.Time `json:"returnedAt"`
+}
+
+// ListOrdersInput 是历史订单列表的筛选条件。时间使用 RFC3339，营业日使用 YYYY-MM-DD。
+type ListOrdersInput struct {
+	OrderNo     string `json:"orderNo,omitempty"`
+	CreatedFrom string `json:"createdFrom,omitempty"`
+	CreatedTo   string `json:"createdTo,omitempty"`
+	BusinessDay string `json:"businessDay,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Payment     string `json:"payment,omitempty"`
+	CashierID   string `json:"cashierId,omitempty"`
+	TableID     string `json:"tableId,omitempty"`
+	Source      string `json:"source,omitempty"`
+	Incomplete  bool   `json:"incomplete,omitempty"`
+	Held        string `json:"held,omitempty"`
+	Page        int    `json:"page"`
+	PageSize    int    `json:"pageSize"`
+}
+
+// OrderSummaryDTO 是历史订单列表中的一行。金额单位为分。
+type OrderSummaryDTO struct {
+	ID             string    `json:"id"`
+	OrderNo        string    `json:"orderNo"`
+	OrderType      string    `json:"orderType"`
+	Source         string    `json:"source"`
+	Status         string    `json:"status"`
+	Held           bool      `json:"held"`
+	PaymentStatus  string    `json:"paymentStatus"`
+	BusinessDay    string    `json:"businessDay,omitempty"`
+	CreatedBy      string    `json:"createdBy,omitempty"`
+	TableID        string    `json:"tableId,omitempty"`
+	TableCode      string    `json:"tableCode,omitempty"`
+	GuestCount     uint      `json:"guestCount"`
+	TotalAmount    int64     `json:"totalAmount"`
+	PaidAmount     int64     `json:"paidAmount"`
+	RefundedAmount int64     `json:"refundedAmount"`
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+// OrderPageDTO 是当前门店的历史订单分页。
+type OrderPageDTO struct {
+	Items    []OrderSummaryDTO `json:"items"`
+	Page     int               `json:"page"`
+	PageSize int               `json:"pageSize"`
+	Total    int               `json:"total"`
 }
 type OrderCreateDTO struct {
 	Order      OrderDTO `json:"order"`
@@ -2700,10 +2814,81 @@ func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetail
 	}
 	var out OrderDetailDTO
 	err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID), nil, "", &out)
+	normalizeOrderDetail(&out)
+	return out, err
+}
+
+// ListOrders 按当前门店分页查询历史订单。筛选条件交给已有的订单列表接口，不另建查询。
+func (c *CloudClient) ListOrders(ctx context.Context, in ListOrdersInput) (OrderPageDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderPageDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return OrderPageDTO{}, err
+	}
+	if in.Page <= 0 {
+		in.Page = 1
+	}
+	if in.PageSize <= 0 {
+		in.PageSize = 20
+	}
+	if in.PageSize > 100 {
+		return OrderPageDTO{}, fmt.Errorf("每页条数不能超过 100")
+	}
+	query := url.Values{}
+	setQuery := func(key, value string) {
+		value = strings.TrimSpace(value)
+		if value != "" {
+			query.Set(key, value)
+		}
+	}
+	setQuery("orderNo", in.OrderNo)
+	setQuery("createdFrom", in.CreatedFrom)
+	setQuery("createdTo", in.CreatedTo)
+	setQuery("businessDay", in.BusinessDay)
+	setQuery("status", in.Status)
+	setQuery("payment", in.Payment)
+	setQuery("cashierId", in.CashierID)
+	setQuery("tableId", in.TableID)
+	setQuery("source", in.Source)
+	if in.Incomplete {
+		query.Set("incomplete", "true")
+	}
+	switch strings.TrimSpace(in.Held) {
+	case "true", "false", "1", "0":
+		query.Set("held", strings.TrimSpace(in.Held))
+	}
+	query.Set("page", strconv.Itoa(in.Page))
+	query.Set("pageSize", strconv.Itoa(in.PageSize))
+	var out OrderPageDTO
+	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders?"+query.Encode(), nil, "", &out)
+	if err != nil {
+		return OrderPageDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []OrderSummaryDTO{}
+	}
+	return out, nil
+}
+
+// normalizeOrderDetail 保证详情里的列表字段不为 null，方便页面分开展示。
+func normalizeOrderDetail(out *OrderDetailDTO) {
 	if out.Items == nil {
 		out.Items = []OrderLineDTO{}
 	}
-	return out, err
+	if out.Payment.Payments == nil {
+		out.Payment.Payments = []OrderPaymentViewDTO{}
+	}
+	if out.Refund.Refunds == nil {
+		out.Refund.Refunds = []CashRefundDTO{}
+	}
+	if out.Events == nil {
+		out.Events = []OrderTimelineEventDTO{}
+	}
+	if out.Returns == nil {
+		out.Returns = []OrderItemReturnDTO{}
+	}
 }
 
 // SubmitTableOrder 向云端发起提交桌台订单并结账的请求。

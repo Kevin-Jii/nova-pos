@@ -347,6 +347,11 @@ func (a *App) GetOrder(orderID string) (OrderDetailDTO, error) {
 	return a.cloud.GetOrder(a.ctx, orderID)
 }
 
+// ListOrders 按当前门店分页查询历史订单。
+func (a *App) ListOrders(in ListOrdersInput) (OrderPageDTO, error) {
+	return a.cloud.ListOrders(a.ctx, in)
+}
+
 // SubmitTableOrder 通过云端客户端提交桌台订单并结账。
 func (a *App) SubmitTableOrder(in TableSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.SubmitTableOrder(a.ctx, in)

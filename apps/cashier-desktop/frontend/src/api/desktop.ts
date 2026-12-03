@@ -6,7 +6,7 @@ import type {
   TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
-  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
+  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -67,6 +67,7 @@ interface DesktopApp {
   OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
   GetOrder(orderID: string): Promise<OrderDetailDTO>
+  ListOrders(input: ListOrdersInput): Promise<OrderPageDTO>
   SubmitTableOrder(input: TableSaleInput): Promise<QuickSaleResultDTO>
   ListAdminDepartments(): Promise<AdminDepartmentListDTO>
   GetAdminDepartment(departmentID: string): Promise<AdminDepartmentDTO>
@@ -224,6 +225,7 @@ export const desktop = {
   openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
   getOrder: (orderID: string) => app().GetOrder(orderID),
+  listOrders: (input: ListOrdersInput) => app().ListOrders(input),
   submitTableOrder: (input: TableSaleInput) => app().SubmitTableOrder(input),
   listAdminDepartments: () => app().ListAdminDepartments(),
   getAdminDepartment: (id: string) => app().GetAdminDepartment(id),
