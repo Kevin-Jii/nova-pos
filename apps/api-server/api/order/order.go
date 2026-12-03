@@ -21,4 +21,6 @@ type IOrderV1 interface {
 	ReturnOrderItem(context.Context, *v1.ReturnOrderItemReq) (*v1.ReturnOrderItemRes, error)
 	// CheckoutTable 为桌台订单结账，可按请求决定是否立即现金收款。
 	CheckoutTable(context.Context, *v1.CheckoutTableReq) (*v1.CheckoutTableRes, error)
+	// QuoteOrder 按已发布菜单试算成交价，不创建订单、不收款。
+	QuoteOrder(context.Context, *v1.QuoteOrderReq) (*v1.QuoteOrderRes, error)
 }

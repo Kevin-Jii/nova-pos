@@ -784,6 +784,7 @@ export interface OrderLineDTO {
     "skuName": string;
     "quantity": number;
     "amount": number;
+    "selectionSummary"?: string;
     "note"?: string;
 }
 
@@ -829,10 +830,54 @@ export interface QuickSaleInput {
     "receivedAmount": number;
 }
 
+export interface SaleModifierSelection {
+    "groupId": string;
+    "modifierId": string;
+    "quantity": number;
+}
+
+export interface SaleComboSelection {
+    "groupId": string;
+    "optionId": string;
+    "quantity": number;
+}
+
 export interface QuickSaleItem {
     "skuId": string;
     "quantity": number;
     "note"?: string;
+    "modifiers"?: SaleModifierSelection[] | null;
+    "combo"?: SaleComboSelection[] | null;
+}
+
+export interface QuoteLineDTO {
+    "skuId": string;
+    "productName": string;
+    "skuName": string;
+    "quantity": number;
+    "unitPriceAmount": number;
+    "modifierAmount": number;
+    "comboDeltaAmount": number;
+    "totalAmount": number;
+    "selectionSummary"?: string;
+}
+
+export interface QuoteOrderInput {
+    "orderType"?: string;
+    "publicationId"?: string;
+    "orderId"?: string;
+    "items": QuickSaleItem[] | null;
+}
+
+export interface QuoteOrderDTO {
+    "lines": QuoteLineDTO[] | null;
+    "subtotalAmount": number;
+    "discountAmount": number;
+    "serviceChargeAmount": number;
+    "packagingFeeAmount": number;
+    "taxAmount": number;
+    "roundingAmount": number;
+    "totalAmount": number;
 }
 
 export interface QuickSaleResultDTO {

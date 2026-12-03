@@ -4,9 +4,34 @@ import {
 } from '@lucide/vue'
 import { DsButton, DsStatusTag } from '@/design-system/components'
 import { usePageTitle } from '@/composables/usePageTitle'
+import ItemConfigDialog from '@/components/cashier/ItemConfigDialog.vue'
+import type { ItemSelection, SaleProduct } from '@/types/desktop'
 
 const shell = useAppShell()
 const cashier = useCashierStore()
+const configuring = ref<SaleProduct | null>(null)
+
+/** 点击商品：需要规格、加料或套餐时打开选择，否则直接加入。 */
+function chooseProduct(product: SaleProduct) {
+  if (!product.enabled) return
+  if (product.needsConfiguration) {
+    configuring.value = product
+    return
+  }
+  cashier.add(product)
+}
+
+/** 把对话框里确认的选择加入点单。 */
+function confirmSelection(selection: ItemSelection) {
+  if (!configuring.value) return
+  cashier.addSelection(configuring.value, selection)
+  configuring.value = null
+}
+
+/** 关闭规格、加料和套餐选择。 */
+function closeConfiguration(open: boolean) {
+  if (!open) configuring.value = null
+}
 
 /** 点餐中时用桌台名覆盖顶栏标题，返回桌台列表时恢复为「桌台」。 */
 const orderingTitle = computed(() => {
@@ -87,7 +112,7 @@ usePageTitle(orderingTitle)
             class="flex flex-col gap-3 rounded-ds-lg border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="!product.enabled"
             :title="product.unavailableReason"
-            @click="cashier.add(product)"
+            @click="chooseProduct(product)"
           >
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium text-fg-muted">{{ product.code }}</span>
@@ -96,7 +121,7 @@ usePageTitle(orderingTitle)
             <div>
               <small class="text-xs text-fg-muted">{{ product.categoryName }}</small>
               <h3 class="m-0 mt-0.5 text-sm font-semibold text-fg">{{ product.name }}</h3>
-              <p class="m-0 mt-1 text-xs text-fg-secondary">{{ product.enabled ? product.sku?.name : product.unavailableReason }}</p>
+              <p class="m-0 mt-1 text-xs text-fg-secondary">{{ product.enabled ? (product.needsConfiguration ? '选择规格 / 加料 / 套餐' : product.sku?.name) : product.unavailableReason }}</p>
             </div>
             <strong class="mt-auto text-base text-fg">{{ product.sku ? money(product.sku.finalPriceAmount) : '不可售' }}</strong>
           </button>
@@ -122,7 +147,7 @@ usePageTitle(orderingTitle)
           <div v-for="item in cashier.placedOrder?.items ?? []" :key="item.id" class="mb-3 flex items-start justify-between gap-3">
             <div class="min-w-0">
               <strong class="block text-sm text-fg">{{ item.productName }}</strong>
-              <span class="text-xs text-fg-muted">{{ item.skuName }}<template v-if="item.note"> · {{ item.note }}</template></span>
+              <span class="text-xs text-fg-muted">{{ item.skuName }}<template v-if="item.selectionSummary"> · {{ item.selectionSummary }}</template><template v-if="item.note"> · {{ item.note }}</template></span>
             </div>
             <b class="shrink-0 text-xs text-fg-secondary">× {{ item.quantity }}</b>
             <strong class="shrink-0 text-sm tabular-nums text-fg">{{ money(item.amount) }}</strong>
@@ -130,17 +155,17 @@ usePageTitle(orderingTitle)
           <Separator class="my-3" />
           <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">本次加菜</p>
           <p v-if="!cashier.cart.length" class="text-sm text-fg-muted">从左侧选择商品，或直接结账</p>
-          <div v-for="item in cashier.cart" :key="item.product.sku!.id" class="mb-3 flex items-start justify-between gap-3">
+          <div v-for="(item, index) in cashier.cart" :key="item.key" class="mb-3 flex items-start justify-between gap-3">
             <div class="min-w-0">
               <strong class="block text-sm text-fg">{{ item.product.name }}</strong>
-              <span class="text-xs text-fg-muted">{{ item.product.sku?.name }} · {{ money(item.product.sku?.finalPriceAmount) }}</span>
+              <span class="text-xs text-fg-muted">{{ item.summary || item.skuName }}</span>
             </div>
             <div class="flex shrink-0 items-center gap-1">
-              <DsButton variant="secondary" class="h-7 w-7 p-0" @click="cashier.changeQuantity(item.product.sku!.id, -1)"><Minus :size="14" /></DsButton>
+              <DsButton variant="secondary" class="h-7 w-7 p-0" @click="cashier.changeQuantity(item.key, -1)"><Minus :size="14" /></DsButton>
               <b class="w-5 text-center text-sm">{{ item.quantity }}</b>
-              <DsButton variant="secondary" class="h-7 w-7 p-0" @click="cashier.changeQuantity(item.product.sku!.id, 1)"><Plus :size="14" /></DsButton>
+              <DsButton variant="secondary" class="h-7 w-7 p-0" @click="cashier.changeQuantity(item.key, 1)"><Plus :size="14" /></DsButton>
             </div>
-            <strong class="shrink-0 text-sm tabular-nums text-fg">{{ money((item.product.sku?.finalPriceAmount ?? 0) * item.quantity) }}</strong>
+            <strong class="shrink-0 text-sm tabular-nums text-fg">{{ cashier.quoteReady && cashier.quote?.lines[index] ? money(cashier.quote.lines[index].totalAmount) : '计价中' }}</strong>
           </div>
         </div>
         <div class="border-t border-border bg-surface-secondary p-5">
@@ -148,9 +173,17 @@ usePageTitle(orderingTitle)
             <Label for="order-note">订单备注</Label>
             <Input id="order-note" v-model="shell.orderNote" maxlength="200" placeholder="可选" />
           </div>
+          <div v-if="cashier.cart.length && cashier.quoteReady && cashier.quote" class="mb-3 grid gap-1 text-sm text-fg-secondary">
+            <div class="flex justify-between"><span>订单小计</span><span class="tabular-nums">{{ money(cashier.quote.subtotalAmount) }}</span></div>
+            <div v-if="cashier.quote.serviceChargeAmount" class="flex justify-between"><span>服务费</span><span class="tabular-nums">{{ money(cashier.quote.serviceChargeAmount) }}</span></div>
+            <div v-if="cashier.quote.packagingFeeAmount" class="flex justify-between"><span>打包费</span><span class="tabular-nums">{{ money(cashier.quote.packagingFeeAmount) }}</span></div>
+            <div v-if="cashier.quote.taxAmount" class="flex justify-between"><span>税额</span><span class="tabular-nums">{{ money(cashier.quote.taxAmount) }}</span></div>
+            <div v-if="cashier.quote.roundingAmount" class="flex justify-between"><span>抹零</span><span class="tabular-nums">{{ money(cashier.quote.roundingAmount) }}</span></div>
+          </div>
+          <p v-else-if="cashier.cart.length" class="mb-3 text-sm text-fg-muted">正在按已发布菜单计算成交价…</p>
           <div class="flex items-end justify-between gap-3">
             <span class="text-sm text-fg-secondary">应收合计</span>
-            <strong class="text-amount text-fg tabular-nums">{{ money(shell.tableDue) }}</strong>
+            <strong class="text-amount text-fg tabular-nums">{{ cashier.cart.length && !cashier.quoteReady ? '计价中' : money(shell.tableDue) }}</strong>
           </div>
           <div class="mt-2 flex items-end justify-between gap-3">
             <span class="text-sm text-fg-secondary">优惠金额</span>
@@ -186,5 +219,6 @@ usePageTitle(orderingTitle)
         </div>
       </aside>
     </div>
+    <ItemConfigDialog :open="Boolean(configuring)" :product="configuring" @update:open="closeConfiguration" @confirm="confirmSelection" />
   </section>
 </template>

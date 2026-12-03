@@ -50,6 +50,13 @@ export function CheckoutQuickSale($in: $models.QuickSaleInput): $CancellableProm
 }
 
 /**
+ * QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。
+ */
+export function QuoteOrder($in: $models.QuoteOrderInput): $CancellablePromise<$models.QuoteOrderDTO> {
+    return $Call.ByID(4221121873, $in);
+}
+
+/**
  * ClearSession 清空本地会话，不请求云端。
  */
 export function ClearSession(): $CancellablePromise<void> {

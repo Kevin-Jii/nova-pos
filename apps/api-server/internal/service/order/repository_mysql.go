@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"strings"
 
 	"api-server/internal/consts"
 	"api-server/internal/dao"
@@ -92,13 +93,16 @@ func loadStorePricingRules(ctx context.Context, tx gdb.TX, tenantID, storeID str
 }
 
 type orderItemRow struct {
-	ID          string `orm:"id"`
-	ProductName string `orm:"product_name"`
-	SKUName     string `orm:"sku_name"`
-	Quantity    uint   `orm:"quantity"`
-	TotalAmount int64  `orm:"total_amount"`
-	Status      string `orm:"status"`
-	Note        string `orm:"note"`
+	ID               string `orm:"id"`
+	ProductName      string `orm:"product_name"`
+	SKUName          string `orm:"sku_name"`
+	Quantity         uint   `orm:"quantity"`
+	TotalAmount      int64  `orm:"total_amount"`
+	Status           string `orm:"status"`
+	Note             string `orm:"note"`
+	SpecSnapshot     string `orm:"spec_snapshot"`
+	ModifierSnapshot string `orm:"modifier_snapshot"`
+	ComboSnapshot    string `orm:"combo_snapshot"`
 }
 
 type returnedLine struct {
@@ -127,9 +131,38 @@ func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.Or
 		if remainingQty == 0 {
 			continue
 		}
-		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note})
+		summary, summaryErr := selectionSummaryFromSnapshots(row.SpecSnapshot, row.ModifierSnapshot, row.ComboSnapshot)
+		if summaryErr != nil {
+			return nil, summaryErr
+		}
+		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note, SelectionSummary: summary})
 	}
 	return items, nil
+}
+
+// selectionSummaryFromSnapshots 解析订单行快照并生成规格、加料和套餐说明。
+func selectionSummaryFromSnapshots(specRaw, modifierRaw, comboRaw string) (string, error) {
+	var specs []model.OrderItemSpec
+	var modifiers []model.OrderItemModifierGroup
+	var combos []model.OrderItemComboGroup
+	if err := decodeOrderSnapshot(specRaw, &specs); err != nil {
+		return "", gerror.WrapCode(consts.CodeConflict, err, "订单规格快照无效")
+	}
+	if err := decodeOrderSnapshot(modifierRaw, &modifiers); err != nil {
+		return "", gerror.WrapCode(consts.CodeConflict, err, "订单加料快照无效")
+	}
+	if err := decodeOrderSnapshot(comboRaw, &combos); err != nil {
+		return "", gerror.WrapCode(consts.CodeConflict, err, "订单套餐快照无效")
+	}
+	return FormatSelectionSummary(specs, modifiers, combos), nil
+}
+
+func decodeOrderSnapshot(raw string, dest any) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "null" {
+		return nil
+	}
+	return json.Unmarshal([]byte(raw), dest)
 }
 
 // GetOrder 查询订单头信息及明细行。
@@ -148,7 +181,7 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 		return nil, gerror.Wrap(err, "查询订单")
 	}
 	var rows []orderItemRow
-	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
+	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note,spec_snapshot,modifier_snapshot,combo_snapshot").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询订单商品")
 	}

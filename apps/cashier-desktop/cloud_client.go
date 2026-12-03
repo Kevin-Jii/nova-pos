@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -724,10 +725,49 @@ type OpenShiftInput struct {
 	OpeningFloatAmount int64  `json:"openingFloatAmount"`
 	Note               string `json:"note,omitempty"`
 }
-type QuickSaleItem struct {
-	SKUID    string `json:"skuId"`
+type SaleModifierSelection struct {
+	GroupID    string `json:"groupId"`
+	ModifierID string `json:"modifierId"`
+	Quantity   uint   `json:"quantity"`
+}
+type SaleComboSelection struct {
+	GroupID  string `json:"groupId"`
+	OptionID string `json:"optionId"`
 	Quantity uint   `json:"quantity"`
-	Note     string `json:"note,omitempty"`
+}
+type QuickSaleItem struct {
+	SKUID     string                  `json:"skuId"`
+	Quantity  uint                    `json:"quantity"`
+	Note      string                  `json:"note,omitempty"`
+	Modifiers []SaleModifierSelection `json:"modifiers,omitempty"`
+	Combo     []SaleComboSelection    `json:"combo,omitempty"`
+}
+type QuoteOrderInput struct {
+	OrderType     string          `json:"orderType,omitempty"`
+	PublicationID string          `json:"publicationId,omitempty"`
+	OrderID       string          `json:"orderId,omitempty"`
+	Items         []QuickSaleItem `json:"items"`
+}
+type QuoteLineDTO struct {
+	SKUID            string `json:"skuId"`
+	ProductName      string `json:"productName"`
+	SKUName          string `json:"skuName"`
+	Quantity         uint   `json:"quantity"`
+	UnitPriceAmount  int64  `json:"unitPriceAmount"`
+	ModifierAmount   int64  `json:"modifierAmount"`
+	ComboDeltaAmount int64  `json:"comboDeltaAmount"`
+	TotalAmount      int64  `json:"totalAmount"`
+	SelectionSummary string `json:"selectionSummary,omitempty"`
+}
+type QuoteOrderDTO struct {
+	Lines               []QuoteLineDTO `json:"lines"`
+	SubtotalAmount      int64          `json:"subtotalAmount"`
+	DiscountAmount      int64          `json:"discountAmount"`
+	ServiceChargeAmount int64          `json:"serviceChargeAmount"`
+	PackagingFeeAmount  int64          `json:"packagingFeeAmount"`
+	TaxAmount           int64          `json:"taxAmount"`
+	RoundingAmount      int64          `json:"roundingAmount"`
+	TotalAmount         int64          `json:"totalAmount"`
 }
 type QuickSaleInput struct {
 	PublicationID  string          `json:"publicationId"`
@@ -744,12 +784,13 @@ type OrderDTO struct {
 	Status      string `json:"status"`
 }
 type OrderLineDTO struct {
-	ID          string `json:"id"`
-	ProductName string `json:"productName"`
-	SKUName     string `json:"skuName"`
-	Quantity    uint   `json:"quantity"`
-	Amount      int64  `json:"amount"`
-	Note        string `json:"note,omitempty"`
+	ID               string `json:"id"`
+	ProductName      string `json:"productName"`
+	SKUName          string `json:"skuName"`
+	Quantity         uint   `json:"quantity"`
+	Amount           int64  `json:"amount"`
+	Note             string `json:"note,omitempty"`
+	SelectionSummary string `json:"selectionSummary,omitempty"`
 }
 type OrderDetailDTO struct {
 	ID          string         `json:"id"`
@@ -2505,11 +2546,10 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	if in.GuestCount == 0 {
 		in.GuestCount = 1
 	}
-	fingerprintBytes, err := json.Marshal(in)
+	fingerprint, err := saleFingerprint(in, "expectedAmount", "receivedAmount", "activeOrderTotal")
 	if err != nil {
 		return QuickSaleResultDTO{}, err
 	}
-	fingerprint := string(fingerprintBytes)
 	c.mu.Lock()
 	pending := c.pendingTableSale
 	if pending != nil && pending.fingerprint != fingerprint {
@@ -2546,13 +2586,6 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	}
 	if err != nil {
 		return QuickSaleResultDTO{}, err
-	}
-	if in.ActiveOrderID == "" && len(in.Items) > 0 && result.Order.TotalAmount != in.ExpectedAmount {
-		serverTotal := result.Order.TotalAmount
-		c.mu.Lock()
-		c.pendingTableSale = nil
-		c.mu.Unlock()
-		return QuickSaleResultDTO{}, fmt.Errorf("服务端订单金额已从 %d 变为 %d，购物车已清空，请重新加载商品", in.ExpectedAmount, serverTotal)
 	}
 	result.IdempotencyKey = pending.orderKey
 	c.mu.Lock()
@@ -2592,6 +2625,67 @@ func checkoutBackoff(attempt int) time.Duration {
 	return base + jitter
 }
 
+// QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。
+func (c *CloudClient) QuoteOrder(ctx context.Context, in QuoteOrderInput) (QuoteOrderDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return QuoteOrderDTO{}, err
+	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return QuoteOrderDTO{}, fmt.Errorf("请先选择门店")
+	}
+	if len(in.Items) == 0 {
+		return QuoteOrderDTO{}, fmt.Errorf("请先添加商品")
+	}
+	var out QuoteOrderDTO
+	err := c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/orders/quote", in, "", &out)
+	if err != nil {
+		return QuoteOrderDTO{}, err
+	}
+	if out.Lines == nil {
+		out.Lines = []QuoteLineDTO{}
+	}
+	return out, nil
+}
+
+// saleFingerprint 生成不含客户端金额的交易指纹，实收修正可以复用同一笔未完成结账。
+func saleFingerprint(in any, ignore ...string) (string, error) {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return "", err
+	}
+	payload := map[string]json.RawMessage{}
+	if err = json.Unmarshal(raw, &payload); err != nil {
+		return "", err
+	}
+	for _, key := range ignore {
+		delete(payload, key)
+	}
+	keys := make([]string, 0, len(payload))
+	for key := range payload {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	for index, key := range keys {
+		if index > 0 {
+			buf.WriteByte(',')
+		}
+		encodedKey, keyErr := json.Marshal(key)
+		if keyErr != nil {
+			return "", keyErr
+		}
+		buf.Write(encodedKey)
+		buf.WriteByte(':')
+		buf.Write(payload[key])
+	}
+	buf.WriteByte('}')
+	return buf.String(), nil
+}
+
 // CheckoutQuickSale 向云端提交快餐结账请求，失败时按幂等键重试。
 func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) (QuickSaleResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
@@ -2609,17 +2703,16 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	if in.PublicationID == "" || len(in.Items) == 0 || in.ShiftID == "" {
 		return QuickSaleResultDTO{}, fmt.Errorf("缺少下单所需的发布菜单、商品明细或班次信息")
 	}
-	if in.ExpectedAmount <= 0 || in.ReceivedAmount < in.ExpectedAmount {
-		return QuickSaleResultDTO{}, fmt.Errorf("订单金额必须大于零，且实收金额不能少于应收金额")
+	if in.ReceivedAmount < 0 {
+		return QuickSaleResultDTO{}, fmt.Errorf("实收金额无效")
 	}
 	if in.GuestCount == 0 {
 		in.GuestCount = 1
 	}
-	fingerprintBytes, err := json.Marshal(in)
+	fingerprint, err := saleFingerprint(in, "expectedAmount", "receivedAmount")
 	if err != nil {
 		return QuickSaleResultDTO{}, err
 	}
-	fingerprint := string(fingerprintBytes)
 
 	c.mu.Lock()
 	pending := c.pendingCheckout
@@ -2652,12 +2745,11 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 		}
 		pending.order = created.Order
 	}
-	if pending.order.TotalAmount != in.ExpectedAmount {
-		serverTotal := pending.order.TotalAmount
-		c.mu.Lock()
-		c.pendingCheckout = nil
-		c.mu.Unlock()
-		return QuickSaleResultDTO{}, fmt.Errorf("服务端订单金额已从 %d 变为 %d，购物车已清空，请重新加载商品", in.ExpectedAmount, serverTotal)
+	if pending.order.TotalAmount <= 0 {
+		return QuickSaleResultDTO{}, fmt.Errorf("服务端成交价无效")
+	}
+	if in.ReceivedAmount < pending.order.TotalAmount {
+		return QuickSaleResultDTO{}, fmt.Errorf("实收金额不能少于成交价 %d", pending.order.TotalAmount)
 	}
 	if !pending.confirmed {
 		wasAttempted := pending.confirmationAttempted

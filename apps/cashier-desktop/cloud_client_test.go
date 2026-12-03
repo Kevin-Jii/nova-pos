@@ -515,6 +515,137 @@ func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) 
 	}
 }
 
+// TestQuoteOrderSendsSelectionsWithoutClientTotal 验证试算请求带上规格加料和套餐，且不提交成交价。
+func TestQuoteOrderSendsSelectionsWithoutClientTotal(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/stores/s1/orders/quote" || r.Method != http.MethodPost {
+			t.Errorf("path=%s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		fmt.Fprint(w, envelope(QuoteOrderDTO{Lines: []QuoteLineDTO{{SKUID: "sku1", TotalAmount: 2600, SelectionSummary: "大杯 · 珍珠×2 · 可乐"}}, SubtotalAmount: 2400, ServiceChargeAmount: 240, RoundingAmount: -40, TotalAmount: 2600}))
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	out, err := c.QuoteOrder(context.Background(), QuoteOrderInput{OrderType: "dine_in", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1, Modifiers: []SaleModifierSelection{{GroupID: "mg", ModifierID: "mod", Quantity: 2}}, Combo: []SaleComboSelection{{GroupID: "cg", OptionID: "opt", Quantity: 1}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(body)
+	if strings.Contains(string(encoded), "totalAmount") || strings.Contains(string(encoded), "unitPrice") || strings.Contains(string(encoded), "expectedAmount") {
+		t.Fatalf("试算请求不应包含金额：%s", encoded)
+	}
+	items, _ := body["items"].([]any)
+	if len(items) != 1 || out.TotalAmount != 2600 || out.ServiceChargeAmount != 240 || out.Lines[0].SelectionSummary == "" {
+		t.Fatalf("body=%v result=%+v", body, out)
+	}
+}
+
+// TestCheckoutQuickSalePaysServerTotalIgnoringClientExpected 验证快餐收款金额使用服务端成交价，而不是客户端预计金额。
+func TestCheckoutQuickSalePaysServerTotalIgnoringClientExpected(t *testing.T) {
+	var paid int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/stores/s1/orders":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			items, _ := body["items"].([]any)
+			item, _ := items[0].(map[string]any)
+			if _, ok := item["modifiers"]; !ok {
+				t.Errorf("下单明细缺少加料：%v", body)
+			}
+			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 2600, Status: "draft"}}))
+		case "/api/v1/stores/s1/orders/o1/status":
+			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
+		case "/api/v1/stores/s1/orders/o1/payments/cash":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			paid = int64(body["amount"].(float64))
+			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: paid, ReceivedAmount: 3000, ChangeAmount: 400}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	out, err := c.CheckoutQuickSale(context.Background(), QuickSaleInput{PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1, Modifiers: []SaleModifierSelection{{GroupID: "mg", ModifierID: "mod", Quantity: 1}}}}, ShiftID: "shift1", ExpectedAmount: 100, ReceivedAmount: 3000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid != 2600 || out.Payment.Amount != 2600 {
+		t.Fatalf("paid=%d result=%+v", paid, out)
+	}
+}
+
+// TestCheckoutQuickSaleKeepsOrderWhenTenderIsShort 验证实收不足时保留已创建订单，修正实收后不再新建订单。
+func TestCheckoutQuickSaleKeepsOrderWhenTenderIsShort(t *testing.T) {
+	var orderCalls, paymentCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/stores/s1/orders":
+			orderCalls++
+			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 2600, Status: "draft"}}))
+		case "/api/v1/stores/s1/orders/o1/status":
+			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
+		case "/api/v1/stores/s1/orders/o1/payments/cash":
+			paymentCalls++
+			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 2600, ReceivedAmount: 2600}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	input := QuickSaleInput{PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, ShiftID: "shift1", ExpectedAmount: 100, ReceivedAmount: 100}
+	if _, err := c.CheckoutQuickSale(context.Background(), input); err == nil || !strings.Contains(err.Error(), "成交价") {
+		t.Fatalf("实收不足应拒绝：%v", err)
+	}
+	input.ReceivedAmount = 2600
+	if _, err := c.CheckoutQuickSale(context.Background(), input); err != nil {
+		t.Fatal(err)
+	}
+	if orderCalls != 1 || paymentCalls != 1 {
+		t.Fatalf("order=%d payment=%d", orderCalls, paymentCalls)
+	}
+}
+
+// TestCheckoutQuickSaleRejectsWhenShiftMissing 验证未开班时快餐收款不会向云端下单。
+func TestCheckoutQuickSaleRejectsWhenShiftMissing(t *testing.T) {
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	_, err := c.CheckoutQuickSale(context.Background(), QuickSaleInput{PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, ReceivedAmount: 100})
+	if err == nil || called {
+		t.Fatalf("err=%v called=%v", err, called)
+	}
+}
+
 // TestLoginFallsBackToPlatformWhenTenantUnauthorized 验证租户登录返回未授权时会回退到平台登录。
 func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
 	var paths []string

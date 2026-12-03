@@ -1091,7 +1091,7 @@ paths:
       operationId: createOrder
       tags: [Orders]
       security: [{ bearerAuth: [] }]
-      description: Creates a dine-in, takeaway, or quick-sale order using server-side pricing from an immutable menu publication. Requires a selected-store claim equal to storeId and fresh order.create permission.
+      description: Creates a dine-in, takeaway, or quick-sale order using server-side pricing from an immutable menu publication. Item selections may include modifiers and combos. The request has no price or total fields. Requires a selected-store claim equal to storeId and fresh order.create permission.
       parameters:
         - { $ref: '#/components/parameters/StoreId' }
         - name: Idempotency-Key
@@ -1112,6 +1112,33 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OrderCreateEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/quote:
+    post:
+      operationId: quoteOrder
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Prices specs, modifiers and combos from the immutable published menu and applies the same store charge formula as create and add-items. The request has no unit price or total. Nothing is persisted and no payment is taken. A new cart requires order.create; quoting onto an existing order requires order.modify. Cash payment still requires an open shift owned by the cashier and is not part of this call.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteOrderRequest' }
+      responses:
+        '200':
+          description: Server-calculated deal price in minimum currency units
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderQuoteEnvelope' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3257,6 +3284,7 @@ components:
         comboDeltaAmount: { type: integer, format: int64, description: Combo delta for the entire order line after option and item quantities, in minimum currency units; may be negative }
         discountAmount: { type: integer, format: int64, minimum: 0, description: Discount for the entire order line, in minimum currency units }
         totalAmount: { type: integer, format: int64, minimum: 0, description: Final amount for the entire order line, in minimum currency units }
+        selectionSummary: { type: string, description: Human-readable spec, modifier and combo summary derived from the published menu. }
         status: { type: string, enum: [active] }
         note: { type: string }
         createdBy: { type: string }
@@ -3291,6 +3319,59 @@ components:
       properties:
         order: { $ref: '#/components/schemas/Order' }
         idempotent: { type: boolean }
+    QuoteOrderRequest:
+      type: object
+      required: [items]
+      properties:
+        orderType: { type: string, enum: [dine_in, takeaway, quick_sale], description: Required when orderId is empty. dine_in uses the service charge; takeaway and quick_sale use the packaging fee. }
+        publicationId: { type: string, maxLength: 26, description: Required for a new cart. When orderId is set it must match that order's publication or be omitted. }
+        orderId: { type: string, maxLength: 26, description: When set, the quote adds these items onto the order and recomputes the whole order with the store formula. }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/CreateOrderItemRequest' }
+    OrderQuoteLine:
+      type: object
+      required: [skuId, productName, skuName, quantity, unitPriceAmount, modifierAmount, comboDeltaAmount, totalAmount, specSnapshot, modifierSnapshot, comboSnapshot]
+      properties:
+        skuId: { type: string }
+        productName: { type: string }
+        skuName: { type: string }
+        quantity: { type: integer, format: int64, minimum: 1 }
+        unitPriceAmount: { type: integer, format: int64, description: Published SKU price in minor units. Not accepted from the client. }
+        modifierAmount: { type: integer, format: int64 }
+        comboDeltaAmount: { type: integer, format: int64 }
+        totalAmount: { type: integer, format: int64 }
+        selectionSummary: { type: string }
+        specSnapshot:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemSpecSnapshot' }
+        modifierSnapshot:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemModifierGroupSnapshot' }
+        comboSnapshot:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemComboGroupSnapshot' }
+    OrderQuote:
+      type: object
+      required: [lines, subtotalAmount, discountAmount, serviceChargeAmount, packagingFeeAmount, taxAmount, roundingAmount, totalAmount]
+      properties:
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/OrderQuoteLine' }
+        subtotalAmount: { type: integer, format: int64 }
+        discountAmount: { type: integer, format: int64 }
+        serviceChargeAmount: { type: integer, format: int64 }
+        packagingFeeAmount: { type: integer, format: int64 }
+        taxAmount: { type: integer, format: int64 }
+        roundingAmount: { type: integer, format: int64 }
+        totalAmount: { type: integer, format: int64, description: Payable amount from the store formula. Cash tender must cover this amount, and the server does not use a client total. }
+    OrderQuoteEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/OrderQuote' }
     OrderCreateEnvelope:
       allOf:
         - $ref: '#/components/schemas/SuccessEnvelope'

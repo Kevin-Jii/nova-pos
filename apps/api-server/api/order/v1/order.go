@@ -105,3 +105,14 @@ type CheckoutTableReq struct {
 }
 
 type CheckoutTableRes model.TableCheckoutResult
+
+type QuoteOrderReq struct {
+	g.Meta        `path:"/api/v1/stores/{storeId}/orders/quote" tags:"订单管理" method:"post" summary:"按已发布菜单试算成交价" security:"Bearer"`
+	StoreID       string            `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderType     string            `json:"orderType" v:"length:0,32"`
+	PublicationID string            `json:"publicationId" v:"length:0,26"`
+	OrderID       string            `json:"orderId" v:"length:0,26"`
+	Items         []CreateOrderItem `json:"items" v:"required|min-length:1"`
+}
+
+type QuoteOrderRes model.OrderQuote

@@ -244,6 +244,11 @@ func (a *App) CheckoutQuickSale(in QuickSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.CheckoutQuickSale(a.ctx, in)
 }
 
+// QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。
+func (a *App) QuoteOrder(in QuoteOrderInput) (QuoteOrderDTO, error) {
+	return a.cloud.QuoteOrder(a.ctx, in)
+}
+
 // ListDiningAreas 通过云端客户端列出就餐区域。
 func (a *App) ListDiningAreas() (DiningAreaListDTO, error) { return a.cloud.ListDiningAreas(a.ctx) }
 

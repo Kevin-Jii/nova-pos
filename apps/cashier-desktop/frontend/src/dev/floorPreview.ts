@@ -1,4 +1,4 @@
-import type { DiningTableDTO } from '../types/desktop'
+import type { DiningTableDTO, MenuSnapshotV2 } from '../types/desktop'
 
 const openedAt = new Date(Date.now() - 8 * 60 * 1000).toISOString()
 const tables: DiningTableDTO[] = [
@@ -13,22 +13,78 @@ function ok(data: unknown) {
   return Promise.resolve(data)
 }
 
+const previewMenu: MenuSnapshotV2 = {
+  schemaVersion: 2 as const,
+  storeId: 'store-1',
+  categories: [{
+    id: 'c1', code: 'hot', name: '热菜', sortOrder: 1,
+    products: [
+      { id: 'p1', code: 'P001', name: '番茄牛腩', productType: 'standard', sortOrder: 1, specGroups: [], modifierGroups: [], skus: [{ id: 'sku1', code: 'P001', name: '标准', finalPriceAmount: 4800, available: true, isDefault: true, sortOrder: 1, specValueIds: [] }] },
+      {
+        id: 'p2', code: 'P002', name: '美式咖啡', productType: 'standard', sortOrder: 2,
+        specGroups: [{ id: 'spec-size', code: 'size', name: '杯型', values: [{ id: 'size-m', code: 'm', name: '中杯', sortOrder: 1 }, { id: 'size-l', code: 'l', name: '大杯', sortOrder: 2 }] }],
+        modifierGroups: [{ id: 'mg-opt', code: 'extra', name: '可选加料', minSelect: 0, maxSelect: 2, allowRepeat: true, modifiers: [{ id: 'mod-shot', code: 'shot', name: '浓缩', priceAmount: 300, sortOrder: 1 }] }],
+        skus: [
+          { id: 'sku-m', code: 'P002-M', name: '中杯', finalPriceAmount: 1800, available: true, isDefault: true, sortOrder: 1, specValueIds: ['size-m'] },
+          { id: 'sku-l', code: 'P002-L', name: '大杯', finalPriceAmount: 2200, available: true, isDefault: false, sortOrder: 2, specValueIds: ['size-l'] },
+        ],
+      },
+      {
+        id: 'p3', code: 'P003', name: '奶茶', productType: 'standard', sortOrder: 3, specGroups: [],
+        modifierGroups: [{ id: 'mg-sugar', code: 'sugar', name: '糖度', minSelect: 1, maxSelect: 1, allowRepeat: false, modifiers: [{ id: 'sugar-0', code: 'none', name: '无糖', priceAmount: 0, sortOrder: 1 }, { id: 'sugar-50', code: 'half', name: '半糖', priceAmount: 0, sortOrder: 2 }] }],
+        skus: [{ id: 'sku-tea', code: 'P003', name: '标准', finalPriceAmount: 1600, available: true, isDefault: true, sortOrder: 1, specValueIds: [] }],
+      },
+      {
+        id: 'p4', code: 'P004', name: '商务套餐', productType: 'combo', sortOrder: 4, specGroups: [], modifierGroups: [],
+        combo: { id: 'combo-1', name: '商务套餐', groups: [{ id: 'cg-drink', name: '饮品', minSelect: 1, maxSelect: 1, options: [{ id: 'opt-cola', skuId: 'sku-cola', name: '可乐', available: true, priceDeltaAmount: 0, isDefault: true, sortOrder: 1 }, { id: 'opt-lemon', skuId: 'sku-lemon', name: '柠檬茶', available: true, priceDeltaAmount: 200, isDefault: false, sortOrder: 2 }] }] },
+        skus: [{ id: 'sku-set', code: 'P004', name: '套餐', finalPriceAmount: 3900, available: true, isDefault: true, sortOrder: 1, specValueIds: [] }],
+      },
+    ],
+  }],
+}
+
+/** 开发预览里的试算桩，只服务这页演示菜单，正式成交价仍由云端计算。 */
+function quotePreview(input: { orderId?: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }> }) {
+  const products = previewMenu.categories.flatMap((category) => category.products)
+  const lines = input.items.map((item) => {
+    const product = products.find((entry) => entry.skus.some((sku) => sku.id === item.skuId))
+    const sku = product?.skus.find((entry) => entry.id === item.skuId)
+    const unit = sku?.finalPriceAmount ?? 0
+    const modifierPerUnit = (item.modifiers ?? []).reduce((total, pick) => {
+      const modifier = (product?.modifierGroups ?? []).flatMap((group) => group.modifiers ?? []).find((entry) => entry.id === pick.modifierId)
+      return total + (modifier?.priceAmount ?? 0) * pick.quantity
+    }, 0)
+    const comboPerUnit = (item.combo ?? []).reduce((total, pick) => {
+      const option = (product?.combo?.groups ?? []).flatMap((group) => group.options).find((entry) => entry.id === pick.optionId)
+      return total + (option?.priceDeltaAmount ?? 0) * pick.quantity
+    }, 0)
+    return { skuId: item.skuId, productName: product?.name ?? '', skuName: sku?.name ?? '', quantity: item.quantity, unitPriceAmount: unit, modifierAmount: modifierPerUnit * item.quantity, comboDeltaAmount: comboPerUnit * item.quantity, totalAmount: (unit + modifierPerUnit + comboPerUnit) * item.quantity, selectionSummary: '' }
+  })
+  const added = lines.reduce((total, line) => total + line.totalAmount, 0)
+  const subtotal = (input.orderId ? 2800 : 0) + added
+  return { lines, subtotalAmount: subtotal, discountAmount: 0, serviceChargeAmount: 0, packagingFeeAmount: 0, taxAmount: 0, roundingAmount: 0, totalAmount: subtotal }
+}
+
 /** 在开发预览模式下安装楼面演示数据。 */
 export function installFloorPreview() {
+  const noShift = new URLSearchParams(location.search).has('noShift')
   const app = {
     LoadLoginPreferences: () => ok({ remember: false, baseURL: '', username: '', password: '' }),
     GetSession: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     GetMe: () => ok({ tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' }),
     ListStores: () => ok([{ storeId: 'store-1', code: 'S001', name: '示例门店' }]),
-    GetPermissions: () => ok(['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.create', 'order.confirm', 'payment.cash.create', 'shift.open', 'shift.read']),
+    GetPermissions: () => ok(['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.create', 'order.modify', 'order.confirm', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read']),
+    GetMyMenus: () => ok([{ id: 'pos', code: 'menu.pos', name: '收银台', route: 'pos', type: 'page', sortOrder: 0, visible: true }]),
     SelectStore: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     LoadCashierData: () => ok({
       me: { tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' },
-      permissions: ['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.create', 'order.confirm', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read'],
-      menu: { id: 'menu-1', storeId: 'store-1', version: 3, snapshotSha256: 'preview', publishedAt: openedAt, snapshot: { schemaVersion: 2, storeId: 'store-1', categories: [{ id: 'c1', code: 'hot', name: '热菜', sortOrder: 1, products: [{ id: 'p1', code: 'P001', name: '番茄牛腩', productType: 'standard', sortOrder: 1, specGroups: [], modifierGroups: [], skus: [{ id: 'sku1', code: 'P001', name: '标准', finalPriceAmount: 4800, available: true, isDefault: true, sortOrder: 1, specValueIds: [] }] }] }] } },
+      permissions: ['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.create', 'order.modify', 'order.confirm', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read'],
+      menu: { id: 'menu-1', storeId: 'store-1', version: 3, snapshotSha256: 'preview', publishedAt: openedAt, snapshot: previewMenu },
       cashDrawers: [{ id: 'd1', storeId: 'store-1', code: 'D01', name: '默认钱箱', deviceId: '', isDefault: true, status: 1 }],
-      currentShift: { id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 },
+      currentShift: noShift ? undefined : { id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 },
     }),
+    QuoteOrder: (input: { orderId?: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }> }) => ok(quotePreview(input)),
+    OpenShift: () => ok({ id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 }),
     ListDiningAreas: () => ok({ items: [{ id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 }, { id: 'a2', code: 'room', name: '包厢', sortOrder: 2, status: 1 }, { id: 'a3', code: 'pack', name: '打包', sortOrder: 3, status: 1 }] }),
     ListDiningTables: () => ok({ items: tables.map((table) => ({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })) }),
     OpenDiningSession: (tableID: string, input: { guestCount: number; serviceMode: 'dine_in' | 'takeaway'; note?: string }) => {
@@ -62,9 +118,10 @@ export function installFloorPreview() {
       totalAmount: 2800,
       items: [{ id: 'line-1', productName: '番茄牛腩', skuName: '标准', quantity: 1, amount: 2800, note: '' }],
     }),
-    SubmitTableOrder: (input: { pay: boolean; sessionId: string; items: Array<{ quantity: number }>; receivedAmount: number; activeOrderTotal: number; expectedAmount: number }) => {
+    SubmitTableOrder: (input: { pay: boolean; sessionId: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }>; receivedAmount: number; activeOrderId?: string; activeOrderTotal: number; expectedAmount: number; shiftId?: string }) => {
+      if (input.pay && !input.shiftId) return Promise.reject(new Error('请先开班'))
       const table = tables.find((item) => item.openSession?.id === input.sessionId)
-      const total = input.activeOrderTotal + input.items.reduce((sum, item) => sum + item.quantity * 4800, 0)
+      const total = quotePreview({ orderId: input.activeOrderId, items: input.items }).totalAmount
       if (table?.openSession) {
         if (input.pay) {
           table.openSession.cookingOrderCount = 0
@@ -85,5 +142,5 @@ export function installFloorPreview() {
     Logout: () => ok(undefined),
     Configure: () => ok(undefined),
   }
-  ;(window as unknown as { go: { main: { App: typeof app } } }).go = { main: { App: app } }
+  ;(globalThis as { __novaPreview?: typeof app }).__novaPreview = app
 }

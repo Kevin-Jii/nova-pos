@@ -2,6 +2,7 @@ package order
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"api-server/internal/consts"
@@ -104,6 +105,16 @@ func TestCheckoutTableConfirmsDraftBeforePayment(t *testing.T) {
 	}
 	if payer.statusAtPay != model.OrderStatusConfirmed || repo.steps[0] != model.OrderStatusConfirmed || repo.status != model.OrderStatusCompleted {
 		t.Fatalf("收款时状态=%s 流转=%v", payer.statusAtPay, repo.steps)
+	}
+}
+
+// TestCheckoutTableRejectsPaymentWithoutShift 验证未开班时拒绝收款，且不会发起支付。
+func TestCheckoutTableRejectsPaymentWithoutShift(t *testing.T) {
+	repo := &checkoutRepo{status: model.OrderStatusConfirmed, total: 1800}
+	payer := &recordingPayer{repo: repo}
+	_, err := checkoutService(t, repo).CheckoutTable(context.Background(), testActor(), "store-1", "checkout-1", CheckoutTableInput{OrderType: model.OrderTypeDineIn, SessionID: "session-1", ActiveOrderID: "order-1", ReceivedAmount: 1800, Pay: true}, payer)
+	if gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() || payer.calls != 0 || !strings.Contains(err.Error(), "请先开班") {
+		t.Fatalf("错误=%v 收款=%d", err, payer.calls)
 	}
 }
 

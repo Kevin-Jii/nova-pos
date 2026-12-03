@@ -66,6 +66,20 @@ func (c *ControllerV1) ReturnOrderItem(ctx context.Context, req *v1.ReturnOrderI
 	return &response, nil
 }
 
+// QuoteOrder 校验已选门店后按已发布菜单试算成交价，不创建订单、不收款。
+func (c *ControllerV1) QuoteOrder(ctx context.Context, req *v1.QuoteOrderReq) (*v1.QuoteOrderRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.QuoteOrder(ctx, actor, req.StoreID, orderService.QuoteOrderInput{OrderType: req.OrderType, PublicationID: req.PublicationID, OrderID: req.OrderID, Items: mapOrderItems(req.Items)})
+	if err != nil {
+		return nil, err
+	}
+	response := v1.QuoteOrderRes(result)
+	return &response, nil
+}
+
 // mapOrderItems 把接口中的菜品、加料和套餐选项转换成服务层输入。
 func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemInput {
 	items := make([]orderService.CreateOrderItemInput, len(source))

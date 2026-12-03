@@ -231,12 +231,41 @@ type OrderDetail struct {
 
 // OrderLine 是扣除已退数量后仍需结账的商品行。
 type OrderLine struct {
-	ID          string `json:"id"`
-	ProductName string `json:"productName"`
-	SKUName     string `json:"skuName"`
-	Quantity    uint   `json:"quantity"`
-	Amount      int64  `json:"amount"`
-	Note        string `json:"note,omitempty"`
+	ID               string `json:"id"`
+	ProductName      string `json:"productName"`
+	SKUName          string `json:"skuName"`
+	Quantity         uint   `json:"quantity"`
+	Amount           int64  `json:"amount"`
+	Note             string `json:"note,omitempty"`
+	SelectionSummary string `json:"selectionSummary,omitempty"`
+}
+
+// OrderQuoteLine 是试算返回的一行成交价。金额全部来自已发布菜单，单位为分。
+type OrderQuoteLine struct {
+	SKUID            string                   `json:"skuId"`
+	ProductName      string                   `json:"productName"`
+	SKUName          string                   `json:"skuName"`
+	Quantity         uint                     `json:"quantity"`
+	UnitPriceAmount  int64                    `json:"unitPriceAmount"`
+	ModifierAmount   int64                    `json:"modifierAmount"`
+	ComboDeltaAmount int64                    `json:"comboDeltaAmount"`
+	TotalAmount      int64                    `json:"totalAmount"`
+	SelectionSummary string                   `json:"selectionSummary,omitempty"`
+	SpecSnapshot     []OrderItemSpec          `json:"specSnapshot"`
+	ModifierSnapshot []OrderItemModifierGroup `json:"modifierSnapshot"`
+	ComboSnapshot    []OrderItemComboGroup    `json:"comboSnapshot"`
+}
+
+// OrderQuote 是按门店计价公式试算后的订单金额，不落库、不收款。
+type OrderQuote struct {
+	Lines               []OrderQuoteLine `json:"lines"`
+	SubtotalAmount      int64            `json:"subtotalAmount"`
+	DiscountAmount      int64            `json:"discountAmount"`
+	ServiceChargeAmount int64            `json:"serviceChargeAmount"`
+	PackagingFeeAmount  int64            `json:"packagingFeeAmount"`
+	TaxAmount           int64            `json:"taxAmount"`
+	RoundingAmount      int64            `json:"roundingAmount"`
+	TotalAmount         int64            `json:"totalAmount"`
 }
 
 // TableCheckoutOrder 是桌台一次结账返回给收银台的订单摘要。

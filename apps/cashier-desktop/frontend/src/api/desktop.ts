@@ -1,7 +1,7 @@
 import type {
   AdminPermissionTreeDTO, AdminRoleDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO,
   AdminDepartmentDTO, AdminDepartmentListDTO, AdminDictionaryItemDTO, AdminDictionaryItemPageDTO, AdminDictionaryTypeDTO, AdminDictionaryTypePageDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminDepartmentInput, CreateAdminDictionaryItemInput, CreateAdminDictionaryTypeInput, CreateAdminRoleInput, CreateAdminUserInput, DictionaryLookupDTO, DictionaryLookupMapDTO,
-  ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
+  ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, QuoteOrderDTO, SaleComboSelection, SaleModifierSelection, SessionDTO, ShiftDTO, ShiftDetailDTO,
   ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
   TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
@@ -43,7 +43,8 @@ interface DesktopApp {
   CloseShift(shiftID: string, input: CloseShiftInput): Promise<ShiftDTO>
   ListHandoverCandidates(shiftID: string): Promise<HandoverCandidateDTO[]>
   HandoverShift(shiftID: string, input: HandoverShiftInput): Promise<HandoverShiftResultDTO>
-  CheckoutQuickSale(input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  CheckoutQuickSale(input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
   ListDiningTables(): Promise<{ items: DiningTableDTO[] }>
   CreateDiningArea(input: CreateDiningAreaInput): Promise<DiningAreaDTO>
@@ -164,8 +165,12 @@ interface DesktopApp {
 
 
 
-/** 返回 Wails v3 生成的收银台绑定，供页面调用 Go 方法。 */
+/** 返回 Wails v3 生成的收银台绑定；开发预览可注入同形对象。 */
 function app(): DesktopApp {
+  if (import.meta.env.DEV) {
+    const preview = (globalThis as { __novaPreview?: DesktopApp }).__novaPreview
+    if (preview) return preview
+  }
   return appBindings as unknown as DesktopApp
 }
 export const desktop = {
@@ -182,7 +187,8 @@ export const desktop = {
   closeShift: (shiftID: string, input: CloseShiftInput) => app().CloseShift(shiftID, input),
   listHandoverCandidates: (shiftID: string) => app().ListHandoverCandidates(shiftID),
   handoverShift: (shiftID: string, input: HandoverShiftInput) => app().HandoverShift(shiftID, input),
-  checkoutQuickSale: (input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  checkoutQuickSale: (input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),
   listDiningTables: () => app().ListDiningTables(),
   createDiningArea: (input: CreateDiningAreaInput) => app().CreateDiningArea(input),

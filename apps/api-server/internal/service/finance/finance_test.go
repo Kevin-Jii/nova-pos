@@ -400,6 +400,7 @@ func TestFinanceAuthorizationAndValidation(t *testing.T) {
 	for _, invalid := range []CreateCashPaymentInput{
 		{OrderID: "order-1", ShiftID: "shift-1", Amount: 0, ReceivedAmount: 1, RequestID: "bad"},
 		{OrderID: "order-1", ShiftID: "shift-1", Amount: 2, ReceivedAmount: 1, RequestID: "bad"},
+		{OrderID: "order-1", ShiftID: "", Amount: 1, ReceivedAmount: 1, RequestID: "no-shift"},
 	} {
 		if _, err = service.CreateCashPayment(context.Background(), actor, "store-1", invalid); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
 			t.Fatalf("测试未通过：参数1=%#v，参数2=%v", invalid, err)

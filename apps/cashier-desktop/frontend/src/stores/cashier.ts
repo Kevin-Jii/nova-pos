@@ -1,6 +1,7 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { desktop } from '../api/desktop'
+import { availableSkus, defaultSelection, needsConfiguration, selectionError, selectionKey, selectionSummary, unavailableReason } from '../lib/menuSelection'
 import { emptyMenuSnapshot, isPlatformSession } from '../lib/session'
 import type {
   CartItem,
@@ -9,8 +10,10 @@ import type {
   MenuSnapshotV2,
   DiningAreaDTO,
   DiningTableDTO,
+  ItemSelection,
   OrderDetailDTO,
   QuickSaleResultDTO,
+  QuoteOrderDTO,
   SaleProduct,
   AuthMenuNode,
   SessionDTO,
@@ -53,6 +56,10 @@ export const useCashierStore = defineStore('cashier', () => {
   const snapshot = ref<MenuSnapshotV2 | null>(null)
   const shift = ref<ShiftDTO | null>(null)
   const cart = ref<CartItem[]>([])
+  const quote = ref<QuoteOrderDTO | null>(null)
+  const quoteKey = ref('')
+  const quoting = ref(false)
+  let quoteSerial = 0
   const areas = ref<DiningAreaDTO[]>([])
   const tables = ref<DiningTableDTO[]>([])
   const orderingTable = ref<DiningTableDTO | null>(null)
@@ -64,29 +71,33 @@ export const useCashierStore = defineStore('cashier', () => {
   const products = computed<SaleProduct[]>(() => {
     if (!snapshot.value) return []
     return snapshot.value.categories.flatMap((category) => category.products.map((product) => {
-      const defaultSku = product.skus.find((sku) => sku.isDefault) ?? null
-      let unavailableReason = ''
-      if (product.productType === 'combo' || product.combo) unavailableReason = '套餐选择暂未支持'
-      else if (product.modifierGroups.some((group) => group.minSelect > 0)) unavailableReason = '含必选加料，暂未支持'
-      else if (!defaultSku) unavailableReason = '未配置默认 SKU'
-      else if (!defaultSku.available) unavailableReason = '默认 SKU 当前不可售'
+      const reason = unavailableReason(product)
+      const skus = availableSkus(product)
+      const sku = skus.find((item) => item.isDefault) ?? skus[0] ?? null
       return {
         id: product.id,
         categoryId: category.id,
         categoryName: category.name,
         name: product.name,
         code: product.code,
-        sku: defaultSku,
-        enabled: unavailableReason === '',
-        unavailableReason: unavailableReason || undefined,
+        menuProduct: product,
+        sku,
+        enabled: reason === '',
+        needsConfiguration: reason === '' && needsConfiguration(product),
+        unavailableReason: reason || undefined,
       }
     }))
   })
 
-  const totalAmount = computed(() => cart.value.reduce(
-    (total, item) => total + (item.product.sku?.finalPriceAmount ?? 0) * item.quantity,
-    0,
-  ))
+  const quoteFingerprint = computed(() => JSON.stringify({
+    publicationId: cashierData.value?.menu.id || '',
+    orderId: orderingTable.value?.openSession?.activeOrderId || '',
+    orderType: orderingTable.value?.openSession?.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in',
+    items: cart.value.map((item) => ({ skuId: item.skuId, quantity: item.quantity, modifiers: item.modifiers, combo: item.combo })),
+  }))
+  const quoteReady = computed(() => cart.value.length === 0 || (quote.value !== null && quoteKey.value === quoteFingerprint.value))
+  const quotedTotal = computed(() => quoteReady.value && cart.value.length ? quote.value?.totalAmount ?? null : null)
+  const totalAmount = computed(() => quotedTotal.value ?? 0)
   const itemCount = computed(() => cart.value.reduce((total, item) => total + item.quantity, 0))
   const activeDrawers = computed(() => cashierData.value?.cashDrawers.filter((drawer) => drawer.status === 1) ?? [])
   const canOpenShift = computed(() => cashierData.value?.permissions.includes('shift.open') ?? false)
@@ -296,10 +307,11 @@ export const useCashierStore = defineStore('cashier', () => {
         cart.value = []
       } else {
         cart.value = cart.value.flatMap((item) => {
-          const currentProduct = products.value.find(
-            (product) => product.enabled && product.sku?.id === item.product.sku?.id,
-          )
-          return currentProduct ? [{ product: currentProduct, quantity: item.quantity }] : []
+          const currentProduct = products.value.find((product) => product.enabled && product.id === item.product.id)
+          if (!currentProduct) return []
+          const selection = { skuId: item.skuId, modifiers: item.modifiers, combo: item.combo }
+          if (selectionError(currentProduct.menuProduct, selection)) return []
+          return [{ ...item, product: currentProduct, summary: selectionSummary(currentProduct.menuProduct, selection) }]
         })
       }
       return true
@@ -342,13 +354,20 @@ export const useCashierStore = defineStore('cashier', () => {
       error.value = '请先添加商品。'
       return false
     }
+    const items = saleItems()
+    const quoted = await run(() => desktop.quoteOrder({ orderType: 'quick_sale', publicationId: cashierData.value!.menu.id, items }))
+    if (!quoted) return false
+    if (receivedAmount < quoted.totalAmount) {
+      error.value = '实收金额不能少于成交价。'
+      return false
+    }
     const result = await run(() => desktop.checkoutQuickSale({
       publicationId: cashierData.value!.menu.id,
-      items: cart.value.map((item) => ({ skuId: item.product.sku!.id, quantity: item.quantity })),
+      items,
       guestCount: 1,
       note: note.trim(),
       shiftId: shift.value!.id,
-      expectedAmount: totalAmount.value,
+      expectedAmount: quoted.totalAmount,
       receivedAmount,
     }))
     if (!result) return false
@@ -458,14 +477,25 @@ export const useCashierStore = defineStore('cashier', () => {
       error.value = '请先添加商品。'
       return false
     }
+    if (cart.value.length && !quoteReady.value) {
+      error.value = quoting.value ? '正在按已发布菜单计价，请稍候。' : '成交价尚未试算完成。'
+      return false
+    }
+    const placed = placedOrder.value
+    const placedDue = placed && placed.id === session.activeOrderId ? placed.totalAmount : (session.activeOrderTotal ?? 0)
+    const due = cart.value.length ? quotedTotal.value ?? 0 : placedDue
+    if (pay && receivedAmount < due) {
+      error.value = '实收金额不能少于成交价。'
+      return false
+    }
     const result = await run(() => desktop.submitTableOrder({
       orderType: session.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in',
       sessionId: session.id,
       publicationId: cashierData.value?.menu.id || '',
-      items: cart.value.map((item) => ({ skuId: item.product.sku!.id, quantity: item.quantity })),
+      items: saleItems(),
       guestCount: session.guestCount || 1,
       note: note.trim(),
-      expectedAmount: totalAmount.value,
+      expectedAmount: due,
       activeOrderId: session.activeOrderId,
       activeOrderTotal: placedOrder.value?.id === session.activeOrderId ? placedOrder.value?.totalAmount ?? 0 : (session.activeOrderTotal ?? 0),
       shiftId: shift.value?.id,
@@ -481,18 +511,75 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
-  /** 把商品加入当前点单。 */
-  function add(product: SaleProduct) {
-    if (!product.enabled || !product.sku) return
-    const existing = cart.value.find((item) => item.product.sku?.id === product.sku?.id)
+  /** 把当前购物车转换成云端试算和下单明细，不包含任何金额。 */
+  function saleItems() {
+    return cart.value.map((item) => ({ skuId: item.skuId, quantity: item.quantity, modifiers: item.modifiers, combo: item.combo }))
+  }
+
+  /** 按已发布菜单试算当前购物车成交价。 */
+  async function refreshQuote() {
+    const fingerprint = quoteFingerprint.value
+    const serial = ++quoteSerial
+    if (!cart.value.length || !cashierData.value?.menu.id) {
+      quote.value = null
+      quoteKey.value = ''
+      quoting.value = false
+      return
+    }
+    quoting.value = true
+    try {
+      const activeOrderId = orderingTable.value?.openSession?.activeOrderId || ''
+      const result = await desktop.quoteOrder({
+        orderType: activeOrderId ? '' : (orderingTable.value?.openSession?.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in'),
+        publicationId: cashierData.value.menu.id,
+        orderId: activeOrderId,
+        items: saleItems(),
+      })
+      if (serial !== quoteSerial || fingerprint !== quoteFingerprint.value) return
+      quote.value = { ...result, lines: result.lines ?? [] }
+      quoteKey.value = fingerprint
+    } catch (cause) {
+      if (serial !== quoteSerial) return
+      quote.value = null
+      quoteKey.value = ''
+      error.value = messageOf(cause)
+    } finally {
+      if (serial === quoteSerial) quoting.value = false
+    }
+  }
+
+  /** 把已选规格、加料和套餐加入当前点单。 */
+  function addSelection(product: SaleProduct, selection: ItemSelection) {
+    if (!product.enabled || selectionError(product.menuProduct, selection)) return false
+    const key = selectionKey(selection)
+    const sku = product.menuProduct.skus.find((item) => item.id === selection.skuId)
+    const existing = cart.value.find((item) => item.key === key)
     if (existing) existing.quantity += 1
-    else cart.value.push({ product, quantity: 1 })
+    else cart.value.push({
+      key,
+      product,
+      skuId: selection.skuId,
+      skuName: sku?.name || product.name,
+      summary: selectionSummary(product.menuProduct, selection),
+      quantity: 1,
+      modifiers: selection.modifiers,
+      combo: selection.combo,
+    })
     lastSale.value = null
+    return true
+  }
+
+  /** 把无需配置的商品直接加入当前点单。 */
+  function add(product: SaleProduct) {
+    if (!product.enabled || product.needsConfiguration) return
+    const selection = defaultSelection(product.menuProduct)
+    if (!selection) return
+    addSelection(product, selection)
   }
 
   /** 修改当前点单中某项的数量。 */
-  function changeQuantity(skuId: string, delta: number) {
-    const item = cart.value.find((entry) => entry.product.sku?.id === skuId)
+  function changeQuantity(key: string, delta: number) {
+    const item = cart.value.find((entry) => entry.key === key)
     if (!item) return
     item.quantity += delta
     if (item.quantity <= 0) cart.value = cart.value.filter((entry) => entry !== item)
@@ -546,10 +633,12 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  watch(quoteFingerprint, () => { void refreshQuote() })
+
   return {
-    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, lastSale, loading, error,
+    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, loading, error,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, isPlatform,
     areas, tables, orderingTable, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, submitTableOrder, add, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
+    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, submitTableOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

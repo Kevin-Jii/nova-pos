@@ -70,11 +70,12 @@ function createAppShell() {
   const placedDue = computed(() => cashier.placedOrder?.id && cashier.placedOrder.id === cashier.orderingTable?.openSession?.activeOrderId
     ? cashier.placedOrder.totalAmount
     : (cashier.orderingTable?.openSession?.activeOrderTotal ?? 0))
-  const tableDue = computed(() => placedDue.value + (cashier.cart.length ? cashier.totalAmount : 0))
-  const discountAmount = computed(() => 0)
-  const canPlace = computed(() => Boolean(cashier.orderingTable && cashier.canPlaceOrder && cashier.cart.length && !cashier.loading))
+  const tableDue = computed(() => cashier.cart.length ? (cashier.quotedTotal ?? 0) : placedDue.value)
+  const discountAmount = computed(() => cashier.cart.length && cashier.quoteReady ? cashier.quote?.discountAmount ?? 0 : 0)
+  const canPlace = computed(() => Boolean(cashier.orderingTable && cashier.canPlaceOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading))
   const canPay = computed(() => Boolean(
-    cashier.shift && cashier.canCheckout && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading
+    cashier.shift && cashier.canCheckout && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading && !cashier.quoting
+      && (!cashier.cart.length || cashier.quoteReady)
       && (cashier.cart.length || cashier.orderingTable?.openSession?.activeOrderId),
   ))
 

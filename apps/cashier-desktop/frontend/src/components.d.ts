@@ -61,6 +61,7 @@ declare module 'vue' {
     DropdownMenuSubTrigger: typeof import('./components/ui/dropdown-menu/DropdownMenuSubTrigger.vue')['default']
     DropdownMenuTrigger: typeof import('./components/ui/dropdown-menu/DropdownMenuTrigger.vue')['default']
     Input: typeof import('./components/ui/input/Input.vue')['default']
+    ItemConfigDialog: typeof import('./components/cashier/ItemConfigDialog.vue')['default']
     Label: typeof import('./components/ui/label/Label.vue')['default']
     Loading: typeof import('./components/ui/loading/Loading.vue')['default']
     LoginView: typeof import('./components/LoginView.vue')['default']

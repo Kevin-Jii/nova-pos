@@ -108,6 +108,8 @@ type Port interface {
 	AddOrderItems(context.Context, Actor, string, string, string, []CreateOrderItemInput) (model.OrderAddItemsResult, error)
 	// ReturnOrderItem 以平台目标租户身份按幂等键退回订单中的指定菜品。
 	ReturnOrderItem(context.Context, Actor, string, string, string, uint, string, string) (model.OrderReturnItemResult, error)
+	// QuoteOrder 按已发布菜单试算成交价，不创建订单、不收款。
+	QuoteOrder(context.Context, Actor, string, QuoteOrderInput) (model.OrderQuote, error)
 }
 
 type Service struct {
@@ -428,27 +430,35 @@ func validateInput(requestID string, in CreateOrderInput) error {
 		if item.SKUID == "" || utf8.RuneCountInString(item.SKUID) > 26 || item.Quantity == 0 || uint64(item.Quantity) > math.MaxUint32 || utf8.RuneCountInString(item.Note) > 500 {
 			return fail(consts.CodeInvalidRequest, "每个订单项都必须包含有效的 skuId、正数数量和有效备注")
 		}
-		seenModifiers, seenCombo := map[string]struct{}{}, map[string]struct{}{}
-		for _, selection := range item.Modifiers {
-			key := selection.GroupID + "\x00" + selection.ModifierID
-			if selection.GroupID == "" || selection.ModifierID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.ModifierID) > 26 {
-				return fail(consts.CodeInvalidRequest, "加料选择无效")
-			}
-			if _, exists := seenModifiers[key]; exists {
-				return fail(consts.CodeInvalidRequest, "加料选项重复")
-			}
-			seenModifiers[key] = struct{}{}
+		if err := validateItemSelections(item); err != nil {
+			return err
 		}
-		for _, selection := range item.Combo {
-			key := selection.GroupID + "\x00" + selection.OptionID
-			if selection.GroupID == "" || selection.OptionID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.OptionID) > 26 {
-				return fail(consts.CodeInvalidRequest, "套餐选择无效")
-			}
-			if _, exists := seenCombo[key]; exists {
-				return fail(consts.CodeInvalidRequest, "套餐选项重复")
-			}
-			seenCombo[key] = struct{}{}
+	}
+	return nil
+}
+
+// validateItemSelections 校验单行加料和套餐选择，不读取任何客户端金额。
+func validateItemSelections(item CreateOrderItemInput) error {
+	seenModifiers, seenCombo := map[string]struct{}{}, map[string]struct{}{}
+	for _, selection := range item.Modifiers {
+		key := selection.GroupID + "\x00" + selection.ModifierID
+		if selection.GroupID == "" || selection.ModifierID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.ModifierID) > 26 {
+			return fail(consts.CodeInvalidRequest, "加料选择无效")
 		}
+		if _, exists := seenModifiers[key]; exists {
+			return fail(consts.CodeInvalidRequest, "加料选项重复")
+		}
+		seenModifiers[key] = struct{}{}
+	}
+	for _, selection := range item.Combo {
+		key := selection.GroupID + "\x00" + selection.OptionID
+		if selection.GroupID == "" || selection.OptionID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.OptionID) > 26 {
+			return fail(consts.CodeInvalidRequest, "套餐选择无效")
+		}
+		if _, exists := seenCombo[key]; exists {
+			return fail(consts.CodeInvalidRequest, "套餐选项重复")
+		}
+		seenCombo[key] = struct{}{}
 	}
 	return nil
 }

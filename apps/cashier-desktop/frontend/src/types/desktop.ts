@@ -100,11 +100,50 @@ export interface MenuSku {
   specValueIds: string[]
 }
 
+export interface MenuSpecValue {
+  id: string
+  code: string
+  name: string
+  sortOrder: number
+}
+
+export interface MenuSpecGroup {
+  id: string
+  code: string
+  name: string
+  sortOrder?: number
+  values: MenuSpecValue[]
+}
+
+export interface MenuModifier {
+  id: string
+  code: string
+  name: string
+  priceAmount: number
+  sortOrder: number
+}
+
 export interface MenuModifierGroup {
   id: string
+  code?: string
   name: string
   minSelect: number
   maxSelect: number
+  allowRepeat?: boolean
+  sortOrder?: number
+  modifiers?: MenuModifier[]
+}
+
+export interface MenuComboOption {
+  id: string
+  skuId: string
+  code?: string
+  name: string
+  productName?: string
+  available: boolean
+  priceDeltaAmount: number
+  isDefault?: boolean
+  sortOrder?: number
 }
 
 export interface MenuComboGroup {
@@ -112,6 +151,8 @@ export interface MenuComboGroup {
   name: string
   minSelect: number
   maxSelect: number
+  sortOrder?: number
+  options: MenuComboOption[]
 }
 
 export interface MenuProduct {
@@ -121,9 +162,9 @@ export interface MenuProduct {
   productType: 'standard' | 'combo' | string
   sortOrder: number
   skus: MenuSku[]
-  specGroups: unknown[]
+  specGroups: MenuSpecGroup[]
   modifierGroups: MenuModifierGroup[]
-  combo?: { id: string; name: string; groups: MenuComboGroup[] }
+  combo?: { id: string; code?: string; name: string; groups: MenuComboGroup[] }
 }
 
 export interface MenuCategory {
@@ -272,20 +313,69 @@ export interface QuickSaleResultDTO {
   idempotencyKey: string
 }
 
+export interface SaleModifierSelection {
+  groupId: string
+  modifierId: string
+  quantity: number
+}
+
+export interface SaleComboSelection {
+  groupId: string
+  optionId: string
+  quantity: number
+}
+
+export interface ItemSelection {
+  skuId: string
+  modifiers: SaleModifierSelection[]
+  combo: SaleComboSelection[]
+}
+
 export interface SaleProduct {
   id: string
   categoryId: string
   categoryName: string
   name: string
   code: string
+  menuProduct: MenuProduct
   sku: MenuSku | null
   enabled: boolean
+  needsConfiguration: boolean
   unavailableReason?: string
 }
 
 export interface CartItem {
+  key: string
   product: SaleProduct
+  skuId: string
+  skuName: string
+  summary: string
   quantity: number
+  modifiers: SaleModifierSelection[]
+  combo: SaleComboSelection[]
+}
+
+export interface QuoteLineDTO {
+  skuId: string
+  productName: string
+  skuName: string
+  quantity: number
+  unitPriceAmount: number
+  modifierAmount: number
+  comboDeltaAmount: number
+  totalAmount: number
+  selectionSummary?: string
+}
+
+export interface QuoteOrderDTO {
+  lines: QuoteLineDTO[]
+  subtotalAmount: number
+  discountAmount: number
+  serviceChargeAmount: number
+  packagingFeeAmount: number
+  taxAmount: number
+  roundingAmount: number
+  totalAmount: number
 }
 
 export interface AdminRoleDTO { id: string; code: string; name: string; dataScope: string; builtIn: boolean; status: number }
@@ -478,6 +568,7 @@ export interface OrderLineDTO {
   quantity: number
   amount: number
   note?: string
+  selectionSummary?: string
 }
 export interface OrderDetailDTO {
   id: string
@@ -490,7 +581,7 @@ export interface TableSaleInput {
   orderType: 'dine_in' | 'takeaway'
   sessionId: string
   publicationId: string
-  items: Array<{ skuId: string; quantity: number; note?: string }>
+  items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>
   guestCount: number
   note?: string
   expectedAmount: number
