@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, ref, watch } from 'vue'
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, LoaderCircle, Network, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
@@ -224,14 +223,11 @@ onMounted(() => { void load() })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 text-xl font-semibold tracking-tight">部门管理</h1>
-      <Button v-permission="'department.create'" :disabled="loading || saving || tenantReady!==true || tenantDisabled" @click="openCreate()"><Plus :size="16" />新建部门</Button>
-    </header>
     <div class="flex flex-nowrap items-center justify-end gap-2">
-      <Button variant="outline" :disabled="loading || saving || !allRows.length" @click="expandAll"><ChevronsUpDown :size="16" />全部展开</Button>
-      <Button variant="outline" :disabled="loading || saving || !allRows.length" @click="collapseAll"><ChevronsDownUp :size="16" />全部折叠</Button>
-      <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新</Button>
+      <DsButton variant="secondary" :disabled="loading || saving || !allRows.length" @click="expandAll"><ChevronsUpDown :size="16" />全部展开</DsButton>
+      <DsButton variant="secondary" :disabled="loading || saving || !allRows.length" @click="collapseAll"><ChevronsDownUp :size="16" />全部折叠</DsButton>
+      <DsButton variant="secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新</DsButton>
+      <DsButton v-permission="'department.create'" :disabled="loading || saving || tenantReady!==true || tenantDisabled" @click="openCreate()"><Plus :size="16" />新建部门</DsButton>
     </div>
     <Alert v-if="tenantReady!==true"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和新建部门。</AlertDescription></Alert>
     <Alert v-else-if="tenantDisabled"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理部门。</AlertDescription></Alert>
@@ -276,10 +272,10 @@ onMounted(() => { void load() })
             <TableCell class="max-w-[16rem] truncate text-sm text-fg-secondary">{{ item.remark || '—' }}</TableCell>
             <TableCell class="text-right">
               <div class="flex flex-wrap justify-end gap-1">
-                <Button v-permission="'department.create'" variant="ghost" size="sm" :disabled="saving || item.status!==1" @click="openCreate(item)">新建下级</Button>
-                <Button v-permission="'department.update'" variant="ghost" size="sm" :disabled="saving" @click="openEdit(item)">编辑</Button>
-                <Button v-permission="'department.disable'" variant="ghost" size="sm" :disabled="saving" @click="toggleStatus(item)">{{ item.status===1 ? '停用' : '启用' }}</Button>
-                <Button v-permission="'department.update'" variant="ghost" size="sm" :disabled="saving" @click="openDelete(item)"><Trash2 :size="14" />删除</Button>
+                <DsButton v-permission="'department.create'" variant="ghost" :disabled="saving || item.status!==1" @click="openCreate(item)">新建下级</DsButton>
+                <DsButton v-permission="'department.update'" variant="ghost" :disabled="saving" @click="openEdit(item)">编辑</DsButton>
+                <DsButton v-permission="'department.disable'" variant="ghost" :disabled="saving" @click="toggleStatus(item)">{{ item.status===1 ? '停用' : '启用' }}</DsButton>
+                <DsButton v-permission="'department.update'" variant="ghost" :disabled="saving" @click="openDelete(item)"><Trash2 :size="14" />删除</DsButton>
               </div>
             </TableCell>
           </TableRow>
@@ -325,25 +321,27 @@ onMounted(() => { void load() })
           </div>
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-            <Button type="submit" :disabled="saving">{{ dialog==='create' ? '创建' : '保存' }}</Button>
+            <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+            <DsButton type="submit" :disabled="saving">{{ dialog==='create' ? '创建' : '保存' }}</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
 
-    <Dialog :open="dialog==='delete'" @update:open="(v: boolean) => { if (!v) closeDialog() }">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>删除部门</DialogTitle>
-          <DialogDescription v-if="selected">确定删除「{{ selected.name }}」吗？有子部门或仍有员工归属时无法删除，可改为停用。</DialogDescription>
-        </DialogHeader>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-        <DialogFooter>
-          <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-          <Button variant="destructive" :disabled="saving" @click="confirmDelete">确认删除</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DsDialog
+      :model-value="dialog==='delete'"
+      title="删除部门"
+      :icon="Trash2"
+      confirm-text="确认删除"
+      confirm-variant="danger"
+      :confirm-loading="saving"
+      :confirm-disabled="saving"
+      width="28rem"
+      @update:model-value="(v) => { if (!v) closeDialog() }"
+      @confirm="confirmDelete"
+    >
+      <p v-if="selected" class="m-0 text-sm text-fg-secondary">确定删除「{{ selected.name }}」吗？有子部门或仍有员工归属时无法删除，可改为停用。</p>
+      <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+    </DsDialog>
   </section>
 </template>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -10,7 +9,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDataTable, DsPagination, DsStatusTag } from '@/design-system/components'
+import type { DsTableColumn } from '@/design-system/components'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, MoreHorizontal, Package, Plus, RefreshCw, Search } from '@lucide/vue'
 import { desktop } from '../api/desktop'
@@ -71,10 +71,45 @@ const comboOptionForm = reactive({ groupId: '', skuId: '', priceDelta: '0.00', i
 
 const { can } = usePermission()
 const canWrite = computed(() => can('catalog.write'))
+const productColumns = computed<DsTableColumn[]>(() => {
+  const columns: DsTableColumn[] = [
+    { key: 'name', label: '商品' },
+    { key: 'categoryId', label: '分类' },
+    { key: 'productType', label: '类型' },
+    { key: 'skus', label: 'SKU / 售价' },
+    { key: 'status', label: '状态' },
+  ]
+  if (canWrite.value) columns.push({ key: 'actions', label: '操作' })
+  return columns
+})
+const comboColumns = computed<DsTableColumn[]>(() => {
+  const columns: DsTableColumn[] = [
+    { key: 'name', label: '套餐' },
+    { key: 'groups', label: '分组与选项' },
+    { key: 'status', label: '状态' },
+  ]
+  if (canWrite.value) columns.push({ key: 'actions', label: '操作' })
+  return columns
+})
+const publicationColumns: DsTableColumn[] = [
+  { key: 'version', label: '版本' },
+  { key: 'publishedAt', label: '发布时间' },
+  { key: 'publishedBy', label: '发布人' },
+  { key: 'snapshotSha256', label: '快照校验' },
+  { key: 'actions', label: '', class: 'w-[1%]' },
+]
+/** 切换商品或套餐列表页码并重新加载。 */
+function goToListPage(next: number) {
+  page.value = next
+  return load()
+}
+/** 切换发布记录页码并重新加载。 */
+function goToPublicationPage(next: number) {
+  publicationPage.value = next
+  return load()
+}
+
 const canPublish = computed(() => can('catalog.publish'))
-const productPages = computed(() => Math.max(1, Math.ceil(productTotal.value / pageSize) || 1))
-const comboPages = computed(() => Math.max(1, Math.ceil(comboTotal.value / pageSize) || 1))
-const publicationPages = computed(() => Math.max(1, Math.ceil(publicationTotal.value / pageSize) || 1))
 const draftCategories = computed(() => {
   const categories = (draft.value?.categories ?? []) as Array<Record<string, any>>
   return Array.isArray(categories) ? categories : []
@@ -602,19 +637,18 @@ async function viewVersion(version: number) {
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 text-xl font-semibold tracking-tight">商品</h1>
-      <Button v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</Button>
-    </header>
-    <Tabs :model-value="tab" @update:model-value="(v) => (tab = String(v) as typeof tab)">
-      <TabsList>
-        <TabsTrigger value="products">商品</TabsTrigger>
-        <TabsTrigger value="specs">规格</TabsTrigger>
-        <TabsTrigger value="modifiers">加料</TabsTrigger>
-        <TabsTrigger value="combos">套餐</TabsTrigger>
-        <TabsTrigger value="menu">菜单发布</TabsTrigger>
-      </TabsList>
-    </Tabs>
+    <div class="flex flex-nowrap items-center justify-between gap-3">
+      <Tabs :model-value="tab" @update:model-value="(v) => (tab = String(v) as typeof tab)">
+        <TabsList>
+          <TabsTrigger value="products">商品</TabsTrigger>
+          <TabsTrigger value="specs">规格</TabsTrigger>
+          <TabsTrigger value="modifiers">加料</TabsTrigger>
+          <TabsTrigger value="combos">套餐</TabsTrigger>
+          <TabsTrigger value="menu">菜单发布</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <DsButton v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</DsButton>
+    </div>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <p v-if="!canWrite && tab!=='menu'" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录，但不能新建或编辑。</p>
@@ -640,11 +674,11 @@ async function viewVersion(version: number) {
         </SelectContent>
       </Select>
       <div class="ml-auto flex shrink-0 items-center gap-2">
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</Button>
-        <Button v-if="tab==='products' && canWrite" :disabled="saving" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
-        <Button v-else-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
-        <Button v-else-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
-        <Button v-else-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
+        <DsButton variant="secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</DsButton>
+        <DsButton v-if="tab==='products' && canWrite" :disabled="saving" @click="requestCreateProduct()"><Plus :size="16" />新建商品</DsButton>
+        <DsButton v-else-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</DsButton>
+        <DsButton v-else-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</DsButton>
+        <DsButton v-else-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</DsButton>
       </div>
     </div>
 
@@ -652,7 +686,7 @@ async function viewVersion(version: number) {
       <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
         <header class="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
           <h2 class="m-0 text-base font-semibold">分类</h2>
-          <Button v-if="canWrite" variant="outline" size="sm" :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</Button>
+          <DsButton v-if="canWrite" variant="secondary" :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</DsButton>
         </header>
         <Table>
           <TableHeader>
@@ -670,8 +704,8 @@ async function viewVersion(version: number) {
               <TableCell><DsStatusTag :tone="item.status===1 ? 'success' : 'neutral'">{{ statusLabel(item.status) }}</DsStatusTag></TableCell>
               <TableCell v-if="canWrite">
                 <div class="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-                  <Button variant="ghost" size="sm" @click="openCategory(item)">编辑</Button>
-                  <Button variant="ghost" size="sm" @click="toggleStatus('category', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</Button>
+                  <DsButton variant="ghost" @click="openCategory(item)">编辑</DsButton>
+                  <DsButton variant="ghost" @click="toggleStatus('category', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</DsButton>
                 </div>
               </TableCell>
             </TableRow>
@@ -680,98 +714,99 @@ async function viewVersion(version: number) {
         <div v-if="!categories.length && !loading" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
           <template v-if="canWrite">
             <span>还没有分类，先新建一个分类再添加商品。</span>
-            <Button :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</Button>
+            <DsButton :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</DsButton>
           </template>
           <span v-else>还没有分类。当前账号只能查看，不能新建。</span>
         </div>
       </div>
-      <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>商品</TableHead>
-              <TableHead>分类</TableHead>
-              <TableHead>类型</TableHead>
-              <TableHead>SKU / 售价</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead v-if="canWrite">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="product in products" :key="product.id">
-              <TableCell>
-                <div class="flex items-center gap-2.5">
-                  <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Package :size="16" /></span>
-                  <div>
-                    <strong class="block text-sm text-fg">{{ product.name }}</strong>
-                    <small class="text-xs text-fg-muted">{{ product.code }}</small>
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell>{{ categoryName(product.categoryId) }}</TableCell>
-              <TableCell>{{ typeLabel(product.productType) }}</TableCell>
-              <TableCell>
-                <div v-if="product.skus?.length" class="grid gap-2">
-                  <div v-for="sku in product.skus" :key="sku.id" class="rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
-                    <div class="flex flex-nowrap items-center gap-2">
-                      <div class="min-w-0 flex-1">
-                        <strong class="text-sm text-fg">{{ sku.name }}</strong>
-                        <small class="block truncate text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.barcode"> · {{ sku.barcode }}</template></small>
-                      </div>
-                      <span class="shrink-0 text-sm font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku)) }}</span>
-                      <DsStatusTag class="shrink-0" :tone="skuAvailable(sku) ? 'success' : 'warning'">{{ skuAvailable(sku) ? '可售' : '沽清' }}</DsStatusTag>
-                      <DropdownMenu v-if="canWrite">
-                        <DropdownMenuTrigger as-child>
-                          <Button variant="ghost" size="icon" class="h-8 w-8 shrink-0" aria-label="SKU 操作"><MoreHorizontal :size="16" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem @click="openSKU(product.id, sku)">编辑</DropdownMenuItem>
-                          <DropdownMenuItem @click="openOverride(sku)">门店价</DropdownMenuItem>
-                          <DropdownMenuItem @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </div>
-                </div>
-                <span v-else class="text-xs text-fg-muted">尚未添加 SKU</span>
-              </TableCell>
-              <TableCell><DsStatusTag :tone="product.status===1 ? 'success' : 'neutral'">{{ statusLabel(product.status) }}</DsStatusTag></TableCell>
-              <TableCell v-if="canWrite" class="text-right">
-                <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
-                  <Button variant="ghost" size="sm" @click="openProduct(product)">编辑</Button>
-                  <Button variant="ghost" size="sm" class="text-danger hover:text-danger" @click="askDeleteProduct(product)">删除</Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                      <Button variant="ghost" size="icon" class="h-8 w-8" aria-label="更多操作"><MoreHorizontal :size="16" /></Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem @click="openSKU(product.id)">添加 SKU</DropdownMenuItem>
-                      <DropdownMenuItem @click="openBind(product.id)">规格/加料</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem @click="toggleStatus('product', product.id, product.status)">{{ product.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-        <div v-if="loading && !products.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入商品…</div>
-        <div v-else-if="!products.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
-          <Package :size="18" />
-          <span>{{ keyword || statusFilter ? '没有符合条件的商品，试试清除筛选。' : '还没有商品。新建后请继续添加 SKU 和售价。' }}</span>
-          <Button v-if="canWrite && !keyword && !statusFilter" :disabled="saving" @click="requestCreateProduct()"><Plus :size="16" />新建商品</Button>
-        </div>
-        <footer v-if="productTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
-          <span>共 {{ productTotal }} 个商品 · 第 {{ page }}/{{ productPages }} 页</span>
-          <div class="flex gap-2">
-            <Button variant="outline" size="sm" :disabled="loading||page<=1" @click="page--; load()">上一页</Button>
-            <Button variant="outline" size="sm" :disabled="loading||page>=productPages" @click="page++; load()">下一页</Button>
+      <DsDataTable
+        :columns="productColumns"
+        :rows="products"
+        :loading="loading"
+        loading-title="正在载入商品…"
+        :show-pagination="productTotal > 0"
+        empty-description=""
+      >
+        <template #empty>
+          <div class="flex flex-col items-center gap-3 text-sm text-fg-muted">
+            <Package :size="18" />
+            <span>{{ keyword || statusFilter ? '没有符合条件的商品，试试清除筛选。' : '还没有商品。新建后请继续添加 SKU 和售价。' }}</span>
+            <DsButton v-if="canWrite && !keyword && !statusFilter" :disabled="saving" @click="requestCreateProduct()"><Plus :size="16" />新建商品</DsButton>
           </div>
-        </footer>
-      </div>
+        </template>
+        <template #cell-name="{ row }">
+          <div class="flex items-center gap-2.5">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Package :size="16" /></span>
+            <div>
+              <strong class="block text-sm text-fg">{{ row.name }}</strong>
+              <small class="text-xs text-fg-muted">{{ row.code }}</small>
+            </div>
+          </div>
+        </template>
+        <template #cell-categoryId="{ row }">
+          {{ categoryName(row.categoryId) }}
+        </template>
+        <template #cell-productType="{ row }">
+          {{ typeLabel(row.productType) }}
+        </template>
+        <template #cell-skus="{ row }">
+          <div v-if="row.skus?.length" class="grid gap-2">
+            <div v-for="sku in row.skus" :key="sku.id" class="rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
+              <div class="flex flex-nowrap items-center gap-2">
+                <div class="min-w-0 flex-1">
+                  <strong class="text-sm text-fg">{{ sku.name }}</strong>
+                  <small class="block truncate text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.barcode"> · {{ sku.barcode }}</template></small>
+                </div>
+                <span class="shrink-0 text-sm font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku)) }}</span>
+                <DsStatusTag class="shrink-0" :tone="skuAvailable(sku) ? 'success' : 'warning'">{{ skuAvailable(sku) ? '可售' : '沽清' }}</DsStatusTag>
+                <DropdownMenu v-if="canWrite">
+                  <DropdownMenuTrigger as-child>
+                    <DsButton variant="ghost" class="h-8 w-8 shrink-0 p-0" aria-label="SKU 操作"><MoreHorizontal :size="16" /></DsButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem @click="openSKU(row.id, sku)">编辑</DropdownMenuItem>
+                    <DropdownMenuItem @click="openOverride(sku)">门店价</DropdownMenuItem>
+                    <DropdownMenuItem @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+          </div>
+          <span v-else class="text-xs text-fg-muted">尚未添加 SKU</span>
+        </template>
+        <template #cell-status="{ row }">
+          <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
+        </template>
+        <template #cell-actions="{ row }">
+          <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
+            <DsButton variant="ghost" @click="openProduct(row)">编辑</DsButton>
+            <DsButton variant="ghost" class="text-danger hover:text-danger" @click="askDeleteProduct(row)">删除</DsButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <DsButton variant="ghost" class="h-8 w-8 p-0" aria-label="更多操作"><MoreHorizontal :size="16" /></DsButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem @click="openSKU(row.id)">添加 SKU</DropdownMenuItem>
+                <DropdownMenuItem @click="openBind(row.id)">规格/加料</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem @click="toggleStatus('product', row.id, row.status)">{{ row.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </template>
+        <template #pagination>
+          <DsPagination
+            :page="page"
+            :page-size="pageSize"
+            :total="productTotal"
+            :disabled="loading"
+            item-label="个商品"
+            @update:page="goToListPage"
+          />
+        </template>
+      </DsDataTable>
     </div>
 
     <div v-else-if="tab==='specs'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
@@ -796,13 +831,13 @@ async function viewVersion(version: number) {
               <div class="flex flex-wrap gap-1">
                 <Badge v-for="value in group.values || []" :key="value.id" variant="secondary">{{ value.name }}<template v-if="value.status!==1">（停用）</template></Badge>
               </div>
-              <Button v-if="canWrite" variant="ghost" size="sm" class="mt-1" @click="openSpecValue(group.id)">添加规格值</Button>
+              <DsButton v-if="canWrite" variant="ghost" class="mt-1" @click="openSpecValue(group.id)">添加规格值</DsButton>
             </TableCell>
             <TableCell><DsStatusTag :tone="group.status===1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}</DsStatusTag></TableCell>
             <TableCell v-if="canWrite">
               <div class="flex flex-wrap gap-1">
-                <Button variant="ghost" size="sm" @click="openSpec(group)">编辑</Button>
-                <Button variant="ghost" size="sm" @click="toggleStatus('spec', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</Button>
+                <DsButton variant="ghost" @click="openSpec(group)">编辑</DsButton>
+                <DsButton variant="ghost" @click="toggleStatus('spec', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</DsButton>
               </div>
             </TableCell>
           </TableRow>
@@ -811,7 +846,7 @@ async function viewVersion(version: number) {
       <div v-if="loading && !specGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入规格…</div>
       <div v-else-if="!specGroups.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
         <span>还没有规格组。</span>
-        <Button v-if="canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</Button>
+        <DsButton v-if="canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</DsButton>
       </div>
     </div>
 
@@ -841,17 +876,17 @@ async function viewVersion(version: number) {
                     <small class="block text-xs text-fg-muted">{{ item.code }}</small>
                   </div>
                   <span class="text-sm tabular-nums">{{ money(item.priceAmount) }}</span>
-                  <Button v-if="canWrite" variant="ghost" size="sm" @click="openModifier(group.id, item)">编辑</Button>
-                  <Button v-if="canWrite" variant="ghost" size="sm" @click="toggleStatus('modifier', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</Button>
+                  <DsButton v-if="canWrite" variant="ghost" @click="openModifier(group.id, item)">编辑</DsButton>
+                  <DsButton v-if="canWrite" variant="ghost" @click="toggleStatus('modifier', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</DsButton>
                 </div>
               </div>
-              <Button v-if="canWrite" variant="ghost" size="sm" class="mt-1" @click="openModifier(group.id)">添加加料</Button>
+              <DsButton v-if="canWrite" variant="ghost" class="mt-1" @click="openModifier(group.id)">添加加料</DsButton>
             </TableCell>
             <TableCell><DsStatusTag :tone="group.status===1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}</DsStatusTag></TableCell>
             <TableCell v-if="canWrite">
               <div class="flex flex-wrap gap-1">
-                <Button variant="ghost" size="sm" @click="openModifierGroup(group)">编辑</Button>
-                <Button variant="ghost" size="sm" @click="toggleStatus('modifierGroup', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</Button>
+                <DsButton variant="ghost" @click="openModifierGroup(group)">编辑</DsButton>
+                <DsButton variant="ghost" @click="toggleStatus('modifierGroup', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</DsButton>
               </div>
             </TableCell>
           </TableRow>
@@ -860,63 +895,63 @@ async function viewVersion(version: number) {
       <div v-if="loading && !modifierGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入加料…</div>
       <div v-else-if="!modifierGroups.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
         <span>还没有加料组。</span>
-        <Button v-if="canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</Button>
+        <DsButton v-if="canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</DsButton>
       </div>
     </div>
 
-    <div v-else-if="tab==='combos'" class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>套餐</TableHead>
-            <TableHead>分组与选项</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead v-if="canWrite">操作</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow v-for="combo in combos" :key="combo.id">
-            <TableCell>
-              <strong class="block text-sm">{{ combo.name }}</strong>
-              <div class="text-xs text-fg-muted">{{ combo.code }}</div>
-            </TableCell>
-            <TableCell>
-              <div v-for="group in combo.groups || []" :key="group.id" class="mb-3 last:mb-0">
-                <strong class="text-sm">{{ group.name }}</strong>
-                <small class="text-xs text-fg-muted"> {{ group.minSelect }}-{{ group.maxSelect }}</small>
-                <div class="mt-1 flex flex-wrap gap-1">
-                  <Badge v-for="option in group.options || []" :key="option.id" variant="outline">{{ option.skuId }} · {{ money(option.priceDeltaAmount) }}<template v-if="option.isDefault"> · 默认</template></Badge>
-                </div>
-                <div class="mt-1 flex flex-wrap gap-1">
-                  <Button v-if="canWrite" variant="ghost" size="sm" @click="openComboOption(group.id)">添加选项</Button>
-                  <Button v-if="canWrite" variant="ghost" size="sm" @click="openComboGroup(combo.id, group)">编辑分组</Button>
-                </div>
-              </div>
-              <Button v-if="canWrite" variant="ghost" size="sm" @click="openComboGroup(combo.id)">添加分组</Button>
-            </TableCell>
-            <TableCell><DsStatusTag :tone="combo.status===1 ? 'success' : 'neutral'">{{ statusLabel(combo.status) }}</DsStatusTag></TableCell>
-            <TableCell v-if="canWrite">
-              <div class="flex flex-wrap gap-1">
-                <Button variant="ghost" size="sm" @click="openCombo(combo)">编辑</Button>
-                <Button variant="ghost" size="sm" @click="toggleStatus('combo', combo.id, combo.status)">{{ combo.status===1 ? '停用' : '启用' }}</Button>
-              </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <div v-if="loading && !combos.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入套餐…</div>
-      <div v-else-if="!combos.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
-        <span>还没有套餐。请先新建类型为套餐的商品，再在这里关联分组和选项。</span>
-        <Button v-if="canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</Button>
-      </div>
-      <footer v-if="comboTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
-        <span>共 {{ comboTotal }} 个套餐 · 第 {{ page }}/{{ comboPages }} 页</span>
-        <div class="flex gap-2">
-          <Button variant="outline" size="sm" :disabled="loading||page<=1" @click="page--; load()">上一页</Button>
-          <Button variant="outline" size="sm" :disabled="loading||page>=comboPages" @click="page++; load()">下一页</Button>
+    <DsDataTable
+      v-else-if="tab==='combos'"
+      :columns="comboColumns"
+      :rows="combos"
+      :loading="loading"
+      loading-title="正在载入套餐…"
+      :show-pagination="comboTotal > 0"
+      empty-description=""
+    >
+      <template #empty>
+        <div class="flex flex-col items-center gap-3 text-sm text-fg-muted">
+          <span>还没有套餐。请先新建类型为套餐的商品，再在这里关联分组和选项。</span>
+          <DsButton v-if="canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</DsButton>
         </div>
-      </footer>
-    </div>
+      </template>
+      <template #cell-name="{ row }">
+        <strong class="block text-sm">{{ row.name }}</strong>
+        <div class="text-xs text-fg-muted">{{ row.code }}</div>
+      </template>
+      <template #cell-groups="{ row }">
+        <div v-for="group in row.groups || []" :key="group.id" class="mb-3 last:mb-0">
+          <strong class="text-sm">{{ group.name }}</strong>
+          <small class="text-xs text-fg-muted"> {{ group.minSelect }}-{{ group.maxSelect }}</small>
+          <div class="mt-1 flex flex-wrap gap-1">
+            <Badge v-for="option in group.options || []" :key="option.id" variant="outline">{{ option.skuId }} · {{ money(option.priceDeltaAmount) }}<template v-if="option.isDefault"> · 默认</template></Badge>
+          </div>
+          <div class="mt-1 flex flex-wrap gap-1">
+            <DsButton v-if="canWrite" variant="ghost" @click="openComboOption(group.id)">添加选项</DsButton>
+            <DsButton v-if="canWrite" variant="ghost" @click="openComboGroup(row.id, group)">编辑分组</DsButton>
+          </div>
+        </div>
+        <DsButton v-if="canWrite" variant="ghost" @click="openComboGroup(row.id)">添加分组</DsButton>
+      </template>
+      <template #cell-status="{ row }">
+        <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
+      </template>
+      <template #cell-actions="{ row }">
+        <div class="flex flex-wrap gap-1">
+          <DsButton variant="ghost" @click="openCombo(row)">编辑</DsButton>
+          <DsButton variant="ghost" @click="toggleStatus('combo', row.id, row.status)">{{ row.status===1 ? '停用' : '启用' }}</DsButton>
+        </div>
+      </template>
+      <template #pagination>
+        <DsPagination
+          :page="page"
+          :page-size="pageSize"
+          :total="comboTotal"
+          :disabled="loading"
+          item-label="个套餐"
+          @update:page="goToListPage"
+        />
+      </template>
+    </DsDataTable>
 
     <div v-else class="grid gap-4 lg:grid-cols-2">
       <section class="rounded-ds-lg border border-border bg-surface p-4 shadow-card">
@@ -938,39 +973,44 @@ async function viewVersion(version: number) {
           </article>
         </div>
       </section>
-      <section class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
-        <header class="border-b border-border px-4 py-3">
+      <DsDataTable
+        :columns="publicationColumns"
+        :rows="publications"
+        :loading="loading"
+        loading-title="正在载入发布记录…"
+        :show-pagination="publicationTotal > 0"
+        empty-title="还没有发布记录。"
+        empty-description=""
+      >
+        <template #header>
           <h2 class="m-0 text-base font-semibold">发布记录</h2>
-        </header>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>版本</TableHead>
-              <TableHead>发布时间</TableHead>
-              <TableHead>发布人</TableHead>
-              <TableHead>快照校验</TableHead>
-              <TableHead class="w-[1%]" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="item in publications" :key="item.id">
-              <TableCell>第 {{ item.version }} 版</TableCell>
-              <TableCell>{{ formatTime(item.publishedAt) }}</TableCell>
-              <TableCell>{{ item.publishedBy || item.platformPublishedBy || '—' }}</TableCell>
-              <TableCell><small class="break-all text-xs text-fg-muted">{{ item.snapshotSha256 }}</small></TableCell>
-              <TableCell><Button variant="ghost" size="sm" @click="viewVersion(item.version)">查看</Button></TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-        <div v-if="!publications.length && !loading" class="px-4 py-10 text-center text-sm text-fg-muted">还没有发布记录。</div>
-        <footer v-if="publicationTotal" class="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-fg-muted">
-          <span>共 {{ publicationTotal }} 个版本 · 第 {{ publicationPage }}/{{ publicationPages }} 页</span>
-          <div class="flex gap-2">
-            <Button variant="outline" size="sm" :disabled="loading||publicationPage<=1" @click="publicationPage--; load()">上一页</Button>
-            <Button variant="outline" size="sm" :disabled="loading||publicationPage>=publicationPages" @click="publicationPage++; load()">下一页</Button>
-          </div>
-        </footer>
-      </section>
+        </template>
+        <template #cell-version="{ row }">
+          第 {{ row.version }} 版
+        </template>
+        <template #cell-publishedAt="{ row }">
+          {{ formatTime(row.publishedAt) }}
+        </template>
+        <template #cell-publishedBy="{ row }">
+          {{ row.publishedBy || row.platformPublishedBy || '—' }}
+        </template>
+        <template #cell-snapshotSha256="{ row }">
+          <small class="break-all text-xs text-fg-muted">{{ row.snapshotSha256 }}</small>
+        </template>
+        <template #cell-actions="{ row }">
+          <DsButton variant="ghost" @click="viewVersion(row.version)">查看</DsButton>
+        </template>
+        <template #pagination>
+          <DsPagination
+            :page="publicationPage"
+            :page-size="pageSize"
+            :total="publicationTotal"
+            :disabled="loading"
+            item-label="个版本"
+            @update:page="goToPublicationPage"
+          />
+        </template>
+      </DsDataTable>
     </div>
 
     <Dialog :open="Boolean(deletingProduct)" @update:open="(v: boolean) => { if (!v) closeDeleteProduct() }">
@@ -981,8 +1021,8 @@ async function viewVersion(version: number) {
         </DialogHeader>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" :disabled="saving" @click="closeDeleteProduct()">取消</Button>
-          <Button type="button" variant="destructive" :disabled="saving" @click="confirmDeleteProduct()">确认删除</Button>
+          <DsButton type="button" variant="secondary" :disabled="saving" @click="closeDeleteProduct()">取消</DsButton>
+          <DsButton type="button" variant="danger" :disabled="saving" @click="confirmDeleteProduct()">确认删除</DsButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1011,7 +1051,7 @@ async function viewVersion(version: number) {
               <small class="block text-xs text-fg-muted">{{ group.code }}</small>
             </div>
             <DsStatusTag v-if="bindProduct?.specGroups?.some((item) => item.specGroupId===group.id)" tone="success">已绑定</DsStatusTag>
-            <Button v-else variant="outline" size="sm" :disabled="saving" @click="bindSpec(group.id)">绑定</Button>
+            <DsButton v-else variant="secondary" :disabled="saving" @click="bindSpec(group.id)">绑定</DsButton>
           </div>
         </div>
         <h3 class="m-0 text-sm font-semibold">加料组</h3>
@@ -1022,12 +1062,12 @@ async function viewVersion(version: number) {
               <small class="block text-xs text-fg-muted">{{ group.code }}</small>
             </div>
             <DsStatusTag v-if="bindProduct?.modifierGroups?.some((item) => item.modifierGroupId===group.id)" tone="success">已绑定</DsStatusTag>
-            <Button v-else variant="outline" size="sm" :disabled="saving" @click="bindModifier(group.id)">绑定</Button>
+            <DsButton v-else variant="secondary" :disabled="saving" @click="bindModifier(group.id)">绑定</DsButton>
           </div>
         </div>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="dialog=null">关闭</Button>
+          <DsButton type="button" variant="secondary" @click="dialog=null">关闭</DsButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1184,8 +1224,8 @@ async function viewVersion(version: number) {
           </template>
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="dialog=null">取消</Button>
-            <Button type="submit" :disabled="saving">保存</Button>
+            <DsButton type="button" variant="secondary" @click="dialog=null">取消</DsButton>
+            <DsButton type="submit" :disabled="saving">保存</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -1,3 +1,5 @@
+完整的前端与设计系统说明见文档站 http://localhost:4321/desktop/frontend/ （在仓库根目录执行 `make docs-dev` 或 `make desktop-dev`）。
+
 # pages
 
 后续业务页面按模块放在这里：

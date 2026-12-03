@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Check } from '@lucide/vue'
+import { DsButton } from '@/design-system/components'
 
 const cashier = useCashierStore()
 </script>
@@ -20,7 +21,7 @@ const cashier = useCashierStore()
         <div class="flex justify-between text-sm"><span class="text-fg-secondary">找零</span><strong class="tabular-nums text-success">{{ money(cashier.lastSale?.payment.changeAmount) }}</strong></div>
       </div>
       <DialogFooter>
-        <Button class="w-full" @click="cashier.lastSale = null">开始下一单</Button>
+        <DsButton @click="cashier.lastSale = null" block>开始下一单</DsButton>
       </DialogFooter>
     </DialogContent>
   </Dialog>

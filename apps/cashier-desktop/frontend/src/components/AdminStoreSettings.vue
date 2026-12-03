@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -7,10 +6,11 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { AlertTriangle, LoaderCircle, Plus, RefreshCw, Store, WalletCards, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
 import type { CashDrawerDTO, StoreSettingsDTO } from '../types/desktop'
 
@@ -46,6 +46,9 @@ const timezones = [
 
 const { can } = usePermission()
 const canUpdate = computed(() => can('store.update'))
+/** 顶栏展示门店名称，未加载时回退为默认「门店设置」。 */
+const pageTitle = computed(() => settings.value?.name || props.storeName || '')
+usePageTitle(pageTitle)
 const canDisable = computed(() => can('store.disable'))
 const canCreateDrawer = computed(() => can('cash_drawer.create'))
 const canUpdateDrawer = computed(() => can('cash_drawer.update'))
@@ -226,14 +229,11 @@ onMounted(() => { load() })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 min-w-0 truncate text-xl font-semibold tracking-tight">{{ settings?.name || storeName || '门店设置' }}</h1>
-      <div class="flex shrink-0 items-center gap-2">
-        <Button variant="outline" :disabled="loading||saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}"/>刷新</Button>
-        <Button v-if="canDisable && settings" variant="outline" :disabled="saving" @click="toggleStore">{{ settings.status===1?'停用门店':'启用门店' }}</Button>
-        <Button v-if="canUpdate" :disabled="saving||loading||!settings" @click="saveSettings">保存资料</Button>
-      </div>
-    </header>
+    <div class="flex flex-nowrap items-center justify-end gap-2">
+      <DsButton variant="secondary" :disabled="loading||saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}"/>刷新</DsButton>
+      <DsButton v-if="canDisable && settings" variant="secondary" :disabled="saving" @click="toggleStore">{{ settings.status===1?'停用门店':'启用门店' }}</DsButton>
+      <DsButton v-if="canUpdate" :disabled="saving||loading||!settings" @click="saveSettings">保存资料</DsButton>
+    </div>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="loading && !settings" class="flex items-center justify-center gap-2 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入门店设置…</div>
@@ -278,7 +278,7 @@ onMounted(() => { load() })
       <div>
         <h2 class="m-0 text-lg font-semibold tracking-tight">默认钱箱与设备</h2>
       </div>
-      <Button v-if="canCreateDrawer" :disabled="drawerSaving" @click="openCreateDrawer"><Plus :size="16"/>新建钱箱</Button>
+      <DsButton v-if="canCreateDrawer" :disabled="drawerSaving" @click="openCreateDrawer"><Plus :size="16"/>新建钱箱</DsButton>
     </div>
     <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
       <Table>
@@ -307,9 +307,9 @@ onMounted(() => { load() })
             </TableCell>
             <TableCell>
               <div class="flex flex-wrap justify-end gap-1">
-                <Button v-if="canUpdateDrawer" variant="ghost" size="sm" @click="openEditDrawer(drawer)">编辑</Button>
-                <Button v-if="canUpdateDrawer && !drawer.isDefault && drawer.status===1" variant="ghost" size="sm" @click="setDefault(drawer)">设为默认</Button>
-                <Button v-if="canDisableDrawer" variant="ghost" size="sm" @click="toggleDrawer(drawer)">{{ drawer.status===1?'停用':'启用' }}</Button>
+                <DsButton v-if="canUpdateDrawer" variant="ghost" @click="openEditDrawer(drawer)">编辑</DsButton>
+                <DsButton v-if="canUpdateDrawer && !drawer.isDefault && drawer.status===1" variant="ghost" @click="setDefault(drawer)">设为默认</DsButton>
+                <DsButton v-if="canDisableDrawer" variant="ghost" @click="toggleDrawer(drawer)">{{ drawer.status===1?'停用':'启用' }}</DsButton>
               </div>
             </TableCell>
           </TableRow>
@@ -338,8 +338,8 @@ onMounted(() => { load() })
             <Input v-model="drawerForm.deviceId" maxlength="128" placeholder="可选" />
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-            <Button type="submit" :disabled="drawerSaving">{{ dialog==='create-drawer'?'确认创建':'保存' }}</Button>
+            <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+            <DsButton type="submit" :disabled="drawerSaving">{{ dialog==='create-drawer'?'确认创建':'保存' }}</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>

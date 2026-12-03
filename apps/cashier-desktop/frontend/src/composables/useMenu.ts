@@ -5,6 +5,28 @@ import type { AuthMenuNode } from '../types/desktop'
 
 export type AppView = string
 
+/** 已开放视图的页面标题。与侧栏菜单简称不同时以此为准，供顶栏动态展示。 */
+export const VIEW_PAGE_TITLES: Record<string, string> = {
+  pos: '桌台',
+  users: '员工管理',
+  roles: '角色与权限',
+  departments: '部门管理',
+  dictionaries: '数据字典',
+  restaurants: '餐厅管理',
+  menus: '菜单与路由',
+  shifts: '班次与交接班',
+  tables: '桌台',
+  catalog: '商品',
+  settings: '门店设置',
+}
+
+/** 返回指定视图的默认页面标题，优先使用页面标题配置，其次使用菜单名。 */
+export function defaultPageTitleOf(view: AppView, menuName = ''): string {
+  const key = String(view || '').trim()
+  if (!key) return ''
+  return VIEW_PAGE_TITLES[key] || menuName || ''
+}
+
 /** 把菜单树展平为一维列表。 */
 export function flattenMenus(nodes: AuthMenuNode[] | undefined | null): AuthMenuNode[] {
   const out: AuthMenuNode[] = []
@@ -74,5 +96,10 @@ export function useMenu() {
     return page?.name || ''
   }
 
-  return { menus, flatMenus, pageMenus, hasMenu, canAccessView, firstAccessibleView, menuNameOf }
+  /** 返回指定视图在顶栏展示的默认页面标题。 */
+  function pageTitleOf(view: AppView): string {
+    return defaultPageTitleOf(view, menuNameOf(view))
+  }
+
+  return { menus, flatMenus, pageMenus, hasMenu, canAccessView, firstAccessibleView, menuNameOf, pageTitleOf }
 }

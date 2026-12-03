@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import AppNavIcon from './AppNavIcon.vue'
 import { isDirectoryMenu, isPageMenu, menuViewOf, type AppView } from '../composables/useMenu'
 import type { AuthMenuNode } from '../types/desktop'
+import { DsButton } from '@/design-system/components'
 
 const props = defineProps<{
   items: AuthMenuNode[]
@@ -33,16 +33,15 @@ function navClass(view: string) {
         @navigate="emit('navigate', $event)"
       />
     </div>
-    <Button
+    <DsButton
       v-else-if="isPageMenu(item)"
       v-menu="menuViewOf(item)"
       variant="ghost"
-      :size="variant === 'toolbar' ? 'sm' : 'default'"
       :class="navClass(menuViewOf(item))"
       @click="emit('navigate', menuViewOf(item))"
     >
       <AppNavIcon :name="item.icon" :size="variant === 'toolbar' ? 16 : 18" />
       <span>{{ item.name }}</span>
-    </Button>
+    </DsButton>
   </template>
 </template>

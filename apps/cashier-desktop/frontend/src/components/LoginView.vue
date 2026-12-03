@@ -6,13 +6,13 @@ import AppLogo from './AppLogo.vue'
 import { desktop } from '../api/desktop'
 import { useCashierStore } from '../stores/cashier'
 import { useLoading } from '@/composables/useLoading'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DsButton } from '@/design-system/components'
 
 const emit = defineEmits<{ completed: [] }>()
 const cashier = useCashierStore()
@@ -367,11 +367,11 @@ onUnmounted(() => {
             <AlertTriangle :size="16" />
             <AlertDescription>{{ cashier.error }}</AlertDescription>
           </Alert>
-          <Button type="submit" class="login-submit opacity-0 mt-2 h-12 w-full will-change-transform" :disabled="cashier.loading || globalLoading">
+          <DsButton type="submit" class="login-submit opacity-0 mt-2 will-change-transform" :disabled="cashier.loading || globalLoading" size="emphasis" block>
             <LoaderCircle v-if="cashier.loading || globalLoading" class="animate-spin motion-reduce:animate-none" :size="18" />
             <span>{{ cashier.loading || globalLoading ? '正在连接…' : '登录并连接' }}</span>
             <ChevronRight v-if="!cashier.loading && !globalLoading" :size="18" />
-          </Button>
+          </DsButton>
         </CardContent>
       </Card>
     </form>

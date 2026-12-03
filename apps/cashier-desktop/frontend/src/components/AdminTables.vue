@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -7,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { AlertTriangle, Armchair, LoaderCircle, Plus, QrCode, RefreshCw } from '@lucide/vue'
 import QRCode from 'qrcode'
@@ -185,14 +184,11 @@ onUnmounted(() => stopQRProgress?.())
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 text-xl font-semibold tracking-tight">桌台</h1>
-      <div class="flex shrink-0 items-center gap-2">
-        <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</Button>
-        <Button v-if="canManage" variant="outline" :disabled="saving" @click="openArea"><Plus :size="16" />新建区域</Button>
-        <Button v-if="canManage" :disabled="saving" @click="openTable"><Plus :size="16" />新建桌台</Button>
-      </div>
-    </header>
+    <div class="flex flex-nowrap items-center justify-end gap-2">
+      <DsButton variant="secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</DsButton>
+      <DsButton v-if="canManage" variant="secondary" :disabled="saving" @click="openArea"><Plus :size="16" />新建区域</DsButton>
+      <DsButton v-if="canManage" :disabled="saving" @click="openTable"><Plus :size="16" />新建桌台</DsButton>
+    </div>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <p v-if="!canManage" class="m-0 text-sm text-fg-muted">当前账号可以查看桌台和桌码。新建区域或桌台需要桌台维护权限。</p>
@@ -226,7 +222,7 @@ onUnmounted(() => stopQRProgress?.())
             <TableCell>
               <div v-if="codes[table.id]" class="flex items-center gap-3">
                 <img :src="codes[table.id]" :alt="`${table.code} 桌码`" class="h-14 w-14 rounded-ds-sm border border-border bg-white object-contain" />
-                <Button variant="outline" size="sm" :disabled="Boolean(qrSave)" @click="download(table)">{{ qrSave?.name === (table.name || table.code) ? '保存中' : '下载' }}</Button>
+                <DsButton variant="secondary" :disabled="Boolean(qrSave)" @click="download(table)">{{ qrSave?.name === (table.name || table.code) ? '保存中' : '下载' }}</DsButton>
               </div>
               <span v-else class="text-xs text-fg-muted">尚未生成</span>
             </TableCell>
@@ -267,9 +263,9 @@ onUnmounted(() => stopQRProgress?.())
           </template>
           <template v-else>
             <div class="flex gap-2">
-              <Button type="button" class="flex-1" :variant="tableKind === 'hall' ? 'default' : 'outline'" @click="chooseKind('hall')">大厅</Button>
-              <Button type="button" class="flex-1" :variant="tableKind === 'room' ? 'default' : 'outline'" @click="chooseKind('room')">包厢</Button>
-              <Button type="button" class="flex-1" :variant="tableKind === 'pack' ? 'default' : 'outline'" @click="chooseKind('pack')">打包</Button>
+              <DsButton type="button" class="flex-1" :variant="tableKind === 'hall' ? 'primary' : 'secondary'" @click="chooseKind('hall')">大厅</DsButton>
+              <DsButton type="button" class="flex-1" :variant="tableKind === 'room' ? 'primary' : 'secondary'" @click="chooseKind('room')">包厢</DsButton>
+              <DsButton type="button" class="flex-1" :variant="tableKind === 'pack' ? 'primary' : 'secondary'" @click="chooseKind('pack')">打包</DsButton>
             </div>
             <div class="grid gap-2">
               <Label>容纳人数</Label>
@@ -278,8 +274,8 @@ onUnmounted(() => stopQRProgress?.())
           </template>
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="dialog = null">取消</Button>
-            <Button type="submit" :disabled="saving">保存</Button>
+            <DsButton type="button" variant="secondary" @click="dialog = null">取消</DsButton>
+            <DsButton type="submit" :disabled="saving">保存</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>

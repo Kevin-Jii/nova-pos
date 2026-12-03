@@ -2,12 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Armchair, Clock3, ShoppingBag, Users, UtensilsCrossed } from '@lucide/vue'
 import { useCashierStore } from '../stores/cashier'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsStatusTag } from '@/design-system/components'
 import type { DiningTableDTO } from '../types/desktop'
 
 const emit = defineEmits<{ shift: [] }>()
@@ -118,19 +117,16 @@ function enterTable(table: DiningTableDTO) {
 
 <template>
   <main class="flex min-h-0 flex-1 flex-col overflow-auto bg-background p-6 text-fg">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <h1 class="m-0 text-xl font-semibold tracking-tight text-fg">桌台</h1>
-      <div class="flex items-center gap-2">
-        <span class="text-sm text-fg-secondary">空闲 {{ stats.idle }}</span>
-        <span class="text-sm text-fg-secondary">使用中 {{ stats.opened }}</span>
-        <Button v-if="!cashier.shift" variant="outline" size="sm" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">开班</Button>
-        <DsStatusTag v-else tone="success">班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
-      </div>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <span class="text-sm text-fg-secondary">空闲 {{ stats.idle }}</span>
+      <span class="text-sm text-fg-secondary">使用中 {{ stats.opened }}</span>
+      <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">开班</DsButton>
+      <DsStatusTag v-else tone="success">班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
     </div>
 
     <div class="mt-5 flex gap-2 overflow-auto pb-1">
-      <Button size="sm" :variant="areaId === 'all' ? 'default' : 'outline'" @click="areaId = 'all'">全部</Button>
-      <Button v-for="area in activeAreas" :key="area.id" size="sm" :variant="areaId === area.id ? 'default' : 'outline'" @click="areaId = area.id">{{ area.name }}</Button>
+      <DsButton :variant="areaId === 'all' ? 'primary' : 'secondary'" @click="areaId = 'all'">全部</DsButton>
+      <DsButton v-for="area in activeAreas" :key="area.id" :variant="areaId === area.id ? 'primary' : 'secondary'" @click="areaId = area.id">{{ area.name }}</DsButton>
     </div>
 
     <div v-if="visibleTables.length" class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
@@ -162,12 +158,11 @@ function enterTable(table: DiningTableDTO) {
         <p v-if="table.openSession" class="m-0 mt-1 text-xs text-fg-muted">点击进入收银台</p>
         <p v-if="table.openSession?.activeOrderTotal" class="m-0 mt-2 text-sm font-semibold tabular-nums text-fg">未结 {{ money(table.openSession.activeOrderTotal) }}</p>
         <div v-if="table.openSession" class="mt-3">
-          <Button
-            variant="outline"
-            size="sm"
+          <DsButton
+            variant="secondary"
             :disabled="!cashier.canCloseTable || Boolean(table.openSession.cookingOrderCount || table.openSession.readyOrderCount)"
             @click.stop="submitClose(table)"
-          >关台</Button>
+          >关台</DsButton>
         </div>
       </article>
     </div>
@@ -185,12 +180,12 @@ function enterTable(table: DiningTableDTO) {
             <DialogDescription>选择堂食或打包。确认后开始计算用餐时间，然后再去点单。</DialogDescription>
           </DialogHeader>
           <div class="flex gap-2">
-            <Button type="button" class="flex-1" :variant="serviceMode === 'dine_in' ? 'default' : 'outline'" @click="serviceMode = 'dine_in'">
+            <DsButton type="button" class="flex-1" :variant="serviceMode === 'dine_in' ? 'primary' : 'secondary'" @click="serviceMode = 'dine_in'">
               <UtensilsCrossed :size="16" />堂食
-            </Button>
-            <Button type="button" class="flex-1" :variant="serviceMode === 'takeaway' ? 'default' : 'outline'" @click="serviceMode = 'takeaway'">
+            </DsButton>
+            <DsButton type="button" class="flex-1" :variant="serviceMode === 'takeaway' ? 'primary' : 'secondary'" @click="serviceMode = 'takeaway'">
               <ShoppingBag :size="16" />打包
-            </Button>
+            </DsButton>
           </div>
           <div class="grid gap-2">
             <Label for="floor-guests">人数</Label>
@@ -204,7 +199,7 @@ function enterTable(table: DiningTableDTO) {
             <AlertDescription>{{ formError }}</AlertDescription>
           </Alert>
           <DialogFooter>
-            <Button type="submit" class="w-full" :disabled="cashier.loading">确认开台</Button>
+            <DsButton type="submit" :disabled="cashier.loading" block>确认开台</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>

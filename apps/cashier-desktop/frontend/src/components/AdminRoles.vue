@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDataTable, DsPagination, DsStatusTag } from '@/design-system/components'
+import type { DsTableColumn } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Search, Shield, UserPlus, X } from '@lucide/vue'
+import { AlertTriangle, KeyRound, LoaderCircle, Plus, RefreshCw, Search, Shield, UserPlus, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import { usePermission } from '../composables/usePermission'
 import RoleMenuTree from './RoleMenuTree.vue'
@@ -28,10 +27,25 @@ const candidates = ref<AdminRoleMemberPageDTO>({ items: [], page: 1, pageSize: 8
 const memberKeyword = ref(''); const candidateKeyword = ref(''); const membersLoading = ref(false); const candidatesLoading = ref(false)
 
 const { can } = usePermission()
+const roleColumns: DsTableColumn[] = [
+  { key: 'name', label: '角色' },
+  { key: 'dataScope', label: '数据范围' },
+  { key: 'permissions', label: '权限' },
+  { key: 'memberCount', label: '成员' },
+  { key: 'status', label: '状态' },
+  { key: 'actions', label: '', class: 'w-[1%]' },
+]
+const memberColumns: DsTableColumn[] = [
+  { key: 'displayName', label: '员工' },
+  { key: 'status', label: '状态' },
+  { key: 'actions', label: '', class: 'w-[1%]' },
+]
+const candidateColumns: DsTableColumn[] = [
+  { key: 'displayName', label: '员工' },
+  { key: 'actions', label: '', class: 'w-[1%]' },
+]
+
 const isTenantAdmin = computed(() => props.dataScope === 'tenant' || props.dataScope === 'platform')
-const pages = computed(() => Math.max(1, Math.ceil(page.value.total / page.value.pageSize)))
-const memberPages = computed(() => Math.max(1, Math.ceil(members.value.total / members.value.pageSize)))
-const candidatePages = computed(() => Math.max(1, Math.ceil(candidates.value.total / candidates.value.pageSize)))
 const scopeLabel: Record<string, string> = { self: '本人', assigned_stores: '指定门店', tenant: '全租户' }
 /** 判断角色是否为内置超级管理员。 */
 function isSuperAdminRole(role?: { code: string; builtIn: boolean } | null) { return Boolean(role && role.builtIn && role.code === 'super_admin') }
@@ -295,9 +309,6 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 text-xl font-semibold tracking-tight">角色与权限</h1>
-    </header>
     <Alert v-if="tenantReady!==true"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和配置角色权限。</AlertDescription></Alert>
     <Alert v-else-if="tenantDisabled"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理角色。</AlertDescription></Alert>
     <div class="flex flex-nowrap items-center gap-2">
@@ -314,66 +325,68 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
         </SelectContent>
       </Select>
       <div class="ml-auto flex shrink-0 items-center gap-2">
-        <Button variant="outline" :disabled="listLoading" @click="load()">
+        <DsButton variant="secondary" :disabled="listLoading" @click="load()">
           <RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': listLoading}"/>刷新
-        </Button>
-        <Button v-permission="'role.create'" :disabled="saving || treeLoading || tenantReady!==true || tenantDisabled" @click="createRole">
+        </DsButton>
+        <DsButton v-permission="'role.create'" :disabled="saving || treeLoading || tenantReady!==true || tenantDisabled" @click="createRole">
           <Plus :size="16"/>新建角色
-        </Button>
+        </DsButton>
       </div>
     </div>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
-    <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>角色</TableHead>
-            <TableHead>数据范围</TableHead>
-            <TableHead>权限</TableHead>
-            <TableHead>成员</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead class="w-[1%]" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow v-for="role in page.items" :key="role.id">
-            <TableCell>
-              <div class="flex items-center gap-2.5">
-                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Shield :size="14"/></span>
-                <div>
-                  <strong class="block text-sm text-fg">{{ role.name }}</strong>
-                  <small class="text-xs text-fg-muted">{{ role.code }}<template v-if="role.builtIn"> · 内置</template></small>
-                </div>
-              </div>
-            </TableCell>
-            <TableCell>{{ scopeLabel[role.dataScope] || role.dataScope }}</TableCell>
-            <TableCell>{{ role.permissions.length }} 项</TableCell>
-            <TableCell>{{ role.memberCount }} 人</TableCell>
-            <TableCell><DsStatusTag :tone="role.status===1 ? 'success' : 'neutral'">{{ role.status===1?'已启用':'已停用' }}</DsStatusTag></TableCell>
-            <TableCell>
-              <div class="flex flex-wrap justify-end gap-1">
-                <Button v-if="can('role.update') || can('role.permission.assign')" variant="ghost" size="sm" @click="editRole(role)"><KeyRound :size="15"/>配置</Button>
-                <Button v-if="can('role.read') || can('role.member.assign')" variant="ghost" size="sm" @click="openMembers(role)"><UserPlus :size="15"/>成员</Button>
-                <Button v-if="canDisable(role)" variant="ghost" size="sm" @click="toggleStatus(role)">{{ role.status===1?'停用':'启用' }}</Button>
-              </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <div v-if="listLoading && !page.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入角色…</div>
-      <div v-else-if="!page.items.length" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
-        <Shield />
-        <span>{{ keyword || status ? '没有符合条件的角色，试试清除筛选。' : '还没有角色。' }}</span>
-      </div>
-    </div>
-    <footer class="flex items-center justify-between text-sm text-fg-muted">
-      <span>共 {{ page.total }} 个角色 · 第 {{ page.page }}/{{ pages }} 页</span>
-      <div class="flex gap-1">
-        <Button variant="outline" size="icon" class="h-8 w-8" :disabled="listLoading||page.page<=1" @click="load(page.page-1)"><ChevronLeft :size="16"/></Button>
-        <Button variant="outline" size="icon" class="h-8 w-8" :disabled="listLoading||page.page>=pages" @click="load(page.page+1)"><ChevronRight :size="16"/></Button>
-      </div>
-    </footer>
+    <DsDataTable
+      :columns="roleColumns"
+      :rows="page.items"
+      :loading="listLoading"
+      loading-title="正在载入角色…"
+      empty-description=""
+    >
+      <template #empty>
+        <div class="flex flex-col items-center justify-center gap-2 text-sm text-fg-muted">
+          <Shield />
+          <span>{{ keyword || status ? '没有符合条件的角色，试试清除筛选。' : '还没有角色。' }}</span>
+        </div>
+      </template>
+      <template #cell-name="{ row }">
+        <div class="flex items-center gap-2.5">
+          <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Shield :size="14"/></span>
+          <div>
+            <strong class="block text-sm text-fg">{{ row.name }}</strong>
+            <small class="text-xs text-fg-muted">{{ row.code }}<template v-if="row.builtIn"> · 内置</template></small>
+          </div>
+        </div>
+      </template>
+      <template #cell-dataScope="{ row }">
+        {{ scopeLabel[row.dataScope] || row.dataScope }}
+      </template>
+      <template #cell-permissions="{ row }">
+        {{ row.permissions.length }} 项
+      </template>
+      <template #cell-memberCount="{ row }">
+        {{ row.memberCount }} 人
+      </template>
+      <template #cell-status="{ row }">
+        <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ row.status===1?'已启用':'已停用' }}</DsStatusTag>
+      </template>
+      <template #cell-actions="{ row }">
+        <div class="flex flex-wrap justify-end gap-1">
+          <DsButton v-if="can('role.update') || can('role.permission.assign')" variant="ghost" @click="editRole(row)"><KeyRound :size="15"/>配置</DsButton>
+          <DsButton v-if="can('role.read') || can('role.member.assign')" variant="ghost" @click="openMembers(row)"><UserPlus :size="15"/>成员</DsButton>
+          <DsButton v-if="canDisable(row)" variant="ghost" @click="toggleStatus(row)">{{ row.status===1?'停用':'启用' }}</DsButton>
+        </div>
+      </template>
+      <template #pagination>
+        <DsPagination
+          :page="page.page"
+          :page-size="page.pageSize"
+          :total="page.total"
+          :disabled="listLoading"
+          item-label="个角色"
+          @update:page="load"
+        />
+      </template>
+    </DsDataTable>
 
     <Dialog :open="Boolean(dialog)" @update:open="(v: boolean) => { if (!v) closeDialog() }">
       <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -429,12 +442,12 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter class="flex-col sm:flex-col">
             <div class="flex w-full justify-end gap-2">
-              <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-              <Button v-if="dialog==='create'" type="submit" :disabled="saving || treeLoading">创建角色</Button>
-              <Button v-else type="submit" :disabled="saving||!can('role.update')">保存资料</Button>
+              <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+              <DsButton v-if="dialog==='create'" type="submit" :disabled="saving || treeLoading">创建角色</DsButton>
+              <DsButton v-else type="submit" :disabled="saving||!can('role.update')">保存资料</DsButton>
             </div>
             <div v-if="dialog==='edit'" v-permission="'role.permission.assign'" class="flex w-full justify-end">
-              <Button type="button" variant="ghost" size="sm" :disabled="saving || treeLoading || isProtected(selected)" @click="savePermissions">单独保存权限</Button>
+              <DsButton type="button" variant="ghost" :disabled="saving || treeLoading || isProtected(selected)" @click="savePermissions">单独保存权限</DsButton>
             </div>
           </DialogFooter>
         </form>
@@ -451,88 +464,84 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
           <Input v-model="memberKeyword" class="pl-9" placeholder="搜索已有成员" />
         </div>
-        <div class="overflow-hidden rounded-ds-md border border-border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>员工</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead class="w-[1%]" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="member in members.items" :key="member.id">
-                <TableCell>
-                  <div class="flex items-center gap-2.5">
-                    <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ member.displayName.slice(0,2).toUpperCase() }}</span>
-                    <div>
-                      <strong class="block text-sm text-fg">{{ member.displayName }}</strong>
-                      <small class="text-xs text-fg-muted">@{{ member.username }}</small>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell><DsStatusTag :tone="member.status===1 ? 'success' : 'neutral'">{{ member.status===1?'已启用':'已停用' }}</DsStatusTag></TableCell>
-                <TableCell>
-                  <Button v-if="can('role.member.assign')" variant="ghost" size="sm" :disabled="saving || (isProtected(selected) && member.status===1 && members.items.filter(v => v.status===1).length<=1 && members.total<=1)" @click="removeMember(member.id)">移出</Button>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-          <div v-if="membersLoading && !members.items.length" class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入成员…</div>
-          <div v-else-if="!members.items.length" class="px-4 py-8 text-center text-sm text-fg-muted">暂无成员</div>
-        </div>
-        <footer class="flex items-center justify-between text-sm text-fg-muted">
-          <span>第 {{ members.page }}/{{ memberPages }} 页</span>
-          <div class="flex gap-1">
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="membersLoading||members.page<=1" @click="loadMembers(selected!.id, members.page-1)"><ChevronLeft :size="16"/></Button>
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="membersLoading||members.page>=memberPages" @click="loadMembers(selected!.id, members.page+1)"><ChevronRight :size="16"/></Button>
-          </div>
-        </footer>
+        <DsDataTable
+          variant="plain"
+          :columns="memberColumns"
+          :rows="members.items"
+          :loading="membersLoading"
+          loading-title="正在载入成员…"
+          empty-title="暂无成员"
+          empty-description=""
+        >
+          <template #cell-displayName="{ row }">
+            <div class="flex items-center gap-2.5">
+              <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ row.displayName.slice(0,2).toUpperCase() }}</span>
+              <div>
+                <strong class="block text-sm text-fg">{{ row.displayName }}</strong>
+                <small class="text-xs text-fg-muted">@{{ row.username }}</small>
+              </div>
+            </div>
+          </template>
+          <template #cell-status="{ row }">
+            <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ row.status===1?'已启用':'已停用' }}</DsStatusTag>
+          </template>
+          <template #cell-actions="{ row }">
+            <DsButton v-if="can('role.member.assign')" variant="ghost" :disabled="saving || (isProtected(selected) && row.status===1 && members.items.filter(v => v.status===1).length<=1 && members.total<=1)" @click="removeMember(row.id)">移出</DsButton>
+          </template>
+          <template #pagination>
+            <DsPagination
+              :page="members.page"
+              :page-size="members.pageSize"
+              :total="members.total"
+              :disabled="membersLoading"
+              :show-total="true"
+              item-label="名成员"
+              @update:page="(next) => loadMembers(selected!.id, next)"
+            />
+          </template>
+        </DsDataTable>
         <template v-if="can('role.member.assign')">
           <h3 class="m-0 text-sm font-semibold">加入员工</h3>
           <div class="relative">
             <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
             <Input v-model="candidateKeyword" class="pl-9" placeholder="搜索可加入的启用员工" />
           </div>
-          <div class="overflow-hidden rounded-ds-md border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>员工</TableHead>
-                  <TableHead class="w-[1%]" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="candidate in candidates.items" :key="candidate.id">
-                  <TableCell>
-                    <div class="flex items-center gap-2.5">
-                      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ candidate.displayName.slice(0,2).toUpperCase() }}</span>
-                      <div>
-                        <strong class="block text-sm text-fg">{{ candidate.displayName }}</strong>
-                        <small class="text-xs text-fg-muted">@{{ candidate.username }}</small>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="sm" :disabled="saving || selected?.status!==1" @click="addMember(candidate.id)">加入</Button>
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-            <div v-if="candidatesLoading && !candidates.items.length" class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none"/>正在载入候选员工…</div>
-            <div v-else-if="!candidates.items.length" class="px-4 py-8 text-center text-sm text-fg-muted">没有可加入的员工</div>
-          </div>
-          <footer class="flex items-center justify-between text-sm text-fg-muted">
-            <span>第 {{ candidates.page }}/{{ candidatePages }} 页</span>
-            <div class="flex gap-1">
-              <Button variant="outline" size="icon" class="h-8 w-8" :disabled="candidatesLoading||candidates.page<=1" @click="loadCandidates(selected!.id, candidates.page-1)"><ChevronLeft :size="16"/></Button>
-              <Button variant="outline" size="icon" class="h-8 w-8" :disabled="candidatesLoading||candidates.page>=candidatePages" @click="loadCandidates(selected!.id, candidates.page+1)"><ChevronRight :size="16"/></Button>
-            </div>
-          </footer>
+          <DsDataTable
+            variant="plain"
+            :columns="candidateColumns"
+            :rows="candidates.items"
+            :loading="candidatesLoading"
+            loading-title="正在载入候选员工…"
+            empty-title="没有可加入的员工"
+            empty-description=""
+          >
+            <template #cell-displayName="{ row }">
+              <div class="flex items-center gap-2.5">
+                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ row.displayName.slice(0,2).toUpperCase() }}</span>
+                <div>
+                  <strong class="block text-sm text-fg">{{ row.displayName }}</strong>
+                  <small class="text-xs text-fg-muted">@{{ row.username }}</small>
+                </div>
+              </div>
+            </template>
+            <template #cell-actions="{ row }">
+              <DsButton variant="ghost" :disabled="saving || selected?.status!==1" @click="addMember(row.id)">加入</DsButton>
+            </template>
+            <template #pagination>
+              <DsPagination
+                :page="candidates.page"
+                :page-size="candidates.pageSize"
+                :total="candidates.total"
+                :disabled="candidatesLoading"
+                item-label="名员工"
+                @update:page="(next) => loadCandidates(selected!.id, next)"
+              />
+            </template>
+          </DsDataTable>
         </template>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="memberDialog=false">关闭</Button>
+          <DsButton type="button" variant="secondary" @click="memberDialog=false">关闭</DsButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

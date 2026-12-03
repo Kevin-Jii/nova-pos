@@ -13,6 +13,7 @@ import { installThemes } from './design-system/themes'
 import './design-system/index.css'
 import App from './App.vue'
 import './style.css'
+import { registerMessage } from './design-system/components/Message'
 import { registerLoadingDirective } from './directives/loading'
 import { registerPermissionDirectives } from './directives/permission'
 
@@ -28,6 +29,7 @@ async function boot() {
   app.use(createPinia())
   registerPermissionDirectives(app)
   registerLoadingDirective(app)
+  registerMessage(app)
   app.mount('#app')
 }
 

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "shadcn-vue": {
+      "commit": "850e0d0b96eaa639b09193e6937bd88d7267741d",
+      "computedHash": "a5a9b576670e98117b103e966dccb833386d4a616cd7e42d338ea8fa7c3f32fe",
+      "skillPath": "skills/shadcn-vue/SKILL.md",
+      "source": "unovue/shadcn-vue",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

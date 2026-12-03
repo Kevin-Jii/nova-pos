@@ -1,0 +1,36 @@
+---
+title: Nova POS 文档
+description: Nova POS 收银系统的中文文档入口，覆盖入门、产品、架构、开发与收银桌面端。
+template: splash
+hero:
+  tagline: 面向中小型餐饮门店的云端管理与 Windows 收银客户端。文档统一在此维护。
+  actions:
+    - text: 开始使用
+      link: /getting-started/intro/
+      icon: right-arrow
+    - text: 如何运行
+      link: /getting-started/running/
+      icon: document
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## 从这里开始
+
+<CardGrid>
+	<Card title="入门" icon="rocket">
+		了解[项目简介](/getting-started/intro/)、[开发环境](/getting-started/environment/)和[如何运行](/getting-started/running/)。启动桌面端时会一并打开本文档站。
+	</Card>
+	<Card title="产品" icon="star">
+		查看[产品概述](/product/overview/)、[需求基线](/product/requirements/)、[路线图](/product/roadmap/)和[计划清单](/product/checklist/)。
+	</Card>
+	<Card title="架构与开发" icon="setting">
+		阅读[架构基线](/architecture/overview/)、[领域模型](/architecture/domain-model/)、[云端数据库](/development/database/)和 [API 契约](/development/api/)。
+	</Card>
+	<Card title="收银桌面端" icon="laptop">
+		Wails 的[启动与构建](/desktop/getting-started/)，以及 Loading、`DsDialog`、表格分页、Message、路由过渡和设计系统说明。
+	</Card>
+</CardGrid>
+
+本地预览地址是 [http://localhost:4321](http://localhost:4321)。在仓库根目录执行 `make desktop-dev` 或 `make docs-dev` 即可启动。新的文档请只写在 `apps/docs`，方法见[如何维护文档](/getting-started/maintain-docs/)。

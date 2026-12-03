@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { AlertTriangle, ChevronDown, ChevronRight, LoaderCircle, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
@@ -305,14 +304,11 @@ onMounted(() => { void load() })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 text-xl font-semibold tracking-tight">菜单与路由</h1>
-      <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</Button>
-    </header>
     <div class="flex flex-nowrap items-center justify-end gap-2">
-      <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="expandAll">全部展开</Button>
-      <Button variant="outline" :disabled="loading || saving || !allFlatMenus.length" @click="collapseAll">全部折叠</Button>
-      <Button variant="outline" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新</Button>
+      <DsButton variant="secondary" :disabled="loading || saving || !allFlatMenus.length" @click="expandAll">全部展开</DsButton>
+      <DsButton variant="secondary" :disabled="loading || saving || !allFlatMenus.length" @click="collapseAll">全部折叠</DsButton>
+      <DsButton variant="secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新</DsButton>
+      <DsButton :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</DsButton>
     </div>
     <Alert v-if="notice" class="border-success/20 bg-success-subtle text-success"><AlertDescription>{{ notice }}</AlertDescription></Alert>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
@@ -336,7 +332,7 @@ onMounted(() => { void load() })
             <TableCell colspan="8">
               <div class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
                 <span>还没有菜单定义。</span>
-                <Button :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</Button>
+                <DsButton :disabled="loading || saving" @click="openCreate()"><Plus :size="16" />新建菜单</DsButton>
               </div>
             </TableCell>
           </TableRow>
@@ -370,10 +366,10 @@ onMounted(() => { void load() })
             </TableCell>
             <TableCell class="text-right">
               <div class="flex justify-end gap-1">
-                <Button v-if="addChildLabel(item)" variant="ghost" size="sm" :disabled="saving" @click="openCreate(item)">{{ addChildLabel(item) }}</Button>
-                <Button variant="ghost" size="sm" :disabled="saving" @click="openEdit(item)">编辑</Button>
-                <Button variant="ghost" size="sm" :disabled="saving" @click="toggleVisible(item)">{{ item.visible ? '隐藏' : '显示' }}</Button>
-                <Button variant="ghost" size="sm" :disabled="saving" @click="openDelete(item)"><Trash2 :size="14" />删除</Button>
+                <DsButton v-if="addChildLabel(item)" variant="ghost" :disabled="saving" @click="openCreate(item)">{{ addChildLabel(item) }}</DsButton>
+                <DsButton variant="ghost" :disabled="saving" @click="openEdit(item)">编辑</DsButton>
+                <DsButton variant="ghost" :disabled="saving" @click="toggleVisible(item)">{{ item.visible ? '隐藏' : '显示' }}</DsButton>
+                <DsButton variant="ghost" :disabled="saving" @click="openDelete(item)"><Trash2 :size="14" />删除</DsButton>
               </div>
             </TableCell>
           </TableRow>
@@ -459,8 +455,8 @@ onMounted(() => { void load() })
           <p class="m-0 text-xs text-fg-muted">目录下面只能挂菜单或子目录，菜单下面只能挂按钮。菜单的路由需对应桌面已有页面，例如 pos、catalog、users；没有对应页面时会进入占位页。按钮可填写操作标识，不会出现在侧栏。</p>
           <Alert v-if="error && dialog" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-            <Button type="submit" :disabled="saving">{{ dialog==='create' ? '创建' : '保存' }}</Button>
+            <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+            <DsButton type="submit" :disabled="saving">{{ dialog==='create' ? '创建' : '保存' }}</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -474,8 +470,8 @@ onMounted(() => { void load() })
         </DialogHeader>
         <Alert v-if="error && dialog==='delete'" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-          <Button type="button" :disabled="saving" @click="confirmDelete"><Trash2 :size="16" />确认删除</Button>
+          <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+          <DsButton type="button" :disabled="saving" @click="confirmDelete"><Trash2 :size="16" />确认删除</DsButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

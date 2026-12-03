@@ -9,7 +9,7 @@ const appShellKey = 'nova-app-shell'
 /** 创建应用壳状态，包含登录、选店、导航和收银台流程。 */
 function createAppShell() {
   const cashier = useCashierStore()
-  const { canAccessView, firstAccessibleView, menus, menuNameOf } = useMenu()
+  const { canAccessView, firstAccessibleView, menus, menuNameOf, pageTitleOf } = useMenu()
   const { hasPermission } = usePermission()
   const showLogin = ref(true)
   const selectedStoreId = ref('')
@@ -32,6 +32,12 @@ function createAppShell() {
     return cashier.selectedStore?.name || '未选择门店'
   })
   const upcomingMenuName = computed(() => menuNameOf(activeView.value) || '该功能')
+  const pageTitleOverride = ref('')
+  const pageTitle = computed(() => {
+    const override = pageTitleOverride.value.trim()
+    if (override) return override
+    return pageTitleOf(activeView.value) || (isPlatform.value ? '平台管理' : '组织管理')
+  })
   const knownViews = new Set(['pos', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
   const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
   const needsStore = computed(() => !isPlatform.value && !cashier.selectedStore && (activeView.value === 'pos' || !canAccessView(activeView.value)))
@@ -150,6 +156,10 @@ function createAppShell() {
   async function onCatalogChanged() {
     if (cashier.selectedStore) await cashier.refreshData()
   }
+  /** 覆盖顶栏当前页标题；传入空字符串则恢复为该视图的默认标题。 */
+  function setPageTitle(title = '') {
+    pageTitleOverride.value = title.trim()
+  }
   /** 切换到指定视图。 */
   function navigate(view: AppView) {
     if (!canAccessView(view)) return
@@ -180,6 +190,9 @@ function createAppShell() {
 
   watch(tableDue, (amount) => {
     if (amount > 0 && (!received.value || receivedCents.value === null || receivedCents.value < amount)) received.value = (amount / 100).toFixed(2)
+  })
+  watch(activeView, () => {
+    pageTitleOverride.value = ''
   })
   watch([() => cashier.menus, () => cashier.permissions, isPlatform], () => {
     if (!canAccessView(activeView.value)) activeView.value = fallbackView()
@@ -214,6 +227,8 @@ function createAppShell() {
     canHandover,
     accountContextLabel,
     upcomingMenuName,
+    pageTitle,
+    setPageTitle,
     toolbarMenus,
     needsStore,
     showAdmin,

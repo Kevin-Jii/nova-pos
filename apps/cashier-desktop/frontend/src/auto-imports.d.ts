@@ -7,11 +7,20 @@
 export {}
 declare global {
   const EffectScope: typeof import('vue')['EffectScope']
+  const Message: typeof import('./composables/useMessage')['Message']
+  const ROUTE_TRANSITION_DURATION: typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_DURATION']
+  const ROUTE_TRANSITION_EASE: typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_EASE']
+  const ROUTE_TRANSITION_LEAVE_DURATION: typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_LEAVE_DURATION']
+  const ROUTE_TRANSITION_LEAVE_EASE: typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_LEAVE_EASE']
+  const ROUTE_TRANSITION_OFFSET: typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_OFFSET']
+  const VIEW_PAGE_TITLES: typeof import('./composables/useMenu')['VIEW_PAGE_TITLES']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const computed: typeof import('vue')['computed']
   const createApp: typeof import('vue')['createApp']
   const createPinia: typeof import('pinia')['createPinia']
+  const createRouteTransition: typeof import('./composables/useRouteTransition')['createRouteTransition']
   const customRef: typeof import('vue')['customRef']
+  const defaultPageTitleOf: typeof import('./composables/useMenu')['defaultPageTitleOf']
   const defineAsyncComponent: typeof import('vue')['defineAsyncComponent']
   const defineComponent: typeof import('vue')['defineComponent']
   const defineStore: typeof import('pinia')['defineStore']
@@ -53,6 +62,7 @@ declare global {
   const onUpdated: typeof import('vue')['onUpdated']
   const onWatcherCleanup: typeof import('vue')['onWatcherCleanup']
   const parseYuan: typeof import('@/lib/money')['parseYuan']
+  const prefersReducedMotion: typeof import('./composables/useRouteTransition')['prefersReducedMotion']
   const provide: typeof import('vue')['provide']
   const provideAppShell: typeof import('./composables/useAppShell')['provideAppShell']
   const reactive: typeof import('vue')['reactive']
@@ -69,6 +79,7 @@ declare global {
   const toRef: typeof import('vue')['toRef']
   const toRefs: typeof import('vue')['toRefs']
   const toValue: typeof import('vue')['toValue']
+  const transitionRouteElement: typeof import('./composables/useRouteTransition')['transitionRouteElement']
   const triggerRef: typeof import('vue')['triggerRef']
   const unref: typeof import('vue')['unref']
   const useAppShell: typeof import('./composables/useAppShell')['useAppShell']
@@ -79,8 +90,11 @@ declare global {
   const useId: typeof import('vue')['useId']
   const useLoading: typeof import('./composables/useLoading')['useLoading']
   const useMenu: typeof import('./composables/useMenu')['useMenu']
+  const useMessage: typeof import('./composables/useMessage')['useMessage']
   const useModel: typeof import('vue')['useModel']
+  const usePageTitle: typeof import('./composables/usePageTitle')['usePageTitle']
   const usePermission: typeof import('./composables/usePermission')['usePermission']
+  const useRouteTransition: typeof import('./composables/useRouteTransition')['useRouteTransition']
   const useSlots: typeof import('vue')['useSlots']
   const useTemplateRef: typeof import('vue')['useTemplateRef']
   const watch: typeof import('vue')['watch']
@@ -101,11 +115,20 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly Message: UnwrapRef<typeof import('./composables/useMessage')['Message']>
+    readonly ROUTE_TRANSITION_DURATION: UnwrapRef<typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_DURATION']>
+    readonly ROUTE_TRANSITION_EASE: UnwrapRef<typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_EASE']>
+    readonly ROUTE_TRANSITION_LEAVE_DURATION: UnwrapRef<typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_LEAVE_DURATION']>
+    readonly ROUTE_TRANSITION_LEAVE_EASE: UnwrapRef<typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_LEAVE_EASE']>
+    readonly ROUTE_TRANSITION_OFFSET: UnwrapRef<typeof import('./composables/useRouteTransition')['ROUTE_TRANSITION_OFFSET']>
+    readonly VIEW_PAGE_TITLES: UnwrapRef<typeof import('./composables/useMenu')['VIEW_PAGE_TITLES']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createPinia: UnwrapRef<typeof import('pinia')['createPinia']>
+    readonly createRouteTransition: UnwrapRef<typeof import('./composables/useRouteTransition')['createRouteTransition']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
+    readonly defaultPageTitleOf: UnwrapRef<typeof import('./composables/useMenu')['defaultPageTitleOf']>
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly defineStore: UnwrapRef<typeof import('pinia')['defineStore']>
@@ -147,6 +170,7 @@ declare module 'vue' {
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
     readonly parseYuan: UnwrapRef<typeof import('@/lib/money')['parseYuan']>
+    readonly prefersReducedMotion: UnwrapRef<typeof import('./composables/useRouteTransition')['prefersReducedMotion']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideAppShell: UnwrapRef<typeof import('./composables/useAppShell')['provideAppShell']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
@@ -163,6 +187,7 @@ declare module 'vue' {
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>
     readonly toRefs: UnwrapRef<typeof import('vue')['toRefs']>
     readonly toValue: UnwrapRef<typeof import('vue')['toValue']>
+    readonly transitionRouteElement: UnwrapRef<typeof import('./composables/useRouteTransition')['transitionRouteElement']>
     readonly triggerRef: UnwrapRef<typeof import('vue')['triggerRef']>
     readonly unref: UnwrapRef<typeof import('vue')['unref']>
     readonly useAppShell: UnwrapRef<typeof import('./composables/useAppShell')['useAppShell']>
@@ -173,8 +198,11 @@ declare module 'vue' {
     readonly useId: UnwrapRef<typeof import('vue')['useId']>
     readonly useLoading: UnwrapRef<typeof import('./composables/useLoading')['useLoading']>
     readonly useMenu: UnwrapRef<typeof import('./composables/useMenu')['useMenu']>
+    readonly useMessage: UnwrapRef<typeof import('./composables/useMessage')['useMessage']>
     readonly useModel: UnwrapRef<typeof import('vue')['useModel']>
+    readonly usePageTitle: UnwrapRef<typeof import('./composables/usePageTitle')['usePageTitle']>
     readonly usePermission: UnwrapRef<typeof import('./composables/usePermission')['usePermission']>
+    readonly useRouteTransition: UnwrapRef<typeof import('./composables/useRouteTransition')['useRouteTransition']>
     readonly useSlots: UnwrapRef<typeof import('vue')['useSlots']>
     readonly useTemplateRef: UnwrapRef<typeof import('vue')['useTemplateRef']>
     readonly watch: UnwrapRef<typeof import('vue')['watch']>

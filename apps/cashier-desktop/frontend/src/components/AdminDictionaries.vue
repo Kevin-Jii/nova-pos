@@ -1,20 +1,38 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DsStatusTag } from '@/design-system/components'
-import { computed, onMounted, ref, watch } from 'vue'
-import { AlertTriangle, ChevronLeft, ChevronRight, LoaderCircle, Plus, RefreshCw, ScrollText, Search, Trash2 } from '@lucide/vue'
+import { DsButton, DsDataTable, DsPagination, DsStatusTag } from '@/design-system/components'
+import type { DsTableColumn } from '@/design-system/components'
+import { onMounted, ref, watch } from 'vue'
+import { AlertTriangle, LoaderCircle, Plus, RefreshCw, ScrollText, Search, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import { usePermission } from '../composables/usePermission'
 import type { AdminDictionaryItemDTO, AdminDictionaryItemPageDTO, AdminDictionaryTypeDTO, AdminDictionaryTypePageDTO } from '../types/desktop'
 
 const props = defineProps<{ tenantReady?: boolean; tenantDisabled?: boolean; tenantName?: string }>()
 const { can } = usePermission()
+const typeColumns: DsTableColumn[] = [
+  { key: 'name', label: '类型' },
+  { key: 'code', label: '编码' },
+  { key: 'status', label: '状态' },
+  { key: 'actions', label: '操作', align: 'right' },
+]
+const itemColumns: DsTableColumn[] = [
+  { key: 'name', label: '名称' },
+  { key: 'code', label: '编码' },
+  { key: 'value', label: '取值' },
+  { key: 'sortOrder', label: '排序' },
+  { key: 'status', label: '状态' },
+  { key: 'actions', label: '操作', align: 'right' },
+]
+/** 高亮当前选中的字典类型行。 */
+function typeRowClass(row: AdminDictionaryTypeDTO) {
+  return row.id === selectedType.value?.id ? 'cursor-pointer bg-primary-subtle' : 'cursor-pointer'
+}
+
 
 const types = ref<AdminDictionaryTypePageDTO>({ items: [], page: 1, pageSize: 12, total: 0 })
 const items = ref<AdminDictionaryItemPageDTO>({ items: [], page: 1, pageSize: 12, total: 0 })
@@ -36,8 +54,6 @@ const itemForm = ref({ code: '', name: '', value: '', sortOrder: 0, remark: '' }
 let typeTimer = 0
 let itemTimer = 0
 
-const typePages = computed(() => Math.max(1, Math.ceil(types.value.total / types.value.pageSize)))
-const itemPages = computed(() => Math.max(1, Math.ceil(items.value.total / items.value.pageSize)))
 
 /** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
@@ -319,10 +335,9 @@ onMounted(() => { void loadTypes(1) })
 
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
-    <header class="flex flex-nowrap items-center justify-between gap-3">
-      <h1 class="m-0 text-xl font-semibold tracking-tight">数据字典</h1>
-      <Button v-permission="'dictionary.create'" :disabled="typeLoading || saving || tenantReady!==true || tenantDisabled" @click="openCreateType()"><Plus :size="16" />新建类型</Button>
-    </header>
+    <div class="flex flex-nowrap items-center justify-end gap-2">
+      <DsButton v-permission="'dictionary.create'" :disabled="typeLoading || saving || tenantReady!==true || tenantDisabled" @click="openCreateType()"><Plus :size="16" />新建类型</DsButton>
+    </div>
     <Alert v-if="tenantReady!==true"><AlertTriangle :size="16" /><AlertDescription>请先在右上角选择要管理的租户，然后即可查看和新建数据字典。</AlertDescription></Alert>
     <Alert v-else-if="tenantDisabled"><AlertTriangle :size="16" /><AlertDescription>当前餐厅已停用，请先到「餐厅管理」里重新启用，才能管理数据字典。</AlertDescription></Alert>
     <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
@@ -343,59 +358,53 @@ onMounted(() => { void loadTypes(1) })
               <SelectItem value="2">已停用</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" class="ml-auto shrink-0" :disabled="typeLoading" @click="loadTypes()">
+          <DsButton variant="secondary" class="ml-auto shrink-0" :disabled="typeLoading" @click="loadTypes()">
             <RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': typeLoading }" />刷新
-          </Button>
+          </DsButton>
         </div>
-        <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>类型</TableHead>
-                <TableHead>编码</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead class="text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="item in types.items"
-                :key="item.id"
-                class="cursor-pointer"
-                :class="item.id===selectedType?.id ? 'bg-primary-subtle' : ''"
-                @click="selectType(item)"
-              >
-                <TableCell>
-                  <strong class="block text-sm text-fg">{{ item.name }}</strong>
-                  <small class="text-xs text-fg-muted">{{ item.itemCount }} 项 · 排序 {{ item.sortOrder }}</small>
-                </TableCell>
-                <TableCell class="font-mono text-sm text-fg-secondary">{{ item.code }}</TableCell>
-                <TableCell>
-                  <DsStatusTag :tone="item.status===1 ? 'success' : 'neutral'">{{ item.status===1 ? '已启用' : '已停用' }}</DsStatusTag>
-                </TableCell>
-                <TableCell>
-                  <div class="flex flex-wrap justify-end gap-1" @click.stop>
-                    <Button v-permission="'dictionary.update'" variant="ghost" size="sm" :disabled="saving" @click="openEditType(item)">编辑</Button>
-                    <Button v-permission="'dictionary.disable'" variant="ghost" size="sm" :disabled="saving" @click="toggleTypeStatus(item)">{{ item.status===1 ? '停用' : '启用' }}</Button>
-                    <Button v-permission="'dictionary.update'" variant="ghost" size="sm" :disabled="saving" @click="openDeleteType(item)"><Trash2 :size="14" />删除</Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-          <div v-if="typeLoading && !types.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入字典类型…</div>
-          <div v-else-if="!types.items.length" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
-            <ScrollText />
-            <span>{{ typeKeyword || typeStatus ? '没有符合条件的字典类型，试试清除筛选。' : '还没有字典类型。' }}</span>
-          </div>
-        </div>
-        <footer class="flex items-center justify-between text-sm text-fg-muted">
-          <span>共 {{ types.total }} 个类型 · 第 {{ types.page }}/{{ typePages }} 页</span>
-          <div class="flex gap-1">
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="typeLoading||types.page<=1" @click="loadTypes(types.page-1)"><ChevronLeft :size="16" /></Button>
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="typeLoading||types.page>=typePages" @click="loadTypes(types.page+1)"><ChevronRight :size="16" /></Button>
-          </div>
-        </footer>
+        <DsDataTable
+          :columns="typeColumns"
+          :rows="types.items"
+          :loading="typeLoading"
+          loading-title="正在载入字典类型…"
+          :row-class="typeRowClass"
+          empty-description=""
+          @row-click="selectType"
+        >
+          <template #empty>
+            <div class="flex flex-col items-center justify-center gap-2 text-sm text-fg-muted">
+              <ScrollText />
+              <span>{{ typeKeyword || typeStatus ? '没有符合条件的字典类型，试试清除筛选。' : '还没有字典类型。' }}</span>
+            </div>
+          </template>
+          <template #cell-name="{ row }">
+            <strong class="block text-sm text-fg">{{ row.name }}</strong>
+            <small class="text-xs text-fg-muted">{{ row.itemCount }} 项 · 排序 {{ row.sortOrder }}</small>
+          </template>
+          <template #cell-code="{ row }">
+            <span class="font-mono text-sm text-fg-secondary">{{ row.code }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ row.status===1 ? '已启用' : '已停用' }}</DsStatusTag>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="flex flex-wrap justify-end gap-1" @click.stop>
+              <DsButton v-permission="'dictionary.update'" variant="ghost" :disabled="saving" @click="openEditType(row)">编辑</DsButton>
+              <DsButton v-permission="'dictionary.disable'" variant="ghost" :disabled="saving" @click="toggleTypeStatus(row)">{{ row.status===1 ? '停用' : '启用' }}</DsButton>
+              <DsButton v-permission="'dictionary.update'" variant="ghost" :disabled="saving" @click="openDeleteType(row)"><Trash2 :size="14" />删除</DsButton>
+            </div>
+          </template>
+          <template #pagination>
+            <DsPagination
+              :page="types.page"
+              :page-size="types.pageSize"
+              :total="types.total"
+              :disabled="typeLoading"
+              item-label="个类型"
+              @update:page="loadTypes"
+            />
+          </template>
+        </DsDataTable>
       </div>
 
       <div class="flex min-h-0 flex-col gap-3">
@@ -413,65 +422,63 @@ onMounted(() => { void loadTypes(1) })
             </SelectContent>
           </Select>
           <div class="ml-auto flex shrink-0 items-center gap-2">
-            <Button variant="outline" :disabled="itemLoading || !selectedType" @click="loadItems()">
+            <DsButton variant="secondary" :disabled="itemLoading || !selectedType" @click="loadItems()">
               <RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': itemLoading }" />刷新
-            </Button>
-            <Button v-permission="'dictionary.create'" :disabled="saving || !selectedType || selectedType.status!==1 || tenantReady!==true || tenantDisabled" @click="openCreateItem()">
+            </DsButton>
+            <DsButton v-permission="'dictionary.create'" :disabled="saving || !selectedType || selectedType.status!==1 || tenantReady!==true || tenantDisabled" @click="openCreateItem()">
               <Plus :size="16" />新建字典项
-            </Button>
+            </DsButton>
           </div>
         </div>
-        <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>编码</TableHead>
-                <TableHead>取值</TableHead>
-                <TableHead>排序</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead class="text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="item in items.items" :key="item.id">
-                <TableCell>
-                  <strong class="block text-sm text-fg">{{ item.name }}</strong>
-                  <small v-if="item.remark" class="text-xs text-fg-muted">{{ item.remark }}</small>
-                </TableCell>
-                <TableCell class="font-mono text-sm text-fg-secondary">{{ item.code }}</TableCell>
-                <TableCell class="font-mono text-sm text-fg-secondary">{{ item.value || item.code }}</TableCell>
-                <TableCell class="text-sm text-fg-secondary">{{ item.sortOrder }}</TableCell>
-                <TableCell>
-                  <DsStatusTag :tone="item.status===1 ? 'success' : 'neutral'">{{ item.status===1 ? '已启用' : '已停用' }}</DsStatusTag>
-                </TableCell>
-                <TableCell>
-                  <div class="flex flex-wrap justify-end gap-1">
-                    <Button v-permission="'dictionary.update'" variant="ghost" size="sm" :disabled="saving || selectedType?.status!==1" @click="openEditItem(item)">编辑</Button>
-                    <Button v-permission="'dictionary.disable'" variant="ghost" size="sm" :disabled="saving" @click="toggleItemStatus(item)">{{ item.status===1 ? '停用' : '启用' }}</Button>
-                    <Button v-permission="'dictionary.update'" variant="ghost" size="sm" :disabled="saving" @click="openDeleteItem(item)"><Trash2 :size="14" />删除</Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-          <div v-if="!selectedType" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
-            <ScrollText />
-            <span>请选择左侧的字典类型，查看或维护字典项。</span>
-          </div>
-          <div v-else-if="itemLoading && !items.items.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入字典项…</div>
-          <div v-else-if="!items.items.length" class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-sm text-fg-muted">
-            <ScrollText />
-            <span>{{ itemKeyword || itemStatus ? '没有符合条件的字典项，试试清除筛选。' : '该类型下还没有字典项。' }}</span>
-          </div>
-        </div>
-        <footer v-if="selectedType" class="flex items-center justify-between text-sm text-fg-muted">
-          <span>共 {{ items.total }} 个字典项 · 第 {{ items.page }}/{{ itemPages }} 页</span>
-          <div class="flex gap-1">
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="itemLoading||items.page<=1" @click="loadItems(items.page-1)"><ChevronLeft :size="16" /></Button>
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="itemLoading||items.page>=itemPages" @click="loadItems(items.page+1)"><ChevronRight :size="16" /></Button>
-          </div>
-        </footer>
+        <DsDataTable
+          :columns="itemColumns"
+          :rows="items.items"
+          :loading="Boolean(selectedType) && itemLoading"
+          loading-title="正在载入字典项…"
+          :show-pagination="Boolean(selectedType)"
+          empty-description=""
+        >
+          <template #empty>
+            <div class="flex flex-col items-center justify-center gap-2 text-sm text-fg-muted">
+              <ScrollText />
+              <span v-if="!selectedType">请选择左侧的字典类型，查看或维护字典项。</span>
+              <span v-else>{{ itemKeyword || itemStatus ? '没有符合条件的字典项，试试清除筛选。' : '该类型下还没有字典项。' }}</span>
+            </div>
+          </template>
+          <template #cell-name="{ row }">
+            <strong class="block text-sm text-fg">{{ row.name }}</strong>
+            <small v-if="row.remark" class="text-xs text-fg-muted">{{ row.remark }}</small>
+          </template>
+          <template #cell-code="{ row }">
+            <span class="font-mono text-sm text-fg-secondary">{{ row.code }}</span>
+          </template>
+          <template #cell-value="{ row }">
+            <span class="font-mono text-sm text-fg-secondary">{{ row.value || row.code }}</span>
+          </template>
+          <template #cell-sortOrder="{ row }">
+            <span class="text-sm text-fg-secondary">{{ row.sortOrder }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ row.status===1 ? '已启用' : '已停用' }}</DsStatusTag>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="flex flex-wrap justify-end gap-1">
+              <DsButton v-permission="'dictionary.update'" variant="ghost" :disabled="saving || selectedType?.status!==1" @click="openEditItem(row)">编辑</DsButton>
+              <DsButton v-permission="'dictionary.disable'" variant="ghost" :disabled="saving" @click="toggleItemStatus(row)">{{ row.status===1 ? '停用' : '启用' }}</DsButton>
+              <DsButton v-permission="'dictionary.update'" variant="ghost" :disabled="saving" @click="openDeleteItem(row)"><Trash2 :size="14" />删除</DsButton>
+            </div>
+          </template>
+          <template #pagination>
+            <DsPagination
+              :page="items.page"
+              :page-size="items.pageSize"
+              :total="items.total"
+              :disabled="itemLoading"
+              item-label="个字典项"
+              @update:page="loadItems"
+            />
+          </template>
+        </DsDataTable>
       </div>
     </div>
 
@@ -500,8 +507,8 @@ onMounted(() => { void loadTypes(1) })
           </div>
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-            <Button type="submit" :disabled="saving">{{ dialog==='create-type' ? '创建' : '保存' }}</Button>
+            <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+            <DsButton type="submit" :disabled="saving">{{ dialog==='create-type' ? '创建' : '保存' }}</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -515,8 +522,8 @@ onMounted(() => { void loadTypes(1) })
         </DialogHeader>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-          <Button variant="destructive" :disabled="saving" @click="confirmDeleteType">确认删除</Button>
+          <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+          <DsButton variant="danger" :disabled="saving" @click="confirmDeleteType">确认删除</DsButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -550,8 +557,8 @@ onMounted(() => { void loadTypes(1) })
           </div>
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
           <DialogFooter>
-            <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-            <Button type="submit" :disabled="saving">{{ dialog==='create-item' ? '创建' : '保存' }}</Button>
+            <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+            <DsButton type="submit" :disabled="saving">{{ dialog==='create-item' ? '创建' : '保存' }}</DsButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -565,8 +572,8 @@ onMounted(() => { void loadTypes(1) })
         </DialogHeader>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="closeDialog">取消</Button>
-          <Button variant="destructive" :disabled="saving" @click="confirmDeleteItem">确认删除</Button>
+          <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
+          <DsButton variant="danger" :disabled="saving" @click="confirmDeleteItem">确认删除</DsButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

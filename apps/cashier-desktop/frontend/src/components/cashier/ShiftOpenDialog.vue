@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AlertTriangle, ChevronLeft, WalletCards } from '@lucide/vue'
+import { DsButton } from '@/design-system/components'
 
 const shell = useAppShell()
 const cashier = useCashierStore()
@@ -44,8 +45,8 @@ const cashier = useCashierStore()
           <AlertDescription>门店没有可用的钱箱，无法开班。</AlertDescription>
         </Alert>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="shell.backToStores"><ChevronLeft :size="16" />返回选店</Button>
-          <Button type="submit" :disabled="!cashier.canOpenShift || !shell.drawerId || parseYuan(shell.openingFloat) === null || cashier.loading">确认开班</Button>
+          <DsButton type="button" variant="secondary" @click="shell.backToStores"><ChevronLeft :size="16" />返回选店</DsButton>
+          <DsButton type="submit" :disabled="!cashier.canOpenShift || !shell.drawerId || parseYuan(shell.openingFloat) === null || cashier.loading">确认开班</DsButton>
         </DialogFooter>
       </form>
     </DialogContent>

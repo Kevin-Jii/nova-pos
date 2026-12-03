@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -9,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { AlertTriangle, ArrowRightLeft, LoaderCircle, UserRound, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import type { HandoverCandidateDTO, ShiftDetailDTO, ShiftDTO } from '../types/desktop'
+import { DsButton } from '@/design-system/components'
 
 const props = defineProps<{
   open: boolean
@@ -153,10 +153,10 @@ async function submit() {
           <DialogDescription>先清点现金，再选择结束班次或交给可接班的同事。</DialogDescription>
         </DialogHeader>
         <div class="flex gap-2">
-          <Button type="button" class="flex-1" :variant="mode === 'close' ? 'default' : 'outline'" :disabled="saving" @click="mode = 'close'">结束班次</Button>
-          <Button type="button" class="flex-1" :variant="mode === 'handover' ? 'default' : 'outline'" :disabled="saving" @click="mode = 'handover'">
+          <DsButton type="button" class="flex-1" :variant="mode === 'close' ? 'primary' : 'secondary'" :disabled="saving" @click="mode = 'close'">结束班次</DsButton>
+          <DsButton type="button" class="flex-1" :variant="mode === 'handover' ? 'primary' : 'secondary'" :disabled="saving" @click="mode = 'handover'">
             <ArrowRightLeft :size="15"/>交班给同事
-          </Button>
+          </DsButton>
         </div>
         <Alert v-if="error" variant="destructive">
           <AlertTriangle :size="16" />
@@ -205,8 +205,8 @@ async function submit() {
           </template>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="close">取消</Button>
-          <Button type="submit" :disabled="!canSubmit || loading">{{ mode === 'close' ? '确认结束班次' : '确认交班' }}</Button>
+          <DsButton type="button" variant="secondary" @click="close">取消</DsButton>
+          <DsButton type="submit" :disabled="!canSubmit || loading">{{ mode === 'close' ? '确认结束班次' : '确认交班' }}</DsButton>
         </DialogFooter>
       </form>
     </DialogContent>

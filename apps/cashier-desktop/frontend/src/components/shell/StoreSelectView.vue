@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AlertTriangle, ChevronRight, LogOut, Store } from '@lucide/vue'
+import { DsButton } from '@/design-system/components'
 
 const shell = useAppShell()
 const cashier = useCashierStore()
@@ -15,7 +16,7 @@ const cashier = useCashierStore()
       <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
         <AppNavItems :items="shell.toolbarMenus" :active-view="shell.activeView" variant="toolbar" @navigate="shell.navigate" />
       </nav>
-      <Button variant="ghost" size="sm" @click="cashier.logout"><LogOut :size="16" />退出</Button>
+      <DsButton variant="ghost" @click="cashier.logout"><LogOut :size="16" />退出</DsButton>
     </header>
     <main class="flex flex-1 items-center justify-center p-8">
       <Card class="w-[min(430px,92%)] rounded-ds-lg border-border shadow-card">
@@ -43,10 +44,10 @@ const cashier = useCashierStore()
             <AlertTriangle :size="16" />
             <AlertDescription>{{ cashier.error }}</AlertDescription>
           </Alert>
-          <Button class="h-11 w-full" :disabled="!shell.selectedStoreId || cashier.loading" @click="shell.submitStore">
+          <DsButton class="h-11" :disabled="!shell.selectedStoreId || cashier.loading" @click="shell.submitStore" block>
             {{ shell.activeView === 'tables' ? '进入桌台维护' : shell.activeView === 'catalog' ? '进入商品维护' : '进入门店' }}
             <ChevronRight :size="18" />
-          </Button>
+          </DsButton>
         </CardContent>
       </Card>
     </main>

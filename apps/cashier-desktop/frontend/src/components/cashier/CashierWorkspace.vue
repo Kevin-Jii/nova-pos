@@ -2,10 +2,19 @@
 import {
   AlertTriangle, ArrowRightLeft, ChevronLeft, CircleDollarSign, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
 } from '@lucide/vue'
-import { DsStatusTag } from '@/design-system/components'
+import { DsButton, DsStatusTag } from '@/design-system/components'
+import { usePageTitle } from '@/composables/usePageTitle'
 
 const shell = useAppShell()
 const cashier = useCashierStore()
+
+/** 点餐中时用桌台名覆盖顶栏标题，返回桌台列表时恢复为「桌台」。 */
+const orderingTitle = computed(() => {
+  const table = cashier.orderingTable
+  if (!table) return ''
+  return [table.code, table.name].filter(Boolean).join(' ')
+})
+usePageTitle(orderingTitle)
 </script>
 
 <template>
@@ -19,18 +28,19 @@ const cashier = useCashierStore()
             <small class="text-[11px] text-fg-muted">{{ cashier.selectedStore?.name }}</small>
           </div>
         </div>
+        <h1 class="m-0 min-w-0 max-w-[240px] truncate text-xl font-semibold tracking-tight text-fg">{{ shell.pageTitle }}</h1>
         <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
           <AppNavItems :items="shell.toolbarMenus" :active-view="shell.activeView" variant="toolbar" @navigate="shell.navigate" />
         </nav>
       </div>
       <div class="flex items-center gap-2">
         <Badge variant="secondary" class="gap-1.5 bg-success-subtle text-success"><Wifi :size="14" />在线</Badge>
-        <Button variant="outline" size="icon" class="h-9 w-9" title="刷新收银数据" :disabled="cashier.loading" @click="shell.refresh">
+        <DsButton variant="secondary" class="h-9 w-9 p-0" title="刷新收银数据" :disabled="cashier.loading" @click="shell.refresh">
           <RefreshCw :class="{ 'animate-spin motion-reduce:animate-none': cashier.loading }" :size="16" />
-        </Button>
-        <Button v-if="shell.canHandover" variant="outline" size="sm" :disabled="cashier.loading" @click="shell.openHandover">
+        </DsButton>
+        <DsButton v-if="shell.canHandover" variant="secondary" :disabled="cashier.loading" @click="shell.openHandover">
           <ArrowRightLeft :size="16" />交接班
-        </Button>
+        </DsButton>
         <div class="ml-1 flex items-center gap-2 border-l border-border pl-3">
           <span class="grid h-8 w-8 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ shell.initials(cashier.cashierData?.me.displayName) }}</span>
           <div class="hidden leading-tight sm:block">
@@ -38,29 +48,26 @@ const cashier = useCashierStore()
             <small class="truncate text-[10px] text-fg-muted">{{ shell.accountContextLabel }}</small>
           </div>
         </div>
-        <Button variant="ghost" size="icon" class="h-9 w-9" title="退出" @click="cashier.logout"><LogOut :size="16" /></Button>
+        <DsButton variant="ghost" class="h-9 w-9 p-0" title="退出" @click="cashier.logout"><LogOut :size="16" /></DsButton>
       </div>
     </header>
 
     <div v-if="cashier.error" class="flex min-h-10 shrink-0 items-center gap-2 border-b border-danger/20 bg-danger-subtle px-5 text-sm text-danger">
       <AlertTriangle :size="16" />
       <span class="flex-1">{{ cashier.error }}</span>
-      <Button variant="ghost" size="sm" class="text-danger" @click="shell.clearError">关闭</Button>
+      <DsButton variant="ghost" class="text-danger" @click="shell.clearError">关闭</DsButton>
     </div>
 
     <div class="grid min-h-0 flex-1" :class="cashier.orderingTable ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
       <CashierFloor v-if="!cashier.orderingTable" @shift="shell.prepareShift" />
       <main v-else class="min-w-0 overflow-auto p-6">
         <div class="flex items-center justify-between gap-4">
-          <div>
-            <h1 class="m-0 text-xl font-semibold tracking-tight text-fg">{{ cashier.orderingTable.code }} {{ cashier.orderingTable.name }}</h1>
-            <p class="mt-1 text-sm text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }} · {{ cashier.orderingTable.openSession?.guestCount }} 人</p>
-          </div>
+          <p class="m-0 text-sm text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }} · {{ cashier.orderingTable.openSession?.guestCount }} 人</p>
           <div class="flex items-center gap-2">
-            <Button variant="outline" size="sm" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</Button>
-            <Button v-if="!cashier.shift" variant="outline" size="sm" class="border-warning/40 bg-warning-subtle text-warning" @click="shell.prepareShift">
+            <DsButton variant="secondary" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</DsButton>
+            <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="shell.prepareShift">
               <AlertTriangle :size="16" />开班
-            </Button>
+            </DsButton>
             <DsStatusTag v-else tone="success"><ShieldCheck :size="14" />班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
           </div>
         </div>
@@ -69,8 +76,8 @@ const cashier = useCashierStore()
           <Input v-model="shell.query" class="pl-9" placeholder="搜索商品、商品编码或 SKU" />
         </div>
         <div class="mt-4 flex gap-2 overflow-auto pb-1">
-          <Button size="sm" :variant="shell.activeCategory === 'all' ? 'default' : 'outline'" @click="shell.activeCategory = 'all'">全部</Button>
-          <Button v-for="category in shell.categories" :key="category.id" size="sm" :variant="shell.activeCategory === category.id ? 'default' : 'outline'" @click="shell.activeCategory = category.id">{{ category.name }}</Button>
+          <DsButton :variant="shell.activeCategory === 'all' ? 'primary' : 'secondary'" @click="shell.activeCategory = 'all'">全部</DsButton>
+          <DsButton v-for="category in shell.categories" :key="category.id" :variant="shell.activeCategory === category.id ? 'primary' : 'secondary'" @click="shell.activeCategory = category.id">{{ category.name }}</DsButton>
         </div>
         <div v-if="shell.filteredProducts.length" class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           <button
@@ -129,9 +136,9 @@ const cashier = useCashierStore()
               <span class="text-xs text-fg-muted">{{ item.product.sku?.name }} · {{ money(item.product.sku?.finalPriceAmount) }}</span>
             </div>
             <div class="flex shrink-0 items-center gap-1">
-              <Button variant="outline" size="icon" class="h-7 w-7" @click="cashier.changeQuantity(item.product.sku!.id, -1)"><Minus :size="14" /></Button>
+              <DsButton variant="secondary" class="h-7 w-7 p-0" @click="cashier.changeQuantity(item.product.sku!.id, -1)"><Minus :size="14" /></DsButton>
               <b class="w-5 text-center text-sm">{{ item.quantity }}</b>
-              <Button variant="outline" size="icon" class="h-7 w-7" @click="cashier.changeQuantity(item.product.sku!.id, 1)"><Plus :size="14" /></Button>
+              <DsButton variant="secondary" class="h-7 w-7 p-0" @click="cashier.changeQuantity(item.product.sku!.id, 1)"><Plus :size="14" /></DsButton>
             </div>
             <strong class="shrink-0 text-sm tabular-nums text-fg">{{ money((item.product.sku?.finalPriceAmount ?? 0) * item.quantity) }}</strong>
           </div>
@@ -169,13 +176,13 @@ const cashier = useCashierStore()
             <span class="text-fg-secondary">预计找零</span>
             <strong class="tabular-nums text-success">{{ money(shell.receivedCents - shell.tableDue) }}</strong>
           </div>
-          <Button variant="outline" class="mt-4 w-full" :disabled="!shell.canPlace" @click="shell.submitTableOrder">确认下单</Button>
-          <Button v-if="!cashier.shift" class="mt-2 h-12 w-full" :disabled="!cashier.canOpenShift" @click="shell.prepareShift">
+          <DsButton variant="secondary" class="mt-4" :disabled="!shell.canPlace" @click="shell.submitTableOrder" block>确认下单</DsButton>
+          <DsButton v-if="!cashier.shift" class="mt-2" :disabled="!cashier.canOpenShift" @click="shell.prepareShift" size="emphasis" block>
             <WalletCards :size="18" />{{ cashier.canOpenShift ? '先开班再收款' : '无开班权限' }}
-          </Button>
-          <Button v-else class="mt-2 h-12 w-full text-base" :disabled="!shell.canPay" @click="shell.submitPayment">
+          </DsButton>
+          <DsButton v-else class="mt-2 text-base" :disabled="!shell.canPay" @click="shell.submitPayment" size="emphasis" block>
             <CircleDollarSign :size="19" />{{ cashier.canCheckout ? '确认支付' : '无结账权限' }}
-          </Button>
+          </DsButton>
         </div>
       </aside>
     </div>
