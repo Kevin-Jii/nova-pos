@@ -60,6 +60,32 @@ func TestCreateAndAddItemsUseTheSameStoreChargeFormula(t *testing.T) {
 	}
 }
 
+// TestItemReturnReusesTheStoreChargeFormula 验证退菜后按新小计重算服务费和抹零，而不是只从应付里扣减退菜额。
+func TestItemReturnReusesTheStoreChargeFormula(t *testing.T) {
+	rules := model.StorePricingRules{ServiceChargeRateBasisPoints: 1000, PackagingFeeAmount: 300, RoundingMode: model.StoreRoundingModeRoundDownToYuan}
+	dineIn, err := chargesAfterItemReturn(10000, 0, 0, 4000, model.OrderTypeDineIn, rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dineIn.SubtotalAmount != 6000 || dineIn.ServiceChargeAmount != 600 || dineIn.PackagingFeeAmount != 0 || dineIn.RoundingAmount != 0 || dineIn.TotalAmount != 6600 {
+		t.Fatalf("堂食退菜应重算服务费：%#v", dineIn)
+	}
+	packed, err := chargesAfterItemReturn(1000, 0, 0, 400, model.OrderTypeTakeaway, rules)
+	if err != nil || packed.SubtotalAmount != 600 || packed.ServiceChargeAmount != 0 || packed.PackagingFeeAmount != 300 || packed.TotalAmount != 900 {
+		t.Fatalf("外带退菜应保留打包费：%#v %v", packed, err)
+	}
+	rounded, err := chargesAfterItemReturn(250, 0, 0, 120, model.OrderTypeDineIn, model.StorePricingRules{RoundingMode: model.StoreRoundingModeRoundDownToYuan})
+	if err != nil || rounded.SubtotalAmount != 130 || rounded.RoundingAmount != -30 || rounded.TotalAmount != 100 {
+		t.Fatalf("退菜后应重新抹零：%#v %v", rounded, err)
+	}
+	if _, err = chargesAfterItemReturn(1000, 800, 0, 300, model.OrderTypeDineIn, rules); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("优惠超过退菜后小计时应拒绝：%v", err)
+	}
+	if _, err = chargesAfterItemReturn(100, 0, 0, 101, model.OrderTypeTakeaway, rules); err == nil {
+		t.Fatal("退菜金额不能超过剩余小计")
+	}
+}
+
 // TestCompletedOrderKeepsOriginalAmountWhenRulesChange 验证已完成订单不会因规则变化或加菜被改写金额。
 func TestCompletedOrderKeepsOriginalAmountWhenRulesChange(t *testing.T) {
 	service, auth, repo := newTestService(t)

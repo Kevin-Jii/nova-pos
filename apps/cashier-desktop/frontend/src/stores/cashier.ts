@@ -101,10 +101,19 @@ export const useCashierStore = defineStore('cashier', () => {
     return saleChannel.value === 'dine_in' ? 'dine_in' : saleChannel.value
   }
 
+  /** 当前可以继续加菜的订单。制作中及之后的订单不再接受加菜。 */
+  function acceptingOrderId() {
+    const id = placedOrder.value?.id || recalled.value?.id || orderingTable.value?.openSession?.activeOrderId || ''
+    if (!id) return ''
+    const status = placedOrder.value?.status
+    if (status && status !== 'draft' && status !== 'confirmed') return ''
+    return id
+  }
+
   const quoteFingerprint = computed(() => JSON.stringify({
-    publicationId: cashierData.value?.menu.id || '',
-    orderId: recalled.value ? '' : (orderingTable.value?.openSession?.activeOrderId || ''),
-    orderType: currentOrderType(),
+    publicationId: acceptingOrderId() ? '' : (cashierData.value?.menu.id || ''),
+    orderId: acceptingOrderId(),
+    orderType: acceptingOrderId() ? '' : currentOrderType(),
     items: cart.value.map((item) => ({ skuId: item.skuId, quantity: item.quantity, modifiers: item.modifiers, combo: item.combo })),
   }))
   const quoteReady = computed(() => cart.value.length === 0 || (quote.value !== null && quoteKey.value === quoteFingerprint.value))
@@ -120,8 +129,45 @@ export const useCashierStore = defineStore('cashier', () => {
   const canCloseTable = computed(() => cashierData.value?.permissions.includes('dining.session.close') ?? false)
   const canManageTables = computed(() => cashierData.value?.permissions.includes('dining.manage') ?? false)
   const canPlaceOrder = computed(() => cashierData.value?.permissions.includes('order.create') ?? false)
+  const canModifyOrder = computed(() => cashierData.value?.permissions.includes('order.modify') ?? false)
+  const canReturnOrder = computed(() => cashierData.value?.permissions.includes('order.return') ?? false)
+  const canConfirmOrder = computed(() => cashierData.value?.permissions.includes('order.confirm') ?? false)
+  const canCompleteOrder = computed(() => cashierData.value?.permissions.includes('order.complete') ?? false)
+  const canCancelOrder = computed(() => cashierData.value?.permissions.includes('order.cancel') ?? false)
   const canHoldOrder = computed(() => ['order.create', 'order.modify'].every((permission) => cashierData.value?.permissions.includes(permission)))
   const canRecallOrder = computed(() => ['order.read', 'order.modify'].every((permission) => cashierData.value?.permissions.includes(permission)))
+  const openOrderId = computed(() => placedOrder.value?.id || recalled.value?.id || orderingTable.value?.openSession?.activeOrderId || '')
+  const blocksNewItems = computed(() => {
+    if (!openOrderId.value) return false
+    if (!canModifyOrder.value) return true
+    const status = placedOrder.value?.status
+    return Boolean(status && status !== 'draft' && status !== 'confirmed')
+  })
+  const canAddItems = computed(() => {
+    const status = placedOrder.value?.status || (recalled.value ? 'draft' : '')
+    return Boolean(openOrderId.value && (status === 'draft' || status === 'confirmed') && canModifyOrder.value && cart.value.length && quoteReady.value && !quoting.value && !loading.value)
+  })
+  const canVoidItems = computed(() => Boolean(canReturnOrder.value && placedOrder.value && ['confirmed', 'preparing', 'ready'].includes(placedOrder.value.status)))
+  const statusActions = computed(() => {
+    const status = placedOrder.value?.status || (recalled.value && !placedOrder.value ? 'draft' : '')
+    if (!openOrderId.value || !status) return [] as Array<{ status: string; label: string; tone: 'primary' | 'danger' }>
+    const actions: Array<{ status: string; label: string; tone: 'primary' | 'danger' }> = []
+    const allow = (next: string, label: string, permitted: boolean, tone: 'primary' | 'danger' = 'primary') => {
+      if (permitted) actions.push({ status: next, label, tone })
+    }
+    if (status === 'draft') {
+      allow('confirmed', '确认', canConfirmOrder.value)
+      allow('canceled', '取消订单', canCancelOrder.value, 'danger')
+    } else if (status === 'confirmed') {
+      allow('preparing', '制作', canConfirmOrder.value)
+      allow('canceled', '取消订单', canCancelOrder.value, 'danger')
+    } else if (status === 'preparing') {
+      allow('ready', '出餐', canConfirmOrder.value)
+    } else if (status === 'ready') {
+      allow('completed', '完成', canCompleteOrder.value)
+    }
+    return actions
+  })
   const isPlatform = computed(() => isPlatformSession(session.value, identity.value))
 
   /** 执行一次异步操作：期间打开 loading，失败时写入 error 并返回 undefined。 */
@@ -275,12 +321,17 @@ export const useCashierStore = defineStore('cashier', () => {
     if (!orderingTable.value) return
     const current = tables.value.find((table) => table.id === orderingTable.value?.id)
     if (!current?.openSession) {
+      if (recalled.value?.diningSessionId) {
+        recalled.value = null
+        placedOrder.value = null
+        cart.value = []
+      }
       orderingTable.value = null
-      cart.value = []
-      placedOrder.value = null
       return
     }
     orderingTable.value = current
+    if (recalled.value?.id && recalled.value.diningSessionId === current.openSession.id) return
+    if (!current.openSession.activeOrderId && placedOrder.value) return
     try {
       await loadPlacedOrder(current.openSession.activeOrderId)
     } catch (cause) {
@@ -456,9 +507,12 @@ export const useCashierStore = defineStore('cashier', () => {
   async function beginOrder(table: DiningTableDTO) {
     if (!table.openSession || table.openSession.status !== 'open' || table.floorStatus === 'idle' || table.floorStatus === 'disabled') return
     if (recalled.value && recalled.value.diningSessionId !== table.openSession.id) return
-    if (orderingTable.value?.id !== table.id) cart.value = []
+    const sameTable = orderingTable.value?.id === table.id
+    if (!sameTable) cart.value = []
     orderingTable.value = table
     lastSale.value = null
+    if (recalled.value?.diningSessionId === table.openSession.id && placedOrder.value?.id === recalled.value.id) return
+    if (sameTable && placedOrder.value && !table.openSession.activeOrderId) return
     try {
       await loadPlacedOrder(table.openSession.activeOrderId)
     } catch (cause) {
@@ -481,8 +535,8 @@ export const useCashierStore = defineStore('cashier', () => {
   /** 切换堂食楼面、外带柜台或快速收银。当前小票未处理完时不切换。 */
   function setSaleChannel(next: SaleChannel) {
     if (next === saleChannel.value && !orderingTable.value) return
-    if (cart.value.length || recalled.value) {
-      error.value = '请先挂单、收款或清空当前小票，再切换就餐方式。'
+    if (cart.value.length || recalled.value || (placedOrder.value && placedOrder.value.status !== 'completed' && placedOrder.value.status !== 'canceled')) {
+      error.value = '请先挂单、收款、完成或取消当前订单，再切换就餐方式。'
       return
     }
     orderingTable.value = null
@@ -522,7 +576,11 @@ export const useCashierStore = defineStore('cashier', () => {
       error.value = '请先开班。'
       return false
     }
-    if (!cart.value.length && !session.activeOrderId && !recalledTicket) {
+    if (pay && cart.value.length && (recalledTicket || session.activeOrderId || placedOrder.value)) {
+      error.value = '请先把本次加菜提交到订单，再收款。'
+      return false
+    }
+    if (!cart.value.length && !session.activeOrderId && !recalledTicket && !placedOrder.value) {
       error.value = '请先添加商品。'
       return false
     }
@@ -531,8 +589,7 @@ export const useCashierStore = defineStore('cashier', () => {
       return false
     }
     const placed = placedOrder.value
-    const placedDue = placed && placed.id === session.activeOrderId ? placed.totalAmount : (session.activeOrderTotal ?? 0)
-    const due = cart.value.length ? quotedTotal.value ?? 0 : (recalledTicket ? recalledTicket.totalAmount : placedDue)
+    const due = cart.value.length ? quotedTotal.value ?? 0 : (placed ? placed.totalAmount : (recalledTicket?.totalAmount ?? (session.activeOrderTotal ?? 0)))
     if (pay && receivedAmount < due) {
       error.value = '实收金额不能少于成交价。'
       return false
@@ -558,11 +615,20 @@ export const useCashierStore = defineStore('cashier', () => {
     }))
     if (!result) return false
     cart.value = []
+    if (pay) {
+      if (result.payment?.id) lastSale.value = result
+      recalled.value = null
+      orderingTable.value = null
+      placedOrder.value = null
+      await run(() => loadFloor())
+      return true
+    }
     recalled.value = null
-    orderingTable.value = null
-    placedOrder.value = null
-    if (pay && result.payment?.id) lastSale.value = result
     await run(() => loadFloor())
+    if (result.order?.id) {
+      const detail = await run(() => desktop.getOrder(result.order.id))
+      if (detail) applyServerOrder(detail)
+    }
     return true
   }
 
@@ -662,11 +728,13 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
-  /** 收取已取回的小票。绑定桌台的订单仍走桌台结账，柜台订单不另建一单。 */
+  /** 收取已取回或已确认的柜台订单。绑定桌台的订单仍走桌台结账，柜台订单不另建一单。 */
   async function payRecalled(receivedAmount: number) {
-    if (!recalled.value) return false
-    if (recalled.value.diningSessionId || recalled.value.orderType === 'dine_in') {
-      return submitTableOrder(true, receivedAmount, recalled.value.note || '')
+    const ticket = recalled.value
+    const orderId = ticket?.id || placedOrder.value?.id
+    if (!orderId) return false
+    if (ticket?.diningSessionId || ticket?.orderType === 'dine_in' || orderingTable.value) {
+      return submitTableOrder(true, receivedAmount, ticket?.note || '')
     }
     if (!shift.value) {
       error.value = '请先开班。'
@@ -676,12 +744,81 @@ export const useCashierStore = defineStore('cashier', () => {
       error.value = '当前账号缺少确认订单或现金收款权限。'
       return false
     }
-    const result = await run(() => desktop.payRecalledOrder({ orderId: recalled.value!.id, shiftId: shift.value!.id, receivedAmount }))
+    const result = await run(() => desktop.payRecalledOrder({ orderId, shiftId: shift.value!.id, receivedAmount }))
     if (!result) return false
     lastSale.value = result
     recalled.value = null
     placedOrder.value = null
     cart.value = []
+    return true
+  }
+
+  /** 用服务端订单替换本地小票。已离开草稿的订单不能再挂回。 */
+  function applyServerOrder(detail: OrderDetailDTO) {
+    const items = detail.items ?? []
+    placedOrder.value = { ...detail, items }
+    if (recalled.value?.id === detail.id) {
+      if (detail.status === 'draft') recalled.value = { ...recalled.value, totalAmount: detail.totalAmount, itemCount: items.length }
+      else recalled.value = null
+    }
+    if (detail.status !== 'draft' && detail.status !== 'confirmed') cart.value = []
+  }
+
+  /** 把当前购物车加到已有订单。金额只采用服务端重算结果。 */
+  async function addItemsToOrder() {
+    const orderId = placedOrder.value?.id || recalled.value?.id || orderingTable.value?.openSession?.activeOrderId || ''
+    if (!canAddItems.value || !orderId) {
+      error.value = quoting.value ? '正在按已发布菜单计价，请稍候。' : '当前订单不能加菜。'
+      return false
+    }
+    const detail = await run(() => desktop.addOrderItems({ orderId, items: saleItems() }))
+    if (!detail) return false
+    cart.value = []
+    applyServerOrder(detail)
+    return true
+  }
+
+  /** 按数量和原因退回已下单的菜品。退菜不会把钱退回。 */
+  async function returnItem(itemId: string, quantity: number, reason: string) {
+    const order = placedOrder.value
+    const line = order?.items.find((item) => item.id === itemId)
+    const trimmed = reason.trim()
+    if (!order || !canVoidItems.value || !line) {
+      error.value = '当前订单不能退菜。'
+      return false
+    }
+    if (!trimmed) {
+      error.value = '请填写退菜原因。'
+      return false
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.quantity) {
+      error.value = '退菜数量不能超过剩余数量。'
+      return false
+    }
+    const detail = await run(() => desktop.returnOrderItem({ orderId: order.id, itemId, quantity, reason: trimmed }))
+    if (!detail) return false
+    applyServerOrder(detail)
+    return true
+  }
+
+  /** 把订单流转到确认、制作、出餐、完成或取消。完成和取消后离开当前小票。 */
+  async function transitionOrder(status: string) {
+    const orderId = placedOrder.value?.id || recalled.value?.id || ''
+    if (!orderId) {
+      error.value = '请选择订单。'
+      return false
+    }
+    const detail = await run(() => desktop.transitionOrder(orderId, status))
+    if (!detail) return false
+    if (detail.status === 'completed' || detail.status === 'canceled') {
+      cart.value = []
+      recalled.value = null
+      placedOrder.value = null
+      await run(() => loadFloor())
+      return true
+    }
+    applyServerOrder(detail)
+    if (orderingTable.value) await run(() => loadFloor())
     return true
   }
 
@@ -702,10 +839,10 @@ export const useCashierStore = defineStore('cashier', () => {
     }
     quoting.value = true
     try {
-      const activeOrderId = orderingTable.value?.openSession?.activeOrderId || ''
+      const activeOrderId = acceptingOrderId()
       const result = await desktop.quoteOrder({
         orderType: activeOrderId ? '' : currentOrderType(),
-        publicationId: cashierData.value.menu.id,
+        publicationId: activeOrderId ? '' : cashierData.value.menu.id,
         orderId: activeOrderId,
         items: saleItems(),
       })
@@ -722,9 +859,9 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
-  /** 把已选规格、加料和套餐加入当前点单。已取回的挂单不能在这里加菜。 */
+  /** 把已选规格、加料和套餐加入当前点单。制作中及之后的订单不能加菜。 */
   function addSelection(product: SaleProduct, selection: ItemSelection) {
-    if (recalled.value || !product.enabled || selectionError(product.menuProduct, selection)) return false
+    if (blocksNewItems.value || !product.enabled || selectionError(product.menuProduct, selection)) return false
     const key = selectionKey(selection)
     const sku = product.menuProduct.skus.find((item) => item.id === selection.skuId)
     const existing = cart.value.find((item) => item.key === key)
@@ -814,8 +951,8 @@ export const useCashierStore = defineStore('cashier', () => {
 
   return {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, loading, error,
-    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canHoldOrder, canRecallOrder, isPlatform,
+    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform,
     areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
+    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

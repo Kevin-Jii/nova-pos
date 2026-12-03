@@ -67,28 +67,32 @@ function createAppShell() {
   }))
   const selectedStore = computed(() => cashier.stores.find((store) => store.storeId === selectedStoreId.value))
   const receivedCents = computed(() => parseYuan(received.value))
-  const placedDue = computed(() => cashier.placedOrder?.id && cashier.placedOrder.id === cashier.orderingTable?.openSession?.activeOrderId
-    ? cashier.placedOrder.totalAmount
-    : (cashier.orderingTable?.openSession?.activeOrderTotal ?? 0))
   const tableDue = computed(() => {
-    if (cashier.recalled && !cashier.cart.length) return cashier.recalled.totalAmount
-    return cashier.cart.length ? (cashier.quotedTotal ?? 0) : placedDue.value
+    if (cashier.cart.length) return cashier.quotedTotal ?? 0
+    if (cashier.placedOrder) return cashier.placedOrder.totalAmount
+    if (cashier.recalled) return cashier.recalled.totalAmount
+    return cashier.orderingTable?.openSession?.activeOrderTotal ?? 0
   })
   const discountAmount = computed(() => cashier.cart.length && cashier.quoteReady ? cashier.quote?.discountAmount ?? 0 : 0)
-  const canPlace = computed(() => Boolean(cashier.orderingTable && !cashier.recalled && cashier.canPlaceOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading))
+  const canPlace = computed(() => Boolean(cashier.orderingTable && !cashier.openOrderId && !cashier.recalled && cashier.canPlaceOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading))
   const canHold = computed(() => {
-    if (cashier.recalled && !cashier.cart.length) return cashier.canHoldOrder && !cashier.loading
+    if (cashier.loading) return false
+    if (cashier.recalled && !cashier.cart.length) return cashier.canHoldOrder && (cashier.placedOrder?.status ?? 'draft') === 'draft'
+    if (cashier.recalled || cashier.placedOrder || cashier.orderingTable?.openSession?.activeOrderId) return false
     const counter = cashier.saleChannel === 'takeaway' || cashier.saleChannel === 'quick_sale'
-    return Boolean(cashier.canHoldOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading && (cashier.orderingTable?.openSession || counter))
+    return Boolean(cashier.canHoldOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && (cashier.orderingTable?.openSession || counter))
   })
   const canPay = computed(() => {
     const counter = cashier.saleChannel === 'takeaway' || cashier.saleChannel === 'quick_sale'
-    const hasTicket = cashier.cart.length || cashier.recalled || cashier.orderingTable?.openSession?.activeOrderId
+    const openStatus = cashier.placedOrder?.status
+    const payable = !openStatus || ['draft', 'confirmed', 'preparing', 'ready'].includes(openStatus)
+    const hasTicket = (!cashier.cart.length && (cashier.recalled || cashier.placedOrder || cashier.orderingTable?.openSession?.activeOrderId)) || (cashier.cart.length && !cashier.openOrderId)
     return Boolean(
-      cashier.shift && cashier.canCheckout && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading && !cashier.quoting
+      cashier.shift && cashier.canCheckout && payable && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading && !cashier.quoting
         && (!cashier.cart.length || cashier.quoteReady)
-        && (cashier.orderingTable || counter || cashier.recalled)
-        && hasTicket,
+        && (cashier.orderingTable || counter || cashier.recalled || cashier.placedOrder)
+        && hasTicket
+        && !(cashier.cart.length && cashier.openOrderId),
     )
   })
 
@@ -129,10 +133,10 @@ function createAppShell() {
   /** 收取当前桌台、外带、快速收银或已取回的小票。 */
   async function submitPayment() {
     if (!canPay.value || receivedCents.value === null) return
-    const paid = cashier.recalled && !cashier.cart.length
-      ? await cashier.payRecalled(receivedCents.value)
-      : cashier.orderingTable
-        ? await cashier.submitTableOrder(true, receivedCents.value, orderNote.value)
+    const paid = cashier.orderingTable
+      ? await cashier.submitTableOrder(true, receivedCents.value, orderNote.value)
+      : (cashier.recalled || cashier.placedOrder)
+        ? await cashier.payRecalled(receivedCents.value)
         : await cashier.checkout(receivedCents.value, orderNote.value)
     if (paid) {
       received.value = ''
@@ -214,6 +218,7 @@ function createAppShell() {
 
   watch(tableDue, (amount) => {
     if (amount > 0 && (!received.value || receivedCents.value === null || receivedCents.value < amount)) received.value = (amount / 100).toFixed(2)
+    if (amount <= 0 && !cashier.cart.length) received.value = ''
   })
   watch([() => cashier.cart.length, () => cashier.recalled], () => {
     if (!cashier.cart.length && !cashier.recalled) received.value = ''

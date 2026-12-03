@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    AddOrderItemsInput,
     AdminDepartmentDTO,
     AdminDepartmentListDTO,
     AdminDictionaryItemDTO,
@@ -81,11 +82,11 @@ export type {
     DiningTableListDTO,
     DraftMenuDTO,
     HandoverCandidateDTO,
+    HandoverShiftInput,
+    HandoverShiftResultDTO,
     HeldOrderDTO,
     HeldOrderListDTO,
     HoldTicketInput,
-    HandoverShiftInput,
-    HandoverShiftResultDTO,
     ListAdminDictionaryItemsInput,
     ListAdminDictionaryTypesInput,
     ListAdminRolesInput,
@@ -114,9 +115,10 @@ export type {
     QuoteLineDTO,
     QuoteOrderDTO,
     QuoteOrderInput,
+    RestaurantStoreDTO,
+    ReturnOrderItemInput,
     SaleComboSelection,
     SaleModifierSelection,
-    RestaurantStoreDTO,
     SessionDTO,
     ShiftCashSummaryDTO,
     ShiftDTO,

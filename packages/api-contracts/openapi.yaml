@@ -1267,7 +1267,7 @@ paths:
       operationId: returnOrderItem
       tags: [Orders]
       security: [{ bearerAuth: [] }]
-      description: Returns a quantity from an original order item on a non-held confirmed, preparing, or ready order. Requires fresh order.return permission. This records a food-item return and adjusts order amounts; it does not refund a payment.
+      description: Returns a quantity from an original order item on a non-held confirmed, preparing, or ready order. Requires fresh order.return permission and a reason. The return amount is the historical line price for that quantity. The order header is then recalculated with the same store charge formula used when adding items. This records a food-item return and does not refund a payment.
       parameters:
         - { $ref: '#/components/parameters/StoreId' }
         - name: orderId

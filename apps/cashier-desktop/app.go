@@ -274,6 +274,21 @@ func (a *App) QuoteOrder(in QuoteOrderInput) (QuoteOrderDTO, error) {
 	return a.cloud.QuoteOrder(a.ctx, in)
 }
 
+// AddOrderItems 按幂等键向已有订单加菜，并返回服务端重算后的订单。
+func (a *App) AddOrderItems(in AddOrderItemsInput) (OrderDetailDTO, error) {
+	return a.cloud.AddOrderItems(a.ctx, in)
+}
+
+// ReturnOrderItem 按幂等键退回订单中的菜品并记录原因。退菜不是退款。
+func (a *App) ReturnOrderItem(in ReturnOrderItemInput) (OrderDetailDTO, error) {
+	return a.cloud.ReturnOrderItem(a.ctx, in)
+}
+
+// TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
+func (a *App) TransitionOrder(orderID, status string) (OrderDetailDTO, error) {
+	return a.cloud.TransitionOrder(a.ctx, orderID, status)
+}
+
 // ListDiningAreas 通过云端客户端列出就餐区域。
 func (a *App) ListDiningAreas() (DiningAreaListDTO, error) { return a.cloud.ListDiningAreas(a.ctx) }
 

@@ -287,7 +287,7 @@ type persistedFailure struct {
 	Message string `json:"message"`
 }
 
-// ReturnOrderItem 在事务中占用幂等键并按比例计算退菜金额，写入退菜记录。
+// ReturnOrderItem 在事务中占用幂等键，按原明细成交价记录退菜，再用同一门店公式重算订单头。
 func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.OrderReturnItemCommand) (out model.OrderReturnItemResult, err error) {
 	owner := ulid.Make().String()
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -315,13 +315,16 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return fail(consts.CodeConflict, "退菜请求仍在处理中")
 		}
 		var orderRow struct {
-			ID             string `orm:"id"`
-			Status         string `orm:"status"`
-			Held           bool   `orm:"held"`
-			SubtotalAmount int64  `orm:"subtotal_amount"`
-			TotalAmount    int64  `orm:"total_amount"`
+			ID              string `orm:"id"`
+			Status          string `orm:"status"`
+			Held            bool   `orm:"held"`
+			FulfillmentType string `orm:"fulfillment_type"`
+			SubtotalAmount  int64  `orm:"subtotal_amount"`
+			DiscountAmount  int64  `orm:"discount_amount"`
+			TaxAmount       int64  `orm:"tax_amount"`
+			TotalAmount     int64  `orm:"total_amount"`
 		}
-		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,fulfillment_type,subtotal_amount,discount_amount,tax_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -364,8 +367,13 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return e
 		}
 		returnAmount := targetAmount - returned.Amount
-		if returnAmount < 0 || returnAmount > orderRow.SubtotalAmount || returnAmount > orderRow.TotalAmount {
-			return fail(consts.CodeConflict, "退菜金额超过订单剩余金额")
+		rules, e := loadStorePricingRules(ctx, tx, command.TenantID, command.StoreID)
+		if e != nil {
+			return e
+		}
+		charges, e := chargesAfterItemReturn(orderRow.SubtotalAmount, orderRow.DiscountAmount, orderRow.TaxAmount, returnAmount, orderRow.FulfillmentType, rules)
+		if e != nil {
+			return e
 		}
 		itemStatus := "partially_returned"
 		if cumulative == uint64(item.Quantity) {
@@ -379,7 +387,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		if _, e = tx.Ctx(ctx).Exec("UPDATE order_items SET status=? WHERE tenant_id=? AND store_id=? AND order_id=? AND id=?", itemStatus, command.TenantID, command.StoreID, command.OrderID, command.OrderItemID); e != nil {
 			return orderWriteError(e, "更新退菜订单项状态")
 		}
-		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", orderRow.SubtotalAmount-returnAmount, orderRow.TotalAmount-returnAmount, command.TenantID, command.StoreID, command.OrderID); e != nil {
+		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,discount_amount=?,service_charge_amount=?,packaging_fee_amount=?,tax_amount=?,rounding_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", charges.SubtotalAmount, charges.DiscountAmount, charges.ServiceChargeAmount, charges.PackagingFeeAmount, charges.TaxAmount, charges.RoundingAmount, charges.TotalAmount, command.TenantID, command.StoreID, command.OrderID); e != nil {
 			return orderWriteError(e, "更新退菜后的订单金额")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)

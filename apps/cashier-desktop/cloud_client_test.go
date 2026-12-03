@@ -1451,5 +1451,141 @@ func TestCheckoutCounterTakeawaySendsTakeawayOrderType(t *testing.T) {
 	}
 }
 
+// TestAddAndReturnItemsUseIdempotencyAndIgnoreClientTotals 验证加菜和退菜带幂等键，请求中不包含客户端金额，失败后重试同一把键。
+func TestAddAndReturnItemsUseIdempotencyAndIgnoreClientTotals(t *testing.T) {
+	var addBody, returnBody map[string]any
+	var addKey, returnKey string
+	var addCalls, returnCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders/o1/items":
+			addCalls++
+			addKey = r.Header.Get("Idempotency-Key")
+			_ = json.NewDecoder(r.Body).Decode(&addBody)
+			if addCalls == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				fmt.Fprint(w, `{"code":10500,"message":"暂时不可用","data":null,"requestId":"req-add"}`)
+				return
+			}
+			fmt.Fprint(w, envelope(map[string]any{"orderId": "o1", "totalAmount": 5200}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/o1":
+			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o1", OrderNo: "A-1", Status: "confirmed", TotalAmount: 5200, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 2, Amount: 5200}}}))
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/stores/s1/orders/o1/items/") && strings.HasSuffix(r.URL.Path, "/returns"):
+			returnCalls++
+			returnKey = r.Header.Get("Idempotency-Key")
+			_ = json.NewDecoder(r.Body).Decode(&returnBody)
+			if returnBody["reason"] == "卡住" {
+				w.WriteHeader(http.StatusBadGateway)
+				fmt.Fprint(w, `{"code":10500,"message":"暂时不可用","data":null,"requestId":"req-return"}`)
+				return
+			}
+			fmt.Fprint(w, envelope(map[string]any{"returnId": "r1", "returnAmount": 2600}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	added, err := c.AddOrderItems(context.Background(), AddOrderItemsInput{OrderID: "o1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1, Modifiers: []SaleModifierSelection{{GroupID: "mg", ModifierID: "mod", Quantity: 1}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(addBody)
+	if addCalls != 2 || addKey == "" || strings.Contains(string(encoded), "totalAmount") || strings.Contains(string(encoded), "unitPrice") || added.TotalAmount != 5200 || added.Items[0].Quantity != 2 {
+		t.Fatalf("加菜 calls=%d key=%s body=%s result=%+v", addCalls, addKey, encoded, added)
+	}
+	returned, err := c.ReturnOrderItem(context.Background(), ReturnOrderItemInput{OrderID: "o1", ItemID: "line-1", Quantity: 1, Reason: "客人不要了"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if returnCalls != 1 || returnKey == "" || returnBody["reason"] != "客人不要了" || returnBody["quantity"] != float64(1) || returned.Status != "confirmed" {
+		t.Fatalf("退菜 calls=%d key=%s body=%v result=%+v", returnCalls, returnKey, returnBody, returned)
+	}
+	if _, err = c.ReturnOrderItem(context.Background(), ReturnOrderItemInput{OrderID: "o1", ItemID: "line-1", Quantity: 1, Reason: "卡住"}); err == nil {
+		t.Fatal("瞬时失败应保留幂等键")
+	}
+	if _, err = c.ReturnOrderItem(context.Background(), ReturnOrderItemInput{OrderID: "o1", ItemID: "line-2", Quantity: 1, Reason: "另一笔"}); err == nil || !strings.Contains(err.Error(), "上一笔退菜尚未确认") {
+		t.Fatal(err)
+	}
+}
+
+// TestTransitionOrderReadsServerStatus 验证确认、制作、出餐、完成和取消都把目标状态交给服务端，并读取重算后的订单。
+func TestTransitionOrderReadsServerStatus(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/stores/s1/orders/o1/status":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			got = body["status"]
+			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", FromStatus: "confirmed", ToStatus: got}))
+		case "/api/v1/stores/s1/orders/o1":
+			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o1", OrderNo: "A-1", Status: got, TotalAmount: 1800, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 1800}}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	for _, status := range []string{"confirmed", "preparing", "ready", "completed", "canceled"} {
+		detail, err := c.TransitionOrder(context.Background(), "o1", status)
+		if err != nil || detail.Status != status || detail.TotalAmount != 1800 {
+			t.Fatalf("状态 %s：%v %+v", status, err, detail)
+		}
+	}
+	if _, err := c.TransitionOrder(context.Background(), "o1", "draft"); err == nil {
+		t.Fatal("草稿不是合法的目标状态")
+	}
+}
+
+// TestPayRecalledConfirmedOrderSkipsSecondConfirm 验证已经确认的订单收款时不再重复确认，金额仍以服务端成交价为准。
+func TestPayRecalledConfirmedOrderSkipsSecondConfirm(t *testing.T) {
+	var statusCalls int
+	var paid int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/stores/s1/orders/o-open":
+			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o-open", OrderNo: "A-9", Status: "preparing", TotalAmount: 1800, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 1800}}}))
+		case "/api/v1/stores/s1/orders/o-open/status":
+			statusCalls++
+			http.NotFound(w, r)
+		case "/api/v1/stores/s1/orders/o-open/payments/cash":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			paid = int64(body["amount"].(float64))
+			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: paid, ReceivedAmount: 2000, ChangeAmount: 200}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	out, err := c.PayRecalledOrder(context.Background(), PayRecalledOrderInput{OrderID: "o-open", ShiftID: "shift1", ReceivedAmount: 2000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statusCalls != 0 || paid != 1800 || out.Order.Status != "preparing" || out.Payment.Amount != 1800 {
+		t.Fatalf("statusCalls=%d paid=%d result=%+v", statusCalls, paid, out)
+	}
+}
+
 // boolPtr 测试辅助：返回布尔值的指针。
 func boolPtr(v bool) *bool { return &v }

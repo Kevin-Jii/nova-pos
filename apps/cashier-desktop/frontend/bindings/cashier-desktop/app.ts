@@ -22,6 +22,13 @@ export function AddAdminRoleMember(roleID: string, userID: string): $Cancellable
 }
 
 /**
+ * AddOrderItems 按幂等键向已有订单加菜，并返回服务端重算后的订单。
+ */
+export function AddOrderItems($in: $models.AddOrderItemsInput): $CancellablePromise<$models.OrderDetailDTO> {
+    return $Call.ByID(384243928, $in);
+}
+
+/**
  * BindProductModifierGroup 通过云端客户端把加料分组绑定到商品。
  */
 export function BindProductModifierGroup(productID: string, modifierGroupID: string, minSelect: number | null, maxSelect: number | null, sortOrder: number): $CancellablePromise<void> {
@@ -43,17 +50,10 @@ export function BindSKUSpecValue(skuID: string, specValueID: string): $Cancellab
 }
 
 /**
- * CheckoutQuickSale 通过云端客户端提交快餐结账。
+ * CheckoutQuickSale 通过云端客户端提交外带或快速收银。堂食不走这条路径。
  */
 export function CheckoutQuickSale($in: $models.QuickSaleInput): $CancellablePromise<$models.QuickSaleResultDTO> {
     return $Call.ByID(467099203, $in);
-}
-
-/**
- * QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。
- */
-export function QuoteOrder($in: $models.QuoteOrderInput): $CancellablePromise<$models.QuoteOrderDTO> {
-    return $Call.ByID(4221121873, $in);
 }
 
 /**
@@ -409,15 +409,15 @@ export function GetStoreSettings(): $CancellablePromise<$models.StoreSettingsDTO
 /**
  * HandoverShift 通过云端客户端将班次交接给继任者。
  */
+export function HandoverShift(shiftID: string, $in: $models.HandoverShiftInput): $CancellablePromise<$models.HandoverShiftResultDTO> {
+    return $Call.ByID(1947042554, shiftID, $in);
+}
+
 /**
  * HoldTicket 把当前购物车挂成云端草稿。堂食必须绑定已开台桌台。
  */
 export function HoldTicket($in: $models.HoldTicketInput): $CancellablePromise<$models.HeldOrderDTO> {
     return $Call.ByID(2260752164, $in);
-}
-
-export function HandoverShift(shiftID: string, $in: $models.HandoverShiftInput): $CancellablePromise<$models.HandoverShiftResultDTO> {
-    return $Call.ByID(1947042554, shiftID, $in);
 }
 
 /**
@@ -542,15 +542,15 @@ export function ListDiningTables(): $CancellablePromise<$models.DiningTableListD
 /**
  * ListHandoverCandidates 通过云端客户端列出交班候选人。
  */
+export function ListHandoverCandidates(shiftID: string): $CancellablePromise<$models.HandoverCandidateDTO[] | null> {
+    return $Call.ByID(2764441548, shiftID);
+}
+
 /**
  * ListHeldOrders 查询当前门店可取回的草稿挂单。
  */
 export function ListHeldOrders(): $CancellablePromise<$models.HeldOrderListDTO> {
     return $Call.ByID(1185785251);
-}
-
-export function ListHandoverCandidates(shiftID: string): $CancellablePromise<$models.HandoverCandidateDTO[] | null> {
-    return $Call.ByID(2764441548, shiftID);
 }
 
 /**
@@ -652,15 +652,15 @@ export function OpenShift($in: $models.OpenShiftInput): $CancellablePromise<$mod
 }
 
 /**
- * PublishMenu 通过云端客户端发布当前草稿菜单。
- */
-/**
  * PayRecalledOrder 按服务端成交价收取一张已取回的柜台订单。
  */
 export function PayRecalledOrder($in: $models.PayRecalledOrderInput): $CancellablePromise<$models.QuickSaleResultDTO> {
     return $Call.ByID(274947031, $in);
 }
 
+/**
+ * PublishMenu 通过云端客户端发布当前草稿菜单。
+ */
 export function PublishMenu(): $CancellablePromise<$models.MenuPublicationDTO> {
     return $Call.ByID(1327743447);
 }
@@ -680,8 +680,12 @@ export function QueryDictionaries(codes: string[] | null): $CancellablePromise<$
 }
 
 /**
- * RemoveAdminRoleMember 通过云端客户端把用户从角色移除。
+ * QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。
  */
+export function QuoteOrder($in: $models.QuoteOrderInput): $CancellablePromise<$models.QuoteOrderDTO> {
+    return $Call.ByID(4221121873, $in);
+}
+
 /**
  * RecallTicket 取回一张挂单，并取消其挂起标记。
  */
@@ -689,6 +693,9 @@ export function RecallTicket(orderID: string): $CancellablePromise<$models.Order
     return $Call.ByID(2438120780, orderID);
 }
 
+/**
+ * RemoveAdminRoleMember 通过云端客户端把用户从角色移除。
+ */
 export function RemoveAdminRoleMember(roleID: string, userID: string): $CancellablePromise<$models.AdminRoleDetailDTO> {
     return $Call.ByID(1511637646, roleID, userID);
 }
@@ -729,6 +736,13 @@ export function RestoreStoreSKUAvailability(skuID: string): $CancellablePromise<
 }
 
 /**
+ * ReturnOrderItem 按幂等键退回订单中的菜品并记录原因。退菜不是退款。
+ */
+export function ReturnOrderItem($in: $models.ReturnOrderItemInput): $CancellablePromise<$models.OrderDetailDTO> {
+    return $Call.ByID(477564834, $in);
+}
+
+/**
  * SaveLoginPreferences 把登录偏好写入本地配置目录；取消记住时删除已保存的文件。
  */
 export function SaveLoginPreferences($in: $models.LoginPreferencesDTO): $CancellablePromise<void> {
@@ -759,13 +773,6 @@ export function SelectTenant(tenantID: string): $CancellablePromise<$models.Sess
 /**
  * SetAdminDepartmentStatus 通过云端客户端设置部门启用状态。
  */
-/**
- * SetOrderHeld 挂起或恢复一张草稿订单。
- */
-export function SetOrderHeld(orderID: string, held: boolean): $CancellablePromise<$models.OrderHeldDTO> {
-    return $Call.ByID(1819845014, orderID, held);
-}
-
 export function SetAdminDepartmentStatus(departmentID: string, status: number): $CancellablePromise<$models.AdminDepartmentDTO> {
     return $Call.ByID(3897618706, departmentID, status);
 }
@@ -876,6 +883,13 @@ export function SetDefaultCashDrawer(drawerID: string): $CancellablePromise<$mod
 }
 
 /**
+ * SetOrderHeld 挂起或恢复一张草稿订单。
+ */
+export function SetOrderHeld(orderID: string, held: boolean): $CancellablePromise<$models.OrderHeldDTO> {
+    return $Call.ByID(1819845014, orderID, held);
+}
+
+/**
  * SetRestaurantStatus 通过云端客户端设置餐厅租户启用状态。
  */
 export function SetRestaurantStatus(tenantID: string, status: number): $CancellablePromise<$models.TenantDTO> {
@@ -901,6 +915,13 @@ export function SetStoreStatus(status: number): $CancellablePromise<$models.Stor
  */
 export function SubmitTableOrder($in: $models.TableSaleInput): $CancellablePromise<$models.QuickSaleResultDTO> {
     return $Call.ByID(2314279097, $in);
+}
+
+/**
+ * TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
+ */
+export function TransitionOrder(orderID: string, status: string): $CancellablePromise<$models.OrderDetailDTO> {
+    return $Call.ByID(3521605938, orderID, status);
 }
 
 /**

@@ -143,6 +143,8 @@ type CloudClient struct {
 	pendingTableSale                            *pendingTableSale
 	pendingHold                                 *pendingHold
 	pendingRecallPay                            *pendingRecallPay
+	pendingAdd                                  *pendingMutation
+	pendingReturn                               *pendingMutation
 	httpClient                                  *http.Client
 }
 
@@ -171,6 +173,12 @@ type pendingRecallPay struct {
 	paymentKey            string
 	confirmationAttempted bool
 	confirmed             bool
+}
+
+// pendingMutation 记住一笔尚未确认的加菜或退菜幂等键。
+type pendingMutation struct {
+	fingerprint string
+	key         string
 }
 
 // NewCloudClient 构造云端客户端，默认使用环境变量或内置的 API 基础地址。
@@ -209,6 +217,8 @@ func (c *CloudClient) Configure(base string) error {
 		c.pendingTableSale = nil
 		c.pendingHold = nil
 		c.pendingRecallPay = nil
+		c.pendingAdd = nil
+		c.pendingReturn = nil
 	}
 	c.baseURL = next
 	c.mu.Unlock()
@@ -239,6 +249,8 @@ func (c *CloudClient) ClearSession() {
 	c.pendingTableSale = nil
 	c.pendingHold = nil
 	c.pendingRecallPay = nil
+	c.pendingAdd = nil
+	c.pendingReturn = nil
 	c.mu.Unlock()
 }
 
@@ -889,6 +901,20 @@ type PayRecalledOrderInput struct {
 	OrderID        string `json:"orderId"`
 	ShiftID        string `json:"shiftId"`
 	ReceivedAmount int64  `json:"receivedAmount"`
+}
+
+// AddOrderItemsInput 是向已有订单加菜的请求。请求里没有单价或应付。
+type AddOrderItemsInput struct {
+	OrderID string          `json:"orderId"`
+	Items   []QuickSaleItem `json:"items"`
+}
+
+// ReturnOrderItemInput 是退菜请求。原因必填，退菜本身不是现金退款。
+type ReturnOrderItemInput struct {
+	OrderID  string `json:"orderId"`
+	ItemID   string `json:"itemId"`
+	Quantity uint   `json:"quantity"`
+	Reason   string `json:"reason"`
 }
 
 type AdminRoleDTO struct {
@@ -2679,6 +2705,56 @@ func retryableCheckout(err error) bool {
 	return strings.Contains(text, "connection reset") || strings.Contains(text, "broken pipe")
 }
 
+// definitiveAPIError 判断云端是否明确拒绝了这次请求，从而可以释放幂等键。
+func definitiveAPIError(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && !retryableCheckout(err)
+}
+
+// postIdempotent 为加菜或退菜保留同一把幂等键，并在瞬时失败时重试。明确的业务错误会释放这把键。
+func (c *CloudClient) postIdempotent(ctx context.Context, slot **pendingMutation, fingerprint, busy, path string, body any, dest any) error {
+	c.mu.Lock()
+	current := *slot
+	if current != nil && current.fingerprint != fingerprint {
+		c.mu.Unlock()
+		return errors.New(busy)
+	}
+	if current == nil {
+		key, err := makeIdempotencyKey()
+		if err != nil {
+			c.mu.Unlock()
+			return err
+		}
+		current = &pendingMutation{fingerprint: fingerprint, key: key}
+		*slot = current
+	}
+	key := current.key
+	c.mu.Unlock()
+
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		err = c.request(ctx, http.MethodPost, path, body, key, dest)
+		if err == nil || !retryableCheckout(err) || attempt == 2 {
+			break
+		}
+		timer := time.NewTimer(checkoutBackoff(attempt))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	if err == nil || definitiveAPIError(err) {
+		c.mu.Lock()
+		if *slot != nil && (*slot).fingerprint == fingerprint {
+			*slot = nil
+		}
+		c.mu.Unlock()
+	}
+	return err
+}
+
 // checkoutBackoff 计算结账重试的等待时间。
 func checkoutBackoff(attempt int) time.Duration {
 	base := 200 * time.Millisecond
@@ -3008,7 +3084,12 @@ func (c *CloudClient) SetOrderHeld(ctx context.Context, orderID string, held boo
 	return out, nil
 }
 
-// PayRecalledOrder 按服务端成交价确认并现金收取一张已取回的柜台草稿，不另建订单。
+// payableOrderStatus 判断订单是否可以按服务端成交价现金收款。草稿要先确认。
+func payableOrderStatus(status string) bool {
+	return status == "confirmed" || status == "preparing" || status == "ready"
+}
+
+// PayRecalledOrder 按服务端成交价现金收取一张已取回的柜台订单，不另建订单。草稿会先确认，已确认、制作中或已出餐的订单直接收款。
 func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderInput) (QuickSaleResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return QuickSaleResultDTO{}, err
@@ -3056,17 +3137,30 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 	}
 	c.mu.Unlock()
 	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
-	if !pending.confirmed {
-		wasAttempted := pending.confirmationAttempted
-		pending.confirmationAttempted = true
-		var transition TransitionDTO
-		if err = c.request(ctx, http.MethodPatch, orderPath+"/status", map[string]string{"status": "confirmed"}, "", &transition); err != nil {
-			var apiErr *APIError
-			if !wasAttempted || !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
-				return QuickSaleResultDTO{}, err
+	switch detail.Status {
+	case "draft":
+		if !pending.confirmed {
+			pending.confirmationAttempted = true
+			var transition TransitionDTO
+			if err = c.request(ctx, http.MethodPatch, orderPath+"/status", map[string]string{"status": "confirmed"}, "", &transition); err != nil {
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+					return QuickSaleResultDTO{}, err
+				}
+				detail, err = c.GetOrder(ctx, in.OrderID)
+				if err != nil {
+					return QuickSaleResultDTO{}, err
+				}
+				if !payableOrderStatus(detail.Status) {
+					return QuickSaleResultDTO{}, fmt.Errorf("订单当前不可支付")
+				}
 			}
+			pending.confirmed = true
 		}
+	case "confirmed", "preparing", "ready":
 		pending.confirmed = true
+	default:
+		return QuickSaleResultDTO{}, fmt.Errorf("订单当前不可支付")
 	}
 	var payment PaymentResultDTO
 	paymentBody := map[string]any{"shiftId": in.ShiftID, "amount": detail.TotalAmount, "receivedAmount": in.ReceivedAmount}
@@ -3076,7 +3170,106 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 	c.mu.Lock()
 	c.pendingRecallPay = nil
 	c.mu.Unlock()
-	return QuickSaleResultDTO{Order: OrderDTO{ID: detail.ID, TotalAmount: detail.TotalAmount, Status: "confirmed"}, Payment: payment.Payment, IdempotencyKey: pending.paymentKey}, nil
+	paidStatus := detail.Status
+	if paidStatus == "draft" {
+		paidStatus = "confirmed"
+	}
+	return QuickSaleResultDTO{Order: OrderDTO{ID: detail.ID, TotalAmount: detail.TotalAmount, Status: paidStatus}, Payment: payment.Payment, IdempotencyKey: pending.paymentKey}, nil
+}
+
+// AddOrderItems 按幂等键向已有订单加菜。成交价由服务端按该订单的已发布菜单重算，不采用客户端合计。
+func (c *CloudClient) AddOrderItems(ctx context.Context, in AddOrderItemsInput) (OrderDetailDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请先选择门店")
+	}
+	in.OrderID = strings.TrimSpace(in.OrderID)
+	if in.OrderID == "" || len(in.Items) == 0 {
+		return OrderDetailDTO{}, fmt.Errorf("请选择订单并添加商品")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return OrderDetailDTO{}, err
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items"
+	if err = c.postIdempotent(ctx, &c.pendingAdd, fingerprint, "上一笔加菜尚未确认，请重试同一笔后再开始新的加菜", path, map[string]any{"items": in.Items}, nil); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	return c.GetOrder(ctx, in.OrderID)
+}
+
+// ReturnOrderItem 按幂等键退回指定数量并记录原因，然后读取服务端重算后的订单。退菜不是现金退款。
+func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInput) (OrderDetailDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请先选择门店")
+	}
+	in.OrderID = strings.TrimSpace(in.OrderID)
+	in.ItemID = strings.TrimSpace(in.ItemID)
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.OrderID == "" || in.ItemID == "" || in.Quantity == 0 || in.Reason == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请选择菜品、数量和退菜原因")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return OrderDetailDTO{}, err
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items/" + url.PathEscape(in.ItemID) + "/returns"
+	if err = c.postIdempotent(ctx, &c.pendingReturn, fingerprint, "上一笔退菜尚未确认，请重试同一笔后再开始新的退菜", path, map[string]any{"quantity": in.Quantity, "reason": in.Reason}, nil); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	return c.GetOrder(ctx, in.OrderID)
+}
+
+// TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
+func (c *CloudClient) TransitionOrder(ctx context.Context, orderID, status string) (OrderDetailDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请先选择门店")
+	}
+	orderID = strings.TrimSpace(orderID)
+	status = strings.TrimSpace(status)
+	switch status {
+	case "confirmed", "preparing", "ready", "completed", "canceled":
+	default:
+		return OrderDetailDTO{}, fmt.Errorf("订单状态无效")
+	}
+	if orderID == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请选择订单")
+	}
+	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID)
+	var transition TransitionDTO
+	if err := c.request(ctx, http.MethodPatch, path+"/status", map[string]string{"status": status}, "", &transition); err != nil {
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+			return OrderDetailDTO{}, err
+		}
+		detail, getErr := c.GetOrder(ctx, orderID)
+		if getErr != nil || detail.Status != status {
+			return OrderDetailDTO{}, err
+		}
+		return detail, nil
+	}
+	return c.GetOrder(ctx, orderID)
 }
 
 // heldStateAlreadyApplied 判断挂起接口是否因为订单已经处于目标状态而冲突。

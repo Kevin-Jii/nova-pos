@@ -155,7 +155,8 @@ func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID st
 	return *detail, nil
 }
 
-// ReturnOrderItem 校验退菜权限并校验数量与原因后，按原单对指定明细执行退菜。
+// ReturnOrderItem 校验退菜权限并校验数量与原因后，按原明细成交价退菜。
+// 订单头由仓储按与加菜相同的门店公式重算。退菜只记录菜品退回，不是现金退款。
 func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, orderID, itemID string, quantity uint, reason, requestID string) (model.OrderReturnItemResult, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionReturn); err != nil {
 		return model.OrderReturnItemResult{}, err

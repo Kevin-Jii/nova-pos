@@ -2,17 +2,22 @@
 import {
   AlertTriangle, ArrowRightLeft, ChevronLeft, CircleDollarSign, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
 } from '@lucide/vue'
-import { DsButton, DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePageTitle } from '@/composables/usePageTitle'
 import ItemConfigDialog from '@/components/cashier/ItemConfigDialog.vue'
-import type { HeldOrderDTO, ItemSelection, SaleChannel, SaleProduct } from '@/types/desktop'
+import type { HeldOrderDTO, ItemSelection, OrderLineDTO, SaleChannel, SaleProduct } from '@/types/desktop'
 
 const shell = useAppShell()
 const cashier = useCashierStore()
 const configuring = ref<SaleProduct | null>(null)
 const showHeld = ref(false)
+const voiding = ref<OrderLineDTO | null>(null)
+const voidQty = ref('1')
+const voidReason = ref('')
+const cancelOpen = ref(false)
 const channelLabels: Record<SaleChannel, string> = { dine_in: '堂食', takeaway: '外带', quick_sale: '快速收银' }
+const statusLabels: Record<string, string> = { draft: '草稿', confirmed: '已确认', preparing: '制作中', ready: '已出餐', completed: '已完成', canceled: '已取消' }
 
 /** 把订单类型显示成中文就餐方式。 */
 function orderTypeLabel(type: string) {
@@ -29,9 +34,9 @@ const modeLabel = computed(() => {
   return channelLabels[cashier.saleChannel]
 })
 
-/** 点击商品：已取回的挂单不能加菜；需要规格、加料或套餐时打开选择，否则直接加入。 */
+/** 点击商品：制作中及之后的订单不能加菜；需要规格、加料或套餐时打开选择，否则直接加入。 */
 function chooseProduct(product: SaleProduct) {
-  if (cashier.recalled || !product.enabled) return
+  if (cashier.blocksNewItems || !product.enabled) return
   if (product.needsConfiguration) {
     configuring.value = product
     return
@@ -60,6 +65,34 @@ async function openHeld() {
 /** 取回选中的挂单并关闭列表。 */
 async function pickHeld(ticket: HeldOrderDTO) {
   if (await cashier.recallTicket(ticket)) showHeld.value = false
+}
+
+/** 打开退菜对话框，默认退回这一行的剩余数量。 */
+function openVoid(item: OrderLineDTO) {
+  voiding.value = item
+  voidQty.value = String(item.quantity)
+  voidReason.value = ''
+}
+
+/** 提交退菜。退菜只记录菜品和原因，不会退款。 */
+async function confirmVoid() {
+  if (!voiding.value) return
+  const quantity = Number(voidQty.value)
+  if (await cashier.returnItem(voiding.value.id, quantity, voidReason.value)) voiding.value = null
+}
+
+/** 确认或推进订单状态。取消需要再确认一次。 */
+function requestStatus(status: string) {
+  if (status === 'canceled') {
+    cancelOpen.value = true
+    return
+  }
+  void cashier.transitionOrder(status)
+}
+
+/** 确认取消当前订单。 */
+async function confirmCancel() {
+  if (await cashier.transitionOrder('canceled')) cancelOpen.value = false
 }
 
 /** 点餐中时用桌台或就餐方式覆盖顶栏标题。 */
@@ -147,7 +180,7 @@ usePageTitle(orderingTitle)
             :key="product.id"
             type="button"
             class="flex flex-col gap-3 rounded-ds-lg border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-50"
-            :disabled="!product.enabled || Boolean(cashier.recalled)"
+            :disabled="!product.enabled || cashier.blocksNewItems"
             :title="product.unavailableReason"
             @click="chooseProduct(product)"
           >
@@ -174,12 +207,13 @@ usePageTitle(orderingTitle)
         <div class="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
             <h2 class="m-0 text-lg font-semibold text-fg">{{ cashier.recalled ? '取单' : cashier.orderingTable ? `${cashier.orderingTable.code} 收银台` : modeLabel }}</h2>
-            <p class="m-0 mt-0.5 text-xs text-fg-muted">{{ modeLabel }}</p>
+            <p class="m-0 mt-0.5 text-xs text-fg-muted">{{ modeLabel }}<template v-if="cashier.placedOrder"> · {{ statusLabels[cashier.placedOrder.status] || cashier.placedOrder.status }}</template></p>
           </div>
           <Badge variant="secondary">{{ (cashier.placedOrder?.items.length ?? 0) + cashier.itemCount }} 件</Badge>
         </div>
         <div class="min-h-0 flex-1 overflow-auto px-5 py-3">
-          <p v-if="cashier.recalled" class="mb-3 text-sm text-fg-secondary">已取单，请收款或挂回。成交价含服务费、打包费或抹零时，以合计为准。</p>
+          <p v-if="cashier.recalled && cashier.placedOrder?.status === 'draft'" class="mb-3 text-sm text-fg-secondary">已取单。可以加菜或确认，也可以收款或挂回。退菜要等确认之后。</p>
+          <p v-else-if="cashier.placedOrder && ['confirmed', 'preparing', 'ready'].includes(cashier.placedOrder.status)" class="mb-3 text-sm text-fg-secondary">退菜只记录菜品退回和原因，不会把钱退回。</p>
           <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ cashier.recalled ? '小票' : '已下单' }}</p>
           <p v-if="!cashier.placedOrder?.items.length" class="mb-4 text-sm text-fg-muted">这桌还没有下单</p>
           <div v-for="item in cashier.placedOrder?.items ?? []" :key="item.id" class="mb-3 flex items-start justify-between gap-3">
@@ -189,6 +223,7 @@ usePageTitle(orderingTitle)
             </div>
             <b class="shrink-0 text-xs text-fg-secondary">× {{ item.quantity }}</b>
             <strong class="shrink-0 text-sm tabular-nums text-fg">{{ money(item.amount) }}</strong>
+            <DsButton v-if="cashier.canVoidItems" variant="ghost" class="h-7 shrink-0 px-2 text-danger" @click="openVoid(item)">退菜</DsButton>
           </div>
           <Separator class="my-3" />
           <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">本次加菜</p>
@@ -211,6 +246,7 @@ usePageTitle(orderingTitle)
             <Label for="order-note">订单备注</Label>
             <Input id="order-note" v-model="shell.orderNote" maxlength="200" placeholder="可选" />
           </div>
+          <p v-if="cashier.cart.length && cashier.openOrderId" class="mb-2 text-xs text-fg-muted">小计和合计是加菜后的整单金额，由服务端按已发布菜单重算。</p>
           <div v-if="cashier.cart.length && cashier.quoteReady && cashier.quote" class="mb-3 grid gap-1 text-sm text-fg-secondary">
             <div class="flex justify-between"><span>订单小计</span><span class="tabular-nums">{{ money(cashier.quote.subtotalAmount) }}</span></div>
             <div v-if="cashier.quote.serviceChargeAmount" class="flex justify-between"><span>服务费</span><span class="tabular-nums">{{ money(cashier.quote.serviceChargeAmount) }}</span></div>
@@ -247,8 +283,12 @@ usePageTitle(orderingTitle)
             <span class="text-fg-secondary">预计找零</span>
             <strong class="tabular-nums text-success">{{ money(shell.receivedCents - shell.tableDue) }}</strong>
           </div>
+          <div v-if="cashier.statusActions.length" class="mt-4 grid grid-cols-2 gap-2">
+            <DsButton v-for="action in cashier.statusActions" :key="action.status" :variant="action.tone === 'danger' ? 'danger' : 'secondary'" :disabled="cashier.loading" @click="requestStatus(action.status)">{{ action.label }}</DsButton>
+          </div>
           <DsButton variant="secondary" class="mt-4" :disabled="!shell.canHold" @click="shell.holdTicket" block>{{ cashier.recalled && !cashier.cart.length ? '挂回' : '挂单' }}</DsButton>
-          <DsButton v-if="cashier.orderingTable && !cashier.recalled" variant="secondary" class="mt-2" :disabled="!shell.canPlace" @click="shell.submitTableOrder" block>确认下单</DsButton>
+          <DsButton v-if="cashier.canAddItems" variant="secondary" class="mt-2" :disabled="cashier.loading" @click="cashier.addItemsToOrder" block>加菜</DsButton>
+          <DsButton v-if="cashier.orderingTable && !cashier.openOrderId && !cashier.recalled" variant="secondary" class="mt-2" :disabled="!shell.canPlace" @click="shell.submitTableOrder" block>确认下单</DsButton>
           <DsButton v-if="!cashier.shift" class="mt-2" :disabled="!cashier.canOpenShift" @click="shell.prepareShift" size="emphasis" block>
             <WalletCards :size="18" />{{ cashier.canOpenShift ? '先开班再收款' : '无开班权限' }}
           </DsButton>
@@ -263,7 +303,7 @@ usePageTitle(orderingTitle)
       <DialogContent class="ds-root max-w-lg">
         <DialogHeader>
           <DialogTitle>取单</DialogTitle>
-          <DialogDescription>只显示当前门店还没结账的挂单。取回后按服务端成交价收款，或重新挂回。</DialogDescription>
+          <DialogDescription>只显示当前门店还没结账的挂单。取回后可以加菜、确认、收款或重新挂回。</DialogDescription>
         </DialogHeader>
         <p v-if="!cashier.heldOrders.length" class="text-sm text-fg-muted">没有挂单</p>
         <div v-else class="grid max-h-80 gap-2 overflow-auto">
@@ -277,5 +317,40 @@ usePageTitle(orderingTitle)
         </div>
       </DialogContent>
     </Dialog>
+    <DsDialog
+      :model-value="Boolean(voiding)"
+      title="退菜"
+      confirm-text="确认退菜"
+      confirm-variant="danger"
+      :confirm-loading="cashier.loading"
+      :confirm-disabled="!voidReason.trim() || !Number.isInteger(Number(voidQty)) || Number(voidQty) < 1"
+      width="28rem"
+      @update:model-value="(open) => { if (!open) voiding = null }"
+      @confirm="confirmVoid"
+    >
+      <div class="grid gap-3">
+        <p class="m-0 text-sm text-fg-secondary">退回「{{ voiding?.productName }}」。退菜只记下菜品和原因，不会把已收的钱退回。</p>
+        <div class="grid gap-2">
+          <Label for="void-qty">退菜数量</Label>
+          <Input id="void-qty" v-model="voidQty" inputmode="numeric" :max="voiding?.quantity" />
+        </div>
+        <div class="grid gap-2">
+          <Label for="void-reason">退菜原因</Label>
+          <Textarea id="void-reason" v-model="voidReason" maxlength="500" placeholder="必填，例如上错菜、客人不要了" />
+        </div>
+      </div>
+    </DsDialog>
+    <DsDialog
+      :model-value="cancelOpen"
+      title="取消订单"
+      confirm-text="确认取消"
+      confirm-variant="danger"
+      :confirm-loading="cashier.loading"
+      width="28rem"
+      @update:model-value="cancelOpen = $event"
+      @confirm="confirmCancel"
+    >
+      <p class="m-0 text-sm text-fg-secondary">取消后这张单不能再加菜或收款。已经退回的菜不会自动退款。</p>
+    </DsDialog>
   </section>
 </template>
