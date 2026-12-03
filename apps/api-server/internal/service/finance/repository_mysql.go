@@ -84,6 +84,7 @@ func (r *MySQLRepository) ListDrawers(ctx context.Context, tenantID, storeID str
 	}
 	return out, nil
 }
+
 // CreateDrawer 在事务中写入钱箱并记录审计；平台管理员写入尚未启用。
 func (r *MySQLRepository) CreateDrawer(ctx context.Context, value *model.CashDrawer, actorID, platformActorID, requestID string) error {
 	if platformActorID != "" {
@@ -124,6 +125,7 @@ func (r *MySQLRepository) CreateDrawer(ctx context.Context, value *model.CashDra
 		return insertAudit(ctx, tx, value.TenantID, value.StoreID, actorID, "cash_drawer.created", "cash_drawer", value.ID, requestID, nil, value)
 	})
 }
+
 // UpdateDrawer 锁定钱箱后更新名称和设备，并记录审计；平台管理员写入尚未启用。
 func (r *MySQLRepository) UpdateDrawer(ctx context.Context, tenantID, storeID, drawerID, name, deviceID, actorID, platformActorID, requestID string) (*model.CashDrawer, error) {
 	if platformActorID != "" {
@@ -148,6 +150,7 @@ func (r *MySQLRepository) UpdateDrawer(ctx context.Context, tenantID, storeID, d
 	})
 	return updated, err
 }
+
 // SetDrawerStatus 锁定钱箱后更新启用状态，必要时调整默认钱箱，并记录审计。
 func (r *MySQLRepository) SetDrawerStatus(ctx context.Context, tenantID, storeID, drawerID, actorID, platformActorID string, status uint, requestID string) (*model.CashDrawer, error) {
 	if platformActorID != "" {
@@ -195,6 +198,7 @@ func (r *MySQLRepository) SetDrawerStatus(ctx context.Context, tenantID, storeID
 	})
 	return updated, err
 }
+
 // SetDefaultDrawer 锁定钱箱后将其设为默认并取消其他默认钱箱，并记录审计。
 func (r *MySQLRepository) SetDefaultDrawer(ctx context.Context, tenantID, storeID, drawerID, actorID, platformActorID, requestID string) (*model.CashDrawer, error) {
 	if platformActorID != "" {
@@ -283,6 +287,7 @@ func nextActiveDrawer(ctx context.Context, tx gdb.TX, tenantID, storeID, exclude
 	value := row.toModel()
 	return &value, nil
 }
+
 // GetCurrentOpenShift 查询指定用户在该门店的当前开放班次。
 func (r *MySQLRepository) GetCurrentOpenShift(ctx context.Context, tenantID, storeID, openedBy string) (*model.Shift, error) {
 	var row struct {
@@ -303,6 +308,7 @@ func (r *MySQLRepository) GetCurrentOpenShift(ctx context.Context, tenantID, sto
 		OpeningFloatAmount: row.OpeningFloatAmount, Note: row.Note, CreatedAt: toTime(row.CreatedAt), UpdatedAt: toTime(row.UpdatedAt),
 	}, nil
 }
+
 // GetCurrentOpenShiftForUser 查询指定用户最新的开放班次，不限定门店。
 func (r *MySQLRepository) GetCurrentOpenShiftForUser(ctx context.Context, tenantID, openedBy string) (*model.Shift, error) {
 	var row struct {
@@ -323,6 +329,7 @@ func (r *MySQLRepository) GetCurrentOpenShiftForUser(ctx context.Context, tenant
 		OpeningFloatAmount: row.OpeningFloatAmount, Note: row.Note, CreatedAt: toTime(row.CreatedAt), UpdatedAt: toTime(row.UpdatedAt),
 	}, nil
 }
+
 // OpenShift 在事务中校验钱箱可用后开启班次，并写入开班备用金流水。
 func (r *MySQLRepository) OpenShift(ctx context.Context, value model.Shift, requestID string) error {
 	if value.PlatformOpenedBy != "" {
@@ -357,6 +364,7 @@ func (r *MySQLRepository) OpenShift(ctx context.Context, value model.Shift, requ
 		return insertAudit(ctx, tx, value.TenantID, value.StoreID, value.OpenedBy, "shift.opened", "shift", value.ID, requestID, nil, value)
 	})
 }
+
 // CloseShift 在事务中关闭指定开放班次并记录审计；平台管理员写入尚未启用。
 func (r *MySQLRepository) CloseShift(ctx context.Context, tenantID, storeID, shiftID, actorID, platformActorID string, actual int64, note, requestID string, closedAt time.Time) (out *model.Shift, err error) {
 	if platformActorID != "" {
@@ -485,6 +493,7 @@ func handoverOpenedNote(closedShiftNo, note string) string {
 	}
 	return base
 }
+
 // CreateCashPayment 在事务中占用幂等键，锁定订单和班次后登记现金支付。
 func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.CashPaymentCommand) (out model.CashPaymentResult, err error) {
 	if command.PlatformActorID != "" {
@@ -691,7 +700,23 @@ func lockRefundAggregate(ctx context.Context, tx gdb.TX, tenantID, storeID, paym
 	return total, nil
 }
 
-// RequestCashRefund 在事务中占用幂等键并创建待审批的现金退款申请。
+// loadRefundApprovalRequired 锁定门店行并读取退款是否需要审批。缺省为需要审批。
+func loadRefundApprovalRequired(ctx context.Context, tx gdb.TX, tenantID, storeID string) (bool, error) {
+	var row struct {
+		ID       string `orm:"id"`
+		Required int    `orm:"refund_approval_required"`
+	}
+	err := tx.Ctx(ctx).GetScan(&row, "SELECT id,refund_approval_required FROM stores WHERE tenant_id=? AND id=? FOR UPDATE", tenantID, storeID)
+	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
+		return true, fail(consts.CodeNotFound, "未找到门店")
+	}
+	if err != nil {
+		return true, gerror.Wrap(err, "查询退款审批配置")
+	}
+	return row.Required != 0, nil
+}
+
+// RequestCashRefund 在事务中占用幂等键并创建现金退款申请。是否直接批准由门店配置决定。
 func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.CashRefundCommand) (out model.CashRefundResult, err error) {
 	if command.PlatformActorID != "" {
 		return out, fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
@@ -737,13 +762,31 @@ func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.C
 		if reserved > payment.Amount || command.Amount > payment.Amount-reserved {
 			return fail(consts.CodeConflict, "现金退款金额超过可退支付金额")
 		}
-		refund := model.CashRefund{ID: command.RefundID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, PaymentTransactionID: payment.ID, RefundNo: "R-" + command.RefundID, RequestedAmount: command.Amount, Reason: command.Reason, Status: model.RefundStatusPending, RequestedBy: command.ActorID, RequestedAt: command.At}
-		_, e = tx.Model(dao.Refunds.Table()).Safe().Ctx(ctx).Data(do.Refunds{Id: refund.ID, TenantId: refund.TenantID, StoreId: refund.StoreID, OrderId: refund.OrderID, PaymentTransactionId: refund.PaymentTransactionID, RefundNo: refund.RefundNo, RequestedAmount: refund.RequestedAmount, Reason: refund.Reason, Status: refund.Status, RequestedBy: refund.RequestedBy, RequestedAt: gtime.New(refund.RequestedAt), RejectionReason: ""}).Insert()
+		approvalRequired, e := loadRefundApprovalRequired(ctx, tx, command.TenantID, command.StoreID)
+		if e != nil {
+			return e
+		}
+		status := initialRefundStatus(approvalRequired, command.ActorID)
+		refund := model.CashRefund{ID: command.RefundID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, PaymentTransactionID: payment.ID, RefundNo: "R-" + command.RefundID, RequestedAmount: command.Amount, Reason: command.Reason, Status: status, RequestedBy: command.ActorID, RequestedAt: command.At}
+		approvedBy := any(nil)
+		var approvedAt *gtime.Time
+		if status == model.RefundStatusApproved {
+			approvedBy = command.ActorID
+			approvedAt = gtime.New(command.At)
+			refund.ApprovedBy = command.ActorID
+			at := command.At
+			refund.ApprovedAt = &at
+		}
+		_, e = tx.Model(dao.Refunds.Table()).Safe().Ctx(ctx).Data(do.Refunds{Id: refund.ID, TenantId: refund.TenantID, StoreId: refund.StoreID, OrderId: refund.OrderID, PaymentTransactionId: refund.PaymentTransactionID, RefundNo: refund.RefundNo, RequestedAmount: refund.RequestedAmount, Reason: refund.Reason, Status: refund.Status, RequestedBy: refund.RequestedBy, RequestedAt: gtime.New(refund.RequestedAt), ApprovedBy: approvedBy, ApprovedAt: approvedAt, RejectionReason: ""}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入退款请求")
 		}
 		out = model.CashRefundResult{Refund: refund}
-		if e = insertAudit(ctx, tx, command.TenantID, command.StoreID, command.ActorID, "refund.cash.requested", "refund", refund.ID, command.RequestID, nil, out); e != nil {
+		action := "refund.cash.requested"
+		if status == model.RefundStatusApproved {
+			action = "refund.cash.auto_approved"
+		}
+		if e = insertAudit(ctx, tx, command.TenantID, command.StoreID, command.ActorID, action, "refund", refund.ID, command.RequestID, nil, out); e != nil {
 			return e
 		}
 		return completeFinanceRequest(ctx, tx, idemID, command.RefundID, "refund", refund.ID, out)
@@ -1137,6 +1180,7 @@ func insertAudit(ctx context.Context, tx gdb.TX, tenantID, storeID, actorID, act
 	_, err = tx.Model(dao.AuditEvents.Table()).Safe().Ctx(ctx).Data(do.AuditEvents{Id: ulid.Make().String(), TenantId: tenantID, StoreId: storeID, ActorUserId: actorID, Action: action, ResourceType: resourceType, ResourceId: resourceID, RequestId: requestID, BeforeData: nullableJSON(beforeJSON), AfterData: nullableJSON(afterJSON)}).Insert()
 	return financeWriteError(err, "写入审计事件")
 }
+
 // nullableJSON 空字节切片转为 SQL NULL，否则返回对应字符串。
 func nullableJSON(value []byte) any {
 	if len(value) == 0 {
@@ -1144,6 +1188,7 @@ func nullableJSON(value []byte) any {
 	}
 	return string(value)
 }
+
 // financeWriteError 把 MySQL 唯一冲突等错误映射为对应业务错误。
 func financeWriteError(err error, message string) error {
 	if err == nil {
@@ -1162,6 +1207,7 @@ func financeWriteError(err error, message string) error {
 	}
 	return gerror.Wrap(err, message)
 }
+
 // toTime 把 GoFrame 时间指针转为 time.Time，空指针返回零值。
 func toTime(value *gtime.Time) time.Time {
 	if value == nil {

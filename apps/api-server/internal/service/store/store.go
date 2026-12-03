@@ -29,13 +29,18 @@ type Actor struct {
 	StoreID  string
 }
 
+// UpdateStoreSettingsInput 是更新门店营业与计价规则的入参。
 type UpdateStoreSettingsInput struct {
-	Name               string
-	Timezone           string
-	BusinessDayCutoff  string
-	BusinessHoursStart string
-	BusinessHoursEnd   string
-	RequestID          string
+	Name                         string
+	Timezone                     string
+	BusinessDayCutoff            string
+	BusinessHoursStart           string
+	BusinessHoursEnd             string
+	ServiceChargeRateBasisPoints int
+	PackagingFeeAmount           int64
+	RoundingMode                 string
+	RefundApprovalRequired       bool
+	RequestID                    string
 }
 
 type AuthorizationProvider interface {
@@ -85,16 +90,20 @@ func (s *Service) UpdateStoreSettings(ctx context.Context, actor Actor, storeID 
 	if err := s.authorize(ctx, actor, storeID, PermissionStoreUpdate); err != nil {
 		return nil, err
 	}
-	name, timezone, cutoff, start, end, requestID, err := normalizeStoreSettings(in)
+	name, timezone, cutoff, start, end, roundingMode, requestID, err := normalizeStoreSettings(in)
 	if err != nil {
 		return nil, err
 	}
 	updated, err := s.repository.UpdateStore(ctx, actor.TenantID, storeID, actor.UserID, model.StoreSettings{
-		Name:               name,
-		Timezone:           timezone,
-		BusinessDayCutoff:  cutoff,
-		BusinessHoursStart: start,
-		BusinessHoursEnd:   end,
+		Name:                         name,
+		Timezone:                     timezone,
+		BusinessDayCutoff:            cutoff,
+		BusinessHoursStart:           start,
+		BusinessHoursEnd:             end,
+		ServiceChargeRateBasisPoints: in.ServiceChargeRateBasisPoints,
+		PackagingFeeAmount:           in.PackagingFeeAmount,
+		RoundingMode:                 roundingMode,
+		RefundApprovalRequired:       in.RefundApprovalRequired,
 	}, requestID)
 	if err != nil {
 		return nil, preserveCode(err, "更新门店设置")
@@ -155,29 +164,36 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 	return nil
 }
 
-// normalizeStoreSettings 校验并规范化门店名称、时区、营业日切换点和营业时段，同时校验请求 ID。
-func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff, start, end, requestID string, err error) {
+// normalizeStoreSettings 校验并规范化门店名称、时区、营业日切换点、营业时段和抹零规则，同时校验请求 ID。
+func normalizeStoreSettings(in UpdateStoreSettingsInput) (name, timezone, cutoff, start, end, roundingMode, requestID string, err error) {
 	name, requestID = strings.TrimSpace(in.Name), strings.TrimSpace(in.RequestID)
 	if !validText(name, 1, 128) || !validRequestID(requestID) {
-		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest)
+		return "", "", "", "", "", "", "", fail(consts.CodeInvalidRequest)
 	}
 	timezone, err = normalizeTimezone(in.Timezone)
 	if err != nil {
-		return "", "", "", "", "", "", err
+		return "", "", "", "", "", "", "", err
 	}
 	cutoff, err = normalizeClock(in.BusinessDayCutoff, defaultBusinessDayCutoff)
 	if err != nil {
-		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业日切换时间无效")
+		return "", "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业日切换时间无效")
 	}
 	start, err = normalizeClock(in.BusinessHoursStart, defaultBusinessHoursOpen)
 	if err != nil {
-		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业开始时间无效")
+		return "", "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业开始时间无效")
 	}
 	end, err = normalizeClock(in.BusinessHoursEnd, defaultBusinessHoursClose)
 	if err != nil {
-		return "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业结束时间无效")
+		return "", "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "营业结束时间无效")
 	}
-	return name, timezone, cutoff, start, end, requestID, nil
+	roundingMode = strings.TrimSpace(in.RoundingMode)
+	if roundingMode != model.StoreRoundingModeNone && roundingMode != model.StoreRoundingModeRoundDownToYuan {
+		return "", "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "抹零规则无效")
+	}
+	if in.ServiceChargeRateBasisPoints < 0 || in.ServiceChargeRateBasisPoints > 10000 || in.PackagingFeeAmount < 0 {
+		return "", "", "", "", "", "", "", fail(consts.CodeInvalidRequest, "服务费或打包费无效")
+	}
+	return name, timezone, cutoff, start, end, roundingMode, requestID, nil
 }
 
 // normalizeTimezone 校验时区标识，空白时使用默认时区，无法加载时返回参数错误。

@@ -12,6 +12,7 @@ import { AlertTriangle, LoaderCircle, Plus, RefreshCw, Store, WalletCards, X } f
 import { desktop } from '../api/desktop'
 import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
+import { parseYuan } from '../lib/money'
 import type { CashDrawerDTO, StoreSettingsDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; storeName?: string }>()
@@ -32,6 +33,10 @@ const form = reactive({
   businessDayCutoff: '04:00',
   businessHoursStart: '10:00',
   businessHoursEnd: '22:00',
+  serviceChargePercent: '0.00',
+  packagingFeeYuan: '0.00',
+  roundingMode: 'none',
+  refundApprovalRequired: true,
 })
 const drawerForm = reactive({ code: '', name: '', deviceId: '' })
 const timezones = [
@@ -67,6 +72,22 @@ function toTimeInput(value?: string) {
   const text = (value || '').trim()
   return text.length >= 5 ? text.slice(0, 5) : text
 }
+/** 把万分比格式化为百分比输入。 */
+function basisPointsToPercent(value?: number) {
+  return ((value ?? 0) / 100).toFixed(2)
+}
+/** 把百分比输入转换为万分比，超出 0 到 100 时返回空。 */
+function percentToBasisPoints(value: string) {
+  const normalized = value.trim()
+  if (!/^\d+(?:\.\d{0,2})?$/.test(normalized)) return null
+  const [whole, fraction = ''] = normalized.split('.')
+  const points = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+  return Number.isSafeInteger(points) && points <= 10000 ? points : null
+}
+/** 把分格式化为元输入。 */
+function fenToYuan(value?: number | null) {
+  return ((value ?? 0) / 100).toFixed(2)
+}
 /** 用当前门店设置填充表单。 */
 function fillForm(value: StoreSettingsDTO) {
   form.name = value.name
@@ -74,6 +95,10 @@ function fillForm(value: StoreSettingsDTO) {
   form.businessDayCutoff = toTimeInput(value.businessDayCutoff) || '04:00'
   form.businessHoursStart = toTimeInput(value.businessHoursStart) || '10:00'
   form.businessHoursEnd = toTimeInput(value.businessHoursEnd) || '22:00'
+  form.serviceChargePercent = basisPointsToPercent(value.serviceChargeRateBasisPoints)
+  form.packagingFeeYuan = fenToYuan(value.packagingFeeAmount)
+  form.roundingMode = value.roundingMode || 'none'
+  form.refundApprovalRequired = value.refundApprovalRequired !== false
 }
 
 /** 加载当前页面所需的列表或详情数据。 */
@@ -105,12 +130,22 @@ async function saveSettings() {
   error.value = ''
   notice.value = ''
   try {
+    const serviceChargeRateBasisPoints = percentToBasisPoints(form.serviceChargePercent)
+    const packagingFeeAmount = parseYuan(form.packagingFeeYuan)
+    if (serviceChargeRateBasisPoints === null || packagingFeeAmount === null) {
+      error.value = '请输入有效的服务费百分比和打包费，金额最多两位小数'
+      return
+    }
     settings.value = await desktop.updateStoreSettings({
       name: form.name.trim(),
       timezone: form.timezone,
       businessDayCutoff: form.businessDayCutoff,
       businessHoursStart: form.businessHoursStart,
       businessHoursEnd: form.businessHoursEnd,
+      serviceChargeRateBasisPoints,
+      packagingFeeAmount,
+      roundingMode: form.roundingMode,
+      refundApprovalRequired: form.refundApprovalRequired,
     })
     fillForm(settings.value)
     notice.value = '门店资料已保存'
@@ -269,8 +304,38 @@ onMounted(() => { load() })
           <Label>营业结束时间</Label>
           <Input v-model="form.businessHoursEnd" type="time" required :disabled="!canUpdate" />
         </div>
+        <div class="grid gap-2">
+          <Label>服务费（%）</Label>
+          <Input v-model="form.serviceChargePercent" inputmode="decimal" :disabled="!canUpdate" />
+          <p class="m-0 text-xs text-fg-muted">只对堂食订单按菜品金额计收，0 表示不收。</p>
+        </div>
+        <div class="grid gap-2">
+          <Label>打包费（元）</Label>
+          <Input v-model="form.packagingFeeYuan" inputmode="decimal" :disabled="!canUpdate" />
+          <p class="m-0 text-xs text-fg-muted">只对外带和快餐收取固定金额，0 表示不收。</p>
+        </div>
+        <div class="grid gap-2">
+          <Label>抹零</Label>
+          <Select :model-value="form.roundingMode" :disabled="!canUpdate" @update:model-value="(v) => (form.roundingMode = String(v ?? 'none'))">
+            <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">不抹零</SelectItem>
+              <SelectItem value="round_down_to_yuan">向下抹零到元</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="grid gap-2">
+          <Label>退款审批</Label>
+          <Select :model-value="form.refundApprovalRequired ? 'required' : 'skip'" :disabled="!canUpdate" @update:model-value="(v) => (form.refundApprovalRequired = String(v) !== 'skip')">
+            <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="required">需要审批</SelectItem>
+              <SelectItem value="skip">不需要审批</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
-      <p class="m-0 text-sm text-fg-muted">营业结束时间可以早于开始时间，表示跨夜营业。停用后门店将不能用于收银，但可以在本页重新启用。</p>
+      <p class="m-0 text-sm text-fg-muted">营业结束时间可以早于开始时间，表示跨夜营业。费用规则只影响之后的开单和加菜，已完成订单保持原金额。停用后门店将不能用于收银，但可以在本页重新启用。</p>
       <p v-if="settings.status!==1" class="m-0 text-sm text-warning">当前门店已停用。</p>
     </form>
 

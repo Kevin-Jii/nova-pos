@@ -44,6 +44,10 @@ func (r *fakeRepository) UpdateStore(_ context.Context, _, _, _ string, in model
 	r.store.BusinessDayCutoff = in.BusinessDayCutoff
 	r.store.BusinessHoursStart = in.BusinessHoursStart
 	r.store.BusinessHoursEnd = in.BusinessHoursEnd
+	r.store.ServiceChargeRateBasisPoints = in.ServiceChargeRateBasisPoints
+	r.store.PackagingFeeAmount = in.PackagingFeeAmount
+	r.store.RoundingMode = in.RoundingMode
+	r.store.RefundApprovalRequired = in.RefundApprovalRequired
 	copy := *r.store
 	r.updated = &copy
 	return &copy, nil
@@ -73,9 +77,10 @@ func TestStoreSettingsRequiresSelectedStoreAndPermissions(t *testing.T) {
 		t.Fatalf("查询失败：%+v %v", got, err)
 	}
 	updated, err := service.UpdateStoreSettings(context.Background(), actor, "store-1", UpdateStoreSettingsInput{
-		Name: "旗舰店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "05:30", BusinessHoursStart: "09:00", BusinessHoursEnd: "23:00", RequestID: "req-update-1",
+		Name: "旗舰店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "05:30", BusinessHoursStart: "09:00", BusinessHoursEnd: "23:00",
+		ServiceChargeRateBasisPoints: 1000, PackagingFeeAmount: 200, RoundingMode: model.StoreRoundingModeRoundDownToYuan, RefundApprovalRequired: false, RequestID: "req-update-1",
 	})
-	if err != nil || updated.Name != "旗舰店" || updated.BusinessDayCutoff != "05:30:00" || updated.BusinessHoursStart != "09:00:00" {
+	if err != nil || updated.Name != "旗舰店" || updated.BusinessDayCutoff != "05:30:00" || updated.BusinessHoursStart != "09:00:00" || updated.ServiceChargeRateBasisPoints != 1000 || updated.PackagingFeeAmount != 200 || updated.RoundingMode != model.StoreRoundingModeRoundDownToYuan || updated.RefundApprovalRequired {
 		t.Fatalf("更新失败：%+v %v", updated, err)
 	}
 	disabled, err := service.SetStoreStatus(context.Background(), actor, "store-1", model.StoreDisabled, "req-status-1")

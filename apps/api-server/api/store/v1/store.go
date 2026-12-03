@@ -13,13 +13,17 @@ type GetStoreSettingsReq struct {
 type GetStoreSettingsRes model.StoreSettings
 
 type UpdateStoreSettingsReq struct {
-	g.Meta             `path:"/api/v1/stores/{storeId}/settings" tags:"门店设置" method:"put" summary:"更新当前门店设置" security:"Bearer"`
-	StoreID            string `json:"storeId" in:"path" v:"required|length:1,26"`
-	Name               string `json:"name" v:"required|length:1,128"`
-	Timezone           string `json:"timezone" v:"required|length:1,64"`
-	BusinessDayCutoff  string `json:"businessDayCutoff" v:"required|length:4,8"`
-	BusinessHoursStart string `json:"businessHoursStart" v:"required|length:4,8"`
-	BusinessHoursEnd   string `json:"businessHoursEnd" v:"required|length:4,8"`
+	g.Meta                       `path:"/api/v1/stores/{storeId}/settings" tags:"门店设置" method:"put" summary:"更新当前门店设置" security:"Bearer"`
+	StoreID                      string `json:"storeId" in:"path" v:"required|length:1,26"`
+	Name                         string `json:"name" v:"required|length:1,128"`
+	Timezone                     string `json:"timezone" v:"required|length:1,64"`
+	BusinessDayCutoff            string `json:"businessDayCutoff" v:"required|length:4,8"`
+	BusinessHoursStart           string `json:"businessHoursStart" v:"required|length:4,8"`
+	BusinessHoursEnd             string `json:"businessHoursEnd" v:"required|length:4,8"`
+	ServiceChargeRateBasisPoints int    `json:"serviceChargeRateBasisPoints" v:"min:0|max:10000"`
+	PackagingFeeAmount           int64  `json:"packagingFeeAmount" v:"min:0"`
+	RoundingMode                 string `json:"roundingMode" v:"required|in:none,round_down_to_yuan"`
+	RefundApprovalRequired       bool   `json:"refundApprovalRequired"`
 }
 type UpdateStoreSettingsRes model.StoreSettings
 

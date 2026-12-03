@@ -944,6 +944,10 @@ export interface StoreSettingsDTO {
     "businessDayCutoff": string;
     "businessHoursStart": string;
     "businessHoursEnd": string;
+    "serviceChargeRateBasisPoints": number;
+    "packagingFeeAmount": number;
+    "roundingMode": string;
+    "refundApprovalRequired": boolean;
     "status": number;
     "updatedAt": string;
 }
@@ -1035,6 +1039,10 @@ export interface UpdateStoreSettingsInput {
     "businessDayCutoff": string;
     "businessHoursStart": string;
     "businessHoursEnd": string;
+    "serviceChargeRateBasisPoints": number;
+    "packagingFeeAmount": number;
+    "roundingMode": string;
+    "refundApprovalRequired": boolean;
 }
 
 export interface UserDTO {

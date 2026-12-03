@@ -27,6 +27,8 @@ func (f *fakeAuth) GetAuthorization(context.Context, string, string) (identity.A
 
 type fakeRepo struct {
 	publication        *model.MenuPublication
+	rules              model.StorePricingRules
+	modification       *model.OrderModificationContext
 	commands           []model.OrderCreateCommand
 	heldCommands       []model.OrderHeldCommand
 	transitionCommands []model.OrderTransitionCommand
@@ -38,34 +40,54 @@ type fakeRepo struct {
 func (f *fakeRepo) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
 	return f.publication, nil
 }
+
+// LoadStorePricingRules 测试仓储：返回预设的门店计价规则，未设置时不收费、不抹零。
+func (f *fakeRepo) LoadStorePricingRules(context.Context, string, string) (model.StorePricingRules, error) {
+	rules := f.rules
+	if rules.RoundingMode == "" {
+		rules.RoundingMode = model.StoreRoundingModeNone
+	}
+	return rules, nil
+}
+
 // GetOrder 测试仓储：返回固定的已确认订单详情。
 func (f *fakeRepo) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
 	return &model.OrderDetail{ID: "order-1", OrderNo: "O1", Status: model.OrderStatusConfirmed, TotalAmount: 2800, Items: []model.OrderLine{{ID: "item-1", ProductName: "番茄牛腩", SKUName: "标准", Quantity: 1, Amount: 2800}}}, nil
 }
+
 // CreateOrder 测试仓储：记录创建命令并原样返回订单。
 func (f *fakeRepo) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	f.commands = append(f.commands, command)
 	return model.OrderCreateResult{Order: command.Order}, nil
 }
+
 // SetOrderHeld 测试仓储：记录挂单命令并返回挂单结果。
 func (f *fakeRepo) SetOrderHeld(_ context.Context, command model.OrderHeldCommand) (model.OrderHeldResult, error) {
 	f.heldCommands = append(f.heldCommands, command)
 	return model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}, nil
 }
+
 // TransitionOrder 测试仓储：记录状态迁移命令并返回迁移结果。
 func (f *fakeRepo) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
 	f.transitionCommands = append(f.transitionCommands, command)
 	return model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: model.OrderStatusDraft, ToStatus: command.ToStatus}, nil
 }
+
 // LoadOrderModificationContext 测试仓储：返回固定的改单上下文。
 func (f *fakeRepo) LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error) {
+	if f.modification != nil {
+		copy := *f.modification
+		return &copy, nil
+	}
 	return &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft}, nil
 }
-// AddOrderItems 测试仓储：记录加菜命令并返回加菜结果。
+
+// AddOrderItems 测试仓储：记录加菜命令并返回服务层按同一公式算出的金额。
 func (f *fakeRepo) AddOrderItems(_ context.Context, command model.OrderAddItemsCommand) (model.OrderAddItemsResult, error) {
 	f.addCommands = append(f.addCommands, command)
-	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items}, nil
+	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items, SubtotalAmount: command.SubtotalAmount, DiscountAmount: command.DiscountAmount, ServiceChargeAmount: command.ServiceChargeAmount, PackagingFeeAmount: command.PackagingFeeAmount, TaxAmount: command.TaxAmount, RoundingAmount: command.RoundingAmount, TotalAmount: command.TotalAmount}, nil
 }
+
 // ReturnOrderItem 测试仓储：记录退菜命令并返回固定退菜金额。
 func (f *fakeRepo) ReturnOrderItem(_ context.Context, command model.OrderReturnItemCommand) (model.OrderReturnItemResult, error) {
 	f.returnCommands = append(f.returnCommands, command)
@@ -111,6 +133,7 @@ func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 func validInput() CreateOrderInput {
 	return CreateOrderInput{OrderType: model.OrderTypeDineIn, SessionID: "session-1", PublicationID: "publication-1", GuestCount: 2, Note: " kitchen ", Items: []CreateOrderItemInput{{SKUID: "sku-1", Quantity: 2, Note: "line", Modifiers: []ModifierSelectionInput{{GroupID: "mg-1", ModifierID: "mod-1", Quantity: 2}}, Combo: []ComboSelectionInput{{GroupID: "cg-1", OptionID: "opt-1", Quantity: 1}}}}}
 }
+
 // testActor 返回测试用的租户门店操作者。
 func testActor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"} }
 

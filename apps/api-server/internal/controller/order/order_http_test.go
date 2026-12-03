@@ -62,32 +62,44 @@ type orderHTTPRepository struct {
 func (r *orderHTTPRepository) LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error) {
 	return r.publication, nil
 }
+
+// LoadStorePricingRules 测试仓储：默认不收服务费和打包费，也不抹零。
+func (r *orderHTTPRepository) LoadStorePricingRules(context.Context, string, string) (model.StorePricingRules, error) {
+	return model.StorePricingRules{RoundingMode: model.StoreRoundingModeNone}, nil
+}
+
 // GetOrder 测试仓储：返回固定的空订单详情。
 func (r *orderHTTPRepository) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
 	return &model.OrderDetail{ID: "order-1", Items: []model.OrderLine{}}, nil
 }
+
 // CreateOrder 测试仓储：记录建单命令并回填订单号。
 func (r *orderHTTPRepository) CreateOrder(_ context.Context, command model.OrderCreateCommand) (model.OrderCreateResult, error) {
 	r.commands = append(r.commands, command)
 	command.Order.OrderNo = "O-" + command.Order.ID
 	return model.OrderCreateResult{Order: command.Order}, nil
 }
+
 // SetOrderHeld 测试仓储：按命令返回挂单或取消挂单结果。
 func (r *orderHTTPRepository) SetOrderHeld(_ context.Context, command model.OrderHeldCommand) (model.OrderHeldResult, error) {
 	return model.OrderHeldResult{OrderID: command.OrderID, Held: command.Held}, nil
 }
+
 // TransitionOrder 测试仓储：按命令返回从草稿转到目标状态的结果。
 func (r *orderHTTPRepository) TransitionOrder(_ context.Context, command model.OrderTransitionCommand) (model.OrderTransitionResult, error) {
 	return model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: model.OrderStatusDraft, ToStatus: command.ToStatus}, nil
 }
+
 // LoadOrderModificationContext 测试仓储：返回固定的草稿订单改单上下文。
 func (r *orderHTTPRepository) LoadOrderModificationContext(context.Context, string, string, string) (*model.OrderModificationContext, error) {
 	return &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft}, nil
 }
+
 // AddOrderItems 测试仓储：按命令返回加菜结果，批次号固定为 2。
 func (r *orderHTTPRepository) AddOrderItems(_ context.Context, command model.OrderAddItemsCommand) (model.OrderAddItemsResult, error) {
 	return model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: 2, AddedItems: command.Items}, nil
 }
+
 // ReturnOrderItem 测试仓储：按命令返回退菜结果及固定金额。
 func (r *orderHTTPRepository) ReturnOrderItem(_ context.Context, command model.OrderReturnItemCommand) (model.OrderReturnItemResult, error) {
 	return model.OrderReturnItemResult{ReturnID: "return-1", OrderID: command.OrderID, OrderItemID: command.OrderItemID, Quantity: command.Quantity, CumulativeQuantity: command.Quantity, ReturnAmount: 250, ItemStatus: "returned"}, nil
