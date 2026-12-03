@@ -48,6 +48,7 @@ func (r *storeRepo) GetStore(context.Context, string, string) (*model.StoreSetti
 	copy := *r.store
 	return &copy, nil
 }
+
 // UpdateStore 测试仓储：按输入更新内存中的门店设置并记录请求 ID。
 func (r *storeRepo) UpdateStore(_ context.Context, _, _, _ string, in model.StoreSettings, requestID string) (*model.StoreSettings, error) {
 	if r.store == nil {
@@ -58,10 +59,15 @@ func (r *storeRepo) UpdateStore(_ context.Context, _, _, _ string, in model.Stor
 	r.store.BusinessDayCutoff = in.BusinessDayCutoff
 	r.store.BusinessHoursStart = in.BusinessHoursStart
 	r.store.BusinessHoursEnd = in.BusinessHoursEnd
+	r.store.ServiceChargeRateBasisPoints = in.ServiceChargeRateBasisPoints
+	r.store.PackagingFeeAmount = in.PackagingFeeAmount
+	r.store.RoundingMode = in.RoundingMode
+	r.store.RefundApprovalRequired = in.RefundApprovalRequired
 	r.requestIDs = append(r.requestIDs, requestID)
 	copy := *r.store
 	return &copy, nil
 }
+
 // SetStoreStatus 测试仓储：更新内存中的门店状态并记录请求 ID。
 func (r *storeRepo) SetStoreStatus(_ context.Context, _, _, _ string, status uint, requestID string) (*model.StoreSettings, error) {
 	if r.store == nil {
@@ -140,8 +146,8 @@ func TestStoreSettingsHTTPRequiresSelectedStoreAndPermissions(t *testing.T) {
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("查询失败：%d %#v", status, out)
 	}
-	status, out = storeCall(t, "PUT", base+"/api/v1/stores/store-1/settings", "selected", "req-store-1", `{"name":"旗舰店","timezone":"Asia/Shanghai","businessDayCutoff":"05:30","businessHoursStart":"09:00","businessHoursEnd":"23:00"}`)
-	if status != 200 || out.Code != 0 || repo.store.Name != "旗舰店" || repo.store.BusinessDayCutoff != "05:30:00" {
+	status, out = storeCall(t, "PUT", base+"/api/v1/stores/store-1/settings", "selected", "req-store-1", `{"name":"旗舰店","timezone":"Asia/Shanghai","businessDayCutoff":"05:30","businessHoursStart":"09:00","businessHoursEnd":"23:00","serviceChargeRateBasisPoints":1000,"packagingFeeAmount":200,"roundingMode":"round_down_to_yuan","refundApprovalRequired":false}`)
+	if status != 200 || out.Code != 0 || repo.store.Name != "旗舰店" || repo.store.BusinessDayCutoff != "05:30:00" || repo.store.ServiceChargeRateBasisPoints != 1000 || repo.store.PackagingFeeAmount != 200 || repo.store.RoundingMode != model.StoreRoundingModeRoundDownToYuan || repo.store.RefundApprovalRequired {
 		t.Fatalf("更新失败：%d %#v store=%+v", status, out, repo.store)
 	}
 	status, out = storeCall(t, "PUT", base+"/api/v1/stores/store-1/status", "selected", "req-status-1", `{"status":2}`)

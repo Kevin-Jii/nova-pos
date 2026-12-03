@@ -44,15 +44,51 @@ func (r *MySQLRepository) LoadOrderModificationContext(ctx context.Context, tena
 		MenuPublicationID string `orm:"menu_publication_id"`
 		Status            string `orm:"status"`
 		Held              bool   `orm:"held"`
+		FulfillmentType   string `orm:"fulfillment_type"`
+		SubtotalAmount    int64  `orm:"subtotal_amount"`
+		DiscountAmount    int64  `orm:"discount_amount"`
+		TaxAmount         int64  `orm:"tax_amount"`
 	}
-	err := dao.Orders.Ctx(ctx).Fields("id,menu_publication_id,status,held").Where(do.Orders{TenantId: tenantID, StoreId: storeID, Id: orderID}).Scan(&row)
+	err := dao.Orders.Ctx(ctx).Fields("id,menu_publication_id,status,held,fulfillment_type,subtotal_amount,discount_amount,tax_amount").Where(do.Orders{TenantId: tenantID, StoreId: storeID, Id: orderID}).Scan(&row)
 	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询订单修改上下文")
 	}
-	return &model.OrderModificationContext{OrderID: row.ID, MenuPublicationID: row.MenuPublicationID, Status: row.Status, Held: row.Held}, nil
+	return &model.OrderModificationContext{OrderID: row.ID, MenuPublicationID: row.MenuPublicationID, Status: row.Status, Held: row.Held, FulfillmentType: row.FulfillmentType, SubtotalAmount: row.SubtotalAmount, DiscountAmount: row.DiscountAmount, TaxAmount: row.TaxAmount}, nil
+}
+
+// LoadStorePricingRules 读取门店服务费、打包费和抹零规则。
+func (r *MySQLRepository) LoadStorePricingRules(ctx context.Context, tenantID, storeID string) (model.StorePricingRules, error) {
+	return loadStorePricingRules(ctx, nil, tenantID, storeID)
+}
+
+// loadStorePricingRules 在事务内锁定门店行后读取计价规则，事务外则直接读取。
+func loadStorePricingRules(ctx context.Context, tx gdb.TX, tenantID, storeID string) (model.StorePricingRules, error) {
+	var row struct {
+		ID                           string `orm:"id"`
+		ServiceChargeRateBasisPoints int    `orm:"service_charge_rate_basis_points"`
+		PackagingFeeAmount           int64  `orm:"packaging_fee_amount"`
+		RoundingMode                 string `orm:"rounding_mode"`
+	}
+	query := "SELECT id,service_charge_rate_basis_points,packaging_fee_amount,rounding_mode FROM stores WHERE tenant_id=? AND id=?"
+	var err error
+	if tx != nil {
+		err = tx.Ctx(ctx).GetScan(&row, query+" FOR UPDATE", tenantID, storeID)
+	} else {
+		err = dao.Orders.DB().GetScan(ctx, &row, query, tenantID, storeID)
+	}
+	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
+		return model.StorePricingRules{}, fail(consts.CodeNotFound, "未找到门店计价规则")
+	}
+	if err != nil {
+		return model.StorePricingRules{}, gerror.Wrap(err, "查询门店计价规则")
+	}
+	if row.RoundingMode == "" {
+		row.RoundingMode = model.StoreRoundingModeNone
+	}
+	return model.StorePricingRules{ServiceChargeRateBasisPoints: row.ServiceChargeRateBasisPoints, PackagingFeeAmount: row.PackagingFeeAmount, RoundingMode: row.RoundingMode}, nil
 }
 
 type orderItemRow struct {
@@ -330,13 +366,15 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 			return fail(consts.CodeConflict, "加菜请求仍在处理中")
 		}
 		var orderRow struct {
-			ID             string `orm:"id"`
-			Status         string `orm:"status"`
-			Held           bool   `orm:"held"`
-			SubtotalAmount int64  `orm:"subtotal_amount"`
-			TotalAmount    int64  `orm:"total_amount"`
+			ID              string `orm:"id"`
+			Status          string `orm:"status"`
+			Held            bool   `orm:"held"`
+			FulfillmentType string `orm:"fulfillment_type"`
+			SubtotalAmount  int64  `orm:"subtotal_amount"`
+			DiscountAmount  int64  `orm:"discount_amount"`
+			TaxAmount       int64  `orm:"tax_amount"`
 		}
-		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,fulfillment_type,subtotal_amount,discount_amount,tax_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -371,11 +409,15 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 		if !ok {
 			return amountOverflow()
 		}
-		total, ok := safeAdd(orderRow.TotalAmount, addedAmount)
-		if !ok {
-			return amountOverflow()
+		rules, e := loadStorePricingRules(ctx, tx, command.TenantID, command.StoreID)
+		if e != nil {
+			return e
 		}
-		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", subtotal, total, command.TenantID, command.StoreID, command.OrderID); e != nil {
+		charges, e := applyStoreCharges(subtotal, orderRow.DiscountAmount, orderRow.TaxAmount, orderRow.FulfillmentType, rules)
+		if e != nil {
+			return e
+		}
+		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,discount_amount=?,service_charge_amount=?,packaging_fee_amount=?,tax_amount=?,rounding_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", charges.SubtotalAmount, charges.DiscountAmount, charges.ServiceChargeAmount, charges.PackagingFeeAmount, charges.TaxAmount, charges.RoundingAmount, charges.TotalAmount, command.TenantID, command.StoreID, command.OrderID); e != nil {
 			return orderWriteError(e, "更新加菜后的订单金额")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
@@ -396,7 +438,7 @@ func (r *MySQLRepository) AddOrderItems(ctx context.Context, command model.Order
 		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, "order.items.add", "order", command.OrderID, command.RequestID, command.StoreID); e != nil {
 			return e
 		}
-		out = model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: numbering.BatchNo, AddedItems: items, SubtotalAmount: subtotal, TotalAmount: total}
+		out = model.OrderAddItemsResult{OrderID: command.OrderID, BatchNo: numbering.BatchNo, AddedItems: items, SubtotalAmount: charges.SubtotalAmount, DiscountAmount: charges.DiscountAmount, ServiceChargeAmount: charges.ServiceChargeAmount, PackagingFeeAmount: charges.PackagingFeeAmount, TaxAmount: charges.TaxAmount, RoundingAmount: charges.RoundingAmount, TotalAmount: charges.TotalAmount}
 		body, e := json.Marshal(out)
 		if e != nil {
 			return gerror.Wrap(e, "编码加菜响应")
@@ -680,6 +722,15 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 
 		orderValue := command.Order
 		orderValue.OrderNo = "O-" + orderValue.ID
+		rules, rulesErr := loadStorePricingRules(ctx, tx, orderValue.TenantID, orderValue.StoreID)
+		if rulesErr != nil {
+			return rulesErr
+		}
+		charges, rulesErr := applyStoreCharges(orderValue.SubtotalAmount, orderValue.DiscountAmount, orderValue.TaxAmount, orderValue.FulfillmentType, rules)
+		if rulesErr != nil {
+			return rulesErr
+		}
+		assignCharges(&orderValue, charges)
 		var sessionID any
 		if orderValue.DiningSessionID != "" {
 			var session struct {
@@ -720,7 +771,7 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			return gerror.Wrap(e, "锁定菜单发布记录")
 		}
 
-		_, e = tx.Model(dao.Orders.Table()).Safe().Ctx(ctx).Data(do.Orders{Id: orderValue.ID, TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderNo: orderValue.OrderNo, OrderType: orderValue.OrderType, FulfillmentType: orderValue.FulfillmentType, DiningSessionId: sessionID, MenuPublicationId: orderValue.MenuPublicationID, Status: orderValue.Status, Held: orderValue.Held, GuestCount: orderValue.GuestCount, SubtotalAmount: orderValue.SubtotalAmount, DiscountAmount: orderValue.DiscountAmount, ServiceChargeAmount: orderValue.ServiceChargeAmount, TaxAmount: orderValue.TaxAmount, RoundingAmount: orderValue.RoundingAmount, TotalAmount: orderValue.TotalAmount, Note: orderValue.Note, CreatedBy: nullableOrderActor(orderValue.CreatedBy), PlatformCreatedBy: nullableOrderActor(orderValue.PlatformCreatedBy)}).Insert()
+		_, e = tx.Model(dao.Orders.Table()).Safe().Ctx(ctx).Data(do.Orders{Id: orderValue.ID, TenantId: orderValue.TenantID, StoreId: orderValue.StoreID, OrderNo: orderValue.OrderNo, OrderType: orderValue.OrderType, FulfillmentType: orderValue.FulfillmentType, DiningSessionId: sessionID, MenuPublicationId: orderValue.MenuPublicationID, Status: orderValue.Status, Held: orderValue.Held, GuestCount: orderValue.GuestCount, SubtotalAmount: orderValue.SubtotalAmount, DiscountAmount: orderValue.DiscountAmount, ServiceChargeAmount: orderValue.ServiceChargeAmount, PackagingFeeAmount: orderValue.PackagingFeeAmount, TaxAmount: orderValue.TaxAmount, RoundingAmount: orderValue.RoundingAmount, TotalAmount: orderValue.TotalAmount, Note: orderValue.Note, CreatedBy: nullableOrderActor(orderValue.CreatedBy), PlatformCreatedBy: nullableOrderActor(orderValue.PlatformCreatedBy)}).Insert()
 		if e != nil {
 			return orderWriteError(e, "写入订单")
 		}

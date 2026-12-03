@@ -20,7 +20,7 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
-const storeSelectSQL = "SELECT id,tenant_id,code,name,timezone,TIME_FORMAT(business_day_cutoff,'%H:%i:%s') AS business_day_cutoff,TIME_FORMAT(business_hours_start,'%H:%i:%s') AS business_hours_start,TIME_FORMAT(business_hours_end,'%H:%i:%s') AS business_hours_end,status,updated_at FROM stores"
+const storeSelectSQL = "SELECT id,tenant_id,code,name,timezone,TIME_FORMAT(business_day_cutoff,'%H:%i:%s') AS business_day_cutoff,TIME_FORMAT(business_hours_start,'%H:%i:%s') AS business_hours_start,TIME_FORMAT(business_hours_end,'%H:%i:%s') AS business_hours_end,service_charge_rate_basis_points,packaging_fee_amount,rounding_mode,refund_approval_required,status,updated_at FROM stores"
 
 type MySQLRepository struct{}
 
@@ -48,8 +48,9 @@ func (r *MySQLRepository) UpdateStore(ctx context.Context, tenantID, storeID, ac
 			return nil
 		}
 		_, err = tx.Ctx(ctx).Exec(
-			"UPDATE stores SET name=?,timezone=?,business_day_cutoff=?,business_hours_start=?,business_hours_end=? WHERE tenant_id=? AND id=?",
-			in.Name, in.Timezone, in.BusinessDayCutoff, in.BusinessHoursStart, in.BusinessHoursEnd, tenantID, storeID,
+			"UPDATE stores SET name=?,timezone=?,business_day_cutoff=?,business_hours_start=?,business_hours_end=?,service_charge_rate_basis_points=?,packaging_fee_amount=?,rounding_mode=?,refund_approval_required=? WHERE tenant_id=? AND id=?",
+			in.Name, in.Timezone, in.BusinessDayCutoff, in.BusinessHoursStart, in.BusinessHoursEnd,
+			in.ServiceChargeRateBasisPoints, in.PackagingFeeAmount, in.RoundingMode, boolToTiny(in.RefundApprovalRequired), tenantID, storeID,
 		)
 		if err != nil {
 			return storeWriteError(err, "更新门店设置")
@@ -104,6 +105,10 @@ func scanStore(ctx context.Context, tx gdb.TX, tenantID, storeID string) (*model
 	var row struct {
 		ID, TenantID, Code, Name, Timezone                      string
 		BusinessDayCutoff, BusinessHoursStart, BusinessHoursEnd string
+		ServiceChargeRateBasisPoints                            int
+		PackagingFeeAmount                                      int64
+		RoundingMode                                            string
+		RefundApprovalRequired                                  int
 		Status                                                  uint
 		UpdatedAt                                               *gtime.Time
 	}
@@ -119,20 +124,33 @@ func scanStore(ctx context.Context, tx gdb.TX, tenantID, storeID string) (*model
 	if err != nil {
 		return nil, err
 	}
-	return mapStore(row.ID, row.TenantID, row.Code, row.Name, row.Timezone, row.BusinessDayCutoff, row.BusinessHoursStart, row.BusinessHoursEnd, row.Status, row.UpdatedAt), nil
+	return mapStore(row.ID, row.TenantID, row.Code, row.Name, row.Timezone, row.BusinessDayCutoff, row.BusinessHoursStart, row.BusinessHoursEnd, row.ServiceChargeRateBasisPoints, row.PackagingFeeAmount, row.RoundingMode, row.RefundApprovalRequired != 0, row.Status, row.UpdatedAt), nil
 }
 
-// mapStore 把查询行映射为门店设置模型。
-func mapStore(id, tenantID, code, name, timezone, cutoff, start, end string, status uint, updatedAt *gtime.Time) *model.StoreSettings {
+// mapStore 把查询行映射为门店设置模型。金额字段单位为分。
+func mapStore(id, tenantID, code, name, timezone, cutoff, start, end string, serviceRate int, packagingFee int64, roundingMode string, refundApprovalRequired bool, status uint, updatedAt *gtime.Time) *model.StoreSettings {
 	updated := time.Time{}
 	if updatedAt != nil {
 		updated = updatedAt.Time
 	}
+	if roundingMode == "" {
+		roundingMode = model.StoreRoundingModeNone
+	}
 	return &model.StoreSettings{
 		ID: id, TenantID: tenantID, Code: code, Name: name, Timezone: timezone,
 		BusinessDayCutoff: cutoff, BusinessHoursStart: start, BusinessHoursEnd: end,
+		ServiceChargeRateBasisPoints: serviceRate, PackagingFeeAmount: packagingFee,
+		RoundingMode: roundingMode, RefundApprovalRequired: refundApprovalRequired,
 		Status: status, UpdatedAt: updated,
 	}
+}
+
+// boolToTiny 把布尔值写成 MySQL TINYINT。
+func boolToTiny(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 // insertStoreAudit 把门店变更前后的数据写入审计事件表。

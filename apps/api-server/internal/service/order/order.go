@@ -77,6 +77,8 @@ type AuthorizationProvider interface {
 type Repository interface {
 	// LoadPublication 按发布记录 ID 加载门店菜单快照，记录不存在时返回空。
 	LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error)
+	// LoadStorePricingRules 读取门店服务费、打包费和抹零规则。规则不存在时返回未找到。
+	LoadStorePricingRules(context.Context, string, string) (model.StorePricingRules, error)
 	// GetOrder 查询订单详情。
 	GetOrder(context.Context, string, string, string) (*model.OrderDetail, error)
 	// CreateOrder 以平台目标租户身份按幂等键在指定门店创建订单。
@@ -221,6 +223,26 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 	if err != nil {
 		return model.OrderAddItemsResult{}, err
 	}
+	var added int64
+	for _, item := range priced.Items {
+		var ok bool
+		added, ok = safeAdd(added, item.TotalAmount)
+		if !ok {
+			return model.OrderAddItemsResult{}, amountOverflow()
+		}
+	}
+	subtotal, ok := safeAdd(orderContext.SubtotalAmount, added)
+	if !ok {
+		return model.OrderAddItemsResult{}, amountOverflow()
+	}
+	rules, err := s.repository.LoadStorePricingRules(ctx, actor.TenantID, storeID)
+	if err != nil {
+		return model.OrderAddItemsResult{}, preserveCode(err, "加载门店计价规则")
+	}
+	charges, err := applyStoreCharges(subtotal, orderContext.DiscountAmount, orderContext.TaxAmount, orderContext.FulfillmentType, rules)
+	if err != nil {
+		return model.OrderAddItemsResult{}, err
+	}
 	hashInput := struct {
 		TenantID        string                 `json:"tenantId"`
 		StoreID         string                 `json:"storeId"`
@@ -234,7 +256,13 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 		return model.OrderAddItemsResult{}, gerror.WrapCode(consts.CodeInternal, err, "计算哈希规范化加菜请求")
 	}
 	digest := sha256.Sum256(encoded)
-	result, err := s.repository.AddOrderItems(ctx, model.OrderAddItemsCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), Items: priced.Items})
+	result, err := s.repository.AddOrderItems(ctx, model.OrderAddItemsCommand{
+		TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID,
+		RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), Items: priced.Items,
+		SubtotalAmount: charges.SubtotalAmount, DiscountAmount: charges.DiscountAmount,
+		ServiceChargeAmount: charges.ServiceChargeAmount, PackagingFeeAmount: charges.PackagingFeeAmount,
+		TaxAmount: charges.TaxAmount, RoundingAmount: charges.RoundingAmount, TotalAmount: charges.TotalAmount,
+	})
 	if err != nil {
 		return model.OrderAddItemsResult{}, preserveCode(err, "添加订单项")
 	}
@@ -312,6 +340,15 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 	if err != nil {
 		return model.OrderCreateResult{}, err
 	}
+	rules, err := s.repository.LoadStorePricingRules(ctx, actor.TenantID, storeID)
+	if err != nil {
+		return model.OrderCreateResult{}, preserveCode(err, "加载门店计价规则")
+	}
+	charges, err := applyStoreCharges(order.SubtotalAmount, order.DiscountAmount, order.TaxAmount, order.FulfillmentType, rules)
+	if err != nil {
+		return model.OrderCreateResult{}, err
+	}
+	assignCharges(&order, charges)
 	hash, err := requestHash(actor, storeID, input)
 	if err != nil {
 		return model.OrderCreateResult{}, gerror.WrapCode(consts.CodeInternal, err, "计算哈希规范化订单请求")
@@ -693,6 +730,7 @@ func safeAdd(a, b int64) (int64, bool) {
 	}
 	return a + b, true
 }
+
 // safeMul 安全地将两个整数相乘，溢出时返回失败。
 func safeMul(a, b int64) (int64, bool) {
 	if a == 0 || b == 0 {
@@ -704,10 +742,12 @@ func safeMul(a, b int64) (int64, bool) {
 	v := a * b
 	return v, v/b == a
 }
+
 // amountOverflow 返回金额超出支持范围的业务错误。
 func amountOverflow() error {
 	return fail(consts.CodeInvalidRequest, "金额超出支持范围")
 }
+
 // preserveCode 包装错误时保留已有业务错误码，其余视为内部错误。
 func preserveCode(err error, message string) error {
 	if err == nil {

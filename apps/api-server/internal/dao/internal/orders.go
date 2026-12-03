@@ -35,6 +35,7 @@ type OrdersColumns struct {
 	SubtotalAmount      string //
 	DiscountAmount      string //
 	ServiceChargeAmount string //
+	PackagingFeeAmount  string // 打包费，单位分
 	TaxAmount           string //
 	RoundingAmount      string // minimum currency unit; may be negative
 	TotalAmount         string //
@@ -64,6 +65,7 @@ var ordersColumns = OrdersColumns{
 	SubtotalAmount:      "subtotal_amount",
 	DiscountAmount:      "discount_amount",
 	ServiceChargeAmount: "service_charge_amount",
+	PackagingFeeAmount:  "packaging_fee_amount",
 	TaxAmount:           "tax_amount",
 	RoundingAmount:      "rounding_amount",
 	TotalAmount:         "total_amount",

@@ -24,6 +24,7 @@ type Orders struct {
 	SubtotalAmount      int64       `json:"subtotalAmount"      orm:"subtotal_amount"       ` //
 	DiscountAmount      int64       `json:"discountAmount"      orm:"discount_amount"       ` //
 	ServiceChargeAmount int64       `json:"serviceChargeAmount" orm:"service_charge_amount" ` //
+	PackagingFeeAmount  int64       `json:"packagingFeeAmount"  orm:"packaging_fee_amount"  ` // 打包费，单位分
 	TaxAmount           int64       `json:"taxAmount"           orm:"tax_amount"            ` //
 	RoundingAmount      int64       `json:"roundingAmount"      orm:"rounding_amount"       ` // minimum currency unit; may be negative
 	TotalAmount         int64       `json:"totalAmount"         orm:"total_amount"          ` //

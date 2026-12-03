@@ -26,6 +26,7 @@ type Orders struct {
 	SubtotalAmount      any         //
 	DiscountAmount      any         //
 	ServiceChargeAmount any         //
+	PackagingFeeAmount  any         // 打包费，单位分
 	TaxAmount           any         //
 	RoundingAmount      any         // minimum currency unit; may be negative
 	TotalAmount         any         //

@@ -70,6 +70,7 @@ func (r *fakeRepository) ListShifts(_ context.Context, tenantID, storeID string,
 	}
 	return model.ShiftPage{Items: items, Page: in.Page, PageSize: in.PageSize, Total: len(items)}, nil
 }
+
 // GetShift 测试仓储：按 ID 返回班次详情，优先使用预设详情表。
 func (r *fakeRepository) GetShift(_ context.Context, tenantID, storeID, shiftID string) (*model.ShiftDetail, error) {
 	if r.details != nil {
@@ -88,6 +89,7 @@ func (r *fakeRepository) GetShift(_ context.Context, tenantID, storeID, shiftID 
 	}
 	return nil, nil
 }
+
 // CreateShiftCashMovement 测试仓储：记录操作者并保存现金出入，序号为空时设为 2。
 func (r *fakeRepository) CreateShiftCashMovement(_ context.Context, _, _, actorID, platformActorID string, movement model.CashMovement) (model.CashMovement, error) {
 	r.movementActor, r.movementPlatform, r.movement = actorID, platformActorID, movement
@@ -96,14 +98,17 @@ func (r *fakeRepository) CreateShiftCashMovement(_ context.Context, _, _, actorI
 	}
 	return movement, nil
 }
+
 // ListAuditEvents 测试仓储：返回一条与查询条件对应的审计事件。
 func (*fakeRepository) ListAuditEvents(_ context.Context, tenantID, storeID string, in ListAuditEventsInput) (model.AuditEventPage, error) {
 	return model.AuditEventPage{Items: []model.AuditEvent{{ID: "audit-1", TenantID: tenantID, StoreID: storeID, Action: in.Action}}, Page: in.Page, PageSize: in.PageSize, Total: 1}, nil
 }
+
 // ListDrawers 测试仓储：返回空的钱箱列表。
 func (*fakeRepository) ListDrawers(context.Context, string, string) ([]model.CashDrawer, error) {
 	return nil, nil
 }
+
 // CreateDrawer 测试仓储：记录操作者；编码为空时自动设为 D01。
 func (r *fakeRepository) CreateDrawer(_ context.Context, value *model.CashDrawer, actorID, platformActorID, _ string) error {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
@@ -112,21 +117,25 @@ func (r *fakeRepository) CreateDrawer(_ context.Context, value *model.CashDrawer
 	}
 	return nil
 }
+
 // UpdateDrawer 测试仓储：记录操作者并返回更新后的钱箱。
 func (r *fakeRepository) UpdateDrawer(_ context.Context, _, _, drawerID, name, deviceID, actorID, platformActorID, _ string) (*model.CashDrawer, error) {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	return &model.CashDrawer{ID: drawerID, Name: name, DeviceID: deviceID, Status: model.CashDrawerActive}, nil
 }
+
 // SetDrawerStatus 测试仓储：记录操作者并返回更新状态后的钱箱。
 func (r *fakeRepository) SetDrawerStatus(_ context.Context, _, _, drawerID, actorID, platformActorID string, status uint, _ string) (*model.CashDrawer, error) {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	return &model.CashDrawer{ID: drawerID, Status: status}, nil
 }
+
 // SetDefaultDrawer 测试仓储：记录操作者并把指定钱箱标为默认。
 func (r *fakeRepository) SetDefaultDrawer(_ context.Context, _, _, drawerID, actorID, platformActorID, _ string) (*model.CashDrawer, error) {
 	r.drawerActor, r.drawerPlatformActor = actorID, platformActorID
 	return &model.CashDrawer{ID: drawerID, IsDefault: true, Status: model.CashDrawerActive}, nil
 }
+
 // GetCurrentOpenShift 测试仓储：返回指定用户在该门店的开放班次。
 func (r *fakeRepository) GetCurrentOpenShift(_ context.Context, tenantID, storeID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
@@ -144,6 +153,7 @@ func (r *fakeRepository) GetCurrentOpenShift(_ context.Context, tenantID, storeI
 	}
 	return current, nil
 }
+
 // GetCurrentOpenShiftForUser 测试仓储：返回指定用户最新的开放班次，不限定门店。
 func (r *fakeRepository) GetCurrentOpenShiftForUser(_ context.Context, tenantID, openedBy string) (*model.Shift, error) {
 	var current *model.Shift
@@ -161,16 +171,19 @@ func (r *fakeRepository) GetCurrentOpenShiftForUser(_ context.Context, tenantID,
 	}
 	return current, nil
 }
+
 // OpenShift 测试仓储：保存新开启的班次。
 func (r *fakeRepository) OpenShift(_ context.Context, value model.Shift, _ string) error {
 	r.opened = value
 	return nil
 }
+
 // CloseShift 测试仓储：记录关班操作者并返回已关闭班次。
 func (r *fakeRepository) CloseShift(_ context.Context, tenantID, storeID, shiftID, actorID, platformActorID string, actual int64, note, requestID string, _ time.Time) (*model.Shift, error) {
 	r.closedActor, r.closedPlatformActor = actorID, platformActorID
 	return &model.Shift{ID: shiftID, TenantID: tenantID, StoreID: storeID, Status: model.ShiftStatusClosed, ClosedBy: actorID, PlatformClosedBy: platformActorID}, nil
 }
+
 // HandoverShift 测试仓储：关闭当前班次并为继任者开启新班次；平台写入会被拒绝。
 func (r *fakeRepository) HandoverShift(_ context.Context, command HandoverShiftCommand) (*model.HandoverShiftResult, error) {
 	if command.PlatformActorID != "" {
@@ -225,16 +238,19 @@ func (r *fakeRepository) HandoverShift(_ context.Context, command HandoverShiftC
 	r.shifts = append(r.shifts, closed, opened)
 	return &model.HandoverShiftResult{ClosedShift: closed, OpenedShift: opened}, nil
 }
+
 // CreateCashPayment 测试仓储：记录收款命令并返回对应支付结果。
 func (r *fakeRepository) CreateCashPayment(_ context.Context, command model.CashPaymentCommand) (model.CashPaymentResult, error) {
 	r.payment = command
 	return model.CashPaymentResult{Payment: model.CashPaymentTransaction{ID: command.TransactionID, Amount: command.Amount, ReceivedAmount: command.ReceivedAmount, ChangeAmount: command.ReceivedAmount - command.Amount}}, nil
 }
+
 // RequestCashRefund 测试仓储：记录退款申请命令并返回待审批结果。
 func (r *fakeRepository) RequestCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundResult, error) {
 	r.refund = command
 	return model.CashRefundResult{Refund: model.CashRefund{ID: command.RefundID, Status: model.RefundStatusPending, RequestedAmount: command.Amount}}, nil
 }
+
 // DecideCashRefund 测试仓储：记录审批命令并返回批准或驳回后的退款。
 func (r *fakeRepository) DecideCashRefund(_ context.Context, command model.CashRefundDecisionCommand) (model.CashRefundResult, error) {
 	r.decision = command
@@ -244,6 +260,7 @@ func (r *fakeRepository) DecideCashRefund(_ context.Context, command model.CashR
 	}
 	return model.CashRefundResult{Refund: model.CashRefund{ID: command.RefundID, Status: status}}, nil
 }
+
 // CompleteCashRefund 测试仓储：记录完成退款命令并返回已完成结果。
 func (r *fakeRepository) CompleteCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundCompletionResult, error) {
 	r.completion = command
@@ -658,5 +675,18 @@ func TestHandoverCandidatesAndShift(t *testing.T) {
 	}
 	if _, err = service.HandoverShift(context.Background(), Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-2"}, "store-1", "shift-1", HandoverShiftInput{SuccessorUserID: "user-2", ActualCashAmount: 950, RequestID: "store"}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
 		t.Fatalf("未选择对应门店应拒绝：%v", err)
+	}
+}
+
+// TestInitialRefundStatusFollowsStoreSetting 验证退款起始状态由门店是否要求审批决定。
+func TestInitialRefundStatusFollowsStoreSetting(t *testing.T) {
+	if initialRefundStatus(true, "user-1") != model.RefundStatusPending {
+		t.Fatal("需要审批时应保持待审批")
+	}
+	if initialRefundStatus(false, "user-1") != model.RefundStatusApproved {
+		t.Fatal("不需要审批时应直接批准")
+	}
+	if initialRefundStatus(false, "") != model.RefundStatusPending {
+		t.Fatal("没有租户操作人时不能自动批准")
 	}
 }

@@ -31,6 +31,7 @@ type Order struct {
 	SubtotalAmount      int64       `json:"subtotalAmount"`
 	DiscountAmount      int64       `json:"discountAmount"`
 	ServiceChargeAmount int64       `json:"serviceChargeAmount"`
+	PackagingFeeAmount  int64       `json:"packagingFeeAmount"`
 	TaxAmount           int64       `json:"taxAmount"`
 	RoundingAmount      int64       `json:"roundingAmount"`
 	TotalAmount         int64       `json:"totalAmount"`
@@ -156,26 +157,42 @@ type OrderModificationContext struct {
 	MenuPublicationID string
 	Status            string
 	Held              bool
+	FulfillmentType   string
+	SubtotalAmount    int64
+	DiscountAmount    int64
+	TaxAmount         int64
 }
 
 type OrderAddItemsCommand struct {
-	TenantID        string
-	StoreID         string
-	OrderID         string
-	ActorID         string
-	PlatformActorID string
-	RequestID       string
-	RequestSHA256   string
-	Items           []OrderItem
+	TenantID            string
+	StoreID             string
+	OrderID             string
+	ActorID             string
+	PlatformActorID     string
+	RequestID           string
+	RequestSHA256       string
+	Items               []OrderItem
+	SubtotalAmount      int64
+	DiscountAmount      int64
+	ServiceChargeAmount int64
+	PackagingFeeAmount  int64
+	TaxAmount           int64
+	RoundingAmount      int64
+	TotalAmount         int64
 }
 
 type OrderAddItemsResult struct {
-	OrderID        string      `json:"orderId"`
-	BatchNo        uint        `json:"batchNo"`
-	AddedItems     []OrderItem `json:"addedItems"`
-	SubtotalAmount int64       `json:"subtotalAmount"`
-	TotalAmount    int64       `json:"totalAmount"`
-	Idempotent     bool        `json:"idempotent"`
+	OrderID             string      `json:"orderId"`
+	BatchNo             uint        `json:"batchNo"`
+	AddedItems          []OrderItem `json:"addedItems"`
+	SubtotalAmount      int64       `json:"subtotalAmount"`
+	DiscountAmount      int64       `json:"discountAmount"`
+	ServiceChargeAmount int64       `json:"serviceChargeAmount"`
+	PackagingFeeAmount  int64       `json:"packagingFeeAmount"`
+	TaxAmount           int64       `json:"taxAmount"`
+	RoundingAmount      int64       `json:"roundingAmount"`
+	TotalAmount         int64       `json:"totalAmount"`
+	Idempotent          bool        `json:"idempotent"`
 }
 
 type OrderReturnItemCommand struct {

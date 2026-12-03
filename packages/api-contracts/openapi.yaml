@@ -3059,13 +3059,18 @@ components:
           items: { $ref: '#/components/schemas/CreateOrderItemRequest' }
     OrderAddItemsResult:
       type: object
-      required: [orderId, batchNo, addedItems, subtotalAmount, totalAmount, idempotent]
+      required: [orderId, batchNo, addedItems, subtotalAmount, discountAmount, serviceChargeAmount, packagingFeeAmount, taxAmount, roundingAmount, totalAmount, idempotent]
       properties:
         orderId: { type: string }
         batchNo: { type: integer, format: int64, minimum: 2 }
         addedItems: { type: array, minItems: 1, items: { $ref: '#/components/schemas/OrderItem' } }
-        subtotalAmount: { type: integer, format: int64, minimum: 0 }
-        totalAmount: { type: integer, format: int64, minimum: 0 }
+        subtotalAmount: { type: integer, format: int64, minimum: 0, description: Recalculated merchandise subtotal in fen }
+        discountAmount: { type: integer, format: int64, minimum: 0 }
+        serviceChargeAmount: { type: integer, format: int64, minimum: 0, description: Dine-in service charge in fen, from the store rate }
+        packagingFeeAmount: { type: integer, format: int64, minimum: 0, description: Takeaway packaging fee in fen, from the store rule }
+        taxAmount: { type: integer, format: int64, minimum: 0 }
+        roundingAmount: { type: integer, format: int64, description: Store rounding adjustment in fen; may be negative }
+        totalAmount: { type: integer, format: int64, minimum: 0, description: subtotal - discount + service charge + packaging fee + tax + rounding }
         idempotent: { type: boolean }
     OrderAddItemsEnvelope:
       allOf:
@@ -3257,7 +3262,7 @@ components:
         createdBy: { type: string }
     Order:
       type: object
-      required: [id, storeId, orderNo, orderType, fulfillmentType, menuPublicationId, status, held, guestCount, subtotalAmount, discountAmount, serviceChargeAmount, taxAmount, roundingAmount, totalAmount, note, createdBy, createdAt, items]
+      required: [id, storeId, orderNo, orderType, fulfillmentType, menuPublicationId, status, held, guestCount, subtotalAmount, discountAmount, serviceChargeAmount, packagingFeeAmount, taxAmount, roundingAmount, totalAmount, note, createdBy, createdAt, items]
       properties:
         id: { type: string }
         storeId: { type: string }
@@ -3271,10 +3276,11 @@ components:
         guestCount: { type: integer, minimum: 1, maximum: 65535 }
         subtotalAmount: { type: integer, format: int64, minimum: 0 }
         discountAmount: { type: integer, format: int64, minimum: 0 }
-        serviceChargeAmount: { type: integer, format: int64, minimum: 0 }
+        serviceChargeAmount: { type: integer, format: int64, minimum: 0, description: Dine-in service charge in fen. Rate is store basis points of (subtotal - discount), truncated. }
+        packagingFeeAmount: { type: integer, format: int64, minimum: 0, description: Fixed takeaway packaging fee in fen, copied from the store rule at pricing time. }
         taxAmount: { type: integer, format: int64, minimum: 0 }
-        roundingAmount: { type: integer, format: int64, description: Minimum currency unit; may be negative }
-        totalAmount: { type: integer, format: int64, minimum: 0 }
+        roundingAmount: { type: integer, format: int64, description: Store rounding adjustment in fen; round_down_to_yuan is zero or negative. }
+        totalAmount: { type: integer, format: int64, minimum: 0, description: subtotal - discount + serviceCharge + packagingFee + tax + rounding. Completed orders keep this snapshot. }
         note: { type: string }
         createdBy: { type: string }
         createdAt: { type: string, format: date-time }

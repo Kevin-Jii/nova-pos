@@ -587,23 +587,31 @@ type CashDrawerDTO struct {
 	Status    uint   `json:"status"`
 }
 type StoreSettingsDTO struct {
-	ID                 string    `json:"id"`
-	TenantID           string    `json:"tenantId"`
-	Code               string    `json:"code"`
-	Name               string    `json:"name"`
-	Timezone           string    `json:"timezone"`
-	BusinessDayCutoff  string    `json:"businessDayCutoff"`
-	BusinessHoursStart string    `json:"businessHoursStart"`
-	BusinessHoursEnd   string    `json:"businessHoursEnd"`
-	Status             uint      `json:"status"`
-	UpdatedAt          time.Time `json:"updatedAt"`
+	ID                           string    `json:"id"`
+	TenantID                     string    `json:"tenantId"`
+	Code                         string    `json:"code"`
+	Name                         string    `json:"name"`
+	Timezone                     string    `json:"timezone"`
+	BusinessDayCutoff            string    `json:"businessDayCutoff"`
+	BusinessHoursStart           string    `json:"businessHoursStart"`
+	BusinessHoursEnd             string    `json:"businessHoursEnd"`
+	ServiceChargeRateBasisPoints int       `json:"serviceChargeRateBasisPoints"`
+	PackagingFeeAmount           int64     `json:"packagingFeeAmount"`
+	RoundingMode                 string    `json:"roundingMode"`
+	RefundApprovalRequired       bool      `json:"refundApprovalRequired"`
+	Status                       uint      `json:"status"`
+	UpdatedAt                    time.Time `json:"updatedAt"`
 }
 type UpdateStoreSettingsInput struct {
-	Name               string `json:"name"`
-	Timezone           string `json:"timezone"`
-	BusinessDayCutoff  string `json:"businessDayCutoff"`
-	BusinessHoursStart string `json:"businessHoursStart"`
-	BusinessHoursEnd   string `json:"businessHoursEnd"`
+	Name                         string `json:"name"`
+	Timezone                     string `json:"timezone"`
+	BusinessDayCutoff            string `json:"businessDayCutoff"`
+	BusinessHoursStart           string `json:"businessHoursStart"`
+	BusinessHoursEnd             string `json:"businessHoursEnd"`
+	ServiceChargeRateBasisPoints int    `json:"serviceChargeRateBasisPoints"`
+	PackagingFeeAmount           int64  `json:"packagingFeeAmount"`
+	RoundingMode                 string `json:"roundingMode"`
+	RefundApprovalRequired       bool   `json:"refundApprovalRequired"`
 }
 type CreateCashDrawerInput struct {
 	Name     string `json:"name"`

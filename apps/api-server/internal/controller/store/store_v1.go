@@ -33,7 +33,12 @@ func (c *ControllerV1) UpdateStoreSettings(ctx context.Context, req *v1.UpdateSt
 	}
 	value, err := c.service.UpdateStoreSettings(ctx, actor, req.StoreID, storeService.UpdateStoreSettingsInput{
 		Name: req.Name, Timezone: req.Timezone, BusinessDayCutoff: req.BusinessDayCutoff,
-		BusinessHoursStart: req.BusinessHoursStart, BusinessHoursEnd: req.BusinessHoursEnd, RequestID: requestID(ctx),
+		BusinessHoursStart: req.BusinessHoursStart, BusinessHoursEnd: req.BusinessHoursEnd,
+		ServiceChargeRateBasisPoints: req.ServiceChargeRateBasisPoints,
+		PackagingFeeAmount:           req.PackagingFeeAmount,
+		RoundingMode:                 req.RoundingMode,
+		RefundApprovalRequired:       req.RefundApprovalRequired,
+		RequestID:                    requestID(ctx),
 	})
 	if err != nil {
 		return nil, err
