@@ -1,6 +1,11 @@
-import type { DiningTableDTO, MenuSnapshotV2 } from '../types/desktop'
+import type { DiningAreaDTO, DiningTableDTO, MenuSnapshotV2 } from '../types/desktop'
 
 const openedAt = new Date(Date.now() - 8 * 60 * 1000).toISOString()
+const areas: DiningAreaDTO[] = [
+  { id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 },
+  { id: 'a2', code: 'room', name: '包厢', sortOrder: 2, status: 1 },
+  { id: 'a3', code: 'pack', name: '外带', sortOrder: 3, status: 1 },
+]
 const tables: DiningTableDTO[] = [
   { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0 } },
   { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed' } },
@@ -147,7 +152,10 @@ export function installFloorPreview() {
     GetMe: () => ok({ tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' }),
     ListStores: () => ok([{ storeId: 'store-1', code: 'S001', name: '示例门店' }]),
     GetPermissions: () => ok(permissions),
-    GetMyMenus: () => ok([{ id: 'pos', code: 'menu.pos', name: '收银台', route: 'pos', type: 'page', sortOrder: 0, visible: true }]),
+    GetMyMenus: () => ok([
+      { id: 'pos', code: 'menu.pos', name: '收银台', route: 'pos', type: 'page', sortOrder: 0, visible: true },
+      { id: 'tables', code: 'tables', name: '区域与桌台', route: 'tables', type: 'page', sortOrder: 1, visible: true },
+    ]),
     SelectStore: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     LoadCashierData: () => ok({
       me: { tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' },
@@ -158,7 +166,7 @@ export function installFloorPreview() {
     }),
     QuoteOrder: (input: { orderId?: string; orderType?: string; items: PreviewItem[] }) => ok(quotePreview(input)),
     OpenShift: () => ok({ id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 }),
-    ListDiningAreas: () => ok({ items: [{ id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 }, { id: 'a2', code: 'room', name: '包厢', sortOrder: 2, status: 1 }, { id: 'a3', code: 'pack', name: '外带', sortOrder: 3, status: 1 }] }),
+    ListDiningAreas: () => ok({ items: areas.map((area) => ({ ...area })) }),
     ListDiningTables: () => ok({ items: tables.map((table) => ({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })) }),
     OpenDiningSession: (tableID: string, input: { guestCount: number; serviceMode: 'dine_in' | 'takeaway'; note?: string }) => {
       const table = tables.find((item) => item.id === tableID)
@@ -178,11 +186,60 @@ export function installFloorPreview() {
       table.openSession = undefined
       return ok(closed)
     },
-    CreateDiningArea: (input: { code: string; name: string }) => ok({ id: `a-${input.code}`, code: input.code, name: input.name, sortOrder: 9, status: 1 }),
-    CreateDiningTable: (input: { areaId: string; code: string; name: string; capacity: number }) => {
-      const table: DiningTableDTO = { id: `t-${input.code}`, areaId: input.areaId, code: input.code, name: input.name, capacity: input.capacity, sortOrder: 9, status: 1, occupied: false, floorStatus: 'idle' }
+    CreateDiningArea: (input: { code: string; name: string; sortOrder?: number }) => {
+      const area: DiningAreaDTO = { id: `a-${input.code}`, code: input.code, name: input.name, sortOrder: input.sortOrder ?? areas.length + 1, status: 1 }
+      areas.push(area)
+      return ok(area)
+    },
+    UpdateDiningArea: (areaID: string, input: { code: string; name: string; sortOrder: number }) => {
+      const area = areas.find((item) => item.id === areaID)
+      if (!area) return Promise.reject(new Error('未找到就餐区域'))
+      area.code = input.code
+      area.name = input.name
+      area.sortOrder = input.sortOrder
+      return ok({ ...area })
+    },
+    ReorderDiningAreas: (input: { areaIds: string[] }) => {
+      input.areaIds.forEach((id, index) => {
+        const area = areas.find((item) => item.id === id)
+        if (area) area.sortOrder = index + 1
+      })
+      return ok({ items: [...areas].sort((left, right) => left.sortOrder - right.sortOrder) })
+    },
+    SetDiningAreaStatus: (areaID: string, status: number) => {
+      const area = areas.find((item) => item.id === areaID)
+      if (!area) return Promise.reject(new Error('未找到就餐区域'))
+      if (status === 2 && tables.some((table) => table.areaId === areaID && table.occupied)) return Promise.reject(new Error('区域内仍有已开台桌台，不能停用'))
+      area.status = status
+      tables.filter((table) => table.areaId === areaID && table.status === 1).forEach((table) => {
+        table.floorStatus = status === 1 ? (table.occupied ? 'opened' : 'idle') : 'disabled'
+      })
+      return ok({ ...area })
+    },
+    CreateDiningTable: (input: { areaId: string; code: string; name: string; capacity: number; sortOrder?: number }) => {
+      const table: DiningTableDTO = { id: `t-${input.code}`, areaId: input.areaId, code: input.code, name: input.name, capacity: input.capacity, sortOrder: input.sortOrder ?? 9, status: 1, occupied: false, floorStatus: 'idle' }
       tables.push(table)
       return ok(table)
+    },
+    UpdateDiningTable: (tableID: string, input: { areaId: string; code: string; name: string; capacity: number; sortOrder: number }) => {
+      const table = tables.find((item) => item.id === tableID)
+      if (!table) return Promise.reject(new Error('未找到餐桌'))
+      table.areaId = input.areaId
+      table.code = input.code
+      table.name = input.name
+      table.capacity = input.capacity
+      table.sortOrder = input.sortOrder
+      return ok({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })
+    },
+    SetDiningTableStatus: (tableID: string, status: number) => {
+      const table = tables.find((item) => item.id === tableID)
+      if (!table) return Promise.reject(new Error('未找到餐桌'))
+      if (status === 2 && table.occupied) return Promise.reject(new Error('桌台仍在开台，不能停用'))
+      const area = areas.find((item) => item.id === table.areaId)
+      if (status === 1 && area && area.status !== 1) return Promise.reject(new Error('所属区域已停用，不能启用桌台'))
+      table.status = status
+      table.floorStatus = status === 1 ? (table.occupied ? table.floorStatus : 'idle') : 'disabled'
+      return ok({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })
     },
     GetOrder: (orderID: string) => {
       const existing = previewOrders.get(orderID)

@@ -41,6 +41,15 @@ type CreateTableInput struct {
 	Capacity                 uint
 	SortOrder                int
 }
+type UpdateAreaInput struct {
+	Code, Name string
+	SortOrder  int
+}
+type UpdateTableInput struct {
+	AreaID, Code, Name string
+	Capacity           uint
+	SortOrder          int
+}
 type OpenSessionInput struct {
 	GuestCount  uint
 	ServiceMode string
@@ -57,6 +66,16 @@ type Port interface {
 	ListTables(context.Context, Actor, string, string) ([]model.DiningTable, error)
 	// CreateTable 校验管理权限后创建桌台：指定类型时自动编号并生成桌码，否则在指定区域按编码名称创建。
 	CreateTable(context.Context, Actor, string, CreateTableInput) (*model.DiningTable, error)
+	// UpdateArea 校验管理权限后更新区域编码、名称和排序。
+	UpdateArea(context.Context, Actor, string, string, UpdateAreaInput) (*model.DiningArea, error)
+	// ReorderAreas 校验管理权限后按给定顺序重排当前门店的全部区域。
+	ReorderAreas(context.Context, Actor, string, []string) ([]model.DiningArea, error)
+	// SetAreaStatus 校验管理权限后启用或停用区域；区域内仍有开台时拒绝停用。
+	SetAreaStatus(context.Context, Actor, string, string, uint8) (*model.DiningArea, error)
+	// UpdateTable 校验管理权限后更新桌号、名称、容纳人数、所属区域和排序。
+	UpdateTable(context.Context, Actor, string, string, UpdateTableInput) (*model.DiningTable, error)
+	// SetTableStatus 校验管理权限后启用或停用桌台；桌台仍开台或所属区域已停用时拒绝。
+	SetTableStatus(context.Context, Actor, string, string, uint8) (*model.DiningTable, error)
 	// OpenSession 校验开台权限后为桌台开启就餐会话；未传服务方式时默认为堂食。
 	OpenSession(context.Context, Actor, string, string, OpenSessionInput) (*model.DiningSession, error)
 	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
@@ -76,6 +95,16 @@ type Repository interface {
 	ListTables(context.Context, string, string, string) ([]model.DiningTable, error)
 	// CreateTable 校验管理权限后创建桌台：指定类型时自动编号并生成桌码，否则在指定区域按编码名称创建。
 	CreateTable(context.Context, model.DiningTable, string) error
+	// UpdateArea 更新区域编码、名称和排序，区域不存在时返回未找到。
+	UpdateArea(context.Context, model.DiningArea, string) (*model.DiningArea, error)
+	// ReorderAreas 按给定顺序重写当前门店全部区域的排序。
+	ReorderAreas(context.Context, string, string, []string, string) ([]model.DiningArea, error)
+	// SetAreaStatus 启用或停用区域；区域内仍有开台时拒绝停用。
+	SetAreaStatus(context.Context, string, string, string, uint8, time.Time, string) (*model.DiningArea, error)
+	// UpdateTable 更新桌号、名称、容纳人数、所属区域和排序。
+	UpdateTable(context.Context, model.DiningTable, string) (*model.DiningTable, error)
+	// SetTableStatus 启用或停用桌台；桌台仍开台或所属区域已停用时拒绝。
+	SetTableStatus(context.Context, string, string, string, uint8, time.Time, string) (*model.DiningTable, error)
 	// CreateKindTable 在事务中确保类型区域存在，按已占用编号生成下一张该类型桌台并写入。
 	CreateKindTable(context.Context, model.DiningTable, string, string) (model.DiningTable, error)
 	// OpenSession 校验开台权限后为桌台开启就餐会话；未传服务方式时默认为堂食。
@@ -115,6 +144,7 @@ func (s *Service) ListAreas(ctx context.Context, actor Actor, storeID string) ([
 	}
 	return values, nil
 }
+
 // CreateArea 校验管理权限后校验编码和名称并创建就餐区域。
 func (s *Service) CreateArea(ctx context.Context, actor Actor, storeID string, in CreateAreaInput) (*model.DiningArea, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
@@ -131,6 +161,7 @@ func (s *Service) CreateArea(ctx context.Context, actor Actor, storeID string, i
 	}
 	return &v, nil
 }
+
 // ListTables 校验读权限后列出桌台，可按区域过滤，并为每张桌计算楼面状态。
 func (s *Service) ListTables(ctx context.Context, actor Actor, storeID, areaID string) ([]model.DiningTable, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
@@ -151,6 +182,7 @@ func (s *Service) ListTables(ctx context.Context, actor Actor, storeID, areaID s
 	}
 	return values, nil
 }
+
 // CreateTable 校验管理权限后创建桌台：指定类型时自动编号并生成桌码，否则在指定区域按编码名称创建。
 func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, in CreateTableInput) (*model.DiningTable, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
@@ -188,6 +220,118 @@ func (s *Service) CreateTable(ctx context.Context, actor Actor, storeID string, 
 	}
 	return &v, nil
 }
+
+// UpdateArea 校验管理权限后更新区域编码、名称和排序。
+func (s *Service) UpdateArea(ctx context.Context, actor Actor, storeID, areaID string, in UpdateAreaInput) (*model.DiningArea, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
+		return nil, err
+	}
+	areaID = strings.TrimSpace(areaID)
+	in.Code, in.Name = strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
+	if areaID == "" || utf8.RuneCountInString(areaID) > 26 || in.Code == "" || in.Name == "" || utf8.RuneCountInString(in.Code) > 64 || utf8.RuneCountInString(in.Name) > 128 {
+		return nil, fail(consts.CodeInvalidRequest, "区域编码和名称不能为空且不能超过长度限制")
+	}
+	updated, err := s.repository.UpdateArea(ctx, model.DiningArea{ID: areaID, TenantID: actor.TenantID, StoreID: storeID, Code: in.Code, Name: in.Name, SortOrder: in.SortOrder, UpdatedAt: s.now()}, actor.PlatformAdminID)
+	if err != nil {
+		return nil, preserveCode(err, "更新就餐区域")
+	}
+	if updated == nil {
+		return nil, fail(consts.CodeNotFound, "未找到就餐区域")
+	}
+	return updated, nil
+}
+
+// ReorderAreas 校验管理权限后按给定顺序重排当前门店的全部区域。
+func (s *Service) ReorderAreas(ctx context.Context, actor Actor, storeID string, areaIDs []string) ([]model.DiningArea, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
+		return nil, err
+	}
+	if len(areaIDs) == 0 {
+		return nil, fail(consts.CodeInvalidRequest, "请按当前区域完整排序")
+	}
+	cleaned := make([]string, 0, len(areaIDs))
+	seen := make(map[string]struct{}, len(areaIDs))
+	for _, id := range areaIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || utf8.RuneCountInString(id) > 26 {
+			return nil, fail(consts.CodeInvalidRequest, "区域编号无效")
+		}
+		if _, ok := seen[id]; ok {
+			return nil, fail(consts.CodeInvalidRequest, "区域顺序不能重复")
+		}
+		seen[id] = struct{}{}
+		cleaned = append(cleaned, id)
+	}
+	values, err := s.repository.ReorderAreas(ctx, actor.TenantID, storeID, cleaned, actor.PlatformAdminID)
+	if err != nil {
+		return nil, preserveCode(err, "调整就餐区域排序")
+	}
+	if values == nil {
+		values = make([]model.DiningArea, 0)
+	}
+	return values, nil
+}
+
+// SetAreaStatus 校验管理权限后启用或停用区域；区域内仍有开台时拒绝停用。
+func (s *Service) SetAreaStatus(ctx context.Context, actor Actor, storeID, areaID string, status uint8) (*model.DiningArea, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
+		return nil, err
+	}
+	areaID = strings.TrimSpace(areaID)
+	if areaID == "" || utf8.RuneCountInString(areaID) > 26 || !validDiningStatus(status) {
+		return nil, fail(consts.CodeInvalidRequest, "必须提供有效的区域和状态")
+	}
+	updated, err := s.repository.SetAreaStatus(ctx, actor.TenantID, storeID, areaID, status, s.now(), actor.PlatformAdminID)
+	if err != nil {
+		return nil, preserveCode(err, "更新就餐区域状态")
+	}
+	if updated == nil {
+		return nil, fail(consts.CodeNotFound, "未找到就餐区域")
+	}
+	return updated, nil
+}
+
+// UpdateTable 校验管理权限后更新桌号、名称、容纳人数、所属区域和排序。
+func (s *Service) UpdateTable(ctx context.Context, actor Actor, storeID, tableID string, in UpdateTableInput) (*model.DiningTable, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
+		return nil, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	in.AreaID, in.Code, in.Name = strings.TrimSpace(in.AreaID), strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
+	if tableID == "" || utf8.RuneCountInString(tableID) > 26 || in.AreaID == "" || utf8.RuneCountInString(in.AreaID) > 26 || in.Code == "" || utf8.RuneCountInString(in.Code) > 64 || in.Name == "" || utf8.RuneCountInString(in.Name) > 128 || in.Capacity == 0 || in.Capacity > 65535 {
+		return nil, fail(consts.CodeInvalidRequest, "桌号、名称、所属区域和正数容纳人数必须符合长度限制")
+	}
+	updated, err := s.repository.UpdateTable(ctx, model.DiningTable{ID: tableID, TenantID: actor.TenantID, StoreID: storeID, AreaID: in.AreaID, Code: in.Code, Name: in.Name, Capacity: in.Capacity, SortOrder: in.SortOrder, UpdatedAt: s.now()}, actor.PlatformAdminID)
+	if err != nil {
+		return nil, preserveCode(err, "更新餐桌")
+	}
+	if updated == nil {
+		return nil, fail(consts.CodeNotFound, "未找到餐桌")
+	}
+	updated.FloorStatus = deriveFloorStatus(*updated)
+	return updated, nil
+}
+
+// SetTableStatus 校验管理权限后启用或停用桌台；桌台仍开台或所属区域已停用时拒绝。
+func (s *Service) SetTableStatus(ctx context.Context, actor Actor, storeID, tableID string, status uint8) (*model.DiningTable, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionManage); err != nil {
+		return nil, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	if tableID == "" || utf8.RuneCountInString(tableID) > 26 || !validDiningStatus(status) {
+		return nil, fail(consts.CodeInvalidRequest, "必须提供有效的桌台和状态")
+	}
+	updated, err := s.repository.SetTableStatus(ctx, actor.TenantID, storeID, tableID, status, s.now(), actor.PlatformAdminID)
+	if err != nil {
+		return nil, preserveCode(err, "更新餐桌状态")
+	}
+	if updated == nil {
+		return nil, fail(consts.CodeNotFound, "未找到餐桌")
+	}
+	updated.FloorStatus = deriveFloorStatus(*updated)
+	return updated, nil
+}
+
 // OpenSession 校验开台权限后为桌台开启就餐会话；未传服务方式时默认为堂食。
 func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID string, in OpenSessionInput) (*model.DiningSession, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionSessionOpen); err != nil {
@@ -206,6 +350,7 @@ func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID
 	}
 	return &v, nil
 }
+
 // CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessionID string) (*model.DiningSession, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionSessionClose); err != nil {
@@ -223,6 +368,7 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 	}
 	return v, nil
 }
+
 // authorize 校验请求门店与当前选择一致；平台管理员直接通过，租户用户必须具备对应权限。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
 	if actor.TenantID == "" || actor.StoreID == "" || storeID == "" || actor.StoreID != storeID {
@@ -307,9 +453,15 @@ func newTableQRToken() (string, error) {
 	}
 	return hex.EncodeToString(buf), nil
 }
-// deriveFloorStatus 根据桌台启用状态和未完成订单情况推导楼面状态：空闲、已开台、就餐中、待结账或停用。
+
+// validDiningStatus 判断状态是否为启用或停用。
+func validDiningStatus(status uint8) bool {
+	return status == model.DiningStatusActive || status == model.DiningStatusDisabled
+}
+
+// deriveFloorStatus 根据桌台和区域启用状态，以及未完成订单，推导楼面状态：空闲、已开台、用餐中、待结账或停用。
 func deriveFloorStatus(table model.DiningTable) string {
-	if table.Status != model.DiningStatusActive {
+	if table.Status != model.DiningStatusActive || table.AreaStatus == model.DiningStatusDisabled {
 		return model.DiningFloorDisabled
 	}
 	if !table.Occupied || table.OpenSession == nil {

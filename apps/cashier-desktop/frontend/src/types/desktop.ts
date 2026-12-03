@@ -639,6 +639,21 @@ export interface CreateDiningTableInput {
   capacity: number
   sortOrder?: number
 }
+export interface UpdateDiningAreaInput {
+  code: string
+  name: string
+  sortOrder: number
+}
+export interface ReorderDiningAreasInput {
+  areaIds: string[]
+}
+export interface UpdateDiningTableInput {
+  areaId: string
+  code: string
+  name: string
+  capacity: number
+  sortOrder: number
+}
 export interface OrderLineDTO {
   id: string
   productName: string

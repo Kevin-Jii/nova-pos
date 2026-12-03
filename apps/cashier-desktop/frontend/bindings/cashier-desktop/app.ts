@@ -757,6 +757,13 @@ export function ReplaceAdminUserStores(userID: string, storeIDs: string[] | null
 }
 
 /**
+ * ReorderDiningAreas 通过云端客户端调整就餐区域顺序。
+ */
+export function ReorderDiningAreas($in: $models.ReorderDiningAreasInput): $CancellablePromise<$models.DiningAreaListDTO> {
+    return $Call.ByID(3428868720, $in);
+}
+
+/**
  * ResetAdminUserPassword 通过云端客户端重置用户密码。
  */
 /**
@@ -925,6 +932,20 @@ export function SetDefaultCashDrawer(drawerID: string): $CancellablePromise<$mod
 }
 
 /**
+ * SetDiningAreaStatus 通过云端客户端启用或停用就餐区域。
+ */
+export function SetDiningAreaStatus(areaID: string, status: number): $CancellablePromise<$models.DiningAreaDTO> {
+    return $Call.ByID(1241455754, areaID, status);
+}
+
+/**
+ * SetDiningTableStatus 通过云端客户端启用或停用桌台。
+ */
+export function SetDiningTableStatus(tableID: string, status: number): $CancellablePromise<$models.DiningTableDTO> {
+    return $Call.ByID(1953017245, tableID, status);
+}
+
+/**
  * SetOrderHeld 挂起或恢复一张草稿订单。
  */
 export function SetOrderHeld(orderID: string, held: boolean): $CancellablePromise<$models.OrderHeldDTO> {
@@ -1076,6 +1097,20 @@ export function UpdateCatalogSpecGroup(groupID: string, $in: $models.CatalogSpec
  */
 export function UpdateCatalogSpecValue(valueID: string, $in: $models.CatalogSpecValueInput): $CancellablePromise<$models.CatalogSpecValueDTO> {
     return $Call.ByID(2153725325, valueID, $in);
+}
+
+/**
+ * UpdateDiningArea 通过云端客户端更新就餐区域。
+ */
+export function UpdateDiningArea(areaID: string, $in: $models.UpdateDiningAreaInput): $CancellablePromise<$models.DiningAreaDTO> {
+    return $Call.ByID(3563703377, areaID, $in);
+}
+
+/**
+ * UpdateDiningTable 通过云端客户端更新桌台。
+ */
+export function UpdateDiningTable(tableID: string, $in: $models.UpdateDiningTableInput): $CancellablePromise<$models.DiningTableDTO> {
+    return $Call.ByID(1405439548, tableID, $in);
 }
 
 /**

@@ -35,22 +35,181 @@ type fakeRepo struct {
 func (f *fakeRepo) ListAreas(context.Context, string, string) ([]model.DiningArea, error) {
 	return f.areas, nil
 }
+
 // CreateArea 测试仓储：记录平台操作者并把新区域追加到内存。
 func (f *fakeRepo) CreateArea(_ context.Context, v model.DiningArea, platformActor string) error {
 	f.areaPlatformActor = platformActor
 	f.areas = append(f.areas, v)
 	return nil
 }
+
 // ListTables 测试仓储：返回内存中的桌台列表。
 func (f *fakeRepo) ListTables(context.Context, string, string, string) ([]model.DiningTable, error) {
 	return f.tables, nil
 }
+
 // CreateTable 测试仓储：记录平台操作者并把新桌台追加到内存。
 func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable, platformActor string) error {
 	f.tablePlatformActor = platformActor
 	f.tables = append(f.tables, v)
 	return nil
 }
+
+// UpdateArea 测试仓储：按编号更新区域，编码重复时返回冲突。
+func (f *fakeRepo) UpdateArea(_ context.Context, v model.DiningArea, platformActor string) (*model.DiningArea, error) {
+	f.areaPlatformActor = platformActor
+	for i := range f.areas {
+		if f.areas[i].ID != v.ID || f.areas[i].TenantID != v.TenantID || f.areas[i].StoreID != v.StoreID {
+			continue
+		}
+		for _, other := range f.areas {
+			if other.ID != v.ID && other.TenantID == v.TenantID && other.StoreID == v.StoreID && other.Code == v.Code {
+				return nil, gerror.NewCode(consts.CodeConflict, "区域编码已存在")
+			}
+		}
+		v.Status = f.areas[i].Status
+		v.CreatedAt = f.areas[i].CreatedAt
+		f.areas[i] = v
+		updated := v
+		return &updated, nil
+	}
+	return nil, gerror.NewCode(consts.CodeNotFound, "未找到就餐区域")
+}
+
+// ReorderAreas 测试仓储：要求编号覆盖当前门店全部区域，并按新顺序写回排序。
+func (f *fakeRepo) ReorderAreas(_ context.Context, tenant, store string, areaIDs []string, platformActor string) ([]model.DiningArea, error) {
+	f.areaPlatformActor = platformActor
+	indexes := map[string]int{}
+	for i := range f.areas {
+		if f.areas[i].TenantID == tenant && f.areas[i].StoreID == store {
+			indexes[f.areas[i].ID] = i
+		}
+	}
+	if len(indexes) != len(areaIDs) {
+		return nil, gerror.NewCode(consts.CodeInvalidRequest, "请按当前区域完整排序")
+	}
+	for order, id := range areaIDs {
+		index, ok := indexes[id]
+		if !ok {
+			return nil, gerror.NewCode(consts.CodeNotFound, "未找到就餐区域")
+		}
+		f.areas[index].SortOrder = order + 1
+	}
+	out := make([]model.DiningArea, 0, len(areaIDs))
+	for _, id := range areaIDs {
+		out = append(out, f.areas[indexes[id]])
+	}
+	return out, nil
+}
+
+// SetAreaStatus 测试仓储：区域内仍有开台时拒绝停用。
+func (f *fakeRepo) SetAreaStatus(_ context.Context, tenant, store, areaID string, status uint8, at time.Time, platformActor string) (*model.DiningArea, error) {
+	f.areaPlatformActor = platformActor
+	for i := range f.areas {
+		area := &f.areas[i]
+		if area.ID != areaID || area.TenantID != tenant || area.StoreID != store {
+			continue
+		}
+		if status == model.DiningStatusDisabled && f.areaHasOpenSession(tenant, store, areaID) {
+			return nil, gerror.NewCode(consts.CodeConflict, "区域内仍有已开台桌台，不能停用")
+		}
+		area.Status = status
+		area.UpdatedAt = at
+		updated := *area
+		return &updated, nil
+	}
+	return nil, gerror.NewCode(consts.CodeNotFound, "未找到就餐区域")
+}
+
+// UpdateTable 测试仓储：更新桌号、名称、容量和区域，目标区域停用时拒绝迁移。
+func (f *fakeRepo) UpdateTable(_ context.Context, v model.DiningTable, platformActor string) (*model.DiningTable, error) {
+	f.tablePlatformActor = platformActor
+	for i := range f.tables {
+		current := &f.tables[i]
+		if current.ID != v.ID || current.TenantID != v.TenantID || current.StoreID != v.StoreID {
+			continue
+		}
+		var target *model.DiningArea
+		for index := range f.areas {
+			if f.areas[index].ID == v.AreaID && f.areas[index].TenantID == v.TenantID && f.areas[index].StoreID == v.StoreID {
+				target = &f.areas[index]
+				break
+			}
+		}
+		if target == nil {
+			return nil, gerror.NewCode(consts.CodeNotFound, "未找到就餐区域")
+		}
+		if target.ID != current.AreaID && target.Status != model.DiningStatusActive {
+			return nil, gerror.NewCode(consts.CodeConflict, "不能把桌台移到已停用区域")
+		}
+		for _, other := range f.tables {
+			if other.ID != v.ID && other.TenantID == v.TenantID && other.StoreID == v.StoreID && other.Code == v.Code {
+				return nil, gerror.NewCode(consts.CodeConflict, "桌号已存在")
+			}
+		}
+		v.Status = current.Status
+		v.QrToken = current.QrToken
+		v.CreatedAt = current.CreatedAt
+		v.AreaStatus = target.Status
+		v.Occupied = f.tableOpen(v.ID)
+		*current = v
+		updated := v
+		return &updated, nil
+	}
+	return nil, gerror.NewCode(consts.CodeNotFound, "未找到餐桌")
+}
+
+// SetTableStatus 测试仓储：开台中不能停用，所属区域停用时不能启用。
+func (f *fakeRepo) SetTableStatus(_ context.Context, tenant, store, tableID string, status uint8, at time.Time, platformActor string) (*model.DiningTable, error) {
+	f.tablePlatformActor = platformActor
+	for i := range f.tables {
+		table := &f.tables[i]
+		if table.ID != tableID || table.TenantID != tenant || table.StoreID != store {
+			continue
+		}
+		var areaStatus uint8
+		for _, area := range f.areas {
+			if area.ID == table.AreaID && area.TenantID == tenant && area.StoreID == store {
+				areaStatus = area.Status
+				break
+			}
+		}
+		if status == model.DiningStatusActive && areaStatus != model.DiningStatusActive {
+			return nil, gerror.NewCode(consts.CodeConflict, "所属区域已停用，不能启用桌台")
+		}
+		if status == model.DiningStatusDisabled && f.tableOpen(table.ID) {
+			return nil, gerror.NewCode(consts.CodeConflict, "桌台仍在开台，不能停用")
+		}
+		table.Status = status
+		table.UpdatedAt = at
+		table.AreaStatus = areaStatus
+		table.Occupied = f.tableOpen(table.ID)
+		updated := *table
+		return &updated, nil
+	}
+	return nil, gerror.NewCode(consts.CodeNotFound, "未找到餐桌")
+}
+
+// areaHasOpenSession 判断区域内是否还有未关闭的就餐会话。
+func (f *fakeRepo) areaHasOpenSession(tenant, store, areaID string) bool {
+	for _, table := range f.tables {
+		if table.TenantID == tenant && table.StoreID == store && table.AreaID == areaID && f.tableOpen(table.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+// tableOpen 判断桌台是否存在未关闭的就餐会话。
+func (f *fakeRepo) tableOpen(tableID string) bool {
+	for _, session := range f.sessions {
+		if session.TableID == tableID && session.Status == model.DiningSessionOpen {
+			return true
+		}
+	}
+	return false
+}
+
 // CreateKindTable 测试仓储：按已占用编号生成该类型下一张桌台并保存。
 func (f *fakeRepo) CreateKindTable(_ context.Context, v model.DiningTable, kind, platformActor string) (model.DiningTable, error) {
 	taken := make([]string, 0, len(f.tables)*2)
@@ -68,6 +227,7 @@ func (f *fakeRepo) CreateKindTable(_ context.Context, v model.DiningTable, kind,
 	f.tables = append(f.tables, v)
 	return v, nil
 }
+
 // OpenSession 测试仓储：同一桌已有开放会话时返回冲突，否则保存新会话。
 func (f *fakeRepo) OpenSession(_ context.Context, v model.DiningSession) error {
 	for _, s := range f.sessions {
@@ -78,6 +238,7 @@ func (f *fakeRepo) OpenSession(_ context.Context, v model.DiningSession) error {
 	f.sessions[v.ID] = v
 	return nil
 }
+
 // CloseSession 测试仓储：关闭匹配的开放会话并记录关台人与时间。
 func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user, platformUser string, at time.Time) (*model.DiningSession, error) {
 	s, ok := f.sessions[id]
@@ -94,6 +255,7 @@ func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user, plat
 	f.sessions[id] = s
 	return &s, nil
 }
+
 // newTestService 测试辅助：构造带固定 ID 和时间的堂食服务及内存仓储。
 func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	t.Helper()
@@ -108,6 +270,7 @@ func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	s.now = func() time.Time { return time.Unix(123, 0) }
 	return s, a, r
 }
+
 // TestCreateKindTableNumbersHallRoomAndPackSeparately 验证大厅、包厢和打包桌按类型分别编号，并拒绝未知类型。
 func TestCreateKindTableNumbersHallRoomAndPackSeparately(t *testing.T) {
 	s, _, _ := newTestService(t)
@@ -135,8 +298,10 @@ func TestCreateKindTableNumbersHallRoomAndPackSeparately(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%s，参数2=%v", label, err)
 	}
 }
+
 // actor 返回测试用的租户门店操作者。
 func actor() Actor { return Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"} }
+
 // TestDiningInputFreshAuthorizationAndLifecycle 验证区域、桌台、开台和关台的生命周期，以及每次操作都会刷新授权。
 func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 	s, a, _ := newTestService(t)
@@ -169,6 +334,7 @@ func TestDiningInputFreshAuthorizationAndLifecycle(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d", a.calls)
 	}
 }
+
 // TestPlatformDiningActorBypassesTenantAuthorizationAndPreservesIdentity 验证平台管理员不走租户授权，且开关台只记录平台操作者身份。
 func TestPlatformDiningActorBypassesTenantAuthorizationAndPreservesIdentity(t *testing.T) {
 	s, authorization, repository := newTestService(t)
@@ -279,6 +445,77 @@ func TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders(t *testing.T) 
 		if got[id] != status {
 			t.Fatalf("桌台 %s 状态=%s，期望 %s", id, got[id], status)
 		}
+	}
+}
+
+// TestAreaAndTableMaintenanceCoversEditSortDisableAndOpenTableGuard 验证区域和桌台的编辑、排序、停用，以及开台时不能停用。
+func TestAreaAndTableMaintenanceCoversEditSortDisableAndOpenTableGuard(t *testing.T) {
+	s, authorization, repo := newTestService(t)
+	first, err := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "hall", Name: "大厅", SortOrder: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "room", Name: "包厢", SortOrder: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := s.UpdateArea(context.Background(), actor(), "store-1", first.ID, UpdateAreaInput{Code: "hall", Name: "大厅 A", SortOrder: 3})
+	if err != nil || renamed.Name != "大厅 A" || renamed.Status != model.DiningStatusActive {
+		t.Fatalf("更新区域错误：%+v %v", renamed, err)
+	}
+	if _, err = s.UpdateArea(context.Background(), actor(), "store-1", first.ID, UpdateAreaInput{Code: "", Name: "大厅"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("空编码应被拒绝：%v", err)
+	}
+	ordered, err := s.ReorderAreas(context.Background(), actor(), "store-1", []string{second.ID, first.ID})
+	if err != nil || len(ordered) != 2 || ordered[0].ID != second.ID || ordered[0].SortOrder != 1 || ordered[1].SortOrder != 2 {
+		t.Fatalf("排序错误：%+v %v", ordered, err)
+	}
+	if _, err = s.ReorderAreas(context.Background(), actor(), "store-1", []string{first.ID, first.ID}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("重复排序应被拒绝：%v", err)
+	}
+	if _, err = s.ReorderAreas(context.Background(), actor(), "store-1", []string{first.ID}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("不完整排序应被拒绝：%v", err)
+	}
+	table, err := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: first.ID, Code: "A01", Name: "靠窗", Capacity: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := s.UpdateTable(context.Background(), actor(), "store-1", table.ID, UpdateTableInput{AreaID: second.ID, Code: "B01", Name: "包厢一", Capacity: 8, SortOrder: 1})
+	if err != nil || edited.Code != "B01" || edited.Name != "包厢一" || edited.Capacity != 8 || edited.AreaID != second.ID {
+		t.Fatalf("更新桌台错误：%+v %v", edited, err)
+	}
+	session, err := s.OpenSession(context.Background(), actor(), "store-1", table.ID, OpenSessionInput{GuestCount: 6})
+	if err != nil || session.GuestCount != 6 {
+		t.Fatalf("开台未记录就餐人数：%+v %v", session, err)
+	}
+	if _, err = s.SetTableStatus(context.Background(), actor(), "store-1", table.ID, model.DiningStatusDisabled); gerror.Code(err).Code() != consts.CodeConflict.Code() || !strings.Contains(err.Error(), "桌台仍在开台") {
+		t.Fatalf("开台中应禁止停用桌台：%v", err)
+	}
+	if _, err = s.SetAreaStatus(context.Background(), actor(), "store-1", second.ID, model.DiningStatusDisabled); gerror.Code(err).Code() != consts.CodeConflict.Code() || !strings.Contains(err.Error(), "已开台桌台") {
+		t.Fatalf("区域内有开台时应禁止停用：%v", err)
+	}
+	if _, err = s.CloseSession(context.Background(), actor(), "store-1", session.ID); err != nil {
+		t.Fatal(err)
+	}
+	disabledTable, err := s.SetTableStatus(context.Background(), actor(), "store-1", table.ID, model.DiningStatusDisabled)
+	if err != nil || disabledTable.FloorStatus != model.DiningFloorDisabled {
+		t.Fatalf("停用桌台错误：%+v %v", disabledTable, err)
+	}
+	disabledArea, err := s.SetAreaStatus(context.Background(), actor(), "store-1", first.ID, model.DiningStatusDisabled)
+	if err != nil || disabledArea.Status != model.DiningStatusDisabled {
+		t.Fatalf("停用空区域错误：%+v %v", disabledArea, err)
+	}
+	if _, err = s.SetTableStatus(context.Background(), actor(), "store-1", table.ID, model.DiningStatusActive); err != nil {
+		t.Fatal(err)
+	}
+	repo.tables = []model.DiningTable{{ID: "area-off", Status: model.DiningStatusActive, AreaStatus: model.DiningStatusDisabled, Occupied: true, OpenSession: &model.DiningSession{CookingOrderCount: 1}}}
+	listed, err := s.ListTables(context.Background(), actor(), "store-1", "")
+	if err != nil || len(listed) != 1 || listed[0].FloorStatus != model.DiningFloorDisabled {
+		t.Fatalf("停用区域应让桌台显示停用：%+v %v", listed, err)
+	}
+	authorization.result.Permissions = []string{PermissionRead}
+	if _, err = s.UpdateArea(context.Background(), actor(), "store-1", first.ID, UpdateAreaInput{Code: "hall", Name: "大厅"}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("缺少维护权限应被拒绝：%v", err)
 	}
 }
 

@@ -29,18 +29,20 @@ type DiningArea struct {
 }
 
 type DiningTable struct {
-	ID          string         `json:"id"`
-	TenantID    string         `json:"-"`
-	StoreID     string         `json:"storeId"`
-	AreaID      string         `json:"areaId"`
-	Code        string         `json:"code"`
-	Name        string         `json:"name"`
-	Capacity    uint           `json:"capacity"`
-	SortOrder   int            `json:"sortOrder"`
-	Status      uint8          `json:"status"`
-	QrToken     string         `json:"qrToken,omitempty"`
-	Occupied    bool           `json:"occupied"`
-	FloorStatus string         `json:"floorStatus"`
+	ID          string `json:"id"`
+	TenantID    string `json:"-"`
+	StoreID     string `json:"storeId"`
+	AreaID      string `json:"areaId"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Capacity    uint   `json:"capacity"`
+	SortOrder   int    `json:"sortOrder"`
+	Status      uint8  `json:"status"`
+	QrToken     string `json:"qrToken,omitempty"`
+	Occupied    bool   `json:"occupied"`
+	FloorStatus string `json:"floorStatus"`
+	// AreaStatus 只参与楼面状态计算，不返回给调用方。0 表示调用方未提供区域状态。
+	AreaStatus  uint8          `json:"-"`
 	OpenSession *DiningSession `json:"openSession"`
 	CreatedAt   time.Time      `json:"createdAt"`
 	UpdatedAt   time.Time      `json:"updatedAt"`

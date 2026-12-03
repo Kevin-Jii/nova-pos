@@ -1748,6 +1748,62 @@ func TestListOrdersUsesHistoryQueryAndKeepsReturnsApart(t *testing.T) {
 	}
 }
 
+// TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables 验证区域和桌台的编辑、排序、停用请求发到对应接口。
+func TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/areas/a1":
+			fmt.Fprint(w, envelope(DiningAreaDTO{ID: "a1", Code: "hall", Name: "大厅", SortOrder: 2, Status: 1}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/area-order":
+			fmt.Fprint(w, envelope(DiningAreaListDTO{Items: []DiningAreaDTO{{ID: "a2", SortOrder: 1}, {ID: "a1", SortOrder: 2}}}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/areas/a1/status":
+			fmt.Fprint(w, envelope(DiningAreaDTO{ID: "a1", Status: 2}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/tables/t1":
+			fmt.Fprint(w, envelope(DiningTableDTO{ID: "t1", AreaID: "a1", Code: "A01", Name: "靠窗", Capacity: 4, Status: 1, FloorStatus: "idle"}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/tables/t1/status":
+			fmt.Fprint(w, envelope(DiningTableDTO{ID: "t1", Status: 2, FloorStatus: "disabled"}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := readyStoreClient(t, srv.URL)
+	if _, err := c.UpdateDiningArea(context.Background(), " a1 ", UpdateDiningAreaInput{Code: " hall ", Name: " 大厅 ", SortOrder: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ReorderDiningAreas(context.Background(), ReorderDiningAreasInput{AreaIDs: []string{"a2", "a1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetDiningAreaStatus(context.Background(), "a1", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpdateDiningTable(context.Background(), "t1", UpdateDiningTableInput{AreaID: "a1", Code: "A01", Name: "靠窗", Capacity: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetDiningTableStatus(context.Background(), "t1", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpdateDiningTable(context.Background(), "t1", UpdateDiningTableInput{AreaID: "a1", Code: "A01", Name: "靠窗"}); err == nil || !strings.Contains(err.Error(), "容纳人数") {
+		t.Fatalf("缺少容纳人数应在本地拒绝：%v", err)
+	}
+	if _, err := c.ReorderDiningAreas(context.Background(), ReorderDiningAreasInput{}); err == nil || !strings.Contains(err.Error(), "完整排序") {
+		t.Fatalf("空排序应在本地拒绝：%v", err)
+	}
+	want := []string{
+		"PUT /api/v1/stores/s1/dining/areas/a1",
+		"PUT /api/v1/stores/s1/dining/area-order",
+		"PUT /api/v1/stores/s1/dining/areas/a1/status",
+		"PUT /api/v1/stores/s1/dining/tables/t1",
+		"PUT /api/v1/stores/s1/dining/tables/t1/status",
+	}
+	if !reflect.DeepEqual(seen, want) {
+		t.Fatalf("请求路径=%v", seen)
+	}
+}
+
 func readyStoreClient(t *testing.T, baseURL string) *CloudClient {
 	t.Helper()
 	c := NewCloudClient()

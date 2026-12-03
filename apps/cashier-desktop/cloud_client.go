@@ -2686,6 +2686,21 @@ type CreateDiningTableInput struct {
 	Capacity  uint   `json:"capacity"`
 	SortOrder int    `json:"sortOrder,omitempty"`
 }
+type UpdateDiningAreaInput struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+}
+type ReorderDiningAreasInput struct {
+	AreaIDs []string `json:"areaIds"`
+}
+type UpdateDiningTableInput struct {
+	AreaID    string `json:"areaId"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	Capacity  uint   `json:"capacity"`
+	SortOrder int    `json:"sortOrder"`
+}
 type TableSaleInput struct {
 	OrderType        string          `json:"orderType"`
 	SessionID        string          `json:"sessionId"`
@@ -2764,6 +2779,87 @@ func (c *CloudClient) CreateDiningTable(ctx context.Context, in CreateDiningTabl
 	}
 	var out DiningTableDTO
 	err = c.request(ctx, http.MethodPost, base+"/tables", in, "", &out)
+	return out, err
+}
+
+// UpdateDiningArea 向云端发起更新就餐区域编码、名称和排序的请求。
+func (c *CloudClient) UpdateDiningArea(ctx context.Context, areaID string, in UpdateDiningAreaInput) (DiningAreaDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningAreaDTO{}, err
+	}
+	areaID = strings.TrimSpace(areaID)
+	in.Code, in.Name = strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
+	if areaID == "" || in.Code == "" || in.Name == "" {
+		return DiningAreaDTO{}, fmt.Errorf("请填写区域编码和名称")
+	}
+	var out DiningAreaDTO
+	err = c.request(ctx, http.MethodPut, base+"/areas/"+url.PathEscape(areaID), in, "", &out)
+	return out, err
+}
+
+// ReorderDiningAreas 向云端发起按给定顺序重排全部就餐区域的请求。
+func (c *CloudClient) ReorderDiningAreas(ctx context.Context, in ReorderDiningAreasInput) (DiningAreaListDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningAreaListDTO{}, err
+	}
+	if len(in.AreaIDs) == 0 {
+		return DiningAreaListDTO{}, fmt.Errorf("请按当前区域完整排序")
+	}
+	var out DiningAreaListDTO
+	if err = c.request(ctx, http.MethodPut, base+"/area-order", in, "", &out); err != nil {
+		return DiningAreaListDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []DiningAreaDTO{}
+	}
+	return out, nil
+}
+
+// SetDiningAreaStatus 向云端发起启用或停用就餐区域的请求。
+func (c *CloudClient) SetDiningAreaStatus(ctx context.Context, areaID string, status uint8) (DiningAreaDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningAreaDTO{}, err
+	}
+	areaID = strings.TrimSpace(areaID)
+	if areaID == "" || (status != 1 && status != 2) {
+		return DiningAreaDTO{}, fmt.Errorf("请选择要启用或停用的区域")
+	}
+	var out DiningAreaDTO
+	err = c.request(ctx, http.MethodPut, base+"/areas/"+url.PathEscape(areaID)+"/status", map[string]any{"status": status}, "", &out)
+	return out, err
+}
+
+// UpdateDiningTable 向云端发起更新桌号、名称、容纳人数和所属区域的请求。
+func (c *CloudClient) UpdateDiningTable(ctx context.Context, tableID string, in UpdateDiningTableInput) (DiningTableDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningTableDTO{}, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	in.AreaID, in.Code, in.Name = strings.TrimSpace(in.AreaID), strings.TrimSpace(in.Code), strings.TrimSpace(in.Name)
+	if tableID == "" || in.AreaID == "" || in.Code == "" || in.Name == "" || in.Capacity == 0 || in.Capacity > 65535 {
+		return DiningTableDTO{}, fmt.Errorf("请填写桌号、名称、所属区域和容纳人数")
+	}
+	var out DiningTableDTO
+	err = c.request(ctx, http.MethodPut, base+"/tables/"+url.PathEscape(tableID), in, "", &out)
+	return out, err
+}
+
+// SetDiningTableStatus 向云端发起启用或停用桌台的请求。
+func (c *CloudClient) SetDiningTableStatus(ctx context.Context, tableID string, status uint8) (DiningTableDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningTableDTO{}, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	if tableID == "" || (status != 1 && status != 2) {
+		return DiningTableDTO{}, fmt.Errorf("请选择要启用或停用的桌台")
+	}
+	var out DiningTableDTO
+	err = c.request(ctx, http.MethodPut, base+"/tables/"+url.PathEscape(tableID)+"/status", map[string]any{"status": status}, "", &out)
 	return out, err
 }
 

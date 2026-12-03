@@ -43,6 +43,7 @@ func (r *MySQLRepository) ListAreas(ctx context.Context, tenantID, storeID strin
 	}
 	return out, nil
 }
+
 // CreateArea 在事务中写入就餐区域，若由平台管理员操作则同时记审计。
 func (r *MySQLRepository) CreateArea(ctx context.Context, v model.DiningArea, platformAdminID string) error {
 	return dao.DiningAreas.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -53,6 +54,7 @@ func (r *MySQLRepository) CreateArea(ctx context.Context, v model.DiningArea, pl
 		return insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.area.create", "dining_area", v.ID, v.StoreID)
 	})
 }
+
 // ListTables 查询桌台列表，并左连接当前开台会话及进行中订单数量。
 func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, areaID string) ([]model.DiningTable, error) {
 	type row struct {
@@ -75,11 +77,13 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		ActiveOrderID                             string `orm:"active_order_id"`
 		ActiveOrderTotal                          *int64 `orm:"active_order_total"`
 		ActiveOrderStatus                         string `orm:"active_order_status"`
+		AreaStatus                                uint8  `orm:"area_status"`
 	}
 	var rows []row
-	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.created_at,t.updated_at,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
+	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.created_at,t.updated_at,a.status area_status,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
 		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
 		"FROM dining_tables t " +
+		"JOIN dining_areas a ON a.tenant_id=t.tenant_id AND a.store_id=t.store_id AND a.id=t.area_id " +
 		"LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' " +
 		"LEFT JOIN (SELECT dining_session_id, CAST(SUM(status IN ('draft','confirmed','preparing')) AS SIGNED) cooking_orders, CAST(SUM(status='ready') AS SIGNED) ready_orders FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('draft','confirmed','preparing','ready') GROUP BY dining_session_id) agg ON agg.dining_session_id=s.id " +
 		"LEFT JOIN (SELECT dining_session_id, id, total_amount, status FROM (SELECT dining_session_id, id, total_amount, status, ROW_NUMBER() OVER (PARTITION BY dining_session_id ORDER BY created_at, id) rn FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('confirmed','preparing','ready')) ranked WHERE rn=1) active ON active.dining_session_id=s.id " +
@@ -95,7 +99,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	out := make([]model.DiningTable, 0, len(rows))
 	for _, v := range rows {
-		table := model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status, QrToken: v.QrToken, CreatedAt: toTime(v.CreatedAt), UpdatedAt: toTime(v.UpdatedAt)}
+		table := model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status, QrToken: v.QrToken, AreaStatus: v.AreaStatus, CreatedAt: toTime(v.CreatedAt), UpdatedAt: toTime(v.UpdatedAt)}
 		if v.SessionID != "" {
 			table.Occupied = true
 			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus}
@@ -108,6 +112,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	return out, nil
 }
+
 // CreateKindTable 在事务中确保类型区域存在，按已占用编号生成下一张该类型桌台并写入。
 func (r *MySQLRepository) CreateKindTable(ctx context.Context, v model.DiningTable, kind, platformAdminID string) (model.DiningTable, error) {
 	spec, ok := tableKindByCode[kind]
@@ -154,6 +159,7 @@ func (r *MySQLRepository) CreateKindTable(ctx context.Context, v model.DiningTab
 	}
 	return v, nil
 }
+
 // ensureKindArea 锁定或创建指定类型的就餐区域，已停用则重新启用。
 func ensureKindArea(ctx context.Context, tx gdb.TX, tenantID, storeID string, spec tableKindSpec, platformAdminID string) (string, error) {
 	var area struct {
@@ -182,6 +188,7 @@ func ensureKindArea(ctx context.Context, tx gdb.TX, tenantID, storeID string, sp
 	}
 	return areaID, nil
 }
+
 // CreateTable 校验区域存在且启用后写入桌台；桌码为空时自动生成，平台操作会记审计。
 func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, platformAdminID string) error {
 	return dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -212,6 +219,192 @@ func (r *MySQLRepository) CreateTable(ctx context.Context, v model.DiningTable, 
 		return insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.table.create", "dining_table", v.ID, v.StoreID)
 	})
 }
+
+// UpdateArea 锁定区域后更新编码、名称和排序，区域不存在时返回未找到。
+func (r *MySQLRepository) UpdateArea(ctx context.Context, v model.DiningArea, platformAdminID string) (out *model.DiningArea, err error) {
+	err = dao.DiningAreas.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var row struct {
+			ID        string
+			Status    uint8
+			CreatedAt *gtime.Time
+		}
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,created_at FROM dining_areas WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", v.TenantID, v.StoreID, v.ID)
+		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
+			return fail(consts.CodeNotFound, "未找到就餐区域")
+		}
+		if e != nil {
+			return gerror.Wrap(e, "锁定就餐区域")
+		}
+		_, e = tx.Ctx(ctx).Exec("UPDATE dining_areas SET code=?,name=?,sort_order=? WHERE tenant_id=? AND store_id=? AND id=?", v.Code, v.Name, v.SortOrder, v.TenantID, v.StoreID, v.ID)
+		if e = diningWriteError(e, "更新就餐区域"); e != nil {
+			return e
+		}
+		if e = insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.area.update", "dining_area", v.ID, v.StoreID); e != nil {
+			return e
+		}
+		out = &model.DiningArea{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, Code: v.Code, Name: v.Name, SortOrder: v.SortOrder, Status: row.Status, CreatedAt: toTime(row.CreatedAt), UpdatedAt: v.UpdatedAt}
+		return nil
+	})
+	return
+}
+
+// ReorderAreas 按给定编号重写当前门店全部区域的排序，顺序不完整时拒绝。
+func (r *MySQLRepository) ReorderAreas(ctx context.Context, tenantID, storeID string, areaIDs []string, platformAdminID string) ([]model.DiningArea, error) {
+	err := dao.DiningAreas.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var rows []struct{ ID string }
+		if e := tx.Ctx(ctx).GetScan(&rows, "SELECT id FROM dining_areas WHERE tenant_id=? AND store_id=? ORDER BY sort_order ASC,id ASC FOR UPDATE", tenantID, storeID); e != nil {
+			return gerror.Wrap(e, "锁定就餐区域")
+		}
+		if len(rows) != len(areaIDs) {
+			return fail(consts.CodeInvalidRequest, "请按当前区域完整排序")
+		}
+		have := make(map[string]struct{}, len(rows))
+		for _, row := range rows {
+			have[row.ID] = struct{}{}
+		}
+		seen := make(map[string]struct{}, len(areaIDs))
+		for index, id := range areaIDs {
+			if _, ok := seen[id]; ok {
+				return fail(consts.CodeInvalidRequest, "区域顺序不能重复")
+			}
+			seen[id] = struct{}{}
+			if _, ok := have[id]; !ok {
+				return fail(consts.CodeNotFound, "未找到就餐区域")
+			}
+			if _, e := tx.Ctx(ctx).Exec("UPDATE dining_areas SET sort_order=? WHERE tenant_id=? AND store_id=? AND id=?", index+1, tenantID, storeID, id); e != nil {
+				return diningWriteError(e, "更新就餐区域排序")
+			}
+		}
+		return insertPlatformDiningAudit(ctx, tx, platformAdminID, tenantID, "dining.area.reorder", "dining_area", areaIDs[0], storeID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.ListAreas(ctx, tenantID, storeID)
+}
+
+// SetAreaStatus 启用或停用区域；停用前确认该区域没有仍处于开台的桌台。
+func (r *MySQLRepository) SetAreaStatus(ctx context.Context, tenantID, storeID, areaID string, status uint8, updatedAt time.Time, platformAdminID string) (out *model.DiningArea, err error) {
+	err = dao.DiningAreas.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var row struct {
+			ID, Code, Name string
+			SortOrder      int
+			Status         uint8
+			CreatedAt      *gtime.Time
+		}
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,code,name,sort_order,status,created_at FROM dining_areas WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, areaID)
+		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
+			return fail(consts.CodeNotFound, "未找到就餐区域")
+		}
+		if e != nil {
+			return gerror.Wrap(e, "锁定就餐区域")
+		}
+		if status == model.DiningStatusDisabled {
+			var counts []struct {
+				Count int `orm:"count"`
+			}
+			e = tx.Ctx(ctx).GetScan(&counts, "SELECT COUNT(*) AS count FROM dining_tables t JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' WHERE t.tenant_id=? AND t.store_id=? AND t.area_id=?", tenantID, storeID, areaID)
+			if e != nil {
+				return gerror.Wrap(e, "检查区域内的开台")
+			}
+			if len(counts) > 0 && counts[0].Count > 0 {
+				return fail(consts.CodeConflict, "区域内仍有已开台桌台，不能停用")
+			}
+		}
+		if _, e = tx.Ctx(ctx).Exec("UPDATE dining_areas SET status=? WHERE tenant_id=? AND store_id=? AND id=?", status, tenantID, storeID, areaID); e != nil {
+			return diningWriteError(e, "更新就餐区域状态")
+		}
+		if e = insertPlatformDiningAudit(ctx, tx, platformAdminID, tenantID, "dining.area.status", "dining_area", areaID, storeID); e != nil {
+			return e
+		}
+		out = &model.DiningArea{ID: row.ID, TenantID: tenantID, StoreID: storeID, Code: row.Code, Name: row.Name, SortOrder: row.SortOrder, Status: status, CreatedAt: toTime(row.CreatedAt), UpdatedAt: updatedAt}
+		return nil
+	})
+	return
+}
+
+// UpdateTable 锁定桌台和目标区域后更新桌号、名称、容纳人数、所属区域和排序。
+func (r *MySQLRepository) UpdateTable(ctx context.Context, v model.DiningTable, platformAdminID string) (out *model.DiningTable, err error) {
+	err = dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var row struct {
+			ID, AreaID string
+			Status     uint8
+			QrToken    string `orm:"qr_token"`
+			CreatedAt  *gtime.Time
+			Occupied   int
+		}
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT t.id,t.area_id,t.status,t.qr_token,t.created_at,EXISTS(SELECT 1 FROM dining_sessions s WHERE s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open') occupied FROM dining_tables t WHERE t.tenant_id=? AND t.store_id=? AND t.id=? FOR UPDATE", v.TenantID, v.StoreID, v.ID)
+		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
+			return fail(consts.CodeNotFound, "未找到餐桌")
+		}
+		if e != nil {
+			return gerror.Wrap(e, "锁定餐桌")
+		}
+		var area struct {
+			ID     string
+			Status uint8
+		}
+		e = tx.Ctx(ctx).GetScan(&area, "SELECT id,status FROM dining_areas WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", v.TenantID, v.StoreID, v.AreaID)
+		if errors.Is(e, sql.ErrNoRows) || area.ID == "" {
+			return fail(consts.CodeNotFound, "未找到就餐区域")
+		}
+		if e != nil {
+			return gerror.Wrap(e, "锁定就餐区域")
+		}
+		if area.ID != row.AreaID && area.Status != model.DiningStatusActive {
+			return fail(consts.CodeConflict, "不能把桌台移到已停用区域")
+		}
+		_, e = tx.Ctx(ctx).Exec("UPDATE dining_tables SET area_id=?,code=?,name=?,capacity=?,sort_order=? WHERE tenant_id=? AND store_id=? AND id=?", v.AreaID, v.Code, v.Name, v.Capacity, v.SortOrder, v.TenantID, v.StoreID, v.ID)
+		if e = diningWriteError(e, "更新餐桌"); e != nil {
+			return e
+		}
+		if e = insertPlatformDiningAudit(ctx, tx, platformAdminID, v.TenantID, "dining.table.update", "dining_table", v.ID, v.StoreID); e != nil {
+			return e
+		}
+		out = &model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: row.Status, QrToken: row.QrToken, Occupied: row.Occupied > 0, AreaStatus: area.Status, CreatedAt: toTime(row.CreatedAt), UpdatedAt: v.UpdatedAt}
+		return nil
+	})
+	return
+}
+
+// SetTableStatus 启用或停用桌台。停用时拒绝仍开台的桌，启用时拒绝所属区域已停用的桌。
+func (r *MySQLRepository) SetTableStatus(ctx context.Context, tenantID, storeID, tableID string, status uint8, updatedAt time.Time, platformAdminID string) (out *model.DiningTable, err error) {
+	err = dao.DiningTables.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		var row struct {
+			ID, AreaID, Code, Name string
+			Capacity               uint
+			SortOrder              int
+			Status                 uint8
+			QrToken                string `orm:"qr_token"`
+			CreatedAt              *gtime.Time
+			AreaStatus             uint8 `orm:"area_status"`
+			Occupied               int
+		}
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT t.id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.created_at,a.status area_status,EXISTS(SELECT 1 FROM dining_sessions s WHERE s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open') occupied FROM dining_tables t JOIN dining_areas a ON a.tenant_id=t.tenant_id AND a.store_id=t.store_id AND a.id=t.area_id WHERE t.tenant_id=? AND t.store_id=? AND t.id=? FOR UPDATE", tenantID, storeID, tableID)
+		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
+			return fail(consts.CodeNotFound, "未找到餐桌")
+		}
+		if e != nil {
+			return gerror.Wrap(e, "锁定餐桌")
+		}
+		if status == model.DiningStatusActive && row.AreaStatus != model.DiningStatusActive {
+			return fail(consts.CodeConflict, "所属区域已停用，不能启用桌台")
+		}
+		if status == model.DiningStatusDisabled && row.Occupied > 0 {
+			return fail(consts.CodeConflict, "桌台仍在开台，不能停用")
+		}
+		if _, e = tx.Ctx(ctx).Exec("UPDATE dining_tables SET status=? WHERE tenant_id=? AND store_id=? AND id=?", status, tenantID, storeID, tableID); e != nil {
+			return diningWriteError(e, "更新餐桌状态")
+		}
+		if e = insertPlatformDiningAudit(ctx, tx, platformAdminID, tenantID, "dining.table.status", "dining_table", tableID, storeID); e != nil {
+			return e
+		}
+		out = &model.DiningTable{ID: row.ID, TenantID: tenantID, StoreID: storeID, AreaID: row.AreaID, Code: row.Code, Name: row.Name, Capacity: row.Capacity, SortOrder: row.SortOrder, Status: status, QrToken: row.QrToken, Occupied: row.Occupied > 0, AreaStatus: row.AreaStatus, CreatedAt: toTime(row.CreatedAt), UpdatedAt: updatedAt}
+		return nil
+	})
+	return
+}
+
 // OpenSession 锁定桌台和区域并开启就餐会话；桌台或区域停用时拒绝，空的操作者 ID 写入 SQL NULL。
 func (r *MySQLRepository) OpenSession(ctx context.Context, v model.DiningSession) error {
 	return dao.DiningSessions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -241,6 +434,7 @@ func (r *MySQLRepository) OpenSession(ctx context.Context, v model.DiningSession
 		return insertPlatformDiningAudit(ctx, tx, v.PlatformOpenedBy, v.TenantID, "dining.session.open", "dining_session", v.ID, v.StoreID)
 	})
 }
+
 // CloseSession 锁定开放会话及其未完成订单后关台；会话不存在或未开启时返回相应错误。
 func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, sessionID, closedBy, platformClosedBy string, closedAt time.Time) (out *model.DiningSession, err error) {
 	err = dao.DiningSessions.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -275,7 +469,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 			return gerror.Wrap(e, "锁定就餐会话进行中的订单")
 		}
 		if len(activeOrders) != 0 {
-			return fail(consts.CodeConflict, "就餐会话仍有进行中的订单")
+			return fail(consts.CodeConflict, "活动订单存在时不能关台")
 		}
 		_, e = tx.Model(dao.DiningSessions.Table()).Safe().Ctx(ctx).Where(do.DiningSessions{TenantId: tenantID, StoreId: storeID, Id: sessionID}).Data(g.Map{"status": model.DiningSessionClosed, "closed_by": nullableID(closedBy), "platform_closed_by": nullableID(platformClosedBy), "closed_at": gtime.New(closedAt)}).Update()
 		if e != nil {
@@ -289,6 +483,7 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 	})
 	return
 }
+
 // insertPlatformDiningAudit 当存在平台管理员 ID 时写入平台堂食审计事件，否则跳过。
 func insertPlatformDiningAudit(ctx context.Context, tx gdb.TX, platformAdminID, tenantID, action, resourceType, resourceID, storeID string) error {
 	if platformAdminID == "" {
@@ -327,6 +522,7 @@ func diningWriteError(err error, message string) error {
 	}
 	return gerror.Wrap(err, message)
 }
+
 // toTime 把 GoFrame 时间指针转为 time.Time，空指针返回零值。
 func toTime(v *gtime.Time) time.Time {
 	if v == nil {

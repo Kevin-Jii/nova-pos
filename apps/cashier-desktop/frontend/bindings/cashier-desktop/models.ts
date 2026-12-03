@@ -1169,6 +1169,10 @@ export interface QuoteOrderInput {
     "items": QuickSaleItem[] | null;
 }
 
+export interface ReorderDiningAreasInput {
+    "areaIds": string[] | null;
+}
+
 /**
  * RequestCashRefundInput 只提交本次申请金额和原因，不提交累计可退合计。
  */
@@ -1375,6 +1379,20 @@ export interface UpdateAdminUserInput {
 export interface UpdateCashDrawerInput {
     "name": string;
     "deviceId": string;
+}
+
+export interface UpdateDiningAreaInput {
+    "code": string;
+    "name": string;
+    "sortOrder": number;
+}
+
+export interface UpdateDiningTableInput {
+    "areaId": string;
+    "code": string;
+    "name": string;
+    "capacity": number;
+    "sortOrder": number;
 }
 
 export interface UpdatePlatformMenuInput {

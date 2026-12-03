@@ -16,7 +16,7 @@ export const VIEW_PAGE_TITLES: Record<string, string> = {
   restaurants: '餐厅管理',
   menus: '菜单与路由',
   shifts: '班次与交接班',
-  tables: '桌台',
+  tables: '区域与桌台',
   catalog: '商品',
   settings: '门店设置',
 }
