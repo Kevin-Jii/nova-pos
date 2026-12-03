@@ -86,6 +86,10 @@ func reason(module string, code gcode.Code) string {
 		name = "invalid_request"
 	case consts.CodeUnauthenticated.Code():
 		name = "unauthenticated"
+	case consts.CodeInvalidCredentials.Code():
+		name = "invalid_credentials"
+	case consts.CodeSessionExpired.Code():
+		name = "session_expired"
 	case consts.CodeForbidden.Code():
 		name = "forbidden"
 	case consts.CodeNotFound.Code():
@@ -108,6 +112,10 @@ func analysis(label string, code gcode.Code, message string) string {
 		return label + "没有接受这次请求：" + message
 	case consts.CodeUnauthenticated.Code():
 		return "需要先登录后再操作" + label + "。"
+	case consts.CodeInvalidCredentials.Code():
+		return "用户名或密码不正确。"
+	case consts.CodeSessionExpired.Code():
+		return "登录已过期或已失效，请重新登录后再操作" + label + "。"
 	case consts.CodeForbidden.Code():
 		if message == consts.CodeForbidden.Message() {
 			return "当前账号无权操作" + label + "。"

@@ -34,15 +34,18 @@ func (f *httpTestRepository) FindUsersByUsername(context.Context, string) ([]mod
 	}
 	return []model.UserIdentity{*f.user}, nil
 }
+
 // FindUserByID 测试仓储：返回内存中的当前用户。
 func (f *httpTestRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
 }
+
 // CreateLoginSession 测试仓储：按刷新令牌哈希保存登录会话。
 func (f *httpTestRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
+
 // FindSessionByRefreshHash 测试仓储：按刷新令牌哈希查找会话。
 func (f *httpTestRepository) FindSessionByRefreshHash(_ context.Context, hash string) (*model.AuthSession, error) {
 	session, ok := f.sessions[hash]
@@ -51,6 +54,7 @@ func (f *httpTestRepository) FindSessionByRefreshHash(_ context.Context, hash st
 	}
 	return &session, nil
 }
+
 // FindSessionByID 测试仓储：按会话 ID 查找会话。
 func (f *httpTestRepository) FindSessionByID(_ context.Context, sessionID string) (*model.AuthSession, error) {
 	for _, session := range f.sessions {
@@ -60,6 +64,7 @@ func (f *httpTestRepository) FindSessionByID(_ context.Context, sessionID string
 	}
 	return nil, nil
 }
+
 // RotateRefreshToken 测试仓储：校验旧刷新令牌后轮换为新哈希并更新过期时间。
 func (f *httpTestRepository) RotateRefreshToken(_ context.Context, sessionID, oldHash, newHash string, _, expiresAt time.Time) (bool, error) {
 	session, ok := f.sessions[oldHash]
@@ -72,6 +77,7 @@ func (f *httpTestRepository) RotateRefreshToken(_ context.Context, sessionID, ol
 	f.sessions[newHash] = session
 	return true, nil
 }
+
 // RevokeSession 测试仓储：将会话标记为已撤销。
 func (f *httpTestRepository) RevokeSession(_ context.Context, sessionID string, revokedAt time.Time) error {
 	for hash, session := range f.sessions {
@@ -82,17 +88,33 @@ func (f *httpTestRepository) RevokeSession(_ context.Context, sessionID string, 
 	}
 	return nil
 }
+
 // FindActiveRoleGrants 测试仓储：返回内存中的有效角色授权。
 func (f *httpTestRepository) FindActiveRoleGrants(context.Context, string, string) ([]model.RoleGrant, error) {
 	return f.roles, nil
 }
+
 // FindAllMenuDefinitions 测试仓储：返回内存中的菜单定义。
 func (f *httpTestRepository) FindAllMenuDefinitions(context.Context) ([]model.MenuDefinition, error) {
 	return f.menus, nil
 }
+
 // FindAccessibleStores 测试仓储：返回内存中可访问的门店范围。
 func (f *httpTestRepository) FindAccessibleStores(context.Context, string, string, string) ([]model.StoreScope, error) {
 	return f.stores, nil
+}
+
+// ListActiveUsers 测试仓储：登录 HTTP 测试不覆盖用户列表，返回空。
+func (f *httpTestRepository) ListActiveUsers(context.Context, string) ([]identity.ActiveUser, error) {
+	return []identity.ActiveUser{}, nil
+}
+
+// FindActiveUser 测试仓储：按 ID 返回内存中状态为启用的用户。
+func (f *httpTestRepository) FindActiveUser(_ context.Context, tenantID, userID string) (*identity.ActiveUser, error) {
+	if f.user == nil || f.user.TenantID != tenantID || f.user.ID != userID || f.user.Status != 1 {
+		return nil, nil
+	}
+	return &identity.ActiveUser{ID: f.user.ID, Username: f.user.Username, DisplayName: f.user.DisplayName}, nil
 }
 
 type httpEnvelope struct {
@@ -159,7 +181,7 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 	wrongPassword := postJSON(t, baseURL+"/api/v1/auth/login", "", `{
 		"username":"cashier","password":"wrong-password"
 	}`)
-	if wrongPassword.StatusCode != http.StatusUnauthorized || wrongPassword.Envelope.Code != 10002 {
+	if wrongPassword.StatusCode != http.StatusUnauthorized || wrongPassword.Envelope.Code != 10007 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", wrongPassword.StatusCode, wrongPassword.Envelope)
 	}
 
@@ -240,7 +262,7 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", logout.StatusCode, logout.Envelope)
 	}
 	reuse := postJSON(t, baseURL+"/api/v1/auth/logout", second.Tokens.AccessToken, `{}`)
-	if reuse.StatusCode != http.StatusUnauthorized || reuse.Envelope.Code != 10002 {
+	if reuse.StatusCode != http.StatusUnauthorized || reuse.Envelope.Code != 10008 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", reuse.StatusCode, reuse.Envelope)
 	}
 }

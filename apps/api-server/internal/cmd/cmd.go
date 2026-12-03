@@ -123,7 +123,8 @@ var (
 				r.Response.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 				r.Response.Write(swaggerui.RedocJavaScript)
 			})
-			s.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse, appMiddleware.Deadline(appMiddleware.RequestDeadline))
+			// 先注册的中间件在最外层：RequestContext → AccessLog → HandlerResponse → Deadline → Controller。
+			s.Use(appMiddleware.Global()...)
 			s.Group("/", func(group *ghttp.RouterGroup) {
 				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService))
 				group.Group("/", func(protected *ghttp.RouterGroup) {

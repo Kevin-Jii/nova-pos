@@ -43,7 +43,7 @@ func Authenticator(authenticator AccessAuthenticator) ghttp.HandlerFunc {
 		claims, err := authenticator.Authenticate(r.Context(), parts[1])
 		if err != nil {
 			switch gerror.Code(err).Code() {
-			case consts.CodeUnauthenticated.Code(), consts.CodeForbidden.Code():
+			case consts.CodeUnauthenticated.Code(), consts.CodeInvalidCredentials.Code(), consts.CodeSessionExpired.Code(), consts.CodeForbidden.Code():
 				r.SetError(err)
 			default:
 				r.SetError(gerror.WrapCode(consts.CodeInternal, err, "认证请求"))
@@ -73,7 +73,7 @@ func PlatformAuthenticator(authenticator PlatformAccessAuthenticator) ghttp.Hand
 		claims, err := authenticator.Authenticate(r.Context(), parts[1])
 		if err != nil {
 			switch gerror.Code(err).Code() {
-			case consts.CodeUnauthenticated.Code(), consts.CodeForbidden.Code():
+			case consts.CodeUnauthenticated.Code(), consts.CodeInvalidCredentials.Code(), consts.CodeSessionExpired.Code(), consts.CodeForbidden.Code():
 				r.SetError(err)
 			default:
 				r.SetError(gerror.WrapCode(consts.CodeInternal, err, "认证平台请求"))

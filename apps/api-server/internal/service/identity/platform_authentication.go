@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"api-server/internal/consts"
 	"api-server/internal/model"
 
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -105,14 +106,14 @@ func (s *PlatformAuthenticationService) Refresh(ctx context.Context, refreshToke
 		return TokenPair{}, gerror.Wrap(err, "查找平台认证会话")
 	}
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(now) {
-		return TokenPair{}, ErrInvalidCredentials
+		return TokenPair{}, ErrSessionExpired
 	}
 	admin, err := s.repository.FindPlatformAdminByID(ctx, session.PlatformAdminID)
 	if err != nil {
 		return TokenPair{}, gerror.Wrap(err, "查找平台管理员")
 	}
 	if admin == nil || admin.Status != activeStatus || admin.TokenVersion != session.TokenVersion {
-		return TokenPair{}, ErrInvalidCredentials
+		return TokenPair{}, ErrSessionExpired
 	}
 	newRefresh, newHash, err := NewRefreshToken()
 	if err != nil {
@@ -123,7 +124,7 @@ func (s *PlatformAuthenticationService) Refresh(ctx context.Context, refreshToke
 		return TokenPair{}, gerror.Wrap(err, "轮换平台刷新令牌")
 	}
 	if !rotated {
-		return TokenPair{}, ErrInvalidCredentials
+		return TokenPair{}, ErrSessionExpired
 	}
 	return s.issuePair(now, admin, session.ID, newRefresh)
 }
@@ -136,7 +137,7 @@ func (s *PlatformAuthenticationService) Authenticate(
 	now := s.now()
 	claims, err := s.tokens.ParsePlatformAccessToken(accessToken, now)
 	if err != nil {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	session, err := s.repository.FindPlatformSessionByID(ctx, claims.SessionID)
 	if err != nil {
@@ -144,14 +145,14 @@ func (s *PlatformAuthenticationService) Authenticate(
 	}
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(now) ||
 		session.PlatformAdminID != claims.PlatformAdminID || session.TokenVersion != claims.TokenVersion {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	admin, err := s.repository.FindPlatformAdminByID(ctx, claims.PlatformAdminID)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查找平台访问令牌管理员")
 	}
 	if admin == nil || admin.Status != activeStatus || admin.TokenVersion != claims.TokenVersion {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	return claims, nil
 }
@@ -162,14 +163,14 @@ func (s *PlatformAuthenticationService) CurrentAdmin(
 	claims *PlatformAccessClaims,
 ) (*model.PlatformAdminIdentity, error) {
 	if claims == nil || claims.PlatformAdminID == "" {
-		return nil, ErrInvalidCredentials
+		return nil, fail(consts.CodeUnauthenticated)
 	}
 	admin, err := s.repository.FindPlatformAdminByID(ctx, claims.PlatformAdminID)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查找当前平台管理员")
 	}
 	if admin == nil || admin.Status != activeStatus || admin.TokenVersion != claims.TokenVersion {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	return admin, nil
 }
@@ -177,7 +178,7 @@ func (s *PlatformAuthenticationService) CurrentAdmin(
 // Logout 撤销指定平台认证会话，会话 ID 为空时返回凭证无效。
 func (s *PlatformAuthenticationService) Logout(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
-		return ErrInvalidCredentials
+		return fail(consts.CodeUnauthenticated)
 	}
 	if err := s.repository.RevokePlatformSession(ctx, sessionID, s.now()); err != nil {
 		return gerror.Wrap(err, "撤销平台认证会话")

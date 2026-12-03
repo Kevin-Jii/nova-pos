@@ -25,10 +25,12 @@ func (f *fakeIdentityRepository) FindUsersByUsername(context.Context, string) ([
 	}
 	return []model.UserIdentity{*f.user}, nil
 }
+
 // FindUserByID 测试仓储：按 ID 从内存中查询用户。
 func (f *fakeIdentityRepository) FindUserByID(context.Context, string, string) (*model.UserIdentity, error) {
 	return f.user, nil
 }
+
 // CreateLoginSession 测试仓储：把租户登录会话保存到内存。
 func (f *fakeIdentityRepository) CreateLoginSession(_ context.Context, session model.AuthSession, loginAt time.Time) error {
 	f.loginAt = loginAt
@@ -39,6 +41,7 @@ func (f *fakeIdentityRepository) CreateLoginSession(_ context.Context, session m
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
+
 // FindSessionByRefreshHash 测试仓储：按刷新令牌哈希查找租户会话。
 func (f *fakeIdentityRepository) FindSessionByRefreshHash(_ context.Context, hash string) (*model.AuthSession, error) {
 	session, ok := f.sessions[hash]
@@ -47,6 +50,7 @@ func (f *fakeIdentityRepository) FindSessionByRefreshHash(_ context.Context, has
 	}
 	return &session, nil
 }
+
 // FindSessionByID 测试仓储：按 ID 查找租户会话。
 func (f *fakeIdentityRepository) FindSessionByID(_ context.Context, sessionID string) (*model.AuthSession, error) {
 	for _, session := range f.sessions {
@@ -56,6 +60,7 @@ func (f *fakeIdentityRepository) FindSessionByID(_ context.Context, sessionID st
 	}
 	return nil, nil
 }
+
 // RotateRefreshToken 测试仓储：在旧哈希匹配时轮换租户刷新令牌。
 func (f *fakeIdentityRepository) RotateRefreshToken(_ context.Context, sessionID, oldHash, newHash string, _, expiresAt time.Time) (bool, error) {
 	session, ok := f.sessions[oldHash]
@@ -68,6 +73,7 @@ func (f *fakeIdentityRepository) RotateRefreshToken(_ context.Context, sessionID
 	f.sessions[newHash] = session
 	return true, nil
 }
+
 // RevokeSession 测试仓储：把内存中的租户会话标记为已撤销。
 func (f *fakeIdentityRepository) RevokeSession(_ context.Context, sessionID string, revokedAt time.Time) error {
 	for hash, session := range f.sessions {
@@ -120,8 +126,9 @@ func TestLoginRefreshRotationAndReplayRejection(t *testing.T) {
 	if err != nil || claims.StoreID != "" {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", claims, err)
 	}
-	if _, err = service.Refresh(context.Background(), first.RefreshToken); err == nil {
-		t.Fatal("测试未通过")
+	if _, err = service.Refresh(context.Background(), first.RefreshToken); err == nil ||
+		gerror.Code(err).Code() != consts.CodeSessionExpired.Code() {
+		t.Fatalf("重用刷新令牌应返回 10008，实际=%v", err)
 	}
 }
 
@@ -148,8 +155,9 @@ func TestAuthenticateRevalidatesUserAndSession(t *testing.T) {
 	}
 
 	repository.user.Status = 2
-	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil {
-		t.Fatal("测试未通过")
+	if _, err = service.Authenticate(context.Background(), pair.AccessToken); err == nil ||
+		gerror.Code(err).Code() != consts.CodeSessionExpired.Code() {
+		t.Fatalf("停用用户的访问令牌应返回 10008，实际=%v", err)
 	}
 	repository.user.Status = activeStatus
 	repository.user.TokenVersion = 2
@@ -320,12 +328,14 @@ func TestLoginRejectsWrongPasswordAndDisabledUser(t *testing.T) {
 	}
 	manager, _ := NewTokenManager("nova-pos", "cashier", "0123456789abcdef0123456789abcdef", 15*time.Minute)
 	service, _ := NewAuthenticationService(repository, manager, 24*time.Hour)
-	if _, _, err := service.Login(context.Background(), LoginInput{Password: "wrong-password"}); err == nil {
-		t.Fatal("测试未通过")
+	if _, _, err := service.Login(context.Background(), LoginInput{Password: "wrong-password"}); err == nil ||
+		gerror.Code(err).Code() != consts.CodeInvalidCredentials.Code() {
+		t.Fatalf("错误密码应返回 10007，实际=%v", err)
 	}
 	repository.user.Status = 2
-	if _, _, err := service.Login(context.Background(), LoginInput{Password: "correct-horse-battery"}); err == nil {
-		t.Fatal("测试未通过")
+	if _, _, err := service.Login(context.Background(), LoginInput{Password: "correct-horse-battery"}); err == nil ||
+		gerror.Code(err).Code() != consts.CodeInvalidCredentials.Code() {
+		t.Fatalf("停用用户应返回 10007，实际=%v", err)
 	}
 }
 

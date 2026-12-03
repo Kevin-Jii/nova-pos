@@ -32,3 +32,19 @@ func TestFromIgnoresWrappedErrorWhoseCodeChanged(t *testing.T) {
 		t.Fatalf("ok=%v 说明=%+v", ok, failure)
 	}
 }
+
+// TestDescribeAuthCodesUsePreciseReasons 验证登录失败与会话过期使用独立原因和分析，不再误写成「需要先登录」。
+func TestDescribeAuthCodesUsePreciseReasons(t *testing.T) {
+	invalid := Describe("identity", "账号", consts.CodeInvalidCredentials, "")
+	if invalid.Code != 10007 || invalid.Reason != "identity.invalid_credentials" || invalid.Message != "用户名或密码错误" || invalid.Analysis != "用户名或密码不正确。" {
+		t.Fatalf("登录失败说明=%+v", invalid)
+	}
+	expired := Describe("identity", "账号", consts.CodeSessionExpired, "")
+	if expired.Code != 10008 || expired.Reason != "identity.session_expired" || expired.Message != "登录已过期，请重新登录" || expired.Analysis != "登录已过期或已失效，请重新登录后再操作账号。" {
+		t.Fatalf("会话过期说明=%+v", expired)
+	}
+	unauthenticated := Describe("identity", "账号", consts.CodeUnauthenticated, "")
+	if unauthenticated.Code != 10002 || unauthenticated.Reason != "identity.unauthenticated" || unauthenticated.Analysis != "需要先登录后再操作账号。" {
+		t.Fatalf("未登录说明=%+v", unauthenticated)
+	}
+}

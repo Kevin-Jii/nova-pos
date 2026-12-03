@@ -17,7 +17,11 @@ const (
 	dummyLoginPasswordHash = "$2a$12$fpmItMvkDkSkiDIO525PZ.eleLePdz7pJs8ABpd4e1MzdFpgXjRSi"
 )
 
-var ErrInvalidCredentials = fail(consts.CodeUnauthenticated)
+// ErrInvalidCredentials 表示登录时用户名或密码不匹配；未知用户也返回同一错误，避免通过响应枚举账号。
+var ErrInvalidCredentials = fail(consts.CodeInvalidCredentials)
+
+// ErrSessionExpired 表示访问令牌或刷新会话已失效（过期、撤销或版本不匹配），需要重新登录。
+var ErrSessionExpired = fail(consts.CodeSessionExpired)
 
 type IdentityRepository interface {
 	// FindUsersByUsername 按用户名查询可登录用户。
@@ -156,14 +160,14 @@ func (s *AuthenticationService) Refresh(ctx context.Context, refreshToken string
 		return TokenPair{}, gerror.Wrap(err, "查找认证会话")
 	}
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(now) {
-		return TokenPair{}, ErrInvalidCredentials
+		return TokenPair{}, ErrSessionExpired
 	}
 	user, err := s.repository.FindUserByID(ctx, session.TenantID, session.UserID)
 	if err != nil {
 		return TokenPair{}, gerror.Wrap(err, "查找会话用户")
 	}
 	if user == nil || user.Status != activeStatus || user.TokenVersion != session.TokenVersion {
-		return TokenPair{}, ErrInvalidCredentials
+		return TokenPair{}, ErrSessionExpired
 	}
 	newRefresh, newHash, err := NewRefreshToken()
 	if err != nil {
@@ -175,7 +179,7 @@ func (s *AuthenticationService) Refresh(ctx context.Context, refreshToken string
 	}
 	if !rotated {
 		// 并发使用或重放的刷新令牌会被拒绝。增加令牌族追踪后，仓储还可以撤销整个令牌族。
-		return TokenPair{}, ErrInvalidCredentials
+		return TokenPair{}, ErrSessionExpired
 	}
 	// 门店作用域需要单独选择和验证。仅凭刷新令牌绝不能让调用方将门店注入可信访问声明。
 	return s.issuePair(now, user, session.ID, "", newRefresh)
@@ -187,7 +191,7 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 	now := s.now()
 	claims, err := s.tokens.ParseAccessToken(accessToken, now)
 	if err != nil {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	session, err := s.repository.FindSessionByID(ctx, claims.SessionID)
 	if err != nil {
@@ -196,14 +200,14 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(now) ||
 		session.TenantID != claims.TenantID || session.UserID != claims.UserID ||
 		session.TokenVersion != claims.TokenVersion {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	user, err := s.repository.FindUserByID(ctx, claims.TenantID, claims.UserID)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查找访问令牌用户")
 	}
 	if user == nil || user.Status != activeStatus || user.TokenVersion != claims.TokenVersion {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	if claims.StoreID != "" {
 		if s.authorization == nil {
@@ -223,7 +227,7 @@ func (s *AuthenticationService) Authenticate(ctx context.Context, accessToken st
 // Logout 撤销指定认证会话，会话 ID 为空时返回凭证无效。
 func (s *AuthenticationService) Logout(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
-		return ErrInvalidCredentials
+		return fail(consts.CodeUnauthenticated)
 	}
 	if err := s.repository.RevokeSession(ctx, sessionID, s.now()); err != nil {
 		return gerror.Wrap(err, "撤销认证会话")
@@ -235,14 +239,14 @@ func (s *AuthenticationService) Logout(ctx context.Context, sessionID string) er
 // 请求输入。
 func (s *AuthenticationService) CurrentUser(ctx context.Context, claims *AccessClaims) (*model.UserIdentity, error) {
 	if claims == nil || claims.TenantID == "" || claims.UserID == "" {
-		return nil, ErrInvalidCredentials
+		return nil, fail(consts.CodeUnauthenticated)
 	}
 	user, err := s.repository.FindUserByID(ctx, claims.TenantID, claims.UserID)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查找当前用户")
 	}
 	if user == nil || user.Status != activeStatus || user.TokenVersion != claims.TokenVersion {
-		return nil, ErrInvalidCredentials
+		return nil, ErrSessionExpired
 	}
 	return user, nil
 }
@@ -268,7 +272,7 @@ func (s *AuthenticationService) IssueStoreAccessToken(
 	if session == nil || session.RevokedAt != nil || !session.ExpiresAt.After(s.now()) ||
 		session.TenantID != claims.TenantID || session.UserID != claims.UserID ||
 		session.TokenVersion != claims.TokenVersion {
-		return StoreAccessToken{}, ErrInvalidCredentials
+		return StoreAccessToken{}, ErrSessionExpired
 	}
 	allowed, err := s.authorization.CanAccessStore(ctx, claims.TenantID, claims.UserID, storeID)
 	if err != nil {

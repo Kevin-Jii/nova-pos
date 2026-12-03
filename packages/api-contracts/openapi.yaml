@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Nova POS Cloud API
-  version: 1.8.0
+  version: 1.9.0
   description: Nova POS multi-tenant restaurant cloud API. Only implemented endpoints are published here.
 servers:
   - url: http://localhost:8000
@@ -37,7 +37,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginEnvelope' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/auth/refresh:
     post:
@@ -57,7 +57,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TokenEnvelope' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '401': { $ref: '#/components/responses/SessionExpired' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/auth/logout:
     post:
@@ -2332,7 +2332,8 @@ components:
       name: X-Request-ID
       in: header
       required: false
-      schema: { type: string, minLength: 1, maxLength: 64 }
+      description: 可选的请求追踪标识。仅当长度为 1 到 64、且只包含字母、数字、点、下划线和连字符时才会被接受；否则服务端会生成新的标识。格式校验不能防止伪造。
+      schema: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]{1,64}$' }
     CategoryId:
       name: categoryId
       in: path
@@ -2395,8 +2396,8 @@ components:
       bearerFormat: JWT
   headers:
     RequestId:
-      description: Request correlation identifier
-      schema: { type: string }
+      description: 本次请求的追踪标识，同时出现在响应头与 JSON 信封的 requestId 字段。若请求头未提供合法标识，则由服务端生成。
+      schema: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._-]{1,64}$' }
   responses:
     InvalidRequest:
       description: Request validation failed
@@ -2406,12 +2407,50 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     Unauthenticated:
-      description: Missing, invalid, stale, expired, or revoked authentication
+      description: Missing or malformed Bearer token on a protected API. Business code 10002, message 请先登录.
       headers:
         X-Request-ID: { $ref: '#/components/headers/RequestId' }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example:
+            code: 10002
+            message: 请先登录
+            analysis: 需要先登录后再操作账号。
+            module: identity
+            reason: identity.unauthenticated
+            data: null
+            requestId: req-1
+    InvalidCredentials:
+      description: Login rejected because the username or password is incorrect. Business code 10007, message 用户名或密码错误. Unknown users use the same code to avoid account enumeration.
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example:
+            code: 10007
+            message: 用户名或密码错误
+            analysis: 用户名或密码不正确。
+            module: identity
+            reason: identity.invalid_credentials
+            data: null
+            requestId: req-1
+    SessionExpired:
+      description: Access or refresh session is expired, revoked, or otherwise no longer valid. Business code 10008, message 登录已过期，请重新登录.
+      headers:
+        X-Request-ID: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example:
+            code: 10008
+            message: 登录已过期，请重新登录
+            analysis: 登录已过期或已失效，请重新登录后再操作账号。
+            module: identity
+            reason: identity.session_expired
+            data: null
+            requestId: req-1
     Forbidden:
       description: Authenticated user is not authorized for the requested resource
       headers:

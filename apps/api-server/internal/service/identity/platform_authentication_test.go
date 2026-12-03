@@ -3,8 +3,11 @@ package identity
 import (
 	"context"
 	"testing"
+
+	"github.com/gogf/gf/v2/errors/gerror"
 	"time"
 
+	"api-server/internal/consts"
 	"api-server/internal/model"
 )
 
@@ -17,10 +20,12 @@ type fakePlatformIdentityRepository struct {
 func (f *fakePlatformIdentityRepository) FindPlatformAdminByUsername(context.Context, string) (*model.PlatformAdminIdentity, error) {
 	return f.admin, nil
 }
+
 // FindPlatformAdminByID 测试仓储：按 ID 查找内存中的平台管理员。
 func (f *fakePlatformIdentityRepository) FindPlatformAdminByID(context.Context, string) (*model.PlatformAdminIdentity, error) {
 	return f.admin, nil
 }
+
 // CreatePlatformLoginSession 测试仓储：把平台登录会话保存到内存。
 func (f *fakePlatformIdentityRepository) CreatePlatformLoginSession(_ context.Context, session model.PlatformAuthSession, _ time.Time) error {
 	if f.admin == nil || f.admin.Status != activeStatus || f.admin.TokenVersion != session.TokenVersion {
@@ -29,6 +34,7 @@ func (f *fakePlatformIdentityRepository) CreatePlatformLoginSession(_ context.Co
 	f.sessions[session.RefreshTokenHash] = session
 	return nil
 }
+
 // FindPlatformSessionByRefreshHash 测试仓储：按刷新令牌哈希查找平台会话。
 func (f *fakePlatformIdentityRepository) FindPlatformSessionByRefreshHash(_ context.Context, hash string) (*model.PlatformAuthSession, error) {
 	session, ok := f.sessions[hash]
@@ -37,6 +43,7 @@ func (f *fakePlatformIdentityRepository) FindPlatformSessionByRefreshHash(_ cont
 	}
 	return &session, nil
 }
+
 // FindPlatformSessionByID 测试仓储：按 ID 查找平台会话。
 func (f *fakePlatformIdentityRepository) FindPlatformSessionByID(_ context.Context, sessionID string) (*model.PlatformAuthSession, error) {
 	for _, session := range f.sessions {
@@ -46,6 +53,7 @@ func (f *fakePlatformIdentityRepository) FindPlatformSessionByID(_ context.Conte
 	}
 	return nil, nil
 }
+
 // RotatePlatformRefreshToken 测试仓储：在旧哈希匹配时轮换平台刷新令牌。
 func (f *fakePlatformIdentityRepository) RotatePlatformRefreshToken(_ context.Context, sessionID, oldHash, newHash string, _, expiresAt time.Time) (bool, error) {
 	session, ok := f.sessions[oldHash]
@@ -58,6 +66,7 @@ func (f *fakePlatformIdentityRepository) RotatePlatformRefreshToken(_ context.Co
 	f.sessions[newHash] = session
 	return true, nil
 }
+
 // RevokePlatformSession 测试仓储：把内存中的平台会话标记为已撤销。
 func (f *fakePlatformIdentityRepository) RevokePlatformSession(_ context.Context, sessionID string, revokedAt time.Time) error {
 	for hash, session := range f.sessions {
@@ -137,19 +146,22 @@ func TestPlatformLoginRefreshAuthenticateAndLogout(t *testing.T) {
 // TestPlatformAuthenticationRejectsWrongPasswordDisabledAdminAndTenantToken 验证错误密码、已停用管理员和租户令牌都会被平台认证拒绝。
 func TestPlatformAuthenticationRejectsWrongPasswordDisabledAdminAndTenantToken(t *testing.T) {
 	service, repository, tenantTokens, now := newPlatformAuthenticationFixture(t)
-	if _, _, err := service.Login(context.Background(), PlatformLoginInput{Username: "root", Password: "wrong-password"}); err == nil {
-		t.Fatal("错误密码必须失败")
+	if _, _, err := service.Login(context.Background(), PlatformLoginInput{Username: "root", Password: "wrong-password"}); err == nil ||
+		gerror.Code(err).Code() != consts.CodeInvalidCredentials.Code() {
+		t.Fatalf("错误密码应返回 10007，实际=%v", err)
 	}
 	repository.admin.Status = 2
-	if _, _, err := service.Login(context.Background(), PlatformLoginInput{Username: "root", Password: "correct-horse-battery"}); err == nil {
-		t.Fatal("停用平台管理员必须失败")
+	if _, _, err := service.Login(context.Background(), PlatformLoginInput{Username: "root", Password: "correct-horse-battery"}); err == nil ||
+		gerror.Code(err).Code() != consts.CodeInvalidCredentials.Code() {
+		t.Fatalf("停用平台管理员应返回 10007，实际=%v", err)
 	}
 	repository.admin.Status = activeStatus
 	tenantToken, err := tenantTokens.IssueAccessToken(now, "tenant-1", "user-1", "session-1", "", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = service.Authenticate(context.Background(), tenantToken); err == nil {
-		t.Fatal("租户令牌不得通过平台认证")
+	if _, err = service.Authenticate(context.Background(), tenantToken); err == nil ||
+		gerror.Code(err).Code() != consts.CodeSessionExpired.Code() {
+		t.Fatalf("租户令牌应返回 10008，实际=%v", err)
 	}
 }
