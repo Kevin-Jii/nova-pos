@@ -1294,5 +1294,162 @@ func TestCatalogManageMethodsUseTenantRoutesAndIdempotency(t *testing.T) {
 	}
 }
 
+// TestHoldTicketRejectsDineInWithoutOpenTableAndQuickSaleWithSession 验证挂单在发请求前拒绝未绑定桌台的堂食，以及绑定桌台的快速收银。
+func TestHoldTicketRejectsDineInWithoutOpenTableAndQuickSaleWithSession(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("不应请求 %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	input := HoldTicketInput{OrderType: "dine_in", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, GuestCount: 2}
+	if _, err := c.HoldTicket(context.Background(), input); err == nil || !strings.Contains(err.Error(), "堂食必须绑定已开台桌台") {
+		t.Fatalf("堂食未绑定桌台：%v", err)
+	}
+	input.OrderType = "quick_sale"
+	input.SessionID = "session-1"
+	if _, err := c.HoldTicket(context.Background(), input); err == nil || !strings.Contains(err.Error(), "快速收银") {
+		t.Fatalf("快速收银不应绑定桌台：%v", err)
+	}
+	if _, err := c.CheckoutQuickSale(context.Background(), QuickSaleInput{OrderType: "dine_in", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, ShiftID: "shift1", ReceivedAmount: 100}); err == nil || !strings.Contains(err.Error(), "堂食必须绑定已开台桌台") {
+		t.Fatalf("柜台结账不应接受堂食：%v", err)
+	}
+}
+
+// TestHoldAndRecallTicketUsesCreateThenHeld 验证挂单先创建草稿再挂起，取单时取消挂起并读取详情。
+func TestHoldAndRecallTicketUsesCreateThenHeld(t *testing.T) {
+	var seen []string
+	var created map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders":
+			if r.Header.Get("Idempotency-Key") == "" {
+				t.Errorf("创建挂单缺少幂等键")
+			}
+			_ = json.NewDecoder(r.Body).Decode(&created)
+			fmt.Fprint(w, envelope(map[string]any{"order": map[string]any{"id": "o-hold", "orderNo": "H-1", "orderType": "takeaway", "totalAmount": 2700, "guestCount": 1, "note": "少冰", "items": []any{map[string]any{"id": "line-1"}}}}))
+		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/held"):
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			fmt.Fprint(w, envelope(map[string]any{"orderId": "o-hold", "held": body["held"]}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/held":
+			fmt.Fprint(w, envelope(HeldOrderListDTO{Items: []HeldOrderDTO{{ID: "o-hold", OrderNo: "H-1", OrderType: "takeaway", TotalAmount: 2700, ItemCount: 1}}}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/o-hold":
+			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o-hold", OrderNo: "H-1", Status: "draft", TotalAmount: 2700, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 2700}}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	held, err := c.HoldTicket(context.Background(), HoldTicketInput{OrderType: "takeaway", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, GuestCount: 1, Note: "少冰"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held.ID != "o-hold" || held.TotalAmount != 2700 || held.ItemCount != 1 || created["orderType"] != "takeaway" || created["sessionId"] != nil {
+		t.Fatalf("挂单=%+v 请求=%v", held, created)
+	}
+	listed, err := c.ListHeldOrders(context.Background())
+	if err != nil || len(listed.Items) != 1 || listed.Items[0].OrderNo != "H-1" {
+		t.Fatalf("取单列表：%v %+v", err, listed)
+	}
+	detail, err := c.RecallTicket(context.Background(), "o-hold")
+	if err != nil || detail.ID != "o-hold" || detail.TotalAmount != 2700 || len(detail.Items) != 1 {
+		t.Fatalf("取单：%v %+v", err, detail)
+	}
+	want := []string{
+		"POST /api/v1/stores/s1/orders",
+		"PATCH /api/v1/stores/s1/orders/o-hold/held",
+		"GET /api/v1/stores/s1/orders/held",
+		"PATCH /api/v1/stores/s1/orders/o-hold/held",
+		"GET /api/v1/stores/s1/orders/o-hold",
+	}
+	if !reflect.DeepEqual(seen, want) {
+		t.Fatalf("sequence=%v", seen)
+	}
+}
+
+// TestPayRecalledOrderUsesServerTotal 验证取回后的收款确认原订单，并按服务端成交价收款。
+func TestPayRecalledOrderUsesServerTotal(t *testing.T) {
+	var paid map[string]any
+	var paymentKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/stores/s1/orders/o-hold":
+			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o-hold", OrderNo: "H-1", Status: "draft", TotalAmount: 2700, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 2500}}}))
+		case "/api/v1/stores/s1/orders/o-hold/status":
+			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o-hold", FromStatus: "draft", ToStatus: "confirmed"}))
+		case "/api/v1/stores/s1/orders/o-hold/payments/cash":
+			paymentKey = r.Header.Get("Idempotency-Key")
+			_ = json.NewDecoder(r.Body).Decode(&paid)
+			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 2700, ReceivedAmount: 3000, ChangeAmount: 300}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	if _, err := c.PayRecalledOrder(context.Background(), PayRecalledOrderInput{OrderID: "o-hold", ShiftID: "shift1", ReceivedAmount: 100}); err == nil || !strings.Contains(err.Error(), "成交价") {
+		t.Fatalf("实收不足应拒绝：%v", err)
+	}
+	out, err := c.PayRecalledOrder(context.Background(), PayRecalledOrderInput{OrderID: "o-hold", ShiftID: "shift1", ReceivedAmount: 3000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid["amount"] != float64(2700) || paid["shiftId"] != "shift1" || paymentKey == "" || out.Payment.ChangeAmount != 300 || out.Order.ID != "o-hold" {
+		t.Fatalf("收款=%v 结果=%+v key=%s", paid, out, paymentKey)
+	}
+}
+
+// TestCheckoutCounterTakeawaySendsTakeawayOrderType 验证柜台外带下单使用外带类型，不绑定桌台。
+func TestCheckoutCounterTakeawaySendsTakeawayOrderType(t *testing.T) {
+	var created map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/stores/s1/orders":
+			_ = json.NewDecoder(r.Body).Decode(&created)
+			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 2700, Status: "draft"}}))
+		case "/api/v1/stores/s1/orders/o1/status":
+			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
+		case "/api/v1/stores/s1/orders/o1/payments/cash":
+			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 2700, ReceivedAmount: 2700, ChangeAmount: 0}}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewCloudClient()
+	_ = c.Configure(srv.URL)
+	c.setTokens("selected-token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.mu.Unlock()
+	out, err := c.CheckoutQuickSale(context.Background(), QuickSaleInput{OrderType: "takeaway", PublicationID: "pub1", Items: []QuickSaleItem{{SKUID: "sku1", Quantity: 1}}, ShiftID: "shift1", ReceivedAmount: 2700})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created["orderType"] != "takeaway" || created["sessionId"] != nil || out.Order.TotalAmount != 2700 {
+		t.Fatalf("外带请求=%v 结果=%+v", created, out)
+	}
+}
+
 // boolPtr 测试辅助：返回布尔值的指针。
 func boolPtr(v bool) *bool { return &v }

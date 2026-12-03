@@ -34,6 +34,8 @@ type fakeRepo struct {
 	transitionCommands []model.OrderTransitionCommand
 	addCommands        []model.OrderAddItemsCommand
 	returnCommands     []model.OrderReturnItemCommand
+	sessions           map[string]*model.DiningSession
+	heldOrders         []model.HeldOrder
 }
 
 // LoadPublication 测试仓储：返回预设的菜单发布快照。
@@ -48,6 +50,27 @@ func (f *fakeRepo) LoadStorePricingRules(context.Context, string, string) (model
 		rules.RoundingMode = model.StoreRoundingModeNone
 	}
 	return rules, nil
+}
+
+// LoadDiningSession 测试仓储：返回预设会话；未预设时视为已开台的堂食桌。
+func (f *fakeRepo) LoadDiningSession(_ context.Context, _, _, sessionID string) (*model.DiningSession, error) {
+	if f.sessions != nil {
+		session, ok := f.sessions[sessionID]
+		if !ok || session == nil {
+			return nil, nil
+		}
+		copy := *session
+		return &copy, nil
+	}
+	return &model.DiningSession{ID: sessionID, TableID: "table-1", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceDineIn}, nil
+}
+
+// ListHeldOrders 测试仓储：返回预设挂单。
+func (f *fakeRepo) ListHeldOrders(context.Context, string, string) ([]model.HeldOrder, error) {
+	if f.heldOrders == nil {
+		return []model.HeldOrder{}, nil
+	}
+	return f.heldOrders, nil
 }
 
 // GetOrder 测试仓储：返回固定的已确认订单详情。
@@ -386,6 +409,7 @@ func TestTakeawayTableOrderKeepsSessionAndQuickSaleRejectsIt(t *testing.T) {
 	in := validInput()
 	in.OrderType = model.OrderTypeTakeaway
 	in.SessionID = "session-pack"
+	repo.sessions = map[string]*model.DiningSession{"session-pack": {ID: "session-pack", TableID: "table-pack", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceTakeaway}}
 	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "pack-1", in); err != nil {
 		t.Fatal(err)
 	}
@@ -423,5 +447,58 @@ func TestCreateOrderNormalizesHashAndUsesRuneLimits(t *testing.T) {
 	in.Note = strings.Repeat("中", 1001)
 	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "r3", in); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
 		t.Fatalf("测试未通过：参数1=%v", err)
+	}
+}
+
+// TestDineInRequiresAnOpenTable 验证堂食拒绝未绑定、未开台、非堂食或没有桌台的会话。
+func TestDineInRequiresAnOpenTable(t *testing.T) {
+	service, _, repo := newTestService(t)
+	repo.sessions = map[string]*model.DiningSession{
+		"missing": nil,
+		"closed":  {ID: "closed", TableID: "table-1", Status: model.DiningSessionClosed, ServiceMode: model.DiningServiceDineIn},
+		"pack":    {ID: "pack", TableID: "table-pack", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceTakeaway},
+		"notable": {ID: "notable", TableID: "", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceDineIn},
+		"open":    {ID: "open", TableID: "table-1", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceDineIn},
+	}
+	in := validInput()
+	in.SessionID = ""
+	if _, err := service.CreateOrder(context.Background(), testActor(), "store-1", "dine-empty", in); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() || len(repo.commands) != 0 {
+		t.Fatalf("未绑定桌台应拒绝：%v", err)
+	}
+	for _, sessionID := range []string{"missing", "closed", "pack", "notable"} {
+		in.SessionID = sessionID
+		_, err := service.CreateOrder(context.Background(), testActor(), "store-1", "dine-"+sessionID, in)
+		if gerror.Code(err).Code() != consts.CodeConflict.Code() || len(repo.commands) != 0 {
+			t.Fatalf("会话 %s 应拒绝堂食：%v commands=%d", sessionID, err, len(repo.commands))
+		}
+	}
+	in.SessionID = "open"
+	created, err := service.CreateOrder(context.Background(), testActor(), "store-1", "dine-open", in)
+	if err != nil || created.Order.OrderType != model.OrderTypeDineIn || created.Order.DiningSessionID != "open" || created.Order.FulfillmentType != model.OrderTypeDineIn {
+		t.Fatalf("已开台堂食应成功：%v %+v", err, created.Order)
+	}
+	counter := validInput()
+	counter.OrderType = model.OrderTypeTakeaway
+	counter.SessionID = ""
+	packed, err := service.CreateOrder(context.Background(), testActor(), "store-1", "counter", counter)
+	if err != nil || packed.Order.DiningSessionID != "" || packed.Order.FulfillmentType != model.OrderTypeTakeaway {
+		t.Fatalf("柜台外带不应绑定桌台：%v %+v", err, packed.Order)
+	}
+}
+
+// TestListHeldOrdersRequiresReadPermission 验证挂单列表只返回授权门店的草稿挂单。
+func TestListHeldOrdersRequiresReadPermission(t *testing.T) {
+	service, auth, repo := newTestService(t)
+	repo.heldOrders = []model.HeldOrder{{ID: "held-1", OrderNo: "H-1", OrderType: model.OrderTypeQuickSale, TotalAmount: 1800, ItemCount: 1}}
+	if _, err := service.ListHeldOrders(context.Background(), testActor(), "store-1"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("缺少读权限应拒绝：%v", err)
+	}
+	auth.result.Permissions = []string{PermissionRead}
+	listed, err := service.ListHeldOrders(context.Background(), testActor(), "store-1")
+	if err != nil || len(listed.Items) != 1 || listed.Items[0].ID != "held-1" || listed.Items[0].OrderType != model.OrderTypeQuickSale {
+		t.Fatalf("挂单列表：%v %+v", err, listed)
+	}
+	if _, err = service.ListHeldOrders(context.Background(), testActor(), "store-2"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("其他门店应拒绝：%v", err)
 	}
 }

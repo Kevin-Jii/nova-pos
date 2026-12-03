@@ -35,6 +35,16 @@ func TestCreateAndAddItemsUseTheSameStoreChargeFormula(t *testing.T) {
 	if packed.Order.ServiceChargeAmount != 0 || packed.Order.PackagingFeeAmount != 300 || packed.Order.RoundingAmount != 0 || packed.Order.TotalAmount != 2700 {
 		t.Fatalf("外带计价：%#v", packed.Order)
 	}
+	quick := validInput()
+	quick.OrderType = model.OrderTypeQuickSale
+	quick.SessionID = ""
+	sold, err := service.CreateOrder(context.Background(), testActor(), "store-1", "request-quick", quick)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sold.Order.FulfillmentType != model.OrderTypeTakeaway || sold.Order.ServiceChargeAmount != 0 || sold.Order.PackagingFeeAmount != 300 || sold.Order.TotalAmount != 2700 {
+		t.Fatalf("快速收银应与外带共用打包费：%#v", sold.Order)
+	}
 	auth.result.Permissions = []string{PermissionModify}
 	repo.modification = &model.OrderModificationContext{OrderID: "order-1", MenuPublicationID: "publication-1", Status: model.OrderStatusDraft, FulfillmentType: model.OrderTypeDineIn, SubtotalAmount: 2400}
 	added, err := service.AddOrderItems(context.Background(), testActor(), "store-1", "order-1", "add-fee", validInput().Items)

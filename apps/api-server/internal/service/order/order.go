@@ -81,6 +81,10 @@ type Repository interface {
 	LoadStorePricingRules(context.Context, string, string) (model.StorePricingRules, error)
 	// GetOrder 查询订单详情。
 	GetOrder(context.Context, string, string, string) (*model.OrderDetail, error)
+	// LoadDiningSession 按会话 ID 读取就餐会话。不存在时返回空，不视为错误。
+	LoadDiningSession(context.Context, string, string, string) (*model.DiningSession, error)
+	// ListHeldOrders 列出当前门店仍挂起的草稿订单，供收银台取单。
+	ListHeldOrders(context.Context, string, string) ([]model.HeldOrder, error)
 	// CreateOrder 以平台目标租户身份按幂等键在指定门店创建订单。
 	CreateOrder(context.Context, model.OrderCreateCommand) (model.OrderCreateResult, error)
 	// SetOrderHeld 以平台目标租户身份设置或取消挂单；held 为空时返回参数错误。
@@ -324,6 +328,9 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 	if err := validateInput(requestID, input); err != nil {
 		return model.OrderCreateResult{}, err
 	}
+	if err := s.requireDiningBinding(ctx, actor, storeID, input); err != nil {
+		return model.OrderCreateResult{}, err
+	}
 	publication, err := s.repository.LoadPublication(ctx, actor.TenantID, storeID, input.PublicationID)
 	if err != nil {
 		return model.OrderCreateResult{}, preserveCode(err, "加载菜单发布记录")
@@ -360,6 +367,45 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 		return model.OrderCreateResult{}, preserveCode(err, "创建订单")
 	}
 	return result, nil
+}
+
+// ListHeldOrders 校验读权限后返回当前门店的草稿挂单，供收银台取单。
+func (s *Service) ListHeldOrders(ctx context.Context, actor Actor, storeID string) (model.HeldOrderList, error) {
+	if err := s.authorizePermission(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.HeldOrderList{}, err
+	}
+	items, err := s.repository.ListHeldOrders(ctx, actor.TenantID, storeID)
+	if err != nil {
+		return model.HeldOrderList{}, preserveCode(err, "查询挂单")
+	}
+	if items == nil {
+		items = []model.HeldOrder{}
+	}
+	return model.HeldOrderList{Items: items}, nil
+}
+
+// requireDiningBinding 要求堂食绑定已开台的堂食桌，外带只有在传入会话时才校验对应的外带开台。
+func (s *Service) requireDiningBinding(ctx context.Context, actor Actor, storeID string, in CreateOrderInput) error {
+	if in.OrderType == model.OrderTypeQuickSale || (in.OrderType == model.OrderTypeTakeaway && in.SessionID == "") {
+		return nil
+	}
+	if in.OrderType != model.OrderTypeDineIn && in.OrderType != model.OrderTypeTakeaway {
+		return nil
+	}
+	session, err := s.repository.LoadDiningSession(ctx, actor.TenantID, storeID, in.SessionID)
+	if err != nil {
+		return preserveCode(err, "读取就餐会话")
+	}
+	if in.OrderType == model.OrderTypeDineIn {
+		if session == nil || session.Status != model.DiningSessionOpen || session.TableID == "" || session.ServiceMode != model.DiningServiceDineIn {
+			return fail(consts.CodeConflict, "堂食必须绑定已开台桌台")
+		}
+		return nil
+	}
+	if session == nil || session.Status != model.DiningSessionOpen || session.TableID == "" || session.ServiceMode != model.DiningServiceTakeaway {
+		return fail(consts.CodeConflict, "外带桌台订单必须绑定已开台的外带桌")
+	}
+	return nil
 }
 
 // normalizeInput 去除订单入参空白，并把空的商品、规格、加料和套餐切片初始化为空列表。
@@ -413,7 +459,7 @@ func validateInput(requestID string, in CreateOrderInput) error {
 	switch in.OrderType {
 	case model.OrderTypeDineIn:
 		if in.SessionID == "" || utf8.RuneCountInString(in.SessionID) > 26 {
-			return fail(consts.CodeInvalidRequest, "堂食订单必须提供有效的 sessionId")
+			return fail(consts.CodeInvalidRequest, "堂食必须绑定已开台桌台")
 		}
 	case model.OrderTypeTakeaway:
 		if utf8.RuneCountInString(in.SessionID) > 26 {

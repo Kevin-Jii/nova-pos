@@ -48,6 +48,13 @@ type GetOrderReq struct {
 
 type GetOrderRes model.OrderDetail
 
+type ListHeldOrdersReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/orders/held" tags:"订单管理" method:"get" summary:"查询当前挂单" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+}
+
+type ListHeldOrdersRes model.HeldOrderList
+
 type SetOrderHeldReq struct {
 	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}/held" tags:"订单管理" method:"patch" summary:"挂起或恢复草稿订单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`

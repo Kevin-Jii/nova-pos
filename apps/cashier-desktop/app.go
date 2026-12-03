@@ -239,9 +239,34 @@ func (a *App) ListAdminStoreOptions() ([]AdminStoreDTO, error) {
 // OpenShift 通过云端客户端开启收银班次。
 func (a *App) OpenShift(in OpenShiftInput) (ShiftDTO, error) { return a.cloud.OpenShift(a.ctx, in) }
 
-// CheckoutQuickSale 通过云端客户端提交快餐结账。
+// CheckoutQuickSale 通过云端客户端提交外带或快速收银。堂食不走这条路径。
 func (a *App) CheckoutQuickSale(in QuickSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.CheckoutQuickSale(a.ctx, in)
+}
+
+// ListHeldOrders 查询当前门店可取回的草稿挂单。
+func (a *App) ListHeldOrders() (HeldOrderListDTO, error) {
+	return a.cloud.ListHeldOrders(a.ctx)
+}
+
+// HoldTicket 把当前购物车挂成云端草稿。堂食必须绑定已开台桌台。
+func (a *App) HoldTicket(in HoldTicketInput) (HeldOrderDTO, error) {
+	return a.cloud.HoldTicket(a.ctx, in)
+}
+
+// RecallTicket 取回一张挂单，并取消其挂起标记。
+func (a *App) RecallTicket(orderID string) (OrderDetailDTO, error) {
+	return a.cloud.RecallTicket(a.ctx, orderID)
+}
+
+// SetOrderHeld 挂起或恢复一张草稿订单。
+func (a *App) SetOrderHeld(orderID string, held bool) (OrderHeldDTO, error) {
+	return a.cloud.SetOrderHeld(a.ctx, orderID, held)
+}
+
+// PayRecalledOrder 按服务端成交价收取一张已取回的柜台订单。
+func (a *App) PayRecalledOrder(in PayRecalledOrderInput) (QuickSaleResultDTO, error) {
+	return a.cloud.PayRecalledOrder(a.ctx, in)
 }
 
 // QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。

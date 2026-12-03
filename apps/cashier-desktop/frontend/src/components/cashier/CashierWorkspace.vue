@@ -3,17 +3,35 @@ import {
   AlertTriangle, ArrowRightLeft, ChevronLeft, CircleDollarSign, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
 } from '@lucide/vue'
 import { DsButton, DsStatusTag } from '@/design-system/components'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePageTitle } from '@/composables/usePageTitle'
 import ItemConfigDialog from '@/components/cashier/ItemConfigDialog.vue'
-import type { ItemSelection, SaleProduct } from '@/types/desktop'
+import type { HeldOrderDTO, ItemSelection, SaleChannel, SaleProduct } from '@/types/desktop'
 
 const shell = useAppShell()
 const cashier = useCashierStore()
 const configuring = ref<SaleProduct | null>(null)
+const showHeld = ref(false)
+const channelLabels: Record<SaleChannel, string> = { dine_in: '堂食', takeaway: '外带', quick_sale: '快速收银' }
 
-/** 点击商品：需要规格、加料或套餐时打开选择，否则直接加入。 */
+/** 把订单类型显示成中文就餐方式。 */
+function orderTypeLabel(type: string) {
+  if (type === 'quick_sale') return '快速收银'
+  if (type === 'takeaway') return '外带'
+  return '堂食'
+}
+
+const showTicket = computed(() => Boolean(cashier.orderingTable || cashier.saleChannel !== 'dine_in'))
+const modeLabel = computed(() => {
+  if (cashier.recalled) return `取单 · ${orderTypeLabel(String(cashier.recalled.orderType))}`
+  if (cashier.orderingTable?.openSession?.serviceMode === 'takeaway') return '外带'
+  if (cashier.orderingTable) return '堂食'
+  return channelLabels[cashier.saleChannel]
+})
+
+/** 点击商品：已取回的挂单不能加菜；需要规格、加料或套餐时打开选择，否则直接加入。 */
 function chooseProduct(product: SaleProduct) {
-  if (!product.enabled) return
+  if (cashier.recalled || !product.enabled) return
   if (product.needsConfiguration) {
     configuring.value = product
     return
@@ -33,11 +51,25 @@ function closeConfiguration(open: boolean) {
   if (!open) configuring.value = null
 }
 
-/** 点餐中时用桌台名覆盖顶栏标题，返回桌台列表时恢复为「桌台」。 */
+/** 打开挂单列表并读取云端草稿。 */
+async function openHeld() {
+  showHeld.value = true
+  await cashier.loadHeldOrders()
+}
+
+/** 取回选中的挂单并关闭列表。 */
+async function pickHeld(ticket: HeldOrderDTO) {
+  if (await cashier.recallTicket(ticket)) showHeld.value = false
+}
+
+/** 点餐中时用桌台或就餐方式覆盖顶栏标题。 */
 const orderingTitle = computed(() => {
+  if (cashier.recalled?.tableCode) return `${cashier.recalled.tableCode} 取单`
   const table = cashier.orderingTable
-  if (!table) return ''
-  return [table.code, table.name].filter(Boolean).join(' ')
+  if (table) return [table.code, table.name].filter(Boolean).join(' ')
+  if (cashier.saleChannel === 'takeaway') return '外带'
+  if (cashier.saleChannel === 'quick_sale') return '快速收银'
+  return ''
 })
 usePageTitle(orderingTitle)
 </script>
@@ -83,13 +115,18 @@ usePageTitle(orderingTitle)
       <DsButton variant="ghost" class="text-danger" @click="shell.clearError">关闭</DsButton>
     </div>
 
-    <div class="grid min-h-0 flex-1" :class="cashier.orderingTable ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
-      <CashierFloor v-if="!cashier.orderingTable" @shift="shell.prepareShift" />
+    <div class="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-5 py-3">
+      <DsButton v-for="channel in (['dine_in', 'takeaway', 'quick_sale'] as const)" :key="channel" :variant="cashier.saleChannel === channel && !cashier.orderingTable ? 'primary' : (cashier.saleChannel === channel && channel === 'dine_in' ? 'primary' : 'secondary')" @click="cashier.setSaleChannel(channel)">{{ channelLabels[channel] }}</DsButton>
+      <DsButton v-if="cashier.canRecallOrder" variant="secondary" class="ml-auto" @click="openHeld">取单</DsButton>
+    </div>
+
+    <div class="grid min-h-0 flex-1" :class="showTicket ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
+      <CashierFloor v-if="!showTicket" @shift="shell.prepareShift" />
       <main v-else class="min-w-0 overflow-auto p-6">
         <div class="flex items-center justify-between gap-4">
-          <p class="m-0 text-sm text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }} · {{ cashier.orderingTable.openSession?.guestCount }} 人</p>
+          <p class="m-0 text-sm text-fg-muted">{{ modeLabel }}<template v-if="cashier.orderingTable?.openSession"> · {{ cashier.orderingTable.openSession.guestCount }} 人</template></p>
           <div class="flex items-center gap-2">
-            <DsButton variant="secondary" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</DsButton>
+            <DsButton v-if="cashier.orderingTable" variant="secondary" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</DsButton>
             <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="shell.prepareShift">
               <AlertTriangle :size="16" />开班
             </DsButton>
@@ -110,7 +147,7 @@ usePageTitle(orderingTitle)
             :key="product.id"
             type="button"
             class="flex flex-col gap-3 rounded-ds-lg border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-50"
-            :disabled="!product.enabled"
+            :disabled="!product.enabled || Boolean(cashier.recalled)"
             :title="product.unavailableReason"
             @click="chooseProduct(product)"
           >
@@ -133,16 +170,17 @@ usePageTitle(orderingTitle)
         </div>
       </main>
 
-      <aside v-if="cashier.orderingTable" class="flex min-h-0 flex-col border-l border-border bg-surface">
+      <aside v-if="showTicket" class="flex min-h-0 flex-col border-l border-border bg-surface">
         <div class="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
-            <h2 class="m-0 text-lg font-semibold text-fg">{{ cashier.orderingTable.code }} 收银台</h2>
-            <p class="m-0 mt-0.5 text-xs text-fg-muted">{{ cashier.orderingTable.openSession?.serviceMode === 'takeaway' ? '打包' : '堂食' }}</p>
+            <h2 class="m-0 text-lg font-semibold text-fg">{{ cashier.recalled ? '取单' : cashier.orderingTable ? `${cashier.orderingTable.code} 收银台` : modeLabel }}</h2>
+            <p class="m-0 mt-0.5 text-xs text-fg-muted">{{ modeLabel }}</p>
           </div>
           <Badge variant="secondary">{{ (cashier.placedOrder?.items.length ?? 0) + cashier.itemCount }} 件</Badge>
         </div>
         <div class="min-h-0 flex-1 overflow-auto px-5 py-3">
-          <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">已下单</p>
+          <p v-if="cashier.recalled" class="mb-3 text-sm text-fg-secondary">已取单，请收款或挂回。成交价含服务费、打包费或抹零时，以合计为准。</p>
+          <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ cashier.recalled ? '小票' : '已下单' }}</p>
           <p v-if="!cashier.placedOrder?.items.length" class="mb-4 text-sm text-fg-muted">这桌还没有下单</p>
           <div v-for="item in cashier.placedOrder?.items ?? []" :key="item.id" class="mb-3 flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -209,7 +247,8 @@ usePageTitle(orderingTitle)
             <span class="text-fg-secondary">预计找零</span>
             <strong class="tabular-nums text-success">{{ money(shell.receivedCents - shell.tableDue) }}</strong>
           </div>
-          <DsButton variant="secondary" class="mt-4" :disabled="!shell.canPlace" @click="shell.submitTableOrder" block>确认下单</DsButton>
+          <DsButton variant="secondary" class="mt-4" :disabled="!shell.canHold" @click="shell.holdTicket" block>{{ cashier.recalled && !cashier.cart.length ? '挂回' : '挂单' }}</DsButton>
+          <DsButton v-if="cashier.orderingTable && !cashier.recalled" variant="secondary" class="mt-2" :disabled="!shell.canPlace" @click="shell.submitTableOrder" block>确认下单</DsButton>
           <DsButton v-if="!cashier.shift" class="mt-2" :disabled="!cashier.canOpenShift" @click="shell.prepareShift" size="emphasis" block>
             <WalletCards :size="18" />{{ cashier.canOpenShift ? '先开班再收款' : '无开班权限' }}
           </DsButton>
@@ -220,5 +259,23 @@ usePageTitle(orderingTitle)
       </aside>
     </div>
     <ItemConfigDialog :open="Boolean(configuring)" :product="configuring" @update:open="closeConfiguration" @confirm="confirmSelection" />
+    <Dialog :open="showHeld" @update:open="showHeld = $event">
+      <DialogContent class="ds-root max-w-lg">
+        <DialogHeader>
+          <DialogTitle>取单</DialogTitle>
+          <DialogDescription>只显示当前门店还没结账的挂单。取回后按服务端成交价收款，或重新挂回。</DialogDescription>
+        </DialogHeader>
+        <p v-if="!cashier.heldOrders.length" class="text-sm text-fg-muted">没有挂单</p>
+        <div v-else class="grid max-h-80 gap-2 overflow-auto">
+          <button v-for="ticket in cashier.heldOrders" :key="ticket.id" type="button" class="flex items-center justify-between gap-3 rounded-ds-md border border-border px-3 py-2 text-left hover:bg-primary-subtle" @click="pickHeld(ticket)">
+            <span class="min-w-0">
+              <strong class="block text-sm text-fg">{{ ticket.orderNo }} · {{ orderTypeLabel(ticket.orderType) }}</strong>
+              <span class="text-xs text-fg-muted">{{ ticket.tableCode || '无桌台' }}<template v-if="ticket.note"> · {{ ticket.note }}</template></span>
+            </span>
+            <strong class="shrink-0 tabular-nums text-fg">{{ money(ticket.totalAmount) }}</strong>
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </section>
 </template>

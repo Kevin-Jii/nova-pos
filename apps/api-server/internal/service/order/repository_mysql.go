@@ -18,6 +18,7 @@ import (
 	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/oklog/ulid/v2"
 )
@@ -195,6 +196,61 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 		return nil, err
 	}
 	return &model.OrderDetail{ID: header.ID, OrderNo: header.OrderNo, Status: header.Status, TotalAmount: header.TotalAmount, Items: items}, nil
+}
+
+// LoadDiningSession 按租户和门店读取就餐会话。记录不存在时返回空。
+func (r *MySQLRepository) LoadDiningSession(ctx context.Context, tenantID, storeID, sessionID string) (*model.DiningSession, error) {
+	var row struct {
+		ID          string `orm:"id"`
+		TableID     string `orm:"table_id"`
+		Status      string `orm:"status"`
+		ServiceMode string `orm:"service_mode"`
+	}
+	err := dao.DiningSessions.Ctx(ctx).Fields("id,table_id,status,service_mode").Where(do.DiningSessions{TenantId: tenantID, StoreId: storeID, Id: sessionID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询就餐会话")
+	}
+	return &model.DiningSession{ID: row.ID, TableID: row.TableID, Status: row.Status, ServiceMode: row.ServiceMode}, nil
+}
+
+// ListHeldOrders 查询当前门店仍挂起的草稿订单，并带上绑定桌台的编号。
+func (r *MySQLRepository) ListHeldOrders(ctx context.Context, tenantID, storeID string) ([]model.HeldOrder, error) {
+	type row struct {
+		ID              string      `orm:"id"`
+		OrderNo         string      `orm:"order_no"`
+		OrderType       string      `orm:"order_type"`
+		DiningSessionID string      `orm:"dining_session_id"`
+		TableID         string      `orm:"table_id"`
+		TableCode       string      `orm:"table_code"`
+		GuestCount      uint        `orm:"guest_count"`
+		ItemCount       uint        `orm:"item_count"`
+		TotalAmount     int64       `orm:"total_amount"`
+		Note            string      `orm:"note"`
+		CreatedAt       *gtime.Time `orm:"created_at"`
+	}
+	var rows []row
+	query := "SELECT o.id,o.order_no,o.order_type,IFNULL(o.dining_session_id,'') dining_session_id,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,o.guest_count,o.total_amount,o.note,o.created_at," +
+		"(SELECT COUNT(*) FROM order_items i WHERE i.tenant_id=o.tenant_id AND i.store_id=o.store_id AND i.order_id=o.id) item_count " +
+		"FROM orders o " +
+		"LEFT JOIN dining_sessions s ON s.tenant_id=o.tenant_id AND s.store_id=o.store_id AND s.id=o.dining_session_id " +
+		"LEFT JOIN dining_tables t ON t.tenant_id=o.tenant_id AND t.store_id=o.store_id AND t.id=s.table_id " +
+		"WHERE o.tenant_id=? AND o.store_id=? AND o.held=1 AND o.status=? " +
+		"ORDER BY o.created_at ASC,o.id ASC LIMIT 100"
+	if err := g.DB().GetScan(ctx, &rows, query, tenantID, storeID, model.OrderStatusDraft); err != nil {
+		return nil, gerror.Wrap(err, "查询挂单")
+	}
+	out := make([]model.HeldOrder, 0, len(rows))
+	for _, item := range rows {
+		held := model.HeldOrder{ID: item.ID, OrderNo: item.OrderNo, OrderType: item.OrderType, DiningSessionID: item.DiningSessionID, TableID: item.TableID, TableCode: item.TableCode, GuestCount: item.GuestCount, ItemCount: item.ItemCount, TotalAmount: item.TotalAmount, Note: item.Note}
+		if item.CreatedAt != nil {
+			held.CreatedAt = item.CreatedAt.Time
+		}
+		out = append(out, held)
+	}
+	return out, nil
 }
 
 // LoadPublication 按发布记录 ID 加载门店菜单快照，记录不存在时返回空。
@@ -778,17 +834,20 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			if e != nil {
 				return gerror.Wrap(e, "锁定就餐会话")
 			}
-			if session.Status != model.DiningSessionOpen {
+			if session.Status != model.DiningSessionOpen || session.ID == "" {
+				if orderValue.OrderType == model.OrderTypeDineIn {
+					return fail(consts.CodeConflict, "堂食必须绑定已开台桌台")
+				}
 				return fail(consts.CodeConflict, "就餐会话未处于开启状态")
 			}
 			switch orderValue.OrderType {
 			case model.OrderTypeDineIn:
 				if session.ServiceMode != model.DiningServiceDineIn {
-					return fail(consts.CodeConflict, "打包桌台不能开堂食订单")
+					return fail(consts.CodeConflict, "堂食必须绑定已开台桌台")
 				}
 			case model.OrderTypeTakeaway:
 				if session.ServiceMode != model.DiningServiceTakeaway {
-					return fail(consts.CodeConflict, "堂食桌台不能开打包订单")
+					return fail(consts.CodeConflict, "外带订单必须绑定已开台的外带桌")
 				}
 			default:
 				return fail(consts.CodeInvalidRequest, "该订单类型不能绑定桌台")

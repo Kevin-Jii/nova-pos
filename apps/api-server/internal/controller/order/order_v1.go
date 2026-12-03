@@ -111,6 +111,20 @@ func (c *ControllerV1) TransitionOrder(ctx context.Context, req *v1.TransitionOr
 	return &response, nil
 }
 
+// ListHeldOrders 校验已选门店后返回草稿挂单，供收银台取单。
+func (c *ControllerV1) ListHeldOrders(ctx context.Context, req *v1.ListHeldOrdersReq) (*v1.ListHeldOrdersRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.ListHeldOrders(ctx, actor, req.StoreID)
+	if err != nil {
+		return nil, err
+	}
+	response := v1.ListHeldOrdersRes(result)
+	return &response, nil
+}
+
 // SetOrderHeld 校验已选门店后设置或取消挂单；held 为空时返回参数错误。
 func (c *ControllerV1) SetOrderHeld(ctx context.Context, req *v1.SetOrderHeldReq) (*v1.SetOrderHeldRes, error) {
 	actor, err := selectedActor(ctx)

@@ -820,7 +820,46 @@ export interface PlatformPermissionOptionDTO {
     "description": string;
 }
 
+export interface HeldOrderDTO {
+    "id": string;
+    "orderNo": string;
+    "orderType": string;
+    "diningSessionId"?: string;
+    "tableId"?: string;
+    "tableCode"?: string;
+    "guestCount": number;
+    "itemCount": number;
+    "totalAmount": number;
+    "note": string;
+    "createdAt"?: string;
+}
+
+export interface HeldOrderListDTO {
+    "items": HeldOrderDTO[] | null;
+}
+
+export interface HoldTicketInput {
+    "orderType": string;
+    "sessionId"?: string;
+    "publicationId": string;
+    "items": QuickSaleItem[] | null;
+    "guestCount": number;
+    "note"?: string;
+}
+
+export interface OrderHeldDTO {
+    "orderId": string;
+    "held": boolean;
+}
+
+export interface PayRecalledOrderInput {
+    "orderId": string;
+    "shiftId": string;
+    "receivedAmount": number;
+}
+
 export interface QuickSaleInput {
+    "orderType"?: string;
     "publicationId": string;
     "items": QuickSaleItem[] | null;
     "guestCount": number;

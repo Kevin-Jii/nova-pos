@@ -7,6 +7,7 @@ import type {
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
+  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
   CatalogSKUDTO, CatalogSKUInput, CatalogSpecGroupPageDTO, CatalogSpecGroupDTO, CatalogSpecGroupInput, CatalogSpecValueDTO, CatalogSpecValueInput,
   CatalogModifierGroupPageDTO, CatalogModifierGroupDTO, CatalogModifierGroupInput, CatalogModifierDTO, CatalogModifierInput,
@@ -43,7 +44,12 @@ interface DesktopApp {
   CloseShift(shiftID: string, input: CloseShiftInput): Promise<ShiftDTO>
   ListHandoverCandidates(shiftID: string): Promise<HandoverCandidateDTO[]>
   HandoverShift(shiftID: string, input: HandoverShiftInput): Promise<HandoverShiftResultDTO>
-  CheckoutQuickSale(input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  CheckoutQuickSale(input: { orderType?: SaleChannel; publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  ListHeldOrders(): Promise<{ items: HeldOrderDTO[] }>
+  HoldTicket(input: HoldTicketInput): Promise<HeldOrderDTO>
+  RecallTicket(orderID: string): Promise<OrderDetailDTO>
+  SetOrderHeld(orderID: string, held: boolean): Promise<OrderHeldDTO>
+  PayRecalledOrder(input: PayRecalledOrderInput): Promise<QuickSaleResultDTO>
   QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
   ListDiningTables(): Promise<{ items: DiningTableDTO[] }>
@@ -187,7 +193,12 @@ export const desktop = {
   closeShift: (shiftID: string, input: CloseShiftInput) => app().CloseShift(shiftID, input),
   listHandoverCandidates: (shiftID: string) => app().ListHandoverCandidates(shiftID),
   handoverShift: (shiftID: string, input: HandoverShiftInput) => app().HandoverShift(shiftID, input),
-  checkoutQuickSale: (input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  checkoutQuickSale: (input: { orderType?: SaleChannel; publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  listHeldOrders: () => app().ListHeldOrders(),
+  holdTicket: (input: HoldTicketInput) => app().HoldTicket(input),
+  recallTicket: (orderID: string) => app().RecallTicket(orderID),
+  setOrderHeld: (orderID: string, held: boolean) => app().SetOrderHeld(orderID, held),
+  payRecalledOrder: (input: PayRecalledOrderInput) => app().PayRecalledOrder(input),
   quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),
   listDiningTables: () => app().ListDiningTables(),

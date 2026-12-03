@@ -5,7 +5,7 @@ const tables: DiningTableDTO[] = [
   { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0 } },
   { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed' } },
   { id: 't3', areaId: 'a2', code: 'B01', name: '包厢1', capacity: 8, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
-  { id: 't4', areaId: 'a3', code: '打包-1', name: '打包-1', capacity: 1, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
+  { id: 't4', areaId: 'a3', code: '外带-1', name: '外带-1', capacity: 1, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
 ]
 
 /** 楼面预览辅助：直接返回成功结果。 */
@@ -44,7 +44,7 @@ const previewMenu: MenuSnapshotV2 = {
 }
 
 /** 开发预览里的试算桩，只服务这页演示菜单，正式成交价仍由云端计算。 */
-function quotePreview(input: { orderId?: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }> }) {
+function quotePreview(input: { orderId?: string; orderType?: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }> }) {
   const products = previewMenu.categories.flatMap((category) => category.products)
   const lines = input.items.map((item) => {
     const product = products.find((entry) => entry.skus.some((sku) => sku.id === item.skuId))
@@ -62,8 +62,25 @@ function quotePreview(input: { orderId?: string; items: Array<{ skuId: string; q
   })
   const added = lines.reduce((total, line) => total + line.totalAmount, 0)
   const subtotal = (input.orderId ? 2800 : 0) + added
-  return { lines, subtotalAmount: subtotal, discountAmount: 0, serviceChargeAmount: 0, packagingFeeAmount: 0, taxAmount: 0, roundingAmount: 0, totalAmount: subtotal }
+  let serviceChargeAmount = 0
+  let packagingFeeAmount = 0
+  let roundingAmount = 0
+  if (!input.orderId && input.orderType) {
+    if (input.orderType === 'dine_in') {
+      serviceChargeAmount = Math.floor(subtotal * 0.1)
+      roundingAmount = -((subtotal + serviceChargeAmount) % 100)
+    } else {
+      packagingFeeAmount = 200
+    }
+  }
+  return { lines, subtotalAmount: subtotal, discountAmount: 0, serviceChargeAmount, packagingFeeAmount, taxAmount: 0, roundingAmount, totalAmount: subtotal + serviceChargeAmount + packagingFeeAmount + roundingAmount }
 }
+
+type PreviewItem = { skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }
+type PreviewHeld = { id: string; orderNo: string; orderType: string; diningSessionId?: string; tableId?: string; tableCode?: string; guestCount: number; itemCount: number; totalAmount: number; note: string; lines: Array<{ skuId: string; productName: string; skuName: string; quantity: number; totalAmount: number }> }
+const heldTickets: PreviewHeld[] = []
+const recalledTickets = new Map<string, PreviewHeld>()
+let heldSerial = 1
 
 /** 在开发预览模式下安装楼面演示数据。 */
 export function installFloorPreview() {
@@ -73,19 +90,19 @@ export function installFloorPreview() {
     GetSession: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     GetMe: () => ok({ tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' }),
     ListStores: () => ok([{ storeId: 'store-1', code: 'S001', name: '示例门店' }]),
-    GetPermissions: () => ok(['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.create', 'order.modify', 'order.confirm', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read']),
+    GetPermissions: () => ok(['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.read', 'order.create', 'order.modify', 'order.confirm', 'order.complete', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read']),
     GetMyMenus: () => ok([{ id: 'pos', code: 'menu.pos', name: '收银台', route: 'pos', type: 'page', sortOrder: 0, visible: true }]),
     SelectStore: () => ok({ authenticated: true, kind: 'tenant', storeId: 'store-1', tenantId: 'tenant-1', user: { id: 'user-1', tenantId: 'tenant-1', username: 'cashier', displayName: '收银员' } }),
     LoadCashierData: () => ok({
       me: { tenantId: 'tenant-1', userId: 'user-1', storeId: 'store-1', username: 'cashier', displayName: '收银员', dataScope: 'assigned_stores' },
-      permissions: ['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.create', 'order.modify', 'order.confirm', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read'],
+      permissions: ['dining.read', 'dining.manage', 'dining.session.open', 'dining.session.close', 'order.read', 'order.create', 'order.modify', 'order.confirm', 'order.complete', 'payment.cash.create', 'shift.open', 'shift.read', 'catalog.read'],
       menu: { id: 'menu-1', storeId: 'store-1', version: 3, snapshotSha256: 'preview', publishedAt: openedAt, snapshot: previewMenu },
       cashDrawers: [{ id: 'd1', storeId: 'store-1', code: 'D01', name: '默认钱箱', deviceId: '', isDefault: true, status: 1 }],
       currentShift: noShift ? undefined : { id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 },
     }),
-    QuoteOrder: (input: { orderId?: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }> }) => ok(quotePreview(input)),
+    QuoteOrder: (input: { orderId?: string; orderType?: string; items: PreviewItem[] }) => ok(quotePreview(input)),
     OpenShift: () => ok({ id: 'shift-1', storeId: 'store-1', drawerId: 'd1', shiftNo: 'S001', status: 'open', openingFloatAmount: 0 }),
-    ListDiningAreas: () => ok({ items: [{ id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 }, { id: 'a2', code: 'room', name: '包厢', sortOrder: 2, status: 1 }, { id: 'a3', code: 'pack', name: '打包', sortOrder: 3, status: 1 }] }),
+    ListDiningAreas: () => ok({ items: [{ id: 'a1', code: 'hall', name: '大厅', sortOrder: 1, status: 1 }, { id: 'a2', code: 'room', name: '包厢', sortOrder: 2, status: 1 }, { id: 'a3', code: 'pack', name: '外带', sortOrder: 3, status: 1 }] }),
     ListDiningTables: () => ok({ items: tables.map((table) => ({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })) }),
     OpenDiningSession: (tableID: string, input: { guestCount: number; serviceMode: 'dine_in' | 'takeaway'; note?: string }) => {
       const table = tables.find((item) => item.id === tableID)
@@ -111,17 +128,77 @@ export function installFloorPreview() {
       tables.push(table)
       return ok(table)
     },
-    GetOrder: (orderID: string) => ok({
-      id: orderID,
-      orderNo: 'A-2',
-      status: 'confirmed',
-      totalAmount: 2800,
-      items: [{ id: 'line-1', productName: '番茄牛腩', skuName: '标准', quantity: 1, amount: 2800, note: '' }],
-    }),
-    SubmitTableOrder: (input: { pay: boolean; sessionId: string; items: Array<{ skuId: string; quantity: number; modifiers?: Array<{ modifierId: string; quantity: number }>; combo?: Array<{ optionId: string; quantity: number }> }>; receivedAmount: number; activeOrderId?: string; activeOrderTotal: number; expectedAmount: number; shiftId?: string }) => {
+    GetOrder: (orderID: string) => {
+      const held = heldTickets.find((ticket) => ticket.id === orderID)
+      if (held) return ok({ id: held.id, orderNo: held.orderNo, status: 'draft', totalAmount: held.totalAmount, items: held.lines.map((line, index) => ({ id: `${held.id}-${index}`, productName: line.productName, skuName: line.skuName, quantity: line.quantity, amount: line.totalAmount, note: '' })) })
+      return ok({
+        id: orderID,
+        orderNo: 'A-2',
+        status: 'confirmed',
+        totalAmount: 2800,
+        items: [{ id: 'line-1', productName: '番茄牛腩', skuName: '标准', quantity: 1, amount: 2800, note: '' }],
+      })
+    },
+    ListHeldOrders: () => ok({ items: heldTickets.map((ticket) => ({ ...ticket })) }),
+    HoldTicket: (input: { orderType: string; sessionId?: string; items: PreviewItem[]; guestCount: number; note?: string }) => {
+      if (input.orderType === 'dine_in' && !input.sessionId) return Promise.reject(new Error('堂食必须绑定已开台桌台'))
+      if (input.orderType === 'quick_sale' && input.sessionId) return Promise.reject(new Error('快速收银不能绑定桌台'))
+      const quoted = quotePreview({ orderType: input.orderType, items: input.items })
+      const table = input.sessionId ? tables.find((item) => item.openSession?.id === input.sessionId) : undefined
+      const ticket: PreviewHeld = {
+        id: `held-${heldSerial}`,
+        orderNo: `H-${heldSerial}`,
+        orderType: input.orderType,
+        diningSessionId: input.sessionId,
+        tableId: table?.id,
+        tableCode: table?.code,
+        guestCount: input.guestCount || 1,
+        itemCount: quoted.lines.length,
+        totalAmount: quoted.totalAmount,
+        note: input.note || '',
+        lines: quoted.lines,
+      }
+      heldSerial += 1
+      heldTickets.push(ticket)
+      return ok(ticket)
+    },
+    RecallTicket: (orderID: string) => {
+      const index = heldTickets.findIndex((ticket) => ticket.id === orderID)
+      if (index < 0) return Promise.reject(new Error('未找到挂单'))
+      const [ticket] = heldTickets.splice(index, 1)
+      recalledTickets.set(ticket.id, ticket)
+      return ok({ id: ticket.id, orderNo: ticket.orderNo, status: 'draft', totalAmount: ticket.totalAmount, items: ticket.lines.map((line, lineIndex) => ({ id: `${ticket.id}-${lineIndex}`, productName: line.productName, skuName: line.skuName, quantity: line.quantity, amount: line.totalAmount, note: '' })) })
+    },
+    SetOrderHeld: (orderID: string, held: boolean) => {
+      if (held) {
+        const ticket = recalledTickets.get(orderID)
+        if (ticket && !heldTickets.some((item) => item.id === orderID)) heldTickets.push(ticket)
+        recalledTickets.delete(orderID)
+      }
+      return ok({ orderId: orderID, held })
+    },
+    PayRecalledOrder: (input: { orderId: string; shiftId: string; receivedAmount: number }) => {
+      if (!input.shiftId) return Promise.reject(new Error('请先开班'))
+      const ticket = recalledTickets.get(input.orderId)
+      const total = ticket?.totalAmount ?? input.receivedAmount
+      if (input.receivedAmount < total) return Promise.reject(new Error('实收金额不能少于成交价'))
+      recalledTickets.delete(input.orderId)
+      return ok({ order: { id: input.orderId, totalAmount: total, status: 'confirmed' }, payment: { id: 'pay-recalled', orderId: input.orderId, amount: total, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - total, status: 'succeeded' } })
+    },
+    CheckoutQuickSale: (input: { orderType?: string; items: PreviewItem[]; shiftId: string; receivedAmount: number }) => {
+      if (input.orderType === 'dine_in') return Promise.reject(new Error('堂食必须绑定已开台桌台'))
+      if (!input.shiftId) return Promise.reject(new Error('请先开班'))
+      const quoted = quotePreview({ orderType: input.orderType || 'quick_sale', items: input.items })
+      if (input.receivedAmount < quoted.totalAmount) return Promise.reject(new Error('实收金额不能少于成交价'))
+      return ok({ order: { id: 'quick-preview', totalAmount: quoted.totalAmount, status: 'confirmed' }, payment: { id: 'pay-quick', orderId: 'quick-preview', amount: quoted.totalAmount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - quoted.totalAmount, status: 'succeeded' } })
+    },
+    SubmitTableOrder: (input: { pay: boolean; sessionId: string; items: PreviewItem[]; receivedAmount: number; activeOrderId?: string; activeOrderTotal: number; expectedAmount: number; shiftId?: string }) => {
       if (input.pay && !input.shiftId) return Promise.reject(new Error('请先开班'))
       const table = tables.find((item) => item.openSession?.id === input.sessionId)
-      const total = quotePreview({ orderId: input.activeOrderId, items: input.items }).totalAmount
+      const recalled = input.activeOrderId ? recalledTickets.get(input.activeOrderId) : undefined
+      const total = recalled && !input.items.length ? recalled.totalAmount : quotePreview({ orderId: input.activeOrderId, items: input.items }).totalAmount
+      if (input.pay && input.receivedAmount < total) return Promise.reject(new Error('实收金额不能少于成交价'))
+      if (recalled && input.pay && input.activeOrderId) recalledTickets.delete(input.activeOrderId)
       if (table?.openSession) {
         if (input.pay) {
           table.openSession.cookingOrderCount = 0

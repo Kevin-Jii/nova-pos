@@ -11,6 +11,8 @@ type IOrderV1 interface {
 	GetOrder(context.Context, *v1.GetOrderReq) (*v1.GetOrderRes, error)
 	// CreateOrder 按幂等键创建订单。
 	CreateOrder(context.Context, *v1.CreateOrderReq) (*v1.CreateOrderRes, error)
+	// ListHeldOrders 查询当前门店的草稿挂单。
+	ListHeldOrders(context.Context, *v1.ListHeldOrdersReq) (*v1.ListHeldOrdersRes, error)
 	// SetOrderHeld 设置或取消订单挂起。
 	SetOrderHeld(context.Context, *v1.SetOrderHeldReq) (*v1.SetOrderHeldRes, error)
 	// TransitionOrder 将订单流转到目标状态。

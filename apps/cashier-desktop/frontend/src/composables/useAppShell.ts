@@ -70,14 +70,27 @@ function createAppShell() {
   const placedDue = computed(() => cashier.placedOrder?.id && cashier.placedOrder.id === cashier.orderingTable?.openSession?.activeOrderId
     ? cashier.placedOrder.totalAmount
     : (cashier.orderingTable?.openSession?.activeOrderTotal ?? 0))
-  const tableDue = computed(() => cashier.cart.length ? (cashier.quotedTotal ?? 0) : placedDue.value)
+  const tableDue = computed(() => {
+    if (cashier.recalled && !cashier.cart.length) return cashier.recalled.totalAmount
+    return cashier.cart.length ? (cashier.quotedTotal ?? 0) : placedDue.value
+  })
   const discountAmount = computed(() => cashier.cart.length && cashier.quoteReady ? cashier.quote?.discountAmount ?? 0 : 0)
-  const canPlace = computed(() => Boolean(cashier.orderingTable && cashier.canPlaceOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading))
-  const canPay = computed(() => Boolean(
-    cashier.shift && cashier.canCheckout && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading && !cashier.quoting
-      && (!cashier.cart.length || cashier.quoteReady)
-      && (cashier.cart.length || cashier.orderingTable?.openSession?.activeOrderId),
-  ))
+  const canPlace = computed(() => Boolean(cashier.orderingTable && !cashier.recalled && cashier.canPlaceOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading))
+  const canHold = computed(() => {
+    if (cashier.recalled && !cashier.cart.length) return cashier.canHoldOrder && !cashier.loading
+    const counter = cashier.saleChannel === 'takeaway' || cashier.saleChannel === 'quick_sale'
+    return Boolean(cashier.canHoldOrder && cashier.cart.length && cashier.quoteReady && !cashier.quoting && !cashier.loading && (cashier.orderingTable?.openSession || counter))
+  })
+  const canPay = computed(() => {
+    const counter = cashier.saleChannel === 'takeaway' || cashier.saleChannel === 'quick_sale'
+    const hasTicket = cashier.cart.length || cashier.recalled || cashier.orderingTable?.openSession?.activeOrderId
+    return Boolean(
+      cashier.shift && cashier.canCheckout && tableDue.value > 0 && receivedCents.value !== null && receivedCents.value >= tableDue.value && !cashier.loading && !cashier.quoting
+        && (!cashier.cart.length || cashier.quoteReady)
+        && (cashier.orderingTable || counter || cashier.recalled)
+        && hasTicket,
+    )
+  })
 
   /** 根据显示名生成头像缩写。 */
   function initials(name?: string) {
@@ -113,13 +126,23 @@ function createAppShell() {
       shiftNote.value = ''
     }
   }
-  /** 提交快餐收款并完成结账。 */
+  /** 收取当前桌台、外带、快速收银或已取回的小票。 */
   async function submitPayment() {
-    if (!canPay.value || receivedCents.value === null || !cashier.orderingTable) return
-    if (await cashier.submitTableOrder(true, receivedCents.value, orderNote.value)) {
+    if (!canPay.value || receivedCents.value === null) return
+    const paid = cashier.recalled && !cashier.cart.length
+      ? await cashier.payRecalled(receivedCents.value)
+      : cashier.orderingTable
+        ? await cashier.submitTableOrder(true, receivedCents.value, orderNote.value)
+        : await cashier.checkout(receivedCents.value, orderNote.value)
+    if (paid) {
       received.value = ''
       orderNote.value = ''
     }
+  }
+  /** 挂起当前购物车，或把已取回的小票重新挂起。 */
+  async function holdTicket() {
+    if (!canHold.value) return
+    if (await cashier.holdTicket(orderNote.value)) orderNote.value = ''
   }
   /** 提交当前桌台订单。 */
   async function submitTableOrder() {
@@ -192,6 +215,9 @@ function createAppShell() {
   watch(tableDue, (amount) => {
     if (amount > 0 && (!received.value || receivedCents.value === null || receivedCents.value < amount)) received.value = (amount / 100).toFixed(2)
   })
+  watch([() => cashier.cart.length, () => cashier.recalled], () => {
+    if (!cashier.cart.length && !cashier.recalled) received.value = ''
+  })
   watch(activeView, () => {
     pageTitleOverride.value = ''
   })
@@ -242,6 +268,7 @@ function createAppShell() {
     tableDue,
     discountAmount,
     canPlace,
+    canHold,
     canPay,
     isKnownView,
     onMenusChanged,
@@ -252,6 +279,7 @@ function createAppShell() {
     prepareShift,
     submitShift,
     submitPayment,
+    holdTicket,
     submitTableOrder,
     refresh,
     onShiftChanged,

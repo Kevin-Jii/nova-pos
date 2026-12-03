@@ -141,6 +141,8 @@ type CloudClient struct {
 	user                                        UserDTO
 	pendingCheckout                             *pendingCheckout
 	pendingTableSale                            *pendingTableSale
+	pendingHold                                 *pendingHold
+	pendingRecallPay                            *pendingRecallPay
 	httpClient                                  *http.Client
 }
 
@@ -155,6 +157,20 @@ type pendingCheckout struct {
 type pendingTableSale struct {
 	fingerprint string
 	orderKey    string
+}
+
+type pendingHold struct {
+	fingerprint string
+	orderKey    string
+	order       HeldOrderDTO
+	created     bool
+}
+
+type pendingRecallPay struct {
+	orderID               string
+	paymentKey            string
+	confirmationAttempted bool
+	confirmed             bool
 }
 
 // NewCloudClient 构造云端客户端，默认使用环境变量或内置的 API 基础地址。
@@ -190,6 +206,9 @@ func (c *CloudClient) Configure(base string) error {
 		c.kind = sessionKindNone
 		c.user = UserDTO{}
 		c.pendingCheckout = nil
+		c.pendingTableSale = nil
+		c.pendingHold = nil
+		c.pendingRecallPay = nil
 	}
 	c.baseURL = next
 	c.mu.Unlock()
@@ -218,6 +237,8 @@ func (c *CloudClient) ClearSession() {
 	c.user = UserDTO{}
 	c.pendingCheckout = nil
 	c.pendingTableSale = nil
+	c.pendingHold = nil
+	c.pendingRecallPay = nil
 	c.mu.Unlock()
 }
 
@@ -770,6 +791,7 @@ type QuoteOrderDTO struct {
 	TotalAmount         int64          `json:"totalAmount"`
 }
 type QuickSaleInput struct {
+	OrderType      string          `json:"orderType,omitempty"`
 	PublicationID  string          `json:"publicationId"`
 	Items          []QuickSaleItem `json:"items"`
 	GuestCount     uint            `json:"guestCount"`
@@ -824,6 +846,49 @@ type QuickSaleResultDTO struct {
 	Order          OrderDTO   `json:"order"`
 	Payment        PaymentDTO `json:"payment"`
 	IdempotencyKey string     `json:"idempotencyKey"`
+}
+
+// HoldTicketInput 是把当前购物车挂成云端草稿的请求。金额由服务端按已发布菜单计算。
+type HoldTicketInput struct {
+	OrderType     string          `json:"orderType"`
+	SessionID     string          `json:"sessionId,omitempty"`
+	PublicationID string          `json:"publicationId"`
+	Items         []QuickSaleItem `json:"items"`
+	GuestCount    uint            `json:"guestCount"`
+	Note          string          `json:"note,omitempty"`
+}
+
+// HeldOrderDTO 是一张可取回的草稿挂单。金额单位为分。
+type HeldOrderDTO struct {
+	ID              string `json:"id"`
+	OrderNo         string `json:"orderNo"`
+	OrderType       string `json:"orderType"`
+	DiningSessionID string `json:"diningSessionId,omitempty"`
+	TableID         string `json:"tableId,omitempty"`
+	TableCode       string `json:"tableCode,omitempty"`
+	GuestCount      uint   `json:"guestCount"`
+	ItemCount       uint   `json:"itemCount"`
+	TotalAmount     int64  `json:"totalAmount"`
+	Note            string `json:"note"`
+	CreatedAt       string `json:"createdAt,omitempty"`
+}
+
+// HeldOrderListDTO 是当前门店的挂单列表。
+type HeldOrderListDTO struct {
+	Items []HeldOrderDTO `json:"items"`
+}
+
+// OrderHeldDTO 是挂起或恢复后的结果。
+type OrderHeldDTO struct {
+	OrderID string `json:"orderId"`
+	Held    bool   `json:"held"`
+}
+
+// PayRecalledOrderInput 是对已取回草稿收款。金额以服务端订单成交价为准。
+type PayRecalledOrderInput struct {
+	OrderID        string `json:"orderId"`
+	ShiftID        string `json:"shiftId"`
+	ReceivedAmount int64  `json:"receivedAmount"`
 }
 
 type AdminRoleDTO struct {
@@ -2529,7 +2594,10 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 		return QuickSaleResultDTO{}, fmt.Errorf("请先选择门店")
 	}
 	if in.OrderType != "dine_in" && in.OrderType != "takeaway" {
-		return QuickSaleResultDTO{}, fmt.Errorf("桌台订单只能是堂食或打包")
+		return QuickSaleResultDTO{}, fmt.Errorf("桌台订单只能是堂食或外带")
+	}
+	if in.OrderType == "dine_in" && strings.TrimSpace(in.SessionID) == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("堂食必须绑定已开台桌台")
 	}
 	if in.SessionID == "" {
 		return QuickSaleResultDTO{}, fmt.Errorf("请先开台，再点单")
@@ -2700,6 +2768,16 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	if store == "" {
 		return QuickSaleResultDTO{}, fmt.Errorf("请先选择门店")
 	}
+	orderType := strings.TrimSpace(in.OrderType)
+	if orderType == "" {
+		orderType = "quick_sale"
+	}
+	if orderType == "dine_in" {
+		return QuickSaleResultDTO{}, fmt.Errorf("堂食必须绑定已开台桌台")
+	}
+	if orderType != "quick_sale" && orderType != "takeaway" {
+		return QuickSaleResultDTO{}, fmt.Errorf("柜台订单只能是外带或快速收银")
+	}
 	if in.PublicationID == "" || len(in.Items) == 0 || in.ShiftID == "" {
 		return QuickSaleResultDTO{}, fmt.Errorf("缺少下单所需的发布菜单、商品明细或班次信息")
 	}
@@ -2739,7 +2817,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders"
 	if pending.order.ID == "" {
 		var created OrderCreateDTO
-		body := map[string]any{"orderType": "quick_sale", "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
+		body := map[string]any{"orderType": orderType, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
 		if err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &created); err != nil {
 			return QuickSaleResultDTO{}, err
 		}
@@ -2778,6 +2856,237 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	c.pendingCheckout = nil
 	c.mu.Unlock()
 	return result, nil
+}
+
+// ListHeldOrders 查询当前门店仍可取回的草稿挂单。
+func (c *CloudClient) ListHeldOrders(ctx context.Context) (HeldOrderListDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return HeldOrderListDTO{}, err
+	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return HeldOrderListDTO{}, fmt.Errorf("请先选择门店")
+	}
+	var out HeldOrderListDTO
+	err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders/held", nil, "", &out)
+	if out.Items == nil {
+		out.Items = []HeldOrderDTO{}
+	}
+	return out, err
+}
+
+// HoldTicket 按已发布菜单创建草稿并挂起。堂食必须带已开台桌台，快速收银不能带桌台。
+func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldOrderDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return HeldOrderDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return HeldOrderDTO{}, fmt.Errorf("请先选择门店")
+	}
+	in.OrderType = strings.TrimSpace(in.OrderType)
+	in.SessionID = strings.TrimSpace(in.SessionID)
+	in.PublicationID = strings.TrimSpace(in.PublicationID)
+	in.Note = strings.TrimSpace(in.Note)
+	switch in.OrderType {
+	case "dine_in":
+		if in.SessionID == "" {
+			return HeldOrderDTO{}, fmt.Errorf("堂食必须绑定已开台桌台")
+		}
+	case "takeaway":
+	case "quick_sale":
+		if in.SessionID != "" {
+			return HeldOrderDTO{}, fmt.Errorf("快速收银不能绑定桌台")
+		}
+	default:
+		return HeldOrderDTO{}, fmt.Errorf("就餐方式无效")
+	}
+	if in.PublicationID == "" || len(in.Items) == 0 {
+		return HeldOrderDTO{}, fmt.Errorf("请先添加商品")
+	}
+	if in.GuestCount == 0 {
+		in.GuestCount = 1
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return HeldOrderDTO{}, err
+	}
+	c.mu.Lock()
+	pending := c.pendingHold
+	if pending != nil && pending.fingerprint != fingerprint {
+		c.mu.Unlock()
+		return HeldOrderDTO{}, fmt.Errorf("上一笔挂单尚未确认，请重试同一笔交易后再开始新挂单")
+	}
+	if pending == nil {
+		orderKey, keyErr := makeIdempotencyKey()
+		if keyErr != nil {
+			c.mu.Unlock()
+			return HeldOrderDTO{}, keyErr
+		}
+		pending = &pendingHold{fingerprint: fingerprint, orderKey: orderKey}
+		c.pendingHold = pending
+	}
+	c.mu.Unlock()
+
+	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders"
+	if !pending.created {
+		var created struct {
+			Order struct {
+				ID              string `json:"id"`
+				OrderNo         string `json:"orderNo"`
+				OrderType       string `json:"orderType"`
+				DiningSessionID string `json:"diningSessionId"`
+				GuestCount      uint   `json:"guestCount"`
+				TotalAmount     int64  `json:"totalAmount"`
+				Note            string `json:"note"`
+				Items           []struct {
+					ID string `json:"id"`
+				} `json:"items"`
+			} `json:"order"`
+		}
+		body := map[string]any{"orderType": in.OrderType, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
+		if in.SessionID != "" {
+			body["sessionId"] = in.SessionID
+		}
+		if err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &created); err != nil {
+			return HeldOrderDTO{}, err
+		}
+		pending.order = HeldOrderDTO{ID: created.Order.ID, OrderNo: created.Order.OrderNo, OrderType: created.Order.OrderType, DiningSessionID: created.Order.DiningSessionID, GuestCount: created.Order.GuestCount, ItemCount: uint(len(created.Order.Items)), TotalAmount: created.Order.TotalAmount, Note: created.Order.Note}
+		pending.created = true
+	}
+	if _, err = c.SetOrderHeld(ctx, pending.order.ID, true); err != nil {
+		return HeldOrderDTO{}, err
+	}
+	result := pending.order
+	c.mu.Lock()
+	c.pendingHold = nil
+	c.mu.Unlock()
+	return result, nil
+}
+
+// RecallTicket 取消挂起并返回订单详情，便于收银台按服务端成交价收款。
+func (c *CloudClient) RecallTicket(ctx context.Context, orderID string) (OrderDetailDTO, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return OrderDetailDTO{}, fmt.Errorf("请选择挂单")
+	}
+	if _, err := c.SetOrderHeld(ctx, orderID, false); err != nil {
+		return OrderDetailDTO{}, err
+	}
+	return c.GetOrder(ctx, orderID)
+}
+
+// SetOrderHeld 挂起或恢复一张草稿订单。订单已经处于目标状态时视为成功。
+func (c *CloudClient) SetOrderHeld(ctx context.Context, orderID string, held bool) (OrderHeldDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderHeldDTO{}, err
+	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return OrderHeldDTO{}, fmt.Errorf("请先选择门店")
+	}
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return OrderHeldDTO{}, fmt.Errorf("请选择订单")
+	}
+	var out OrderHeldDTO
+	err := c.request(ctx, http.MethodPatch, "/api/v1/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID)+"/held", map[string]any{"held": held}, "", &out)
+	if err != nil {
+		if heldStateAlreadyApplied(err) {
+			return OrderHeldDTO{OrderID: orderID, Held: held}, nil
+		}
+		return OrderHeldDTO{}, err
+	}
+	return out, nil
+}
+
+// PayRecalledOrder 按服务端成交价确认并现金收取一张已取回的柜台草稿，不另建订单。
+func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderInput) (QuickSaleResultDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return QuickSaleResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	if store == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请先选择门店")
+	}
+	in.OrderID = strings.TrimSpace(in.OrderID)
+	in.ShiftID = strings.TrimSpace(in.ShiftID)
+	if in.OrderID == "" || in.ShiftID == "" {
+		return QuickSaleResultDTO{}, fmt.Errorf("请选择已取回的订单和当前班次")
+	}
+	if in.ReceivedAmount < 0 {
+		return QuickSaleResultDTO{}, fmt.Errorf("实收金额无效")
+	}
+	detail, err := c.GetOrder(ctx, in.OrderID)
+	if err != nil {
+		return QuickSaleResultDTO{}, err
+	}
+	if detail.TotalAmount <= 0 {
+		return QuickSaleResultDTO{}, fmt.Errorf("服务端成交价无效")
+	}
+	if in.ReceivedAmount < detail.TotalAmount {
+		return QuickSaleResultDTO{}, fmt.Errorf("实收金额不能少于成交价 %d", detail.TotalAmount)
+	}
+	c.mu.Lock()
+	pending := c.pendingRecallPay
+	if pending != nil && pending.orderID != in.OrderID {
+		c.mu.Unlock()
+		return QuickSaleResultDTO{}, fmt.Errorf("上一笔取单收款尚未确认，请重试同一笔交易后再开始新订单")
+	}
+	if pending == nil {
+		paymentKey, keyErr := makeIdempotencyKey()
+		if keyErr != nil {
+			c.mu.Unlock()
+			return QuickSaleResultDTO{}, keyErr
+		}
+		pending = &pendingRecallPay{orderID: in.OrderID, paymentKey: paymentKey}
+		c.pendingRecallPay = pending
+	}
+	c.mu.Unlock()
+	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
+	if !pending.confirmed {
+		wasAttempted := pending.confirmationAttempted
+		pending.confirmationAttempted = true
+		var transition TransitionDTO
+		if err = c.request(ctx, http.MethodPatch, orderPath+"/status", map[string]string{"status": "confirmed"}, "", &transition); err != nil {
+			var apiErr *APIError
+			if !wasAttempted || !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+				return QuickSaleResultDTO{}, err
+			}
+		}
+		pending.confirmed = true
+	}
+	var payment PaymentResultDTO
+	paymentBody := map[string]any{"shiftId": in.ShiftID, "amount": detail.TotalAmount, "receivedAmount": in.ReceivedAmount}
+	if err = c.request(ctx, http.MethodPost, orderPath+"/payments/cash", paymentBody, pending.paymentKey, &payment); err != nil {
+		return QuickSaleResultDTO{}, err
+	}
+	c.mu.Lock()
+	c.pendingRecallPay = nil
+	c.mu.Unlock()
+	return QuickSaleResultDTO{Order: OrderDTO{ID: detail.ID, TotalAmount: detail.TotalAmount, Status: "confirmed"}, Payment: payment.Payment, IdempotencyKey: pending.paymentKey}, nil
+}
+
+// heldStateAlreadyApplied 判断挂起接口是否因为订单已经处于目标状态而冲突。
+func heldStateAlreadyApplied(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != 10005 {
+		return false
+	}
+	text := apiErr.Message + apiErr.Analysis
+	return strings.Contains(text, "已经处于请求的挂起状态")
 }
 
 // requireTenantStore 确认当前是租户会话且已选择门店。

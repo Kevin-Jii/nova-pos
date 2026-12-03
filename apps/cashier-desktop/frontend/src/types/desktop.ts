@@ -577,6 +577,37 @@ export interface OrderDetailDTO {
   totalAmount: number
   items: OrderLineDTO[]
 }
+export type SaleChannel = 'dine_in' | 'takeaway' | 'quick_sale'
+export interface HeldOrderDTO {
+  id: string
+  orderNo: string
+  orderType: SaleChannel | string
+  diningSessionId?: string
+  tableId?: string
+  tableCode?: string
+  guestCount: number
+  itemCount: number
+  totalAmount: number
+  note: string
+  createdAt?: string
+}
+export interface HoldTicketInput {
+  orderType: SaleChannel
+  sessionId?: string
+  publicationId: string
+  items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>
+  guestCount: number
+  note?: string
+}
+export interface OrderHeldDTO {
+  orderId: string
+  held: boolean
+}
+export interface PayRecalledOrderInput {
+  orderId: string
+  shiftId: string
+  receivedAmount: number
+}
 export interface TableSaleInput {
   orderType: 'dine_in' | 'takeaway'
   sessionId: string

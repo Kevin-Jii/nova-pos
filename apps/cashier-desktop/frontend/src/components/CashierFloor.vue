@@ -45,7 +45,7 @@ function areaKind(id: string) {
   const name = area?.name || ''
   if (code === 'hall' || name === '大厅') return 'hall'
   if (code === 'room' || name === '包厢' || name === '包间') return 'room'
-  if (code === 'pack' || name === '打包') return 'pack'
+  if (code === 'pack' || name === '打包' || name === '外带') return 'pack'
   return ''
 }
 /** 返回状态对应的中文标签。 */
@@ -54,7 +54,7 @@ function statusLabel(status: string) {
 }
 /** 返回就餐服务方式的中文标签。 */
 function modeLabel(mode?: string) {
-  return mode === 'takeaway' ? '打包' : '堂食'
+  return mode === 'takeaway' ? '外带' : '堂食'
 }
 /** 计算桌台已开台时长。 */
 function elapsed(openedAt?: string) {
@@ -177,14 +177,14 @@ function enterTable(table: DiningTableDTO) {
         <form class="grid gap-4" @submit.prevent="submitOpen">
           <DialogHeader>
             <DialogTitle>开台 · {{ openTarget?.code }} {{ openTarget?.name }}</DialogTitle>
-            <DialogDescription>选择堂食或打包。确认后开始计算用餐时间，然后再去点单。</DialogDescription>
+            <DialogDescription>选择堂食或外带。确认后开始计算用餐时间，然后再去点单。</DialogDescription>
           </DialogHeader>
           <div class="flex gap-2">
             <DsButton type="button" class="flex-1" :variant="serviceMode === 'dine_in' ? 'primary' : 'secondary'" @click="serviceMode = 'dine_in'">
               <UtensilsCrossed :size="16" />堂食
             </DsButton>
             <DsButton type="button" class="flex-1" :variant="serviceMode === 'takeaway' ? 'primary' : 'secondary'" @click="serviceMode = 'takeaway'">
-              <ShoppingBag :size="16" />打包
+              <ShoppingBag :size="16" />外带
             </DsButton>
           </div>
           <div class="grid gap-2">

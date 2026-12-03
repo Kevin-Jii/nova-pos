@@ -10,9 +10,11 @@ import type {
   MenuSnapshotV2,
   DiningAreaDTO,
   DiningTableDTO,
+  HeldOrderDTO,
   ItemSelection,
   OrderDetailDTO,
   QuickSaleResultDTO,
+  SaleChannel,
   QuoteOrderDTO,
   SaleProduct,
   AuthMenuNode,
@@ -63,6 +65,9 @@ export const useCashierStore = defineStore('cashier', () => {
   const areas = ref<DiningAreaDTO[]>([])
   const tables = ref<DiningTableDTO[]>([])
   const orderingTable = ref<DiningTableDTO | null>(null)
+  const saleChannel = ref<SaleChannel>('dine_in')
+  const recalled = ref<HeldOrderDTO | null>(null)
+  const heldOrders = ref<HeldOrderDTO[]>([])
   const placedOrder = ref<OrderDetailDTO | null>(null)
   const lastSale = ref<QuickSaleResultDTO | null>(null)
   const loading = ref(false)
@@ -89,10 +94,17 @@ export const useCashierStore = defineStore('cashier', () => {
     }))
   })
 
+  /** 当前购物车对应的就餐方式。堂食只来自已开台桌，外带和快速收银可以不绑桌。 */
+  function currentOrderType(): SaleChannel {
+    if (orderingTable.value?.openSession?.serviceMode === 'takeaway') return 'takeaway'
+    if (orderingTable.value?.openSession) return 'dine_in'
+    return saleChannel.value === 'dine_in' ? 'dine_in' : saleChannel.value
+  }
+
   const quoteFingerprint = computed(() => JSON.stringify({
     publicationId: cashierData.value?.menu.id || '',
-    orderId: orderingTable.value?.openSession?.activeOrderId || '',
-    orderType: orderingTable.value?.openSession?.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in',
+    orderId: recalled.value ? '' : (orderingTable.value?.openSession?.activeOrderId || ''),
+    orderType: currentOrderType(),
     items: cart.value.map((item) => ({ skuId: item.skuId, quantity: item.quantity, modifiers: item.modifiers, combo: item.combo })),
   }))
   const quoteReady = computed(() => cart.value.length === 0 || (quote.value !== null && quoteKey.value === quoteFingerprint.value))
@@ -108,6 +120,8 @@ export const useCashierStore = defineStore('cashier', () => {
   const canCloseTable = computed(() => cashierData.value?.permissions.includes('dining.session.close') ?? false)
   const canManageTables = computed(() => cashierData.value?.permissions.includes('dining.manage') ?? false)
   const canPlaceOrder = computed(() => cashierData.value?.permissions.includes('order.create') ?? false)
+  const canHoldOrder = computed(() => ['order.create', 'order.modify'].every((permission) => cashierData.value?.permissions.includes(permission)))
+  const canRecallOrder = computed(() => ['order.read', 'order.modify'].every((permission) => cashierData.value?.permissions.includes(permission)))
   const isPlatform = computed(() => isPlatformSession(session.value, identity.value))
 
   /** 执行一次异步操作：期间打开 loading，失败时写入 error 并返回 undefined。 */
@@ -245,6 +259,9 @@ export const useCashierStore = defineStore('cashier', () => {
     shift.value = null
     cart.value = []
     orderingTable.value = null
+    saleChannel.value = 'dine_in'
+    recalled.value = null
+    heldOrders.value = []
     placedOrder.value = null
     lastSale.value = null
     return refreshData()
@@ -336,14 +353,18 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
-  /** 提交快餐结账。 */
-  async function checkout(receivedAmount: number, note = '') {
+  /** 提交外带或快速收银。堂食必须走已开台桌，不从这里下单。 */
+  async function checkout(receivedAmount: number, note = '', orderType: SaleChannel = currentOrderType()) {
     if (!cashierData.value?.menu.id) {
       error.value = '当前没有可用于下单的已发布菜单。'
       return false
     }
     if (!canCheckout.value) {
       error.value = '当前账号缺少创建、确认订单或现金收款权限。'
+      return false
+    }
+    if (orderType === 'dine_in') {
+      error.value = '堂食必须绑定已开台桌台。'
       return false
     }
     if (!shift.value) {
@@ -355,13 +376,14 @@ export const useCashierStore = defineStore('cashier', () => {
       return false
     }
     const items = saleItems()
-    const quoted = await run(() => desktop.quoteOrder({ orderType: 'quick_sale', publicationId: cashierData.value!.menu.id, items }))
+    const quoted = await run(() => desktop.quoteOrder({ orderType, publicationId: cashierData.value!.menu.id, items }))
     if (!quoted) return false
     if (receivedAmount < quoted.totalAmount) {
       error.value = '实收金额不能少于成交价。'
       return false
     }
     const result = await run(() => desktop.checkoutQuickSale({
+      orderType,
       publicationId: cashierData.value!.menu.id,
       items,
       guestCount: 1,
@@ -396,10 +418,11 @@ export const useCashierStore = defineStore('cashier', () => {
     }
     const closed = await run(() => desktop.closeDiningSession(sessionId))
     if (!closed) return false
-    if (orderingTable.value?.openSession?.id === sessionId) {
+    if (orderingTable.value?.openSession?.id === sessionId || recalled.value?.diningSessionId === sessionId) {
       orderingTable.value = null
       cart.value = []
       placedOrder.value = null
+      recalled.value = null
     }
     await run(() => loadFloor())
     return true
@@ -429,9 +452,10 @@ export const useCashierStore = defineStore('cashier', () => {
     return created
   }
 
-  /** 进入指定桌台的点单流程。 */
+  /** 进入指定桌台的点单流程。没有已开台会话时不能开始堂食。 */
   async function beginOrder(table: DiningTableDTO) {
-    if (!table.openSession || table.floorStatus === 'idle' || table.floorStatus === 'disabled') return
+    if (!table.openSession || table.openSession.status !== 'open' || table.floorStatus === 'idle' || table.floorStatus === 'disabled') return
+    if (recalled.value && recalled.value.diningSessionId !== table.openSession.id) return
     if (orderingTable.value?.id !== table.id) cart.value = []
     orderingTable.value = table
     lastSale.value = null
@@ -443,18 +467,43 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
-  /** 离开当前桌台点单并清空本地点单状态。 */
-  function leaveOrder() {
+  /** 离开当前桌台点单并清空本地点单状态。已取回的挂单先挂回。 */
+  async function leaveOrder() {
+    if (recalled.value) {
+      const parked = await reholdTicket()
+      if (!parked) return
+    }
     orderingTable.value = null
     cart.value = []
     placedOrder.value = null
   }
 
+  /** 切换堂食楼面、外带柜台或快速收银。当前小票未处理完时不切换。 */
+  function setSaleChannel(next: SaleChannel) {
+    if (next === saleChannel.value && !orderingTable.value) return
+    if (cart.value.length || recalled.value) {
+      error.value = '请先挂单、收款或清空当前小票，再切换就餐方式。'
+      return
+    }
+    orderingTable.value = null
+    placedOrder.value = null
+    saleChannel.value = next
+  }
+
   /** 把当前点单提交为桌台订单。 */
   async function submitTableOrder(pay: boolean, receivedAmount: number, note = '', table = orderingTable.value) {
     const session = table?.openSession
-    if (!table || !session) {
+    const recalledTicket = recalled.value
+    if (recalledTicket?.orderType === 'dine_in' && (!session || session.status !== 'open' || session.serviceMode !== 'dine_in' || session.id !== recalledTicket.diningSessionId)) {
+      error.value = '堂食必须绑定已开台桌台。'
+      return false
+    }
+    if (!table || !session || session.status !== 'open') {
       error.value = '请先开台，再点单。'
+      return false
+    }
+    if (!recalledTicket && session.serviceMode !== 'takeaway' && session.serviceMode !== 'dine_in') {
+      error.value = '堂食必须绑定已开台桌台。'
       return false
     }
     if (cart.value.length && !cashierData.value?.menu.id) {
@@ -473,7 +522,7 @@ export const useCashierStore = defineStore('cashier', () => {
       error.value = '请先开班。'
       return false
     }
-    if (!cart.value.length && !session.activeOrderId) {
+    if (!cart.value.length && !session.activeOrderId && !recalledTicket) {
       error.value = '请先添加商品。'
       return false
     }
@@ -483,20 +532,25 @@ export const useCashierStore = defineStore('cashier', () => {
     }
     const placed = placedOrder.value
     const placedDue = placed && placed.id === session.activeOrderId ? placed.totalAmount : (session.activeOrderTotal ?? 0)
-    const due = cart.value.length ? quotedTotal.value ?? 0 : placedDue
+    const due = cart.value.length ? quotedTotal.value ?? 0 : (recalledTicket ? recalledTicket.totalAmount : placedDue)
     if (pay && receivedAmount < due) {
       error.value = '实收金额不能少于成交价。'
       return false
     }
+    const orderType: SaleChannel = session.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in'
+    if (orderType === 'dine_in' && session.serviceMode !== 'dine_in') {
+      error.value = '堂食必须绑定已开台桌台。'
+      return false
+    }
     const result = await run(() => desktop.submitTableOrder({
-      orderType: session.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in',
+      orderType,
       sessionId: session.id,
       publicationId: cashierData.value?.menu.id || '',
       items: saleItems(),
       guestCount: session.guestCount || 1,
       note: note.trim(),
       expectedAmount: due,
-      activeOrderId: session.activeOrderId,
+      activeOrderId: recalledTicket?.id || session.activeOrderId,
       activeOrderTotal: placedOrder.value?.id === session.activeOrderId ? placedOrder.value?.totalAmount ?? 0 : (session.activeOrderTotal ?? 0),
       shiftId: shift.value?.id,
       receivedAmount,
@@ -504,10 +558,130 @@ export const useCashierStore = defineStore('cashier', () => {
     }))
     if (!result) return false
     cart.value = []
+    recalled.value = null
     orderingTable.value = null
     placedOrder.value = null
     if (pay && result.payment?.id) lastSale.value = result
     await run(() => loadFloor())
+    return true
+  }
+
+  /** 把当前购物车挂成云端草稿。已取回的小票则重新挂起，不另建订单。 */
+  async function holdTicket(note = '') {
+    if (recalled.value && !cart.value.length) return reholdTicket()
+    if (!canHoldOrder.value) {
+      error.value = '当前账号缺少挂单权限。'
+      return false
+    }
+    if (!cart.value.length || !quoteReady.value) {
+      error.value = quoting.value ? '正在按已发布菜单计价，请稍候。' : '请先添加商品。'
+      return false
+    }
+    if (!cashierData.value?.menu.id) {
+      error.value = '当前没有可用于下单的已发布菜单。'
+      return false
+    }
+    const orderType = currentOrderType()
+    const session = orderingTable.value?.openSession
+    if (orderType === 'dine_in' && (!session || session.status !== 'open' || session.serviceMode !== 'dine_in')) {
+      error.value = '堂食必须绑定已开台桌台。'
+      return false
+    }
+    const held = await run(() => desktop.holdTicket({
+      orderType,
+      sessionId: orderType === 'quick_sale' ? undefined : session?.id,
+      publicationId: cashierData.value!.menu.id,
+      items: saleItems(),
+      guestCount: session?.guestCount || 1,
+      note: note.trim(),
+    }))
+    if (!held) return false
+    cart.value = []
+    return true
+  }
+
+  /** 把已取回的草稿重新挂起。 */
+  async function reholdTicket() {
+    if (!recalled.value) return true
+    if (!canHoldOrder.value) {
+      error.value = '当前账号缺少挂单权限。'
+      return false
+    }
+    const parked = await run(() => desktop.setOrderHeld(recalled.value!.id, true))
+    if (!parked) return false
+    recalled.value = null
+    placedOrder.value = null
+    cart.value = []
+    return true
+  }
+
+  /** 读取当前门店的挂单。 */
+  async function loadHeldOrders() {
+    if (!canRecallOrder.value) {
+      error.value = '当前账号缺少取单权限。'
+      heldOrders.value = []
+      return []
+    }
+    const page = await run(() => desktop.listHeldOrders())
+    if (!page) return []
+    heldOrders.value = page.items ?? []
+    return heldOrders.value
+  }
+
+  /** 取回一张挂单。堂食必须仍绑定原来的已开台桌。 */
+  async function recallTicket(ticket: HeldOrderDTO) {
+    if (!canRecallOrder.value) {
+      error.value = '当前账号缺少取单权限。'
+      return false
+    }
+    if (cart.value.length || recalled.value) {
+      error.value = '请先挂单、收款或清空当前小票，再取单。'
+      return false
+    }
+    const bound = tables.value.find((table) => table.openSession?.id === ticket.diningSessionId && table.openSession?.status === 'open')
+    if (ticket.orderType === 'dine_in' && (!bound?.openSession || bound.openSession.serviceMode !== 'dine_in')) {
+      error.value = '堂食必须绑定已开台桌台。请回到原来的桌台后再取单。'
+      return false
+    }
+    if (ticket.diningSessionId && !bound?.openSession) {
+      error.value = '这张挂单绑定的桌台已经不在开台状态。'
+      return false
+    }
+    const detail = await run(() => desktop.recallTicket(ticket.id))
+    if (!detail) return false
+    recalled.value = { ...ticket, totalAmount: detail.totalAmount, itemCount: detail.items?.length ?? ticket.itemCount }
+    placedOrder.value = { ...detail, items: detail.items ?? [] }
+    cart.value = []
+    if (bound) {
+      orderingTable.value = bound
+      saleChannel.value = bound.openSession?.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in'
+    } else {
+      orderingTable.value = null
+      saleChannel.value = ticket.orderType === 'quick_sale' ? 'quick_sale' : 'takeaway'
+    }
+    return true
+  }
+
+  /** 收取已取回的小票。绑定桌台的订单仍走桌台结账，柜台订单不另建一单。 */
+  async function payRecalled(receivedAmount: number) {
+    if (!recalled.value) return false
+    if (recalled.value.diningSessionId || recalled.value.orderType === 'dine_in') {
+      return submitTableOrder(true, receivedAmount, recalled.value.note || '')
+    }
+    if (!shift.value) {
+      error.value = '请先开班。'
+      return false
+    }
+    if (!canCheckout.value) {
+      error.value = '当前账号缺少确认订单或现金收款权限。'
+      return false
+    }
+    const result = await run(() => desktop.payRecalledOrder({ orderId: recalled.value!.id, shiftId: shift.value!.id, receivedAmount }))
+    if (!result) return false
+    lastSale.value = result
+    recalled.value = null
+    placedOrder.value = null
+    cart.value = []
     return true
   }
 
@@ -530,7 +704,7 @@ export const useCashierStore = defineStore('cashier', () => {
     try {
       const activeOrderId = orderingTable.value?.openSession?.activeOrderId || ''
       const result = await desktop.quoteOrder({
-        orderType: activeOrderId ? '' : (orderingTable.value?.openSession?.serviceMode === 'takeaway' ? 'takeaway' : 'dine_in'),
+        orderType: activeOrderId ? '' : currentOrderType(),
         publicationId: cashierData.value.menu.id,
         orderId: activeOrderId,
         items: saleItems(),
@@ -548,9 +722,9 @@ export const useCashierStore = defineStore('cashier', () => {
     }
   }
 
-  /** 把已选规格、加料和套餐加入当前点单。 */
+  /** 把已选规格、加料和套餐加入当前点单。已取回的挂单不能在这里加菜。 */
   function addSelection(product: SaleProduct, selection: ItemSelection) {
-    if (!product.enabled || selectionError(product.menuProduct, selection)) return false
+    if (recalled.value || !product.enabled || selectionError(product.menuProduct, selection)) return false
     const key = selectionKey(selection)
     const sku = product.menuProduct.skus.find((item) => item.id === selection.skuId)
     const existing = cart.value.find((item) => item.key === key)
@@ -602,6 +776,9 @@ export const useCashierStore = defineStore('cashier', () => {
     areas.value = []
     tables.value = []
     orderingTable.value = null
+    saleChannel.value = 'dine_in'
+    recalled.value = null
+    heldOrders.value = []
     placedOrder.value = null
     lastSale.value = null
     error.value = ''
@@ -637,8 +814,8 @@ export const useCashierStore = defineStore('cashier', () => {
 
   return {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, loading, error,
-    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, isPlatform,
-    areas, tables, orderingTable, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, submitTableOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
+    products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canHoldOrder, canRecallOrder, isPlatform,
+    areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
+    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

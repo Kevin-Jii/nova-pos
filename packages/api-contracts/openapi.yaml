@@ -1091,7 +1091,7 @@ paths:
       operationId: createOrder
       tags: [Orders]
       security: [{ bearerAuth: [] }]
-      description: Creates a dine-in, takeaway, or quick-sale order using server-side pricing from an immutable menu publication. Item selections may include modifiers and combos. The request has no price or total fields. Requires a selected-store claim equal to storeId and fresh order.create permission.
+      description: Creates a dine-in, takeaway, or quick-sale order using server-side pricing from an immutable menu publication. Item selections may include modifiers and combos. The request has no price or total fields. Dine-in requires an already-open dine-in table session. Counter takeaway may omit the session. Quick sale must not include a session and is priced as takeaway. Requires a selected-store claim equal to storeId and fresh order.create permission.
       parameters:
         - { $ref: '#/components/parameters/StoreId' }
         - name: Idempotency-Key
@@ -1144,6 +1144,25 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/v1/stores/{storeId}/orders/held:
+    get:
+      operationId: listHeldOrders
+      tags: [Orders]
+      security: [{ bearerAuth: [] }]
+      description: Lists the current store's held draft tickets, capped at 100 and ordered by creation time. This is not a historical order search. Requires a selected-store claim equal to storeId and fresh order.read permission.
+      parameters:
+        - { $ref: '#/components/parameters/StoreId' }
+      responses:
+        '200':
+          description: Held draft tickets
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HeldOrderListEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/v1/stores/{storeId}/orders/{orderId}/held:
     patch:
@@ -3164,12 +3183,40 @@ components:
         - type: object
           properties:
             data: { $ref: '#/components/schemas/OrderHeldResult' }
+    HeldOrder:
+      type: object
+      required: [id, orderNo, orderType, guestCount, itemCount, totalAmount, note, createdAt]
+      properties:
+        id: { type: string }
+        orderNo: { type: string }
+        orderType: { type: string, enum: [dine_in, takeaway, quick_sale] }
+        diningSessionId: { type: string }
+        tableId: { type: string }
+        tableCode: { type: string }
+        guestCount: { type: integer, minimum: 0 }
+        itemCount: { type: integer, minimum: 0 }
+        totalAmount: { type: integer, format: int64, description: Server total in minimum currency units. }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+    HeldOrderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/HeldOrder' }
+    HeldOrderListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/HeldOrderList' }
     CreateOrderRequest:
       type: object
       required: [orderType, publicationId, guestCount, items]
       properties:
         orderType: { type: string, enum: [dine_in, takeaway, quick_sale] }
-        sessionId: { type: string, maxLength: 26, description: Required and non-empty for dine_in; omitted or empty for other order types }
+        sessionId: { type: string, maxLength: 26, description: Required for dine-in and must name an already-open dine-in table. Optional for takeaway, where a value must name an already-open takeaway table. Must be omitted for quick sale. }
         publicationId: { type: string, minLength: 1, maxLength: 26 }
         guestCount: { type: integer, minimum: 1, maximum: 65535 }
         note: { type: string, maxLength: 1000, default: '' }
@@ -3183,7 +3230,10 @@ components:
             orderType: { type: string, enum: [dine_in] }
             sessionId: { type: string, minLength: 1, maxLength: 26 }
         - properties:
-            orderType: { type: string, enum: [takeaway, quick_sale] }
+            orderType: { type: string, enum: [takeaway] }
+            sessionId: { type: string, maxLength: 26 }
+        - properties:
+            orderType: { type: string, enum: [quick_sale] }
             sessionId: { type: string, maxLength: 0 }
     CreateOrderItemRequest:
       type: object

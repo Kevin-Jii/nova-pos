@@ -135,6 +135,26 @@ type OrderHeldResult struct {
 	Held    bool   `json:"held"`
 }
 
+// HeldOrder 是收银台取单列表里的一张草稿挂单。金额单位为分。
+type HeldOrder struct {
+	ID              string    `json:"id"`
+	OrderNo         string    `json:"orderNo"`
+	OrderType       string    `json:"orderType"`
+	DiningSessionID string    `json:"diningSessionId,omitempty"`
+	TableID         string    `json:"tableId,omitempty"`
+	TableCode       string    `json:"tableCode,omitempty"`
+	GuestCount      uint      `json:"guestCount"`
+	ItemCount       uint      `json:"itemCount"`
+	TotalAmount     int64     `json:"totalAmount"`
+	Note            string    `json:"note"`
+	CreatedAt       time.Time `json:"createdAt"`
+}
+
+// HeldOrderList 是当前门店仍处于挂起状态的草稿订单。
+type HeldOrderList struct {
+	Items []HeldOrder `json:"items"`
+}
+
 type OrderTransitionCommand struct {
 	TenantID        string
 	StoreID         string
