@@ -38,7 +38,7 @@ function createAppShell() {
     if (override) return override
     return pageTitleOf(activeView.value) || (isPlatform.value ? '平台管理' : '组织管理')
   })
-  const knownViews = new Set(['pos', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
+  const knownViews = new Set(['pos', 'orders', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
   const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
   const needsStore = computed(() => !isPlatform.value && !cashier.selectedStore && (activeView.value === 'pos' || !canAccessView(activeView.value)))
   const showAdmin = computed(() => activeView.value !== 'pos' && canAccessView(activeView.value))

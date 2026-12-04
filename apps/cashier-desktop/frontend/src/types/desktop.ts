@@ -639,6 +639,21 @@ export interface CreateDiningTableInput {
   capacity: number
   sortOrder?: number
 }
+export interface UpdateDiningAreaInput {
+  code: string
+  name: string
+  sortOrder: number
+}
+export interface ReorderDiningAreasInput {
+  areaIds: string[]
+}
+export interface UpdateDiningTableInput {
+  areaId: string
+  code: string
+  name: string
+  capacity: number
+  sortOrder: number
+}
 export interface OrderLineDTO {
   id: string
   productName: string
@@ -651,9 +666,107 @@ export interface OrderLineDTO {
 export interface OrderDetailDTO {
   id: string
   orderNo: string
+  orderType?: string
+  source?: string
   status: string
+  held?: boolean
+  businessDay?: string
+  guestCount?: number
+  tableCode?: string
+  createdAt?: string
+  subtotalAmount?: number
+  discountAmount?: number
+  serviceChargeAmount?: number
+  packagingFeeAmount?: number
+  taxAmount?: number
+  roundingAmount?: number
   totalAmount: number
+  note?: string
   items: OrderLineDTO[]
+  payment?: OrderPaymentSummaryDTO
+  refund?: OrderRefundSummaryDTO
+  events?: OrderTimelineEventDTO[]
+  returns?: OrderItemReturnDTO[]
+}
+export interface OrderPaymentViewDTO {
+  id: string
+  transactionNo?: string
+  channel: string
+  amount: number
+  receivedAmount: number
+  changeAmount: number
+  status: string
+  paidAt?: string
+}
+export interface OrderPaymentSummaryDTO {
+  status: string
+  paidAmount: number
+  refundedAmount: number
+  payments: OrderPaymentViewDTO[]
+}
+export interface OrderRefundSummaryDTO {
+  completedAmount: number
+  reservedAmount: number
+  refundableAmount: number
+  refunds: CashRefundDTO[]
+}
+export interface OrderTimelineEventDTO {
+  id: string
+  sequenceNo: number
+  eventType: string
+  fromStatus?: string
+  toStatus?: string
+  actorUserId?: string
+  createdAt?: string
+}
+export interface OrderItemReturnDTO {
+  id: string
+  orderItemId: string
+  productName: string
+  quantity: number
+  returnAmount: number
+  reason: string
+  returnedBy?: string
+  returnedAt?: string
+}
+export interface OrderSummaryDTO {
+  id: string
+  orderNo: string
+  orderType: string
+  source: string
+  status: string
+  held: boolean
+  paymentStatus: string
+  businessDay?: string
+  createdBy?: string
+  tableId?: string
+  tableCode?: string
+  guestCount: number
+  totalAmount: number
+  paidAmount: number
+  refundedAmount: number
+  createdAt: string
+}
+export interface OrderPageDTO {
+  items: OrderSummaryDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+export interface ListOrdersInput {
+  orderNo?: string
+  createdFrom?: string
+  createdTo?: string
+  businessDay?: string
+  status?: string
+  payment?: string
+  cashierId?: string
+  tableId?: string
+  source?: string
+  incomplete?: boolean
+  held?: string
+  page: number
+  pageSize: number
 }
 export type SaleChannel = 'dine_in' | 'takeaway' | 'quick_sale'
 export interface HeldOrderDTO {

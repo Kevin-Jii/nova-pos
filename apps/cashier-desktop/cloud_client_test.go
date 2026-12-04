@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // envelope 测试辅助：构造云端统一响应信封。
@@ -1668,6 +1670,152 @@ func TestCashRefundUsesIdempotencyAndServerAmounts(t *testing.T) {
 	if _, err = c.DecideCashRefund(context.Background(), DecideCashRefundInput{RefundID: "refund-1", Approve: false}); err == nil {
 		t.Fatal("拒绝时缺少原因应在客户端被拦住")
 	}
+}
+
+// TestListOrdersUsesHistoryQueryAndKeepsReturnsApart 验证历史订单走已有列表和详情接口，退菜不混进支付退款。
+func TestListOrdersUsesHistoryQueryAndKeepsReturnsApart(t *testing.T) {
+	var listQuery url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders":
+			listQuery = r.URL.Query()
+			fmt.Fprint(w, envelope(OrderPageDTO{
+				Items: []OrderSummaryDTO{{
+					ID: "o1", OrderNo: "A-1", OrderType: "dine_in", Source: "pos", Status: "completed",
+					PaymentStatus: "refunded", BusinessDay: "2026-12-03", TableCode: "A12",
+					TotalAmount: 5200, PaidAmount: 5200, RefundedAmount: 1000, CreatedAt: time.Date(2026, 12, 3, 4, 0, 0, 0, time.FixedZone("CST", 8*3600)),
+				}},
+				Page: 2, PageSize: 20, Total: 21,
+			}))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/o1":
+			fmt.Fprint(w, envelope(map[string]any{
+				"id": "o1", "orderNo": "A-1", "orderType": "dine_in", "source": "pos", "status": "completed",
+				"businessDay": "2026-12-03", "tableCode": "A12", "totalAmount": 5200,
+				"items":   []map[string]any{{"id": "line-1", "productName": "番茄牛腩", "skuName": "大份", "quantity": 1, "amount": 5200}},
+				"payment": map[string]any{"status": "refunded", "paidAmount": 5200, "refundedAmount": 1000, "payments": []map[string]any{{"id": "pay-1", "channel": "cash", "amount": 5200, "receivedAmount": 6000, "changeAmount": 800, "status": "succeeded"}}},
+				"refund":  map[string]any{"completedAmount": 1000, "reservedAmount": 1000, "refundableAmount": 4200, "refunds": []map[string]any{{"id": "refund-1", "refundNo": "R-1", "requestedAmount": 1000, "reason": "客人不想要了", "status": "completed"}}},
+				"events":  []map[string]any{{"id": "event-1", "sequenceNo": 1, "eventType": "order.created"}, {"id": "event-2", "sequenceNo": 2, "eventType": "order.item_returned"}},
+				"returns": []map[string]any{{"id": "return-1", "orderItemId": "line-1", "productName": "番茄牛腩", "quantity": 1, "returnAmount": 2600, "reason": "上错菜"}},
+			}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := readyStoreClient(t, srv.URL)
+	if _, err := c.ListOrders(context.Background(), ListOrdersInput{PageSize: 101}); err == nil || !strings.Contains(err.Error(), "100") {
+		t.Fatal(err)
+	}
+	page, err := c.ListOrders(context.Background(), ListOrdersInput{
+		OrderNo: "A", BusinessDay: "2026-12-03", Status: "completed", Source: "pos", Page: 2, PageSize: 20,
+	})
+	if err != nil || page.Total != 21 || page.Items[0].PaymentStatus != "refunded" || page.Items[0].BusinessDay != "2026-12-03" {
+		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	if listQuery.Get("businessDay") != "2026-12-03" || listQuery.Get("orderNo") != "A" || listQuery.Get("status") != "completed" || listQuery.Get("source") != "pos" || listQuery.Get("page") != "2" || listQuery.Get("pageSize") != "20" || listQuery.Get("createdFrom") != "" {
+		t.Fatalf("query=%v", listQuery)
+	}
+	week, err := c.ListOrders(context.Background(), ListOrdersInput{
+		CreatedFrom: "2026-11-30T20:00:00.000Z", CreatedTo: "2026-12-07T19:59:59.999Z", Page: 1, PageSize: 20,
+	})
+	if err != nil || week.Page != 2 {
+		t.Fatal(err)
+	}
+	if listQuery.Get("createdFrom") != "2026-11-30T20:00:00.000Z" || listQuery.Get("createdTo") != "2026-12-07T19:59:59.999Z" || listQuery.Get("businessDay") != "" {
+		t.Fatalf("week query=%v", listQuery)
+	}
+	detail, err := c.GetOrder(context.Background(), "o1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Payment.Status != "refunded" || len(detail.Payment.Payments) != 1 || detail.Payment.Payments[0].Amount != 5200 || detail.Payment.Payments[0].Channel != "cash" {
+		t.Fatalf("payment=%+v", detail.Payment)
+	}
+	if detail.Refund.CompletedAmount != 1000 || len(detail.Refund.Refunds) != 1 || detail.Refund.Refunds[0].Reason != "客人不想要了" {
+		t.Fatalf("refund=%+v", detail.Refund)
+	}
+	if len(detail.Returns) != 1 || detail.Returns[0].Reason != "上错菜" || detail.Returns[0].ReturnAmount != 2600 {
+		t.Fatalf("returns=%+v", detail.Returns)
+	}
+	if len(detail.Events) != 2 || detail.Events[1].EventType != "order.item_returned" || detail.Items[0].ProductName != "番茄牛腩" {
+		t.Fatalf("events=%+v items=%+v", detail.Events, detail.Items)
+	}
+	bare := NewCloudClient()
+	_ = bare.Configure(srv.URL)
+	if _, err = bare.ListOrders(context.Background(), ListOrdersInput{}); err == nil || !strings.Contains(err.Error(), "门店") {
+		t.Fatal(err)
+	}
+}
+
+// TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables 验证区域和桌台的编辑、排序、停用请求发到对应接口。
+func TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/areas/a1":
+			fmt.Fprint(w, envelope(DiningAreaDTO{ID: "a1", Code: "hall", Name: "大厅", SortOrder: 2, Status: 1}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/area-order":
+			fmt.Fprint(w, envelope(DiningAreaListDTO{Items: []DiningAreaDTO{{ID: "a2", SortOrder: 1}, {ID: "a1", SortOrder: 2}}}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/areas/a1/status":
+			fmt.Fprint(w, envelope(DiningAreaDTO{ID: "a1", Status: 2}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/tables/t1":
+			fmt.Fprint(w, envelope(DiningTableDTO{ID: "t1", AreaID: "a1", Code: "A01", Name: "靠窗", Capacity: 4, Status: 1, FloorStatus: "idle"}))
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/tables/t1/status":
+			fmt.Fprint(w, envelope(DiningTableDTO{ID: "t1", Status: 2, FloorStatus: "disabled"}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := readyStoreClient(t, srv.URL)
+	if _, err := c.UpdateDiningArea(context.Background(), " a1 ", UpdateDiningAreaInput{Code: " hall ", Name: " 大厅 ", SortOrder: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ReorderDiningAreas(context.Background(), ReorderDiningAreasInput{AreaIDs: []string{"a2", "a1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetDiningAreaStatus(context.Background(), "a1", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpdateDiningTable(context.Background(), "t1", UpdateDiningTableInput{AreaID: "a1", Code: "A01", Name: "靠窗", Capacity: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetDiningTableStatus(context.Background(), "t1", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpdateDiningTable(context.Background(), "t1", UpdateDiningTableInput{AreaID: "a1", Code: "A01", Name: "靠窗"}); err == nil || !strings.Contains(err.Error(), "容纳人数") {
+		t.Fatalf("缺少容纳人数应在本地拒绝：%v", err)
+	}
+	if _, err := c.ReorderDiningAreas(context.Background(), ReorderDiningAreasInput{}); err == nil || !strings.Contains(err.Error(), "完整排序") {
+		t.Fatalf("空排序应在本地拒绝：%v", err)
+	}
+	want := []string{
+		"PUT /api/v1/stores/s1/dining/areas/a1",
+		"PUT /api/v1/stores/s1/dining/area-order",
+		"PUT /api/v1/stores/s1/dining/areas/a1/status",
+		"PUT /api/v1/stores/s1/dining/tables/t1",
+		"PUT /api/v1/stores/s1/dining/tables/t1/status",
+	}
+	if !reflect.DeepEqual(seen, want) {
+		t.Fatalf("请求路径=%v", seen)
+	}
+}
+
+func readyStoreClient(t *testing.T, baseURL string) *CloudClient {
+	t.Helper()
+	c := NewCloudClient()
+	if err := c.Configure(baseURL); err != nil {
+		t.Fatal(err)
+	}
+	c.setTokens("token", "refresh")
+	c.mu.Lock()
+	c.storeID = "s1"
+	c.kind = sessionKindTenant
+	c.mu.Unlock()
+	return c
 }
 
 // boolPtr 测试辅助：返回布尔值的指针。

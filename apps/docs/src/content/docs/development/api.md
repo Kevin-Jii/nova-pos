@@ -100,6 +100,32 @@ GoFrame 服务还挂载了 MCP 端点，用于健康检查等工具调用，说�
 
 订单详情里的 `items` 仍是扣除退菜后需要结账的商品行。`returns` 是退菜记录，`payment` 和 `refund` 是收款与退款汇总，`events` 是追加的订单事件。退菜不是退款。发起现金退款时，逐笔可退金额仍以 `GET /orders/{orderId}/cash-refunds` 为准。
 
+收银桌面的「历史订单」页只调用上面的列表和详情接口。今日传 `businessDay`，本周和跨日的自定义日期按门店营业日切换时间换成 `createdFrom`、`createdTo`。页面把退菜、支付、退款和时间线分开显示，不在这里发起退款审批。
+
+## 区域和桌台
+
+区域和桌台沿用已有的 `dining_areas`、`dining_tables` 和 `dining_sessions`，不另建一套桌台模型。租户和门店来自已登录身份。门店接口需要先选择门店；平台管理员走同一套服务，路径前缀是 `/api/v1/platform/tenants/{tenantId}/stores/{storeId}/dining`。
+
+| 接口 | 作用 | 权限 |
+| --- | --- | --- |
+| `GET /api/v1/stores/{storeId}/dining/areas` | 按排序列出区域 | `dining.read` |
+| `POST /api/v1/stores/{storeId}/dining/areas` | 新建区域，提交编码、名称和排序 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/areas/{areaId}` | 编辑区域编码、名称和排序 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/area-order` | 按 `areaIds` 重排当前门店的全部区域 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/areas/{areaId}/status` | 启用或停用区域，`status` 为 `1` 或 `2` | `dining.manage` |
+| `GET /api/v1/stores/{storeId}/dining/tables` | 列出桌台、开台会话和楼面状态，可按 `areaId` 过滤 | `dining.read` |
+| `POST /api/v1/stores/{storeId}/dining/tables` | 新建桌台，提交所属区域、桌号、名称和容纳人数 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/tables/{tableId}` | 编辑桌号、名称、容纳人数、所属区域和排序 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/tables/{tableId}/status` | 启用或停用桌台 | `dining.manage` |
+| `POST /api/v1/stores/{storeId}/dining/tables/{tableId}/sessions` | 开台，必须提交就餐人数；服务方式默认堂食 | `dining.session.open` |
+| `POST /api/v1/stores/{storeId}/dining/sessions/{sessionId}/close` | 关台 | `dining.session.close` |
+
+桌台必须有桌号、名称和容纳人数。容纳人数和开台时的就餐人数都是 1 到 65535 的整数。排序接口必须一次提交该门店当前全部区域，顺序不能重复。
+
+楼面状态由服务端计算：没有开台是 `idle`（空闲），已开台但没有活动订单是 `opened`（已开台），存在草稿、已确认或制作中订单是 `dining`（用餐中），没有制作中订单但已出餐是 `checkout`（待结账）。区域或桌台停用时是 `disabled`（已停用）。
+
+区域内还有开台时不能停用该区域。桌台仍开台时不能停用。所属区域已停用时不能启用桌台，也不能把桌台移进去。关台会锁定草稿、已确认、制作中和已出餐订单；只要还有这类活动订单，就返回冲突「活动订单存在时不能关台」。已完成或已取消的订单不阻止关台。堂食下单仍必须绑定一张已经开台、服务方式为堂食的桌台。
+
 ## 错误码
 
 云端通过统一 JSON 信封把业务码返回给前端。`code` 是稳定契约，不得把已停用的码复用到其他含义。HTTP 状态只表示传输层结果，前端应以业务码为准。

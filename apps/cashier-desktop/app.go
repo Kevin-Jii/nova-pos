@@ -332,6 +332,31 @@ func (a *App) CreateDiningTable(in CreateDiningTableInput) (DiningTableDTO, erro
 	return a.cloud.CreateDiningTable(a.ctx, in)
 }
 
+// UpdateDiningArea 通过云端客户端更新就餐区域。
+func (a *App) UpdateDiningArea(areaID string, in UpdateDiningAreaInput) (DiningAreaDTO, error) {
+	return a.cloud.UpdateDiningArea(a.ctx, areaID, in)
+}
+
+// ReorderDiningAreas 通过云端客户端调整就餐区域顺序。
+func (a *App) ReorderDiningAreas(in ReorderDiningAreasInput) (DiningAreaListDTO, error) {
+	return a.cloud.ReorderDiningAreas(a.ctx, in)
+}
+
+// SetDiningAreaStatus 通过云端客户端启用或停用就餐区域。
+func (a *App) SetDiningAreaStatus(areaID string, status uint8) (DiningAreaDTO, error) {
+	return a.cloud.SetDiningAreaStatus(a.ctx, areaID, status)
+}
+
+// UpdateDiningTable 通过云端客户端更新桌台。
+func (a *App) UpdateDiningTable(tableID string, in UpdateDiningTableInput) (DiningTableDTO, error) {
+	return a.cloud.UpdateDiningTable(a.ctx, tableID, in)
+}
+
+// SetDiningTableStatus 通过云端客户端启用或停用桌台。
+func (a *App) SetDiningTableStatus(tableID string, status uint8) (DiningTableDTO, error) {
+	return a.cloud.SetDiningTableStatus(a.ctx, tableID, status)
+}
+
 // OpenDiningSession 通过云端客户端开启桌台就餐会话。
 func (a *App) OpenDiningSession(tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	return a.cloud.OpenDiningSession(a.ctx, tableID, in)
@@ -345,6 +370,11 @@ func (a *App) CloseDiningSession(sessionID string) (DiningSessionDTO, error) {
 // GetOrder 通过云端客户端查询订单详情。
 func (a *App) GetOrder(orderID string) (OrderDetailDTO, error) {
 	return a.cloud.GetOrder(a.ctx, orderID)
+}
+
+// ListOrders 按当前门店分页查询历史订单。
+func (a *App) ListOrders(in ListOrdersInput) (OrderPageDTO, error) {
+	return a.cloud.ListOrders(a.ctx, in)
 }
 
 // SubmitTableOrder 通过云端客户端提交桌台订单并结账。

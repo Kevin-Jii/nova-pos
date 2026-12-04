@@ -21,6 +21,7 @@ func (c *ControllerV1) ListAreas(ctx context.Context, req *v1.ListAreasReq) (*v1
 	}
 	return &v1.ListAreasRes{Items: items}, nil
 }
+
 // CreateArea 校验已选门店后创建用餐区域。
 func (c *ControllerV1) CreateArea(ctx context.Context, req *v1.CreateAreaReq) (*v1.CreateAreaRes, error) {
 	actor, err := selectedActor(ctx)
@@ -34,6 +35,48 @@ func (c *ControllerV1) CreateArea(ctx context.Context, req *v1.CreateAreaReq) (*
 	res := v1.CreateAreaRes(*value)
 	return &res, nil
 }
+
+// UpdateArea 校验已选门店后更新用餐区域。
+func (c *ControllerV1) UpdateArea(ctx context.Context, req *v1.UpdateAreaReq) (*v1.UpdateAreaRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateArea(ctx, actor, req.StoreID, req.AreaID, diningService.UpdateAreaInput{Code: req.Code, Name: req.Name, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	res := v1.UpdateAreaRes(*value)
+	return &res, nil
+}
+
+// ReorderAreas 校验已选门店后按给定顺序调整全部用餐区域。
+func (c *ControllerV1) ReorderAreas(ctx context.Context, req *v1.ReorderAreasReq) (*v1.ReorderAreasRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := c.service.ReorderAreas(ctx, actor, req.StoreID, req.AreaIDs)
+	if err != nil {
+		return nil, err
+	}
+	return &v1.ReorderAreasRes{Items: items}, nil
+}
+
+// SetAreaStatus 校验已选门店后启用或停用用餐区域。
+func (c *ControllerV1) SetAreaStatus(ctx context.Context, req *v1.SetAreaStatusReq) (*v1.SetAreaStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetAreaStatus(ctx, actor, req.StoreID, req.AreaID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	res := v1.SetAreaStatusRes(*value)
+	return &res, nil
+}
+
 // ListTables 校验已选门店后列出桌台，可按区域过滤。
 func (c *ControllerV1) ListTables(ctx context.Context, req *v1.ListTablesReq) (*v1.ListTablesRes, error) {
 	actor, err := selectedActor(ctx)
@@ -46,6 +89,7 @@ func (c *ControllerV1) ListTables(ctx context.Context, req *v1.ListTablesReq) (*
 	}
 	return &v1.ListTablesRes{Items: items}, nil
 }
+
 // CreateTable 校验已选门店后创建桌台。
 func (c *ControllerV1) CreateTable(ctx context.Context, req *v1.CreateTableReq) (*v1.CreateTableRes, error) {
 	actor, err := selectedActor(ctx)
@@ -59,6 +103,35 @@ func (c *ControllerV1) CreateTable(ctx context.Context, req *v1.CreateTableReq) 
 	res := v1.CreateTableRes(*value)
 	return &res, nil
 }
+
+// UpdateTable 校验已选门店后更新桌台的桌号、名称、容纳人数和所属区域。
+func (c *ControllerV1) UpdateTable(ctx context.Context, req *v1.UpdateTableReq) (*v1.UpdateTableRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateTable(ctx, actor, req.StoreID, req.TableID, diningService.UpdateTableInput{AreaID: req.AreaID, Code: req.Code, Name: req.Name, Capacity: req.Capacity, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	res := v1.UpdateTableRes(*value)
+	return &res, nil
+}
+
+// SetTableStatus 校验已选门店后启用或停用桌台。
+func (c *ControllerV1) SetTableStatus(ctx context.Context, req *v1.SetTableStatusReq) (*v1.SetTableStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetTableStatus(ctx, actor, req.StoreID, req.TableID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	res := v1.SetTableStatusRes(*value)
+	return &res, nil
+}
+
 // OpenSession 校验已选门店后为指定桌台开台。
 func (c *ControllerV1) OpenSession(ctx context.Context, req *v1.OpenSessionReq) (*v1.OpenSessionRes, error) {
 	actor, err := selectedActor(ctx)
@@ -72,6 +145,7 @@ func (c *ControllerV1) OpenSession(ctx context.Context, req *v1.OpenSessionReq) 
 	res := v1.OpenSessionRes(*value)
 	return &res, nil
 }
+
 // CloseSession 校验已选门店后关闭指定用餐会话。
 func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq) (*v1.CloseSessionRes, error) {
 	actor, err := selectedActor(ctx)
@@ -85,6 +159,7 @@ func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq
 	res := v1.CloseSessionRes(*value)
 	return &res, nil
 }
+
 // selectedActor 从上下文取出已登录且已选门店的桌台操作者，否则返回未登录或禁止访问。
 func selectedActor(ctx context.Context) (diningService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)

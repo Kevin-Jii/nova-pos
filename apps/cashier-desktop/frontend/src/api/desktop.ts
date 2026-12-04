@@ -6,7 +6,7 @@ import type {
   TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
-  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
+  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -63,10 +63,16 @@ interface DesktopApp {
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
   ListDiningTables(): Promise<{ items: DiningTableDTO[] }>
   CreateDiningArea(input: CreateDiningAreaInput): Promise<DiningAreaDTO>
+  UpdateDiningArea(areaID: string, input: UpdateDiningAreaInput): Promise<DiningAreaDTO>
+  ReorderDiningAreas(input: ReorderDiningAreasInput): Promise<{ items: DiningAreaDTO[] }>
+  SetDiningAreaStatus(areaID: string, status: number): Promise<DiningAreaDTO>
   CreateDiningTable(input: CreateDiningTableInput): Promise<DiningTableDTO>
+  UpdateDiningTable(tableID: string, input: UpdateDiningTableInput): Promise<DiningTableDTO>
+  SetDiningTableStatus(tableID: string, status: number): Promise<DiningTableDTO>
   OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
   GetOrder(orderID: string): Promise<OrderDetailDTO>
+  ListOrders(input: ListOrdersInput): Promise<OrderPageDTO>
   SubmitTableOrder(input: TableSaleInput): Promise<QuickSaleResultDTO>
   ListAdminDepartments(): Promise<AdminDepartmentListDTO>
   GetAdminDepartment(departmentID: string): Promise<AdminDepartmentDTO>
@@ -220,10 +226,16 @@ export const desktop = {
   listDiningAreas: () => app().ListDiningAreas(),
   listDiningTables: () => app().ListDiningTables(),
   createDiningArea: (input: CreateDiningAreaInput) => app().CreateDiningArea(input),
+  updateDiningArea: (areaID: string, input: UpdateDiningAreaInput) => app().UpdateDiningArea(areaID, input),
+  reorderDiningAreas: (input: ReorderDiningAreasInput) => app().ReorderDiningAreas(input),
+  setDiningAreaStatus: (areaID: string, status: number) => app().SetDiningAreaStatus(areaID, status),
   createDiningTable: (input: CreateDiningTableInput) => app().CreateDiningTable(input),
+  updateDiningTable: (tableID: string, input: UpdateDiningTableInput) => app().UpdateDiningTable(tableID, input),
+  setDiningTableStatus: (tableID: string, status: number) => app().SetDiningTableStatus(tableID, status),
   openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
   getOrder: (orderID: string) => app().GetOrder(orderID),
+  listOrders: (input: ListOrdersInput) => app().ListOrders(input),
   submitTableOrder: (input: TableSaleInput) => app().SubmitTableOrder(input),
   listAdminDepartments: () => app().ListAdminDepartments(),
   getAdminDepartment: (id: string) => app().GetAdminDepartment(id),
