@@ -78,6 +78,15 @@ func applyStoreCharges(subtotal, discount, tax int64, fulfillment string, rules 
 	}, nil
 }
 
+// chargesAfterItemReturn 按原明细成交价扣减退菜金额后，用与加菜相同的门店公式重算订单头。
+// 退菜金额来自下单时的成交价，不是新的菜单价，也不是现金退款。
+func chargesAfterItemReturn(subtotal, discount, tax, returnAmount int64, fulfillment string, rules model.StorePricingRules) (orderCharges, error) {
+	if returnAmount < 0 || subtotal < returnAmount {
+		return orderCharges{}, fail(consts.CodeConflict, "退菜金额超过订单剩余金额")
+	}
+	return applyStoreCharges(subtotal-returnAmount, discount, tax, fulfillment, rules)
+}
+
 // assignCharges 把公式结果写到订单头，不改明细。
 func assignCharges(order *model.Order, charges orderCharges) {
 	order.SubtotalAmount = charges.SubtotalAmount

@@ -24,7 +24,9 @@ const activeAreas = computed(() => cashier.areas.filter((area) => area.status ==
 const visibleTables = computed(() => cashier.tables.filter((table) => areaId.value === 'all' || table.areaId === areaId.value))
 const stats = computed(() => ({
   idle: cashier.tables.filter((table) => table.floorStatus === 'idle').length,
-  opened: cashier.tables.filter((table) => table.floorStatus !== 'idle' && table.floorStatus !== 'disabled').length,
+  opened: cashier.tables.filter((table) => table.floorStatus === 'opened').length,
+  dining: cashier.tables.filter((table) => table.floorStatus === 'dining').length,
+  checkout: cashier.tables.filter((table) => table.floorStatus === 'checkout').length,
 }))
 
 onMounted(() => { timer = window.setInterval(() => { now.value = Date.now() }, 1000) })
@@ -45,7 +47,7 @@ function areaKind(id: string) {
   const name = area?.name || ''
   if (code === 'hall' || name === '大厅') return 'hall'
   if (code === 'room' || name === '包厢' || name === '包间') return 'room'
-  if (code === 'pack' || name === '打包') return 'pack'
+  if (code === 'pack' || name === '打包' || name === '外带') return 'pack'
   return ''
 }
 /** 返回状态对应的中文标签。 */
@@ -54,7 +56,7 @@ function statusLabel(status: string) {
 }
 /** 返回就餐服务方式的中文标签。 */
 function modeLabel(mode?: string) {
-  return mode === 'takeaway' ? '打包' : '堂食'
+  return mode === 'takeaway' ? '外带' : '堂食'
 }
 /** 计算桌台已开台时长。 */
 function elapsed(openedAt?: string) {
@@ -99,9 +101,14 @@ async function submitOpen() {
   const ok = await cashier.openTable(openTarget.value.id, serviceMode.value, count, note.value)
   if (ok) openTarget.value = null
 }
-/** 提交桌台关台。 */
+/** 判断开台会话是否还有未完成订单。 */
+function hasActiveOrder(table: DiningTableDTO) {
+  const session = table.openSession
+  return Boolean(session && (session.cookingOrderCount || session.readyOrderCount))
+}
+/** 提交桌台关台。活动订单存在时不允许关台。 */
 async function submitClose(table: DiningTableDTO) {
-  if (!table.openSession) return
+  if (!table.openSession || hasActiveOrder(table)) return
   await cashier.closeTable(table.openSession.id)
 }
 /** 进入指定桌台点单。 */
@@ -119,7 +126,9 @@ function enterTable(table: DiningTableDTO) {
   <main class="flex min-h-0 flex-1 flex-col overflow-auto bg-background p-6 text-fg">
     <div class="flex flex-wrap items-center justify-end gap-2">
       <span class="text-sm text-fg-secondary">空闲 {{ stats.idle }}</span>
-      <span class="text-sm text-fg-secondary">使用中 {{ stats.opened }}</span>
+      <span class="text-sm text-fg-secondary">已开台 {{ stats.opened }}</span>
+      <span class="text-sm text-fg-secondary">用餐中 {{ stats.dining }}</span>
+      <span class="text-sm text-fg-secondary">待结账 {{ stats.checkout }}</span>
       <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">开班</DsButton>
       <DsStatusTag v-else tone="success">班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
     </div>
@@ -160,9 +169,11 @@ function enterTable(table: DiningTableDTO) {
         <div v-if="table.openSession" class="mt-3">
           <DsButton
             variant="secondary"
-            :disabled="!cashier.canCloseTable || Boolean(table.openSession.cookingOrderCount || table.openSession.readyOrderCount)"
+            :disabled="!cashier.canCloseTable || hasActiveOrder(table)"
+            :title="hasActiveOrder(table) ? '活动订单存在时不能关台' : ''"
             @click.stop="submitClose(table)"
           >关台</DsButton>
+          <p v-if="hasActiveOrder(table)" class="m-0 mt-2 text-xs text-warning">活动订单存在时不能关台</p>
         </div>
       </article>
     </div>
@@ -177,18 +188,18 @@ function enterTable(table: DiningTableDTO) {
         <form class="grid gap-4" @submit.prevent="submitOpen">
           <DialogHeader>
             <DialogTitle>开台 · {{ openTarget?.code }} {{ openTarget?.name }}</DialogTitle>
-            <DialogDescription>选择堂食或打包。确认后开始计算用餐时间，然后再去点单。</DialogDescription>
+            <DialogDescription>选择堂食或外带。确认后开始计算用餐时间，然后再去点单。</DialogDescription>
           </DialogHeader>
           <div class="flex gap-2">
             <DsButton type="button" class="flex-1" :variant="serviceMode === 'dine_in' ? 'primary' : 'secondary'" @click="serviceMode = 'dine_in'">
               <UtensilsCrossed :size="16" />堂食
             </DsButton>
             <DsButton type="button" class="flex-1" :variant="serviceMode === 'takeaway' ? 'primary' : 'secondary'" @click="serviceMode = 'takeaway'">
-              <ShoppingBag :size="16" />打包
+              <ShoppingBag :size="16" />外带
             </DsButton>
           </div>
           <div class="grid gap-2">
-            <Label for="floor-guests">人数</Label>
+            <Label for="floor-guests">就餐人数</Label>
             <Input id="floor-guests" v-model="guests" inputmode="numeric" required />
           </div>
           <div class="grid gap-2">

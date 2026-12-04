@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -54,6 +55,8 @@ type fakeRepository struct {
 	refund                           model.CashRefundCommand
 	decision                         model.CashRefundDecisionCommand
 	completion                       model.CashRefundCommand
+	refundContext                    model.OrderCashRefundContext
+	refundPage                       model.CashRefundPage
 	shifts                           []model.Shift
 	details                          map[string]model.ShiftDetail
 	movement                         model.CashMovement
@@ -245,6 +248,24 @@ func (r *fakeRepository) CreateCashPayment(_ context.Context, command model.Cash
 	return model.CashPaymentResult{Payment: model.CashPaymentTransaction{ID: command.TransactionID, Amount: command.Amount, ReceivedAmount: command.ReceivedAmount, ChangeAmount: command.ReceivedAmount - command.Amount}}, nil
 }
 
+// GetOrderCashRefundContext 测试仓储：返回预设的订单现金可退结果。
+func (r *fakeRepository) GetOrderCashRefundContext(context.Context, string, string, string) (model.OrderCashRefundContext, error) {
+	if r.refundContext.Payments == nil {
+		r.refundContext.Payments = []model.CashRefundablePayment{}
+	}
+	return r.refundContext, nil
+}
+
+// ListCashRefunds 测试仓储：返回预设的现金退款分页。
+func (r *fakeRepository) ListCashRefunds(_ context.Context, _, _ string, in ListCashRefundsInput) (model.CashRefundPage, error) {
+	page := r.refundPage
+	page.Page, page.PageSize = in.Page, in.PageSize
+	if page.Items == nil {
+		page.Items = []model.CashRefund{}
+	}
+	return page, nil
+}
+
 // RequestCashRefund 测试仓储：记录退款申请命令并返回待审批结果。
 func (r *fakeRepository) RequestCashRefund(_ context.Context, command model.CashRefundCommand) (model.CashRefundResult, error) {
 	r.refund = command
@@ -400,6 +421,7 @@ func TestFinanceAuthorizationAndValidation(t *testing.T) {
 	for _, invalid := range []CreateCashPaymentInput{
 		{OrderID: "order-1", ShiftID: "shift-1", Amount: 0, ReceivedAmount: 1, RequestID: "bad"},
 		{OrderID: "order-1", ShiftID: "shift-1", Amount: 2, ReceivedAmount: 1, RequestID: "bad"},
+		{OrderID: "order-1", ShiftID: "", Amount: 1, ReceivedAmount: 1, RequestID: "no-shift"},
 	} {
 		if _, err = service.CreateCashPayment(context.Background(), actor, "store-1", invalid); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
 			t.Fatalf("测试未通过：参数1=%#v，参数2=%v", invalid, err)
@@ -688,5 +710,67 @@ func TestInitialRefundStatusFollowsStoreSetting(t *testing.T) {
 	}
 	if initialRefundStatus(false, "") != model.RefundStatusPending {
 		t.Fatal("没有租户操作人时不能自动批准")
+	}
+}
+
+// TestCashRefundReadsSplitPermissions 验证查询可退金额只给退款申请权限，退款队列则申请或审批任一权限可读。
+func TestCashRefundReadsSplitPermissions(t *testing.T) {
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	repository := &fakeRepository{
+		refundContext: model.OrderCashRefundContext{OrderID: "order-1", RefundApprovalRequired: true, Payments: []model.CashRefundablePayment{{PaymentTransactionID: "payment-1", Amount: 600, ReservedAmount: 100, RefundableAmount: 500}}},
+		refundPage:    model.CashRefundPage{Items: []model.CashRefund{{ID: "refund-1", Status: model.RefundStatusPending, RequestedAmount: 100}}, Total: 1},
+	}
+	auth := &fakeAuthorization{value: identity.Authorization{Stores: []model.StoreScope{{StoreID: "store-1"}}, Permissions: []string{PermissionCashRefundCreate}}}
+	service, err := NewService(repository, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contextResult, err := service.GetOrderCashRefundContext(context.Background(), actor, "store-1", " order-1 ")
+	if err != nil || contextResult.Payments[0].RefundableAmount != 500 || contextResult.Payments[0].Amount != 600 {
+		t.Fatalf("可退上下文不正确：%#v %v", contextResult, err)
+	}
+	page, err := service.ListCashRefunds(context.Background(), actor, "store-1", ListCashRefundsInput{})
+	if err != nil || page.Total != 1 || page.Page != 1 || page.PageSize != 20 || page.Items[0].Status != model.RefundStatusPending {
+		t.Fatalf("申请权限应能查看待处理退款：%#v %v", page, err)
+	}
+	auth.value.Permissions = []string{PermissionRefundApprove}
+	if _, err = service.GetOrderCashRefundContext(context.Background(), actor, "store-1", "order-1"); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("只有审批权限不能发起查询可退金额：%v", err)
+	}
+	approvedPage, err := service.ListCashRefunds(context.Background(), actor, "store-1", ListCashRefundsInput{Status: "approved", Page: 2, PageSize: 10})
+	if err != nil || approvedPage.Page != 2 || approvedPage.PageSize != 10 {
+		t.Fatalf("审批权限应能查看退款队列：%#v %v", approvedPage, err)
+	}
+	auth.value.Permissions = []string{PermissionShiftRead}
+	if _, err = service.ListCashRefunds(context.Background(), actor, "store-1", ListCashRefundsInput{}); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("无关权限不能查看退款：%v", err)
+	}
+	if _, err = service.GetOrderCashRefundContext(context.Background(), actor, "store-1", " "); gerror.Code(err).Code() != consts.CodeForbidden.Code() {
+		t.Fatalf("先拒绝无权限，而不是先报参数错误：%v", err)
+	}
+	auth.value.Permissions = []string{PermissionCashRefundCreate}
+	if _, err = service.ListCashRefunds(context.Background(), actor, "store-1", ListCashRefundsInput{Status: "void"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("非法状态应拒绝：%v", err)
+	}
+	if _, err = service.GetOrderCashRefundContext(context.Background(), actor, "store-1", " "); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("空订单号应拒绝：%v", err)
+	}
+}
+
+// TestCashRefundReducesExpectedCash 验证完成退款的负数流水会计入当班预期现金，退菜不会产生这笔流水。
+func TestCashRefundReducesExpectedCash(t *testing.T) {
+	summary := summarizeMovements(model.Shift{OpeningFloatAmount: 1000}, []model.CashMovement{
+		{MovementType: model.CashMovementOpeningFloat, Amount: 1000},
+		{MovementType: model.CashMovementCashSale, Amount: 600},
+		{MovementType: model.CashMovementCashRefund, Amount: -400},
+	})
+	if summary.OpeningFloatAmount != 1000 || summary.CashSalesAmount != 600 || summary.CashRefundAmount != 400 || summary.ExpectedCashAmount != 1200 {
+		t.Fatalf("预期现金应等于备用金加销售再减去退款：%#v", summary)
+	}
+	if next, err := addReservedAmount(200, 400); err != nil || next != 600 {
+		t.Fatalf("占用金额应累加：%d %v", next, err)
+	}
+	if _, err := addReservedAmount(math.MaxInt64, 1); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("占用金额溢出应拒绝：%v", err)
 	}
 }

@@ -663,6 +663,29 @@ func TestStorePricingRulesMigrationAddsFeeColumnsAndOrderFormula(t *testing.T) {
 	}
 }
 
+// TestOrderHistoryMenuMigrationSeedsTenantPage 验证历史订单菜单复用 order.read，并且只给租户。
+func TestOrderHistoryMenuMigrationSeedsTenantPage(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00028_order_history_menu.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"'menu.orders'", "'历史订单'", "'orders'", "'scroll-text'", "'order.read'",
+		"'tenant'", "menu_type", "INSERT INTO role_menus", "JOIN permissions p", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("历史订单菜单迁移缺少：%q", required)
+		}
+	}
+	if strings.Contains(sqlText, "INSERT INTO permissions") {
+		t.Error("历史订单页不得新增权限")
+	}
+	if strings.Contains(sqlText, ", type,") || strings.Contains(sqlText, "type = VALUES(type)") {
+		t.Error("menus 表字段是 menu_type，迁移不得使用 type 列名")
+	}
+}
+
 // TestOpenRequiresDSN 验证 Open 在 DSN 为空时返回错误。
 func TestOpenRequiresDSN(t *testing.T) {
 	if _, err := Open(context.Background(), ""); err == nil {

@@ -122,6 +122,12 @@ func (p *platformOrderPort) AddOrderItems(_ context.Context, actor orderService.
 	p.record(actor)
 	return model.OrderAddItemsResult{OrderID: orderID}, nil
 }
+// QuoteOrder 测试服务桩：记录操作者并返回空试算。
+func (p *platformOrderPort) QuoteOrder(_ context.Context, actor orderService.Actor, _ string, _ orderService.QuoteOrderInput) (model.OrderQuote, error) {
+	p.record(actor)
+	return model.OrderQuote{Lines: []model.OrderQuoteLine{}}, nil
+}
+
 // ReturnOrderItem 测试服务桩：记录操作者并返回退菜结果。
 func (p *platformOrderPort) ReturnOrderItem(_ context.Context, actor orderService.Actor, _, orderID, itemID string, quantity uint, _, _ string) (model.OrderReturnItemResult, error) {
 	p.record(actor)

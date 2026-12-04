@@ -160,6 +160,22 @@ type CompleteCashRefundReq struct {
 }
 type CompleteCashRefundRes model.CashRefundCompletionResult
 
+type GetOrderCashRefundReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}/cash-refunds" tags:"现金资金管理" method:"get" summary:"查询订单现金可退金额" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID string `json:"orderId" in:"path" v:"required|length:1,26"`
+}
+type GetOrderCashRefundRes model.OrderCashRefundContext
+
+type ListCashRefundsReq struct {
+	g.Meta   `path:"/api/v1/stores/{storeId}/refunds" tags:"现金资金管理" method:"get" summary:"查询现金退款" security:"Bearer"`
+	StoreID  string `json:"storeId" in:"path" v:"required|length:1,26"`
+	Status   string `json:"status" in:"query" v:"length:0,16"`
+	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
+	PageSize int    `json:"pageSize" in:"query" d:"20" v:"between:1,100"`
+}
+type ListCashRefundsRes model.CashRefundPage
+
 type ListAuditEventsReq struct {
 	g.Meta       `path:"/api/v1/stores/{storeId}/audit-events" tags:"现金资金管理" method:"get" summary:"查询操作审计事件" security:"Bearer"`
 	StoreID      string `json:"storeId" in:"path" v:"required|length:1,26"`

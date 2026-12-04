@@ -79,8 +79,16 @@ type Repository interface {
 	LoadPublication(context.Context, string, string, string) (*model.MenuPublication, error)
 	// LoadStorePricingRules 读取门店服务费、打包费和抹零规则。规则不存在时返回未找到。
 	LoadStorePricingRules(context.Context, string, string) (model.StorePricingRules, error)
-	// GetOrder 查询订单详情。
+	// GetOrder 查询订单详情，包含支付、退款和事件。订单不存在时返回空。
 	GetOrder(context.Context, string, string, string) (*model.OrderDetail, error)
+	// ListOrders 按租户和门店分页查询历史订单。过滤条件已由服务层校验。
+	ListOrders(context.Context, string, string, ListOrdersQuery) (model.OrderPage, error)
+	// LoadStoreCalendar 读取门店时区与营业日切换时间。门店不存在时返回空。
+	LoadStoreCalendar(context.Context, string, string) (*StoreCalendar, error)
+	// LoadDiningSession 按会话 ID 读取就餐会话。不存在时返回空，不视为错误。
+	LoadDiningSession(context.Context, string, string, string) (*model.DiningSession, error)
+	// ListHeldOrders 列出当前门店仍挂起的草稿订单，供收银台取单。
+	ListHeldOrders(context.Context, string, string) ([]model.HeldOrder, error)
 	// CreateOrder 以平台目标租户身份按幂等键在指定门店创建订单。
 	CreateOrder(context.Context, model.OrderCreateCommand) (model.OrderCreateResult, error)
 	// SetOrderHeld 以平台目标租户身份设置或取消挂单；held 为空时返回参数错误。
@@ -108,6 +116,8 @@ type Port interface {
 	AddOrderItems(context.Context, Actor, string, string, string, []CreateOrderItemInput) (model.OrderAddItemsResult, error)
 	// ReturnOrderItem 以平台目标租户身份按幂等键退回订单中的指定菜品。
 	ReturnOrderItem(context.Context, Actor, string, string, string, uint, string, string) (model.OrderReturnItemResult, error)
+	// QuoteOrder 按已发布菜单试算成交价，不创建订单、不收款。
+	QuoteOrder(context.Context, Actor, string, QuoteOrderInput) (model.OrderQuote, error)
 }
 
 type Service struct {
@@ -143,13 +153,14 @@ func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID st
 	if detail == nil {
 		return model.OrderDetail{}, fail(consts.CodeNotFound, "未找到订单")
 	}
-	if detail.Items == nil {
-		detail.Items = []model.OrderLine{}
+	if err = s.decorateOrderDetail(ctx, actor.TenantID, storeID, detail); err != nil {
+		return model.OrderDetail{}, err
 	}
 	return *detail, nil
 }
 
-// ReturnOrderItem 校验退菜权限并校验数量与原因后，按原单对指定明细执行退菜。
+// ReturnOrderItem 校验退菜权限并校验数量与原因后，按原明细成交价退菜。
+// 订单头由仓储按与加菜相同的门店公式重算。退菜只记录菜品退回，不是现金退款。
 func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, orderID, itemID string, quantity uint, reason, requestID string) (model.OrderReturnItemResult, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionReturn); err != nil {
 		return model.OrderReturnItemResult{}, err
@@ -322,6 +333,9 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 	if err := validateInput(requestID, input); err != nil {
 		return model.OrderCreateResult{}, err
 	}
+	if err := s.requireDiningBinding(ctx, actor, storeID, input); err != nil {
+		return model.OrderCreateResult{}, err
+	}
 	publication, err := s.repository.LoadPublication(ctx, actor.TenantID, storeID, input.PublicationID)
 	if err != nil {
 		return model.OrderCreateResult{}, preserveCode(err, "加载菜单发布记录")
@@ -358,6 +372,45 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 		return model.OrderCreateResult{}, preserveCode(err, "创建订单")
 	}
 	return result, nil
+}
+
+// ListHeldOrders 校验读权限后返回当前门店的草稿挂单，供收银台取单。
+func (s *Service) ListHeldOrders(ctx context.Context, actor Actor, storeID string) (model.HeldOrderList, error) {
+	if err := s.authorizePermission(ctx, actor, storeID, PermissionRead); err != nil {
+		return model.HeldOrderList{}, err
+	}
+	items, err := s.repository.ListHeldOrders(ctx, actor.TenantID, storeID)
+	if err != nil {
+		return model.HeldOrderList{}, preserveCode(err, "查询挂单")
+	}
+	if items == nil {
+		items = []model.HeldOrder{}
+	}
+	return model.HeldOrderList{Items: items}, nil
+}
+
+// requireDiningBinding 要求堂食绑定已开台的堂食桌，外带只有在传入会话时才校验对应的外带开台。
+func (s *Service) requireDiningBinding(ctx context.Context, actor Actor, storeID string, in CreateOrderInput) error {
+	if in.OrderType == model.OrderTypeQuickSale || (in.OrderType == model.OrderTypeTakeaway && in.SessionID == "") {
+		return nil
+	}
+	if in.OrderType != model.OrderTypeDineIn && in.OrderType != model.OrderTypeTakeaway {
+		return nil
+	}
+	session, err := s.repository.LoadDiningSession(ctx, actor.TenantID, storeID, in.SessionID)
+	if err != nil {
+		return preserveCode(err, "读取就餐会话")
+	}
+	if in.OrderType == model.OrderTypeDineIn {
+		if session == nil || session.Status != model.DiningSessionOpen || session.TableID == "" || session.ServiceMode != model.DiningServiceDineIn {
+			return fail(consts.CodeConflict, "堂食必须绑定已开台桌台")
+		}
+		return nil
+	}
+	if session == nil || session.Status != model.DiningSessionOpen || session.TableID == "" || session.ServiceMode != model.DiningServiceTakeaway {
+		return fail(consts.CodeConflict, "外带桌台订单必须绑定已开台的外带桌")
+	}
+	return nil
 }
 
 // normalizeInput 去除订单入参空白，并把空的商品、规格、加料和套餐切片初始化为空列表。
@@ -411,7 +464,7 @@ func validateInput(requestID string, in CreateOrderInput) error {
 	switch in.OrderType {
 	case model.OrderTypeDineIn:
 		if in.SessionID == "" || utf8.RuneCountInString(in.SessionID) > 26 {
-			return fail(consts.CodeInvalidRequest, "堂食订单必须提供有效的 sessionId")
+			return fail(consts.CodeInvalidRequest, "堂食必须绑定已开台桌台")
 		}
 	case model.OrderTypeTakeaway:
 		if utf8.RuneCountInString(in.SessionID) > 26 {
@@ -428,27 +481,35 @@ func validateInput(requestID string, in CreateOrderInput) error {
 		if item.SKUID == "" || utf8.RuneCountInString(item.SKUID) > 26 || item.Quantity == 0 || uint64(item.Quantity) > math.MaxUint32 || utf8.RuneCountInString(item.Note) > 500 {
 			return fail(consts.CodeInvalidRequest, "每个订单项都必须包含有效的 skuId、正数数量和有效备注")
 		}
-		seenModifiers, seenCombo := map[string]struct{}{}, map[string]struct{}{}
-		for _, selection := range item.Modifiers {
-			key := selection.GroupID + "\x00" + selection.ModifierID
-			if selection.GroupID == "" || selection.ModifierID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.ModifierID) > 26 {
-				return fail(consts.CodeInvalidRequest, "加料选择无效")
-			}
-			if _, exists := seenModifiers[key]; exists {
-				return fail(consts.CodeInvalidRequest, "加料选项重复")
-			}
-			seenModifiers[key] = struct{}{}
+		if err := validateItemSelections(item); err != nil {
+			return err
 		}
-		for _, selection := range item.Combo {
-			key := selection.GroupID + "\x00" + selection.OptionID
-			if selection.GroupID == "" || selection.OptionID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.OptionID) > 26 {
-				return fail(consts.CodeInvalidRequest, "套餐选择无效")
-			}
-			if _, exists := seenCombo[key]; exists {
-				return fail(consts.CodeInvalidRequest, "套餐选项重复")
-			}
-			seenCombo[key] = struct{}{}
+	}
+	return nil
+}
+
+// validateItemSelections 校验单行加料和套餐选择，不读取任何客户端金额。
+func validateItemSelections(item CreateOrderItemInput) error {
+	seenModifiers, seenCombo := map[string]struct{}{}, map[string]struct{}{}
+	for _, selection := range item.Modifiers {
+		key := selection.GroupID + "\x00" + selection.ModifierID
+		if selection.GroupID == "" || selection.ModifierID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.ModifierID) > 26 {
+			return fail(consts.CodeInvalidRequest, "加料选择无效")
 		}
+		if _, exists := seenModifiers[key]; exists {
+			return fail(consts.CodeInvalidRequest, "加料选项重复")
+		}
+		seenModifiers[key] = struct{}{}
+	}
+	for _, selection := range item.Combo {
+		key := selection.GroupID + "\x00" + selection.OptionID
+		if selection.GroupID == "" || selection.OptionID == "" || selection.Quantity == 0 || uint64(selection.Quantity) > math.MaxUint32 || utf8.RuneCountInString(selection.GroupID) > 26 || utf8.RuneCountInString(selection.OptionID) > 26 {
+			return fail(consts.CodeInvalidRequest, "套餐选择无效")
+		}
+		if _, exists := seenCombo[key]; exists {
+			return fail(consts.CodeInvalidRequest, "套餐选项重复")
+		}
+		seenCombo[key] = struct{}{}
 	}
 	return nil
 }

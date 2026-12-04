@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"api-server/internal/model"
 	"api-server/internal/service/identity"
@@ -30,6 +31,7 @@ func (orderHTTPAuthenticator) Authenticate(_ context.Context, token string) (*id
 
 type orderHTTPAuthorization struct {
 	allowed     bool
+	read        bool
 	modify      bool
 	transitions bool
 	returns     bool
@@ -40,6 +42,9 @@ func (a *orderHTTPAuthorization) GetAuthorization(context.Context, string, strin
 	permissions := []string{}
 	if a.allowed {
 		permissions = append(permissions, orderService.PermissionCreate)
+	}
+	if a.read {
+		permissions = append(permissions, orderService.PermissionRead)
 	}
 	if a.modify {
 		permissions = append(permissions, orderService.PermissionModify)
@@ -56,6 +61,9 @@ func (a *orderHTTPAuthorization) GetAuthorization(context.Context, string, strin
 type orderHTTPRepository struct {
 	publication *model.MenuPublication
 	commands    []model.OrderCreateCommand
+	listCalls   []orderService.ListOrdersQuery
+	listTenant  string
+	listStore   string
 }
 
 // LoadPublication 测试仓储：返回内存中的菜单发布版本。
@@ -68,9 +76,40 @@ func (r *orderHTTPRepository) LoadStorePricingRules(context.Context, string, str
 	return model.StorePricingRules{RoundingMode: model.StoreRoundingModeNone}, nil
 }
 
+// LoadDiningSession 测试仓储：把任意会话视为已开台堂食桌。
+func (r *orderHTTPRepository) LoadDiningSession(_ context.Context, _, _, sessionID string) (*model.DiningSession, error) {
+	if sessionID == "" || sessionID == "missing" {
+		return nil, nil
+	}
+	if sessionID == "closed" {
+		return &model.DiningSession{ID: sessionID, TableID: "table-1", Status: model.DiningSessionClosed, ServiceMode: model.DiningServiceDineIn}, nil
+	}
+	if sessionID == "pack" {
+		return &model.DiningSession{ID: sessionID, TableID: "table-pack", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceTakeaway}, nil
+	}
+	return &model.DiningSession{ID: sessionID, TableID: "table-1", Status: model.DiningSessionOpen, ServiceMode: model.DiningServiceDineIn}, nil
+}
+
+// ListHeldOrders 测试仓储：返回一张固定挂单。
+func (r *orderHTTPRepository) ListHeldOrders(context.Context, string, string) ([]model.HeldOrder, error) {
+	return []model.HeldOrder{{ID: "order-held", OrderNo: "H-1", OrderType: model.OrderTypeTakeaway, TotalAmount: 500, ItemCount: 1}}, nil
+}
+
 // GetOrder 测试仓储：返回固定的空订单详情。
 func (r *orderHTTPRepository) GetOrder(context.Context, string, string, string) (*model.OrderDetail, error) {
-	return &model.OrderDetail{ID: "order-1", Items: []model.OrderLine{}}, nil
+	return &model.OrderDetail{ID: "order-1", OrderNo: "A-1", Status: model.OrderStatusConfirmed, TotalAmount: 1800, Items: []model.OrderLine{}}, nil
+}
+
+// ListOrders 测试仓储：记录查询范围并返回一张订单。
+func (r *orderHTTPRepository) ListOrders(_ context.Context, tenantID, storeID string, query orderService.ListOrdersQuery) (model.OrderPage, error) {
+	r.listCalls = append(r.listCalls, query)
+	r.listTenant, r.listStore = tenantID, storeID
+	return model.OrderPage{Items: []model.OrderSummary{{ID: "order-1", OrderNo: "A-1", OrderType: model.OrderTypeTakeaway, Source: model.OrderSourcePOS, Status: model.OrderStatusConfirmed, TotalAmount: 1800, CreatedAt: time.Date(2026, 12, 3, 2, 0, 0, 0, time.UTC)}}, Page: query.Page, PageSize: query.PageSize, Total: 1}, nil
+}
+
+// LoadStoreCalendar 测试仓储：返回上海时区和凌晨 4 点切换。
+func (r *orderHTTPRepository) LoadStoreCalendar(context.Context, string, string) (*orderService.StoreCalendar, error) {
+	return &orderService.StoreCalendar{Timezone: "Asia/Shanghai", Cutoff: "04:00:00"}, nil
 }
 
 // CreateOrder 测试仓储：记录建单命令并回填订单号。
@@ -239,6 +278,117 @@ func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
 	if len(repository.commands) != 1 {
 		t.Fatalf("测试未通过：参数1=%d", len(repository.commands))
 	}
+	authorization.allowed = true
+	dineIn := `{"orderType":"dine_in","publicationId":"publication-1","guestCount":1,"items":[{"skuId":"sku-1","quantity":1}]}`
+	if status, out := orderHTTPCall(t, base, "selected", "dine-missing", dineIn); status != http.StatusBadRequest || out.Code != 10001 {
+		t.Fatalf("堂食缺少桌台：%d %#v", status, out)
+	}
+	closed := `{"orderType":"dine_in","sessionId":"closed","publicationId":"publication-1","guestCount":1,"items":[{"skuId":"sku-1","quantity":1}]}`
+	if status, out := orderHTTPCall(t, base, "selected", "dine-closed", closed); status != http.StatusConflict || out.Code != 10005 {
+		t.Fatalf("堂食未开台：%d %#v", status, out)
+	}
+	packed := `{"orderType":"dine_in","sessionId":"pack","publicationId":"publication-1","guestCount":1,"items":[{"skuId":"sku-1","quantity":1}]}`
+	if status, out := orderHTTPCall(t, base, "selected", "dine-pack", packed); status != http.StatusConflict || out.Code != 10005 {
+		t.Fatalf("外带桌不能堂食：%d %#v", status, out)
+	}
+	if status, out := orderHTTPGet(t, base, "store-1", "orders/held", "selected"); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("挂单列表未授权：%d %#v", status, out)
+	}
+	authorization.read = true
+	status, out = orderHTTPGet(t, base, "store-1", "orders/held", "selected")
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("挂单列表：%d %#v", status, out)
+	}
+	var heldList model.HeldOrderList
+	if err = json.Unmarshal(out.Data, &heldList); err != nil || len(heldList.Items) != 1 || heldList.Items[0].ID != "order-held" || heldList.Items[0].OrderType != model.OrderTypeTakeaway {
+		t.Fatalf("挂单列表数据：%s %v", out.Data, err)
+	}
+}
+
+// TestOrderHistoryHTTPFiltersAndStoreIsolation 验证历史订单列表和详情走已选门店，跨门店被拒绝。
+func TestOrderHistoryHTTPFiltersAndStoreIsolation(t *testing.T) {
+	repository := &orderHTTPRepository{}
+	authorization := &orderHTTPAuthorization{read: true}
+	service, err := orderService.NewService(repository, authorization)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := ghttp.GetServer("order-history-http-test")
+	server.SetPort(0)
+	server.SetDumpRouterMap(false)
+	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
+	server.Group("/", func(group *ghttp.RouterGroup) {
+		group.Group("/", func(protected *ghttp.RouterGroup) {
+			protected.Middleware(appMiddleware.Authenticator(orderHTTPAuthenticator{}))
+			protected.Bind(NewV1(service, nil))
+		})
+	})
+	if err = server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Shutdown()
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
+	query := "orders?orderNo=A1&createdFrom=2026-12-03T00:00:00Z&createdTo=2026-12-03T12:00:00Z&businessDay=2026-12-03&status=confirmed&payment=unpaid&cashierId=user-1&tableId=table-1&source=pos&incomplete=true&held=false&page=2&pageSize=10"
+	if status, out := orderHTTPGet(t, base, "store-1", query, ""); status != http.StatusUnauthorized || out.Code != 10002 {
+		t.Fatalf("未登录=%d %#v", status, out)
+	}
+	if status, out := orderHTTPGet(t, base, "store-2", "orders", "selected"); status != http.StatusForbidden || out.Code != 10003 || len(repository.listCalls) != 0 {
+		t.Fatalf("跨门店=%d %#v 调用=%d", status, out, len(repository.listCalls))
+	}
+	status, out := orderHTTPGet(t, base, "store-1", query, "selected")
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("列表=%d %#v", status, out)
+	}
+	var page model.OrderPage
+	if err = json.Unmarshal(out.Data, &page); err != nil || page.Page != 2 || page.PageSize != 10 || page.Total != 1 || page.Items[0].ID != "order-1" || page.Items[0].BusinessDay != "2026-12-03" || page.Items[0].PaymentStatus != model.OrderPaymentUnpaid {
+		t.Fatalf("列表数据=%s %v", out.Data, err)
+	}
+	if repository.listTenant != "tenant-1" || repository.listStore != "store-1" || len(repository.listCalls) != 1 {
+		t.Fatalf("查询身份=%s %s %#v", repository.listTenant, repository.listStore, repository.listCalls)
+	}
+	got := repository.listCalls[0]
+	if got.OrderNoPrefix != "A1" || got.Status != model.OrderStatusConfirmed || got.PaymentStatus != model.OrderPaymentUnpaid || got.CashierID != "user-1" || got.TableID != "table-1" || got.Source != model.OrderSourcePOS || !got.Incomplete || got.Held == nil || *got.Held || got.Page != 2 || got.PageSize != 10 {
+		t.Fatalf("筛选=%#v", got)
+	}
+	if status, out = orderHTTPGet(t, base, "store-1", "orders?payment=wire", "selected"); status != http.StatusBadRequest || out.Code != 10001 {
+		t.Fatalf("非法支付筛选=%d %#v", status, out)
+	}
+	status, out = orderHTTPGet(t, base, "store-1", "orders/order-1", "selected")
+	if status != http.StatusOK || out.Code != 0 {
+		t.Fatalf("详情=%d %#v", status, out)
+	}
+	var detail model.OrderDetail
+	if err = json.Unmarshal(out.Data, &detail); err != nil || detail.ID != "order-1" || detail.Payment.Status != model.OrderPaymentUnpaid || detail.Events == nil || detail.Returns == nil || detail.Refund.Refunds == nil {
+		t.Fatalf("详情数据=%s %v", out.Data, err)
+	}
+	authorization.read = false
+	if status, out = orderHTTPGet(t, base, "store-1", "orders", "selected"); status != http.StatusForbidden || out.Code != 10003 {
+		t.Fatalf("无读权限=%d %#v", status, out)
+	}
+}
+
+// orderHTTPGet 测试辅助：发起已登录的 GET 请求并解析信封。
+func orderHTTPGet(t *testing.T, base, storeID, suffix, token string) (int, orderHTTPEnvelope) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodGet, base+"/api/v1/stores/"+storeID+"/"+suffix, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	encoded, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope orderHTTPEnvelope
+	if err = json.Unmarshal(encoded, &envelope); err != nil {
+		t.Fatalf("测试未通过：参数1=%s，参数2=%v", encoded, err)
+	}
+	return response.StatusCode, envelope
 }
 
 // orderHTTPReturnItem 测试辅助：发起退菜 HTTP 请求，可选带幂等键。

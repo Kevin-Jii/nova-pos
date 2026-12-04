@@ -75,6 +75,10 @@ type DecideCashRefundInput struct {
 	Approve                    bool
 }
 type CompleteCashRefundInput struct{ ShiftID, RequestID string }
+type ListCashRefundsInput struct {
+	Status         string
+	Page, PageSize int
+}
 type ListAuditEventsInput struct {
 	Action, ResourceType, ResourceID, RequestID string
 	Page, PageSize                              int
@@ -119,6 +123,10 @@ type Port interface {
 	CreateShiftCashMovement(context.Context, Actor, string, CreateShiftCashMovementInput) (model.CashMovement, error)
 	// CreateCashPayment 校验已选门店后为订单创建现金收款，幂等键作为请求 ID。
 	CreateCashPayment(context.Context, Actor, string, CreateCashPaymentInput) (model.CashPaymentResult, error)
+	// GetOrderCashRefundContext 查询一张订单上已成功现金支付的可退余额。可退金额由服务端计算。
+	GetOrderCashRefundContext(context.Context, Actor, string, string) (model.OrderCashRefundContext, error)
+	// ListCashRefunds 分页查询当前门店的现金退款。未指定状态时只返回待审批和已批准。
+	ListCashRefunds(context.Context, Actor, string, ListCashRefundsInput) (model.CashRefundPage, error)
 	// RequestCashRefund 校验已选门店后按幂等键发起现金退款申请。
 	RequestCashRefund(context.Context, Actor, string, RequestCashRefundInput) (model.CashRefundResult, error)
 	// DecideCashRefund 校验已选门店后审批现金退款；approve 为空时返回参数错误。
@@ -165,6 +173,10 @@ type Repository interface {
 	CreateShiftCashMovement(context.Context, string, string, string, string, model.CashMovement) (model.CashMovement, error)
 	// CreateCashPayment 校验已选门店后为订单创建现金收款，幂等键作为请求 ID。
 	CreateCashPayment(context.Context, model.CashPaymentCommand) (model.CashPaymentResult, error)
+	// GetOrderCashRefundContext 查询一张订单上已成功现金支付的可退余额。可退金额由服务端计算。
+	GetOrderCashRefundContext(context.Context, string, string, string) (model.OrderCashRefundContext, error)
+	// ListCashRefunds 分页查询当前门店的现金退款。未指定状态时只返回待审批和已批准。
+	ListCashRefunds(context.Context, string, string, ListCashRefundsInput) (model.CashRefundPage, error)
 	// RequestCashRefund 校验已选门店后按幂等键发起现金退款申请。
 	RequestCashRefund(context.Context, model.CashRefundCommand) (model.CashRefundResult, error)
 	// DecideCashRefund 校验已选门店后审批现金退款；approve 为空时返回参数错误。
@@ -524,6 +536,60 @@ func (s *Service) ListAuditEvents(ctx context.Context, actor Actor, storeID stri
 	return result, nil
 }
 
+// GetOrderCashRefundContext 校验退款申请权限后返回订单上的现金可退余额。申请金额仍会在写入时再次校验。
+func (s *Service) GetOrderCashRefundContext(ctx context.Context, actor Actor, storeID, orderID string) (model.OrderCashRefundContext, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionCashRefundCreate); err != nil {
+		return model.OrderCashRefundContext{}, err
+	}
+	orderID = strings.TrimSpace(orderID)
+	if !validID(orderID) {
+		return model.OrderCashRefundContext{}, fail(consts.CodeInvalidRequest, "订单编号无效")
+	}
+	result, err := s.repository.GetOrderCashRefundContext(ctx, actor.TenantID, storeID, orderID)
+	if err != nil {
+		return model.OrderCashRefundContext{}, preserveCode(err, "查询订单现金可退金额")
+	}
+	if result.Payments == nil {
+		result.Payments = make([]model.CashRefundablePayment, 0)
+	}
+	for i := range result.Payments {
+		if result.Payments[i].Refunds == nil {
+			result.Payments[i].Refunds = make([]model.CashRefund, 0)
+		}
+	}
+	return result, nil
+}
+
+// ListCashRefunds 校验退款申请或审批权限后分页查询现金退款。审批和完成仍分别要求各自的权限。
+func (s *Service) ListCashRefunds(ctx context.Context, actor Actor, storeID string, in ListCashRefundsInput) (model.CashRefundPage, error) {
+	if err := s.authorizeAny(ctx, actor, storeID, PermissionCashRefundCreate, PermissionRefundApprove); err != nil {
+		return model.CashRefundPage{}, err
+	}
+	in.Status = strings.TrimSpace(in.Status)
+	if in.Page == 0 {
+		in.Page = 1
+	}
+	if in.PageSize == 0 {
+		in.PageSize = 20
+	}
+	switch in.Status {
+	case "", model.RefundStatusPending, model.RefundStatusApproved, model.RefundStatusRejected, model.RefundStatusCompleted:
+	default:
+		return model.CashRefundPage{}, fail(consts.CodeInvalidRequest, "退款状态或分页参数无效")
+	}
+	if in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
+		return model.CashRefundPage{}, fail(consts.CodeInvalidRequest, "退款状态或分页参数无效")
+	}
+	result, err := s.repository.ListCashRefunds(ctx, actor.TenantID, storeID, in)
+	if err != nil {
+		return model.CashRefundPage{}, preserveCode(err, "查询现金退款")
+	}
+	if result.Items == nil {
+		result.Items = make([]model.CashRefund, 0)
+	}
+	return result, nil
+}
+
 // RequestCashRefund 校验退款申请权限后提交现金退款申请。
 func (s *Service) RequestCashRefund(ctx context.Context, actor Actor, storeID string, in RequestCashRefundInput) (model.CashRefundResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashRefundCreate); err != nil {
@@ -698,6 +764,11 @@ func (s *Service) CreateShiftCashMovement(ctx context.Context, actor Actor, stor
 
 // authorize 校验请求门店与当前选择一致，且当前身份具备指定权限；平台管理员直接通过。
 func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permission string) error {
+	return s.authorizeAny(ctx, actor, storeID, permission)
+}
+
+// authorizeAny 校验请求门店与当前选择一致，且当前身份至少具备其中一个权限。
+func (s *Service) authorizeAny(ctx context.Context, actor Actor, storeID string, permissions ...string) error {
 	isTenantUser := actor.UserID != "" && actor.PlatformAdminID == ""
 	isPlatformAdmin := actor.UserID == "" && len(actor.PlatformAdminID) == 26
 	if actor.TenantID == "" || (!isTenantUser && !isPlatformAdmin) {
@@ -720,9 +791,14 @@ func (s *Service) authorize(ctx context.Context, actor Actor, storeID, permissio
 			break
 		}
 	}
-	for _, p := range a.Permissions {
-		if p == permission {
-			permissionOK = true
+	for _, granted := range a.Permissions {
+		for _, required := range permissions {
+			if granted == required {
+				permissionOK = true
+				break
+			}
+		}
+		if permissionOK {
 			break
 		}
 	}

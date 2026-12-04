@@ -239,9 +239,79 @@ func (a *App) ListAdminStoreOptions() ([]AdminStoreDTO, error) {
 // OpenShift 通过云端客户端开启收银班次。
 func (a *App) OpenShift(in OpenShiftInput) (ShiftDTO, error) { return a.cloud.OpenShift(a.ctx, in) }
 
-// CheckoutQuickSale 通过云端客户端提交快餐结账。
+// CheckoutQuickSale 通过云端客户端提交外带或快速收银。堂食不走这条路径。
 func (a *App) CheckoutQuickSale(in QuickSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.CheckoutQuickSale(a.ctx, in)
+}
+
+// ListHeldOrders 查询当前门店可取回的草稿挂单。
+func (a *App) ListHeldOrders() (HeldOrderListDTO, error) {
+	return a.cloud.ListHeldOrders(a.ctx)
+}
+
+// HoldTicket 把当前购物车挂成云端草稿。堂食必须绑定已开台桌台。
+func (a *App) HoldTicket(in HoldTicketInput) (HeldOrderDTO, error) {
+	return a.cloud.HoldTicket(a.ctx, in)
+}
+
+// RecallTicket 取回一张挂单，并取消其挂起标记。
+func (a *App) RecallTicket(orderID string) (OrderDetailDTO, error) {
+	return a.cloud.RecallTicket(a.ctx, orderID)
+}
+
+// SetOrderHeld 挂起或恢复一张草稿订单。
+func (a *App) SetOrderHeld(orderID string, held bool) (OrderHeldDTO, error) {
+	return a.cloud.SetOrderHeld(a.ctx, orderID, held)
+}
+
+// PayRecalledOrder 按服务端成交价收取一张已取回的柜台订单。
+func (a *App) PayRecalledOrder(in PayRecalledOrderInput) (QuickSaleResultDTO, error) {
+	return a.cloud.PayRecalledOrder(a.ctx, in)
+}
+
+// QuoteOrder 按已发布菜单向云端试算成交价，不创建订单、不收款。
+func (a *App) QuoteOrder(in QuoteOrderInput) (QuoteOrderDTO, error) {
+	return a.cloud.QuoteOrder(a.ctx, in)
+}
+
+// AddOrderItems 按幂等键向已有订单加菜，并返回服务端重算后的订单。
+func (a *App) AddOrderItems(in AddOrderItemsInput) (OrderDetailDTO, error) {
+	return a.cloud.AddOrderItems(a.ctx, in)
+}
+
+// ReturnOrderItem 按幂等键退回订单中的菜品并记录原因。退菜不是退款。
+func (a *App) ReturnOrderItem(in ReturnOrderItemInput) (OrderDetailDTO, error) {
+	return a.cloud.ReturnOrderItem(a.ctx, in)
+}
+
+// GetOrderCashRefund 读取一张订单上已成功现金支付的可退余额。可退金额由服务端计算。
+func (a *App) GetOrderCashRefund(orderID string) (OrderCashRefundContextDTO, error) {
+	return a.cloud.GetOrderCashRefund(a.ctx, orderID)
+}
+
+// ListCashRefunds 分页查询当前门店的现金退款，供审批、拒绝或完成。
+func (a *App) ListCashRefunds(in ListCashRefundsInput) (CashRefundPageDTO, error) {
+	return a.cloud.ListCashRefunds(a.ctx, in)
+}
+
+// RequestCashRefund 按幂等键从订单发起现金退款申请。请求只带本次金额。
+func (a *App) RequestCashRefund(in RequestCashRefundInput) (CashRefundResultDTO, error) {
+	return a.cloud.RequestCashRefund(a.ctx, in)
+}
+
+// DecideCashRefund 按幂等键批准或拒绝现金退款。
+func (a *App) DecideCashRefund(in DecideCashRefundInput) (CashRefundResultDTO, error) {
+	return a.cloud.DecideCashRefund(a.ctx, in)
+}
+
+// CompleteCashRefund 按幂等键在当前班次完成已批准的现金退款。
+func (a *App) CompleteCashRefund(in CompleteCashRefundInput) (CashRefundCompletionDTO, error) {
+	return a.cloud.CompleteCashRefund(a.ctx, in)
+}
+
+// TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
+func (a *App) TransitionOrder(orderID, status string) (OrderDetailDTO, error) {
+	return a.cloud.TransitionOrder(a.ctx, orderID, status)
 }
 
 // ListDiningAreas 通过云端客户端列出就餐区域。
@@ -262,6 +332,31 @@ func (a *App) CreateDiningTable(in CreateDiningTableInput) (DiningTableDTO, erro
 	return a.cloud.CreateDiningTable(a.ctx, in)
 }
 
+// UpdateDiningArea 通过云端客户端更新就餐区域。
+func (a *App) UpdateDiningArea(areaID string, in UpdateDiningAreaInput) (DiningAreaDTO, error) {
+	return a.cloud.UpdateDiningArea(a.ctx, areaID, in)
+}
+
+// ReorderDiningAreas 通过云端客户端调整就餐区域顺序。
+func (a *App) ReorderDiningAreas(in ReorderDiningAreasInput) (DiningAreaListDTO, error) {
+	return a.cloud.ReorderDiningAreas(a.ctx, in)
+}
+
+// SetDiningAreaStatus 通过云端客户端启用或停用就餐区域。
+func (a *App) SetDiningAreaStatus(areaID string, status uint8) (DiningAreaDTO, error) {
+	return a.cloud.SetDiningAreaStatus(a.ctx, areaID, status)
+}
+
+// UpdateDiningTable 通过云端客户端更新桌台。
+func (a *App) UpdateDiningTable(tableID string, in UpdateDiningTableInput) (DiningTableDTO, error) {
+	return a.cloud.UpdateDiningTable(a.ctx, tableID, in)
+}
+
+// SetDiningTableStatus 通过云端客户端启用或停用桌台。
+func (a *App) SetDiningTableStatus(tableID string, status uint8) (DiningTableDTO, error) {
+	return a.cloud.SetDiningTableStatus(a.ctx, tableID, status)
+}
+
 // OpenDiningSession 通过云端客户端开启桌台就餐会话。
 func (a *App) OpenDiningSession(tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	return a.cloud.OpenDiningSession(a.ctx, tableID, in)
@@ -275,6 +370,11 @@ func (a *App) CloseDiningSession(sessionID string) (DiningSessionDTO, error) {
 // GetOrder 通过云端客户端查询订单详情。
 func (a *App) GetOrder(orderID string) (OrderDetailDTO, error) {
 	return a.cloud.GetOrder(a.ctx, orderID)
+}
+
+// ListOrders 按当前门店分页查询历史订单。
+func (a *App) ListOrders(in ListOrdersInput) (OrderPageDTO, error) {
+	return a.cloud.ListOrders(a.ctx, in)
 }
 
 // SubmitTableOrder 通过云端客户端提交桌台订单并结账。

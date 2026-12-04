@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"strings"
 
 	"api-server/internal/consts"
 	"api-server/internal/dao"
@@ -17,6 +18,7 @@ import (
 	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/oklog/ulid/v2"
 )
@@ -92,13 +94,16 @@ func loadStorePricingRules(ctx context.Context, tx gdb.TX, tenantID, storeID str
 }
 
 type orderItemRow struct {
-	ID          string `orm:"id"`
-	ProductName string `orm:"product_name"`
-	SKUName     string `orm:"sku_name"`
-	Quantity    uint   `orm:"quantity"`
-	TotalAmount int64  `orm:"total_amount"`
-	Status      string `orm:"status"`
-	Note        string `orm:"note"`
+	ID               string `orm:"id"`
+	ProductName      string `orm:"product_name"`
+	SKUName          string `orm:"sku_name"`
+	Quantity         uint   `orm:"quantity"`
+	TotalAmount      int64  `orm:"total_amount"`
+	Status           string `orm:"status"`
+	Note             string `orm:"note"`
+	SpecSnapshot     string `orm:"spec_snapshot"`
+	ModifierSnapshot string `orm:"modifier_snapshot"`
+	ComboSnapshot    string `orm:"combo_snapshot"`
 }
 
 type returnedLine struct {
@@ -127,20 +132,44 @@ func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.Or
 		if remainingQty == 0 {
 			continue
 		}
-		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note})
+		summary, summaryErr := selectionSummaryFromSnapshots(row.SpecSnapshot, row.ModifierSnapshot, row.ComboSnapshot)
+		if summaryErr != nil {
+			return nil, summaryErr
+		}
+		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note, SelectionSummary: summary})
 	}
 	return items, nil
 }
 
-// GetOrder 查询订单头信息及明细行。
-func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, orderID string) (*model.OrderDetail, error) {
-	var header struct {
-		ID          string `orm:"id"`
-		OrderNo     string `orm:"order_no"`
-		Status      string `orm:"status"`
-		TotalAmount int64  `orm:"total_amount"`
+// selectionSummaryFromSnapshots 解析订单行快照并生成规格、加料和套餐说明。
+func selectionSummaryFromSnapshots(specRaw, modifierRaw, comboRaw string) (string, error) {
+	var specs []model.OrderItemSpec
+	var modifiers []model.OrderItemModifierGroup
+	var combos []model.OrderItemComboGroup
+	if err := decodeOrderSnapshot(specRaw, &specs); err != nil {
+		return "", gerror.WrapCode(consts.CodeConflict, err, "订单规格快照无效")
 	}
-	err := dao.Orders.Ctx(ctx).Where(do.Orders{TenantId: tenantID, StoreId: storeID, Id: orderID}).Scan(&header)
+	if err := decodeOrderSnapshot(modifierRaw, &modifiers); err != nil {
+		return "", gerror.WrapCode(consts.CodeConflict, err, "订单加料快照无效")
+	}
+	if err := decodeOrderSnapshot(comboRaw, &combos); err != nil {
+		return "", gerror.WrapCode(consts.CodeConflict, err, "订单套餐快照无效")
+	}
+	return FormatSelectionSummary(specs, modifiers, combos), nil
+}
+
+func decodeOrderSnapshot(raw string, dest any) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "null" {
+		return nil
+	}
+	return json.Unmarshal([]byte(raw), dest)
+}
+
+// GetOrder 查询订单头、仍需结账的明细，以及支付、退款、退菜和事件。订单不存在时返回空。
+func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, orderID string) (*model.OrderDetail, error) {
+	var header historyOrderHeader
+	err := g.DB().GetScan(ctx, &header, historyOrderSelectSQL, tenantID, storeID, orderID)
 	if errors.Is(err, sql.ErrNoRows) || header.ID == "" {
 		return nil, nil
 	}
@@ -148,7 +177,7 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 		return nil, gerror.Wrap(err, "查询订单")
 	}
 	var rows []orderItemRow
-	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
+	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note,spec_snapshot,modifier_snapshot,combo_snapshot").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询订单商品")
 	}
@@ -161,7 +190,78 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 	if err != nil {
 		return nil, err
 	}
-	return &model.OrderDetail{ID: header.ID, OrderNo: header.OrderNo, Status: header.Status, TotalAmount: header.TotalAmount, Items: items}, nil
+	detail := header.toDetail(items)
+	if detail.Payment.Payments, err = loadOrderPayments(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	if detail.Refund.Refunds, detail.Refund.CompletedAmount, detail.Refund.ReservedAmount, err = loadOrderRefunds(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	detail.Payment.PaidAmount = succeededPaymentAmount(detail.Payment.Payments)
+	detail.Payment.RefundedAmount = detail.Refund.CompletedAmount
+	detail.Refund.RefundableAmount = refundableAmount(detail.Payment.PaidAmount, detail.Refund.ReservedAmount)
+	if detail.Events, err = loadOrderEvents(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	if detail.Returns, err = loadOrderReturns(ctx, tenantID, storeID, orderID); err != nil {
+		return nil, err
+	}
+	return &detail, nil
+}
+
+// LoadDiningSession 按租户和门店读取就餐会话。记录不存在时返回空。
+func (r *MySQLRepository) LoadDiningSession(ctx context.Context, tenantID, storeID, sessionID string) (*model.DiningSession, error) {
+	var row struct {
+		ID          string `orm:"id"`
+		TableID     string `orm:"table_id"`
+		Status      string `orm:"status"`
+		ServiceMode string `orm:"service_mode"`
+	}
+	err := dao.DiningSessions.Ctx(ctx).Fields("id,table_id,status,service_mode").Where(do.DiningSessions{TenantId: tenantID, StoreId: storeID, Id: sessionID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询就餐会话")
+	}
+	return &model.DiningSession{ID: row.ID, TableID: row.TableID, Status: row.Status, ServiceMode: row.ServiceMode}, nil
+}
+
+// ListHeldOrders 查询当前门店仍挂起的草稿订单，并带上绑定桌台的编号。
+func (r *MySQLRepository) ListHeldOrders(ctx context.Context, tenantID, storeID string) ([]model.HeldOrder, error) {
+	type row struct {
+		ID              string      `orm:"id"`
+		OrderNo         string      `orm:"order_no"`
+		OrderType       string      `orm:"order_type"`
+		DiningSessionID string      `orm:"dining_session_id"`
+		TableID         string      `orm:"table_id"`
+		TableCode       string      `orm:"table_code"`
+		GuestCount      uint        `orm:"guest_count"`
+		ItemCount       uint        `orm:"item_count"`
+		TotalAmount     int64       `orm:"total_amount"`
+		Note            string      `orm:"note"`
+		CreatedAt       *gtime.Time `orm:"created_at"`
+	}
+	var rows []row
+	query := "SELECT o.id,o.order_no,o.order_type,IFNULL(o.dining_session_id,'') dining_session_id,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,o.guest_count,o.total_amount,o.note,o.created_at," +
+		"(SELECT COUNT(*) FROM order_items i WHERE i.tenant_id=o.tenant_id AND i.store_id=o.store_id AND i.order_id=o.id) item_count " +
+		"FROM orders o " +
+		"LEFT JOIN dining_sessions s ON s.tenant_id=o.tenant_id AND s.store_id=o.store_id AND s.id=o.dining_session_id " +
+		"LEFT JOIN dining_tables t ON t.tenant_id=o.tenant_id AND t.store_id=o.store_id AND t.id=s.table_id " +
+		"WHERE o.tenant_id=? AND o.store_id=? AND o.held=1 AND o.status=? " +
+		"ORDER BY o.created_at ASC,o.id ASC LIMIT 100"
+	if err := g.DB().GetScan(ctx, &rows, query, tenantID, storeID, model.OrderStatusDraft); err != nil {
+		return nil, gerror.Wrap(err, "查询挂单")
+	}
+	out := make([]model.HeldOrder, 0, len(rows))
+	for _, item := range rows {
+		held := model.HeldOrder{ID: item.ID, OrderNo: item.OrderNo, OrderType: item.OrderType, DiningSessionID: item.DiningSessionID, TableID: item.TableID, TableCode: item.TableCode, GuestCount: item.GuestCount, ItemCount: item.ItemCount, TotalAmount: item.TotalAmount, Note: item.Note}
+		if item.CreatedAt != nil {
+			held.CreatedAt = item.CreatedAt.Time
+		}
+		out = append(out, held)
+	}
+	return out, nil
 }
 
 // LoadPublication 按发布记录 ID 加载门店菜单快照，记录不存在时返回空。
@@ -198,7 +298,7 @@ type persistedFailure struct {
 	Message string `json:"message"`
 }
 
-// ReturnOrderItem 在事务中占用幂等键并按比例计算退菜金额，写入退菜记录。
+// ReturnOrderItem 在事务中占用幂等键，按原明细成交价记录退菜，再用同一门店公式重算订单头。
 func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.OrderReturnItemCommand) (out model.OrderReturnItemResult, err error) {
 	owner := ulid.Make().String()
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
@@ -226,13 +326,16 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return fail(consts.CodeConflict, "退菜请求仍在处理中")
 		}
 		var orderRow struct {
-			ID             string `orm:"id"`
-			Status         string `orm:"status"`
-			Held           bool   `orm:"held"`
-			SubtotalAmount int64  `orm:"subtotal_amount"`
-			TotalAmount    int64  `orm:"total_amount"`
+			ID              string `orm:"id"`
+			Status          string `orm:"status"`
+			Held            bool   `orm:"held"`
+			FulfillmentType string `orm:"fulfillment_type"`
+			SubtotalAmount  int64  `orm:"subtotal_amount"`
+			DiscountAmount  int64  `orm:"discount_amount"`
+			TaxAmount       int64  `orm:"tax_amount"`
+			TotalAmount     int64  `orm:"total_amount"`
 		}
-		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,subtotal_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,fulfillment_type,subtotal_amount,discount_amount,tax_amount,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -275,8 +378,13 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 			return e
 		}
 		returnAmount := targetAmount - returned.Amount
-		if returnAmount < 0 || returnAmount > orderRow.SubtotalAmount || returnAmount > orderRow.TotalAmount {
-			return fail(consts.CodeConflict, "退菜金额超过订单剩余金额")
+		rules, e := loadStorePricingRules(ctx, tx, command.TenantID, command.StoreID)
+		if e != nil {
+			return e
+		}
+		charges, e := chargesAfterItemReturn(orderRow.SubtotalAmount, orderRow.DiscountAmount, orderRow.TaxAmount, returnAmount, orderRow.FulfillmentType, rules)
+		if e != nil {
+			return e
 		}
 		itemStatus := "partially_returned"
 		if cumulative == uint64(item.Quantity) {
@@ -290,7 +398,7 @@ func (r *MySQLRepository) ReturnOrderItem(ctx context.Context, command model.Ord
 		if _, e = tx.Ctx(ctx).Exec("UPDATE order_items SET status=? WHERE tenant_id=? AND store_id=? AND order_id=? AND id=?", itemStatus, command.TenantID, command.StoreID, command.OrderID, command.OrderItemID); e != nil {
 			return orderWriteError(e, "更新退菜订单项状态")
 		}
-		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", orderRow.SubtotalAmount-returnAmount, orderRow.TotalAmount-returnAmount, command.TenantID, command.StoreID, command.OrderID); e != nil {
+		if _, e = tx.Ctx(ctx).Exec("UPDATE orders SET subtotal_amount=?,discount_amount=?,service_charge_amount=?,packaging_fee_amount=?,tax_amount=?,rounding_amount=?,total_amount=? WHERE tenant_id=? AND store_id=? AND id=?", charges.SubtotalAmount, charges.DiscountAmount, charges.ServiceChargeAmount, charges.PackagingFeeAmount, charges.TaxAmount, charges.RoundingAmount, charges.TotalAmount, command.TenantID, command.StoreID, command.OrderID); e != nil {
 			return orderWriteError(e, "更新退菜后的订单金额")
 		}
 		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
@@ -745,17 +853,20 @@ func (r *MySQLRepository) complete(ctx context.Context, command model.OrderCreat
 			if e != nil {
 				return gerror.Wrap(e, "锁定就餐会话")
 			}
-			if session.Status != model.DiningSessionOpen {
+			if session.Status != model.DiningSessionOpen || session.ID == "" {
+				if orderValue.OrderType == model.OrderTypeDineIn {
+					return fail(consts.CodeConflict, "堂食必须绑定已开台桌台")
+				}
 				return fail(consts.CodeConflict, "就餐会话未处于开启状态")
 			}
 			switch orderValue.OrderType {
 			case model.OrderTypeDineIn:
 				if session.ServiceMode != model.DiningServiceDineIn {
-					return fail(consts.CodeConflict, "打包桌台不能开堂食订单")
+					return fail(consts.CodeConflict, "堂食必须绑定已开台桌台")
 				}
 			case model.OrderTypeTakeaway:
 				if session.ServiceMode != model.DiningServiceTakeaway {
-					return fail(consts.CodeConflict, "堂食桌台不能开打包订单")
+					return fail(consts.CodeConflict, "外带订单必须绑定已开台的外带桌")
 				}
 			default:
 				return fail(consts.CodeInvalidRequest, "该订单类型不能绑定桌台")

@@ -36,6 +36,10 @@ type IFinanceV1 interface {
 	HandoverShift(context.Context, *v1.HandoverShiftReq) (*v1.HandoverShiftRes, error)
 	// CreateCashPayment 为订单创建现金收款。
 	CreateCashPayment(context.Context, *v1.CreateCashPaymentReq) (*v1.CreateCashPaymentRes, error)
+	// GetOrderCashRefund 查询一张订单上已成功现金支付的可退金额。
+	GetOrderCashRefund(context.Context, *v1.GetOrderCashRefundReq) (*v1.GetOrderCashRefundRes, error)
+	// ListCashRefunds 分页查询当前门店的现金退款。
+	ListCashRefunds(context.Context, *v1.ListCashRefundsReq) (*v1.ListCashRefundsRes, error)
 	// RequestCashRefund 按幂等键发起现金退款申请。
 	RequestCashRefund(context.Context, *v1.RequestCashRefundReq) (*v1.RequestCashRefundRes, error)
 	// DecideCashRefund 审批现金退款申请。

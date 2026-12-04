@@ -52,7 +52,79 @@ GoFrame 服务还挂载了 MCP 端点，用于健康检查等工具调用，说�
 
 `应付 = 小计 - 优惠 + 服务费 + 打包费 + 税额 + 抹零`
 
+收银台选择规格、加料或套餐后，先调用 `POST /api/v1/stores/{storeId}/orders/quote` 试算。请求只包含 SKU、加料和套餐选项，没有单价或应付。新购物车需要 `order.create`；向已有订单试算需要 `order.modify`，并沿用该订单的菜单版本。试算与创建订单、加菜使用同一公式。正式下单和现金收款仍各自带幂等键。收款金额以订单上的服务端成交价为准。未开班、班次已关闭或班次不属于当前收银员时，现金收款会被拒绝。
+
 堂食按（小计 − 优惠）计服务费；外带和快餐计固定打包费。税额沿用订单上已有的值。抹零额可以为负。规则变更写入门店审计；已完成订单不重算，保留下单时写入的金额。不需要审批时，现金退款申请直接记为已批准，完成退款仍走原接口。
+
+收银台就餐方式只有三种，都只走云端，没有离线队列。堂食必须绑定一张已经开台、服务方式为堂食的桌台，否则创建订单返回「堂食必须绑定已开台桌台」。外带可以不绑桌，也可以绑定已开台的外带桌。快速收银不能绑定桌台，履约方式按外带计打包费、不计服务费。挂单是创建草稿后再把 `held` 设为 true，创建请求带幂等键；取单把挂起取消。取回的草稿可以加菜、确认、收款或重新挂回，不另建一单。`GET /api/v1/stores/{storeId}/orders/held` 只返回当前门店仍挂起的草稿，需要 `order.read`。
+
+加菜调用 `POST /api/v1/stores/{storeId}/orders/{orderId}/items`，只接受草稿或已确认、且未挂起的订单，请求带幂等键。请求只有 SKU、加料和套餐，没有单价或应付。服务端按该订单保存的菜单版本和与开单相同的公式重算整单金额。
+
+退菜调用 `POST /api/v1/stores/{storeId}/orders/{orderId}/items/{itemId}/returns`，需要 `order.return`、数量和原因，并带幂等键。只允许已确认、制作中或已出餐且未挂起的订单。退菜金额按原明细成交价分摊，然后用同一公式重算服务费、打包费和抹零。退菜只记录菜品退回，不代表现金已经退回。
+
+## 现金退款
+
+现金退款只走云端，没有离线队列。退菜和退款是两条流程。是否需要审批沿用门店设置 `refundApprovalRequired`，不另设开关。
+
+| 接口 | 作用 | 权限 |
+| --- | --- | --- |
+| `GET /api/v1/stores/{storeId}/orders/{orderId}/cash-refunds` | 查询该订单已成功现金支付的可退余额 | `refund.cash.create` |
+| `POST /api/v1/stores/{storeId}/orders/{orderId}/refunds/cash` | 从这张订单发起退款申请 | `refund.cash.create` |
+| `GET /api/v1/stores/{storeId}/refunds` | 查看待审批和已批准的退款；可按状态筛选 | `refund.cash.create` 或 `refund.approve` |
+| `POST /api/v1/stores/{storeId}/refunds/{refundId}/decision` | 批准或拒绝 | `refund.approve` |
+| `POST /api/v1/stores/{storeId}/refunds/{refundId}/complete` | 在当前收银员的开放班次上完成退款 | `refund.cash.create` |
+
+金额单位为分。可退余额由服务端按待审批、已批准和已完成的申请累加，已拒绝不占用。申请只提交本次金额和原因，服务端再校验累计不超过原现金支付金额。申请、审批和完成各自带幂等键。
+
+门店要求审批时，新申请为待审批。不要求审批且操作人是租户用户时，申请直接记为已批准。完成退款仍要单独调用，并写入一笔负数 `cash_refund` 流水。当班预期现金是钱箱流水的有符号合计，因此这笔退款会减少预期现金。
+
+收银台可以从本班刚收过的订单打开退款。这不是历史订单列表。
+
+订单状态调用 `PATCH /api/v1/stores/{storeId}/orders/{orderId}/status`。草稿可以确认或取消；已确认可以进入制作或取消；制作中可以出餐；已出餐可以完成。挂起的草稿必须先取回。确认、制作和出餐需要 `order.confirm`，完成需要 `order.complete`，取消需要 `order.cancel`。
+
+## 历史订单
+
+历史订单只增加查询，不改变创建、挂单、状态、加菜、退菜、收款和退款写入。租户和门店来自已登录身份。金额在接口上仍使用分。
+
+| 接口 | 作用 | 权限 |
+| --- | --- | --- |
+| `GET /api/v1/stores/{storeId}/orders` | 分页查询历史订单 | `order.read` |
+| `GET /api/v1/stores/{storeId}/orders/{orderId}` | 订单详情、支付与退款汇总、退菜记录和事件时间线 | `order.read` |
+| `GET /api/v1/stores/{storeId}/orders/held` | 当前仍挂起的草稿，供收银台取单 | `order.read` |
+
+列表默认第 1 页、每页 20 条，最多 100 条，按创建时间倒序。可以按订单号前缀、下单时间、营业日、订单状态、支付状态、收银员、桌台和来源筛选。`incomplete=true` 只返回草稿、已确认、制作中和已出餐。`held=true` 只返回挂单；取单列表仍用上面的挂单接口，不另做一套。
+
+营业日按门店时区和营业日切换时间计算，切换点属于新的一天。例如切换时间是 04:00，凌晨 03:59 的订单算前一个营业日。时间和营业日同时传入时取交集。
+
+支付状态由服务端推导：没有已完成退款时，未收款是 `unpaid`，已收但未付清是 `partial`，收齐是 `paid`；只要有已完成退款就是 `refunded`。收银员匹配开单人或成功收款的收银员。来源当前写入 `pos`，也可以筛选 `waiter`、`qr_order`、`delivery` 和 `open_api`。
+
+订单详情里的 `items` 仍是扣除退菜后需要结账的商品行。`returns` 是退菜记录，`payment` 和 `refund` 是收款与退款汇总，`events` 是追加的订单事件。退菜不是退款。发起现金退款时，逐笔可退金额仍以 `GET /orders/{orderId}/cash-refunds` 为准。
+
+收银桌面的「历史订单」页只调用上面的列表和详情接口。今日传 `businessDay`，本周和跨日的自定义日期按门店营业日切换时间换成 `createdFrom`、`createdTo`。页面把退菜、支付、退款和时间线分开显示，不在这里发起退款审批。
+
+## 区域和桌台
+
+区域和桌台沿用已有的 `dining_areas`、`dining_tables` 和 `dining_sessions`，不另建一套桌台模型。租户和门店来自已登录身份。门店接口需要先选择门店；平台管理员走同一套服务，路径前缀是 `/api/v1/platform/tenants/{tenantId}/stores/{storeId}/dining`。
+
+| 接口 | 作用 | 权限 |
+| --- | --- | --- |
+| `GET /api/v1/stores/{storeId}/dining/areas` | 按排序列出区域 | `dining.read` |
+| `POST /api/v1/stores/{storeId}/dining/areas` | 新建区域，提交编码、名称和排序 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/areas/{areaId}` | 编辑区域编码、名称和排序 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/area-order` | 按 `areaIds` 重排当前门店的全部区域 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/areas/{areaId}/status` | 启用或停用区域，`status` 为 `1` 或 `2` | `dining.manage` |
+| `GET /api/v1/stores/{storeId}/dining/tables` | 列出桌台、开台会话和楼面状态，可按 `areaId` 过滤 | `dining.read` |
+| `POST /api/v1/stores/{storeId}/dining/tables` | 新建桌台，提交所属区域、桌号、名称和容纳人数 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/tables/{tableId}` | 编辑桌号、名称、容纳人数、所属区域和排序 | `dining.manage` |
+| `PUT /api/v1/stores/{storeId}/dining/tables/{tableId}/status` | 启用或停用桌台 | `dining.manage` |
+| `POST /api/v1/stores/{storeId}/dining/tables/{tableId}/sessions` | 开台，必须提交就餐人数；服务方式默认堂食 | `dining.session.open` |
+| `POST /api/v1/stores/{storeId}/dining/sessions/{sessionId}/close` | 关台 | `dining.session.close` |
+
+桌台必须有桌号、名称和容纳人数。容纳人数和开台时的就餐人数都是 1 到 65535 的整数。排序接口必须一次提交该门店当前全部区域，顺序不能重复。
+
+楼面状态由服务端计算：没有开台是 `idle`（空闲），已开台但没有活动订单是 `opened`（已开台），存在草稿、已确认或制作中订单是 `dining`（用餐中），没有制作中订单但已出餐是 `checkout`（待结账）。区域或桌台停用时是 `disabled`（已停用）。
+
+区域内还有开台时不能停用该区域。桌台仍开台时不能停用。所属区域已停用时不能启用桌台，也不能把桌台移进去。关台会锁定草稿、已确认、制作中和已出餐订单；只要还有这类活动订单，就返回冲突「活动订单存在时不能关台」。已完成或已取消的订单不阻止关台。堂食下单仍必须绑定一张已经开台、服务方式为堂食的桌台。
 
 ## 错误码
 

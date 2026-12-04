@@ -1,12 +1,14 @@
 import type {
   AdminPermissionTreeDTO, AdminRoleDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO,
   AdminDepartmentDTO, AdminDepartmentListDTO, AdminDictionaryItemDTO, AdminDictionaryItemPageDTO, AdminDictionaryTypeDTO, AdminDictionaryTypePageDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO, CashierDataDTO, AuthMenuNode, CreateAdminDepartmentInput, CreateAdminDictionaryItemInput, CreateAdminDictionaryTypeInput, CreateAdminRoleInput, CreateAdminUserInput, DictionaryLookupDTO, DictionaryLookupMapDTO,
-  ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, SessionDTO, ShiftDTO, ShiftDetailDTO,
+  ListAdminRolesInput, ListAdminUsersInput, ListTenantsInput, MeDTO, QuickSaleResultDTO, QuoteOrderDTO, SaleComboSelection, SaleModifierSelection, SessionDTO, ShiftDTO, ShiftDetailDTO,
   ShiftPageDTO, ListShiftsInput, CashMovementDTO, CreateShiftCashMovementInput, CloseShiftInput, HandoverCandidateDTO, HandoverShiftInput, HandoverShiftResultDTO, StoreDTO,
   TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
-  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, TableSaleInput, OrderDetailDTO,
+  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
+  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
+  OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
   CatalogSKUDTO, CatalogSKUInput, CatalogSpecGroupPageDTO, CatalogSpecGroupDTO, CatalogSpecGroupInput, CatalogSpecValueDTO, CatalogSpecValueInput,
   CatalogModifierGroupPageDTO, CatalogModifierGroupDTO, CatalogModifierGroupInput, CatalogModifierDTO, CatalogModifierInput,
@@ -43,14 +45,34 @@ interface DesktopApp {
   CloseShift(shiftID: string, input: CloseShiftInput): Promise<ShiftDTO>
   ListHandoverCandidates(shiftID: string): Promise<HandoverCandidateDTO[]>
   HandoverShift(shiftID: string, input: HandoverShiftInput): Promise<HandoverShiftResultDTO>
-  CheckoutQuickSale(input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  CheckoutQuickSale(input: { orderType?: SaleChannel; publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }): Promise<QuickSaleResultDTO>
+  ListHeldOrders(): Promise<{ items: HeldOrderDTO[] }>
+  HoldTicket(input: HoldTicketInput): Promise<HeldOrderDTO>
+  RecallTicket(orderID: string): Promise<OrderDetailDTO>
+  SetOrderHeld(orderID: string, held: boolean): Promise<OrderHeldDTO>
+  PayRecalledOrder(input: PayRecalledOrderInput): Promise<QuickSaleResultDTO>
+  AddOrderItems(input: { orderId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<OrderDetailDTO>
+  ReturnOrderItem(input: { orderId: string; itemId: string; quantity: number; reason: string }): Promise<OrderDetailDTO>
+  GetOrderCashRefund(orderID: string): Promise<OrderCashRefundContextDTO>
+  ListCashRefunds(input: ListCashRefundsInput): Promise<CashRefundPageDTO>
+  RequestCashRefund(input: RequestCashRefundInput): Promise<CashRefundResultDTO>
+  DecideCashRefund(input: DecideCashRefundInput): Promise<CashRefundResultDTO>
+  CompleteCashRefund(input: CompleteCashRefundInput): Promise<CashRefundCompletionDTO>
+  TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
+  QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
   ListDiningTables(): Promise<{ items: DiningTableDTO[] }>
   CreateDiningArea(input: CreateDiningAreaInput): Promise<DiningAreaDTO>
+  UpdateDiningArea(areaID: string, input: UpdateDiningAreaInput): Promise<DiningAreaDTO>
+  ReorderDiningAreas(input: ReorderDiningAreasInput): Promise<{ items: DiningAreaDTO[] }>
+  SetDiningAreaStatus(areaID: string, status: number): Promise<DiningAreaDTO>
   CreateDiningTable(input: CreateDiningTableInput): Promise<DiningTableDTO>
+  UpdateDiningTable(tableID: string, input: UpdateDiningTableInput): Promise<DiningTableDTO>
+  SetDiningTableStatus(tableID: string, status: number): Promise<DiningTableDTO>
   OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
   GetOrder(orderID: string): Promise<OrderDetailDTO>
+  ListOrders(input: ListOrdersInput): Promise<OrderPageDTO>
   SubmitTableOrder(input: TableSaleInput): Promise<QuickSaleResultDTO>
   ListAdminDepartments(): Promise<AdminDepartmentListDTO>
   GetAdminDepartment(departmentID: string): Promise<AdminDepartmentDTO>
@@ -164,8 +186,12 @@ interface DesktopApp {
 
 
 
-/** 返回 Wails v3 生成的收银台绑定，供页面调用 Go 方法。 */
+/** 返回 Wails v3 生成的收银台绑定；开发预览可注入同形对象。 */
 function app(): DesktopApp {
+  if (import.meta.env.DEV) {
+    const preview = (globalThis as { __novaPreview?: DesktopApp }).__novaPreview
+    if (preview) return preview
+  }
   return appBindings as unknown as DesktopApp
 }
 export const desktop = {
@@ -182,14 +208,34 @@ export const desktop = {
   closeShift: (shiftID: string, input: CloseShiftInput) => app().CloseShift(shiftID, input),
   listHandoverCandidates: (shiftID: string) => app().ListHandoverCandidates(shiftID),
   handoverShift: (shiftID: string, input: HandoverShiftInput) => app().HandoverShift(shiftID, input),
-  checkoutQuickSale: (input: { publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  checkoutQuickSale: (input: { orderType?: SaleChannel; publicationId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>; guestCount: number; note?: string; shiftId: string; expectedAmount: number; receivedAmount: number }) => app().CheckoutQuickSale(input),
+  listHeldOrders: () => app().ListHeldOrders(),
+  holdTicket: (input: HoldTicketInput) => app().HoldTicket(input),
+  recallTicket: (orderID: string) => app().RecallTicket(orderID),
+  setOrderHeld: (orderID: string, held: boolean) => app().SetOrderHeld(orderID, held),
+  payRecalledOrder: (input: PayRecalledOrderInput) => app().PayRecalledOrder(input),
+  addOrderItems: (input: { orderId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().AddOrderItems(input),
+  returnOrderItem: (input: { orderId: string; itemId: string; quantity: number; reason: string }) => app().ReturnOrderItem(input),
+  getOrderCashRefund: (orderID: string) => app().GetOrderCashRefund(orderID),
+  listCashRefunds: (input: ListCashRefundsInput) => app().ListCashRefunds(input),
+  requestCashRefund: (input: RequestCashRefundInput) => app().RequestCashRefund(input),
+  decideCashRefund: (input: DecideCashRefundInput) => app().DecideCashRefund(input),
+  completeCashRefund: (input: CompleteCashRefundInput) => app().CompleteCashRefund(input),
+  transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
+  quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),
   listDiningTables: () => app().ListDiningTables(),
   createDiningArea: (input: CreateDiningAreaInput) => app().CreateDiningArea(input),
+  updateDiningArea: (areaID: string, input: UpdateDiningAreaInput) => app().UpdateDiningArea(areaID, input),
+  reorderDiningAreas: (input: ReorderDiningAreasInput) => app().ReorderDiningAreas(input),
+  setDiningAreaStatus: (areaID: string, status: number) => app().SetDiningAreaStatus(areaID, status),
   createDiningTable: (input: CreateDiningTableInput) => app().CreateDiningTable(input),
+  updateDiningTable: (tableID: string, input: UpdateDiningTableInput) => app().UpdateDiningTable(tableID, input),
+  setDiningTableStatus: (tableID: string, status: number) => app().SetDiningTableStatus(tableID, status),
   openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
   getOrder: (orderID: string) => app().GetOrder(orderID),
+  listOrders: (input: ListOrdersInput) => app().ListOrders(input),
   submitTableOrder: (input: TableSaleInput) => app().SubmitTableOrder(input),
   listAdminDepartments: () => app().ListAdminDepartments(),
   getAdminDepartment: (id: string) => app().GetAdminDepartment(id),

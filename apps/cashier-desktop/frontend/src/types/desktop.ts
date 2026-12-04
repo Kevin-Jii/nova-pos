@@ -100,11 +100,50 @@ export interface MenuSku {
   specValueIds: string[]
 }
 
+export interface MenuSpecValue {
+  id: string
+  code: string
+  name: string
+  sortOrder: number
+}
+
+export interface MenuSpecGroup {
+  id: string
+  code: string
+  name: string
+  sortOrder?: number
+  values: MenuSpecValue[]
+}
+
+export interface MenuModifier {
+  id: string
+  code: string
+  name: string
+  priceAmount: number
+  sortOrder: number
+}
+
 export interface MenuModifierGroup {
   id: string
+  code?: string
   name: string
   minSelect: number
   maxSelect: number
+  allowRepeat?: boolean
+  sortOrder?: number
+  modifiers?: MenuModifier[]
+}
+
+export interface MenuComboOption {
+  id: string
+  skuId: string
+  code?: string
+  name: string
+  productName?: string
+  available: boolean
+  priceDeltaAmount: number
+  isDefault?: boolean
+  sortOrder?: number
 }
 
 export interface MenuComboGroup {
@@ -112,6 +151,8 @@ export interface MenuComboGroup {
   name: string
   minSelect: number
   maxSelect: number
+  sortOrder?: number
+  options: MenuComboOption[]
 }
 
 export interface MenuProduct {
@@ -121,9 +162,9 @@ export interface MenuProduct {
   productType: 'standard' | 'combo' | string
   sortOrder: number
   skus: MenuSku[]
-  specGroups: unknown[]
+  specGroups: MenuSpecGroup[]
   modifierGroups: MenuModifierGroup[]
-  combo?: { id: string; name: string; groups: MenuComboGroup[] }
+  combo?: { id: string; code?: string; name: string; groups: MenuComboGroup[] }
 }
 
 export interface MenuCategory {
@@ -272,20 +313,147 @@ export interface QuickSaleResultDTO {
   idempotencyKey: string
 }
 
+export interface PaidTicket {
+  orderId: string
+  paymentId: string
+  amount: number
+  paidAt: string
+}
+
+export interface CashRefundDTO {
+  id: string
+  orderId: string
+  paymentTransactionId: string
+  refundNo: string
+  requestedAmount: number
+  reason: string
+  status: string
+  requestedAt?: string
+  rejectionReason?: string
+  completedAt?: string
+}
+
+export interface CashRefundablePaymentDTO {
+  paymentTransactionId: string
+  amount: number
+  reservedAmount: number
+  refundableAmount: number
+  refunds: CashRefundDTO[]
+}
+
+export interface OrderCashRefundContextDTO {
+  orderId: string
+  orderNo: string
+  status: string
+  refundApprovalRequired: boolean
+  payments: CashRefundablePaymentDTO[]
+}
+
+export interface CashRefundPageDTO {
+  items: CashRefundDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface ListCashRefundsInput {
+  status?: string
+  page: number
+  pageSize: number
+}
+
+export interface RequestCashRefundInput {
+  orderId: string
+  paymentTransactionId: string
+  amount: number
+  reason: string
+}
+
+export interface CashRefundResultDTO {
+  refund: CashRefundDTO
+  idempotent: boolean
+}
+
+export interface DecideCashRefundInput {
+  refundId: string
+  approve: boolean
+  rejectionReason?: string
+}
+
+export interface CompleteCashRefundInput {
+  refundId: string
+  shiftId: string
+}
+
+export interface CashRefundCompletionDTO {
+  refund: CashRefundDTO
+  transaction: { id: string; shiftId: string; amount: number; status: string }
+  idempotent: boolean
+}
+
+export interface SaleModifierSelection {
+  groupId: string
+  modifierId: string
+  quantity: number
+}
+
+export interface SaleComboSelection {
+  groupId: string
+  optionId: string
+  quantity: number
+}
+
+export interface ItemSelection {
+  skuId: string
+  modifiers: SaleModifierSelection[]
+  combo: SaleComboSelection[]
+}
+
 export interface SaleProduct {
   id: string
   categoryId: string
   categoryName: string
   name: string
   code: string
+  menuProduct: MenuProduct
   sku: MenuSku | null
   enabled: boolean
+  needsConfiguration: boolean
   unavailableReason?: string
 }
 
 export interface CartItem {
+  key: string
   product: SaleProduct
+  skuId: string
+  skuName: string
+  summary: string
   quantity: number
+  modifiers: SaleModifierSelection[]
+  combo: SaleComboSelection[]
+}
+
+export interface QuoteLineDTO {
+  skuId: string
+  productName: string
+  skuName: string
+  quantity: number
+  unitPriceAmount: number
+  modifierAmount: number
+  comboDeltaAmount: number
+  totalAmount: number
+  selectionSummary?: string
+}
+
+export interface QuoteOrderDTO {
+  lines: QuoteLineDTO[]
+  subtotalAmount: number
+  discountAmount: number
+  serviceChargeAmount: number
+  packagingFeeAmount: number
+  taxAmount: number
+  roundingAmount: number
+  totalAmount: number
 }
 
 export interface AdminRoleDTO { id: string; code: string; name: string; dataScope: string; builtIn: boolean; status: number }
@@ -471,6 +639,21 @@ export interface CreateDiningTableInput {
   capacity: number
   sortOrder?: number
 }
+export interface UpdateDiningAreaInput {
+  code: string
+  name: string
+  sortOrder: number
+}
+export interface ReorderDiningAreasInput {
+  areaIds: string[]
+}
+export interface UpdateDiningTableInput {
+  areaId: string
+  code: string
+  name: string
+  capacity: number
+  sortOrder: number
+}
 export interface OrderLineDTO {
   id: string
   productName: string
@@ -478,19 +661,149 @@ export interface OrderLineDTO {
   quantity: number
   amount: number
   note?: string
+  selectionSummary?: string
 }
 export interface OrderDetailDTO {
   id: string
   orderNo: string
+  orderType?: string
+  source?: string
   status: string
+  held?: boolean
+  businessDay?: string
+  guestCount?: number
+  tableCode?: string
+  createdAt?: string
+  subtotalAmount?: number
+  discountAmount?: number
+  serviceChargeAmount?: number
+  packagingFeeAmount?: number
+  taxAmount?: number
+  roundingAmount?: number
   totalAmount: number
+  note?: string
   items: OrderLineDTO[]
+  payment?: OrderPaymentSummaryDTO
+  refund?: OrderRefundSummaryDTO
+  events?: OrderTimelineEventDTO[]
+  returns?: OrderItemReturnDTO[]
+}
+export interface OrderPaymentViewDTO {
+  id: string
+  transactionNo?: string
+  channel: string
+  amount: number
+  receivedAmount: number
+  changeAmount: number
+  status: string
+  paidAt?: string
+}
+export interface OrderPaymentSummaryDTO {
+  status: string
+  paidAmount: number
+  refundedAmount: number
+  payments: OrderPaymentViewDTO[]
+}
+export interface OrderRefundSummaryDTO {
+  completedAmount: number
+  reservedAmount: number
+  refundableAmount: number
+  refunds: CashRefundDTO[]
+}
+export interface OrderTimelineEventDTO {
+  id: string
+  sequenceNo: number
+  eventType: string
+  fromStatus?: string
+  toStatus?: string
+  actorUserId?: string
+  createdAt?: string
+}
+export interface OrderItemReturnDTO {
+  id: string
+  orderItemId: string
+  productName: string
+  quantity: number
+  returnAmount: number
+  reason: string
+  returnedBy?: string
+  returnedAt?: string
+}
+export interface OrderSummaryDTO {
+  id: string
+  orderNo: string
+  orderType: string
+  source: string
+  status: string
+  held: boolean
+  paymentStatus: string
+  businessDay?: string
+  createdBy?: string
+  tableId?: string
+  tableCode?: string
+  guestCount: number
+  totalAmount: number
+  paidAmount: number
+  refundedAmount: number
+  createdAt: string
+}
+export interface OrderPageDTO {
+  items: OrderSummaryDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+export interface ListOrdersInput {
+  orderNo?: string
+  createdFrom?: string
+  createdTo?: string
+  businessDay?: string
+  status?: string
+  payment?: string
+  cashierId?: string
+  tableId?: string
+  source?: string
+  incomplete?: boolean
+  held?: string
+  page: number
+  pageSize: number
+}
+export type SaleChannel = 'dine_in' | 'takeaway' | 'quick_sale'
+export interface HeldOrderDTO {
+  id: string
+  orderNo: string
+  orderType: SaleChannel | string
+  diningSessionId?: string
+  tableId?: string
+  tableCode?: string
+  guestCount: number
+  itemCount: number
+  totalAmount: number
+  note: string
+  createdAt?: string
+}
+export interface HoldTicketInput {
+  orderType: SaleChannel
+  sessionId?: string
+  publicationId: string
+  items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>
+  guestCount: number
+  note?: string
+}
+export interface OrderHeldDTO {
+  orderId: string
+  held: boolean
+}
+export interface PayRecalledOrderInput {
+  orderId: string
+  shiftId: string
+  receivedAmount: number
 }
 export interface TableSaleInput {
   orderType: 'dine_in' | 'takeaway'
   sessionId: string
   publicationId: string
-  items: Array<{ skuId: string; quantity: number; note?: string }>
+  items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }>
   guestCount: number
   note?: string
   expectedAmount: number

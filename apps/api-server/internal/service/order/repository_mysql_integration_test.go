@@ -395,6 +395,47 @@ func TestMySQLOrderRepositoryIntegration(t *testing.T) {
 			t.Fatalf("测试未通过：参数1=%#v，参数2=%v", replay, replayErr)
 		}
 	})
+
+	t.Run("历史订单按租户和门店隔离", func(t *testing.T) {
+		command := newCommand("history-"+ulid.Make().String(), strings.Repeat("b", 64), model.OrderTypeTakeaway, "")
+		created, createErr := repository.CreateOrder(ctx, command)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		own, err := repository.GetOrder(ctx, tenantID, storeID, created.Order.ID)
+		if err != nil || own == nil || own.Source != model.OrderSourcePOS || own.Status != model.OrderStatusDraft || len(own.Events) == 0 || own.Events[0].EventType != "order.created" {
+			t.Fatalf("详情=%#v %v", own, err)
+		}
+		if own.Payment.PaidAmount != 0 || len(own.Refund.Refunds) != 0 || own.Payment.RefundedAmount != 0 {
+			t.Fatalf("支付退款汇总=%#v %#v", own.Payment, own.Refund)
+		}
+		otherDetail, err := repository.GetOrder(ctx, tenantID, otherStoreID, created.Order.ID)
+		if err != nil || otherDetail != nil {
+			t.Fatalf("跨店详情=%#v %v", otherDetail, err)
+		}
+		foreignDetail, err := repository.GetOrder(ctx, foreignTenantID, foreignStoreID, created.Order.ID)
+		if err != nil || foreignDetail != nil {
+			t.Fatalf("跨租户详情=%#v %v", foreignDetail, err)
+		}
+		page, err := repository.ListOrders(ctx, tenantID, storeID, ListOrdersQuery{OrderNoPrefix: created.Order.OrderNo, Incomplete: true, Page: 1, PageSize: 20})
+		if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != created.Order.ID || page.Items[0].Source != model.OrderSourcePOS {
+			t.Fatalf("本店列表=%#v %v", page, err)
+		}
+		for _, scope := range []struct{ tenant, store string }{{tenantID, otherStoreID}, {foreignTenantID, foreignStoreID}} {
+			isolated, listErr := repository.ListOrders(ctx, scope.tenant, scope.store, ListOrdersQuery{OrderNoPrefix: created.Order.OrderNo, Page: 1, PageSize: 20})
+			if listErr != nil || isolated.Total != 0 || len(isolated.Items) != 0 {
+				t.Fatalf("隔离列表 %s/%s=%#v %v", scope.tenant, scope.store, isolated, listErr)
+			}
+		}
+		completed, err := repository.ListOrders(ctx, tenantID, storeID, ListOrdersQuery{OrderNoPrefix: created.Order.OrderNo, Status: model.OrderStatusCompleted, Page: 1, PageSize: 20})
+		if err != nil || completed.Total != 0 {
+			t.Fatalf("已完成筛选=%#v %v", completed, err)
+		}
+		otherSource, err := repository.ListOrders(ctx, tenantID, storeID, ListOrdersQuery{OrderNoPrefix: created.Order.OrderNo, Source: model.OrderSourceQROrder, Page: 1, PageSize: 20})
+		if err != nil || otherSource.Total != 0 {
+			t.Fatalf("来源筛选=%#v %v", otherSource, err)
+		}
+	})
 }
 
 // insertProcessingRequest 测试辅助：插入一条处理中的创建订单幂等请求。
