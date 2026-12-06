@@ -81,6 +81,7 @@ export default defineConfig({
 					label: '集成',
 					items: [
 						{ label: '第三方平台接入', slug: 'integrations/platform-access' },
+						{ label: '对象存储与云打印机', slug: 'integrations/storage-and-printer' },
 					],
 				},
 			],

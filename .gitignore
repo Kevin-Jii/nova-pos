@@ -7,3 +7,6 @@
 /.mcp.json
 /skills-lock.json
 .local/
+# 本地凭据（RustFS / 芯烨云等），只保留 .example 模板入库
+apps/api-server/.env
+apps/api-server/.env.rustfs

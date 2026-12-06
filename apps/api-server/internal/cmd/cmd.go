@@ -23,14 +23,18 @@ import (
 	platformCatalogController "api-server/internal/controller/platformcatalog"
 	platformDiningController "api-server/internal/controller/platformdining"
 	platformOrderController "api-server/internal/controller/platformorder"
+	printerController "api-server/internal/controller/printer"
+	storageController "api-server/internal/controller/storage"
 	storeController "api-server/internal/controller/store"
 	"api-server/internal/controller/system"
+	"api-server/internal/pkg/xpyun"
 	catalogService "api-server/internal/service/catalog"
 	diningService "api-server/internal/service/dining"
 	financeService "api-server/internal/service/finance"
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
+	storageService "api-server/internal/service/storage"
 	storeService "api-server/internal/service/store"
 )
 
@@ -58,6 +62,8 @@ var (
 				finance              *financeService.Service
 				orders               *orderService.Service
 				stores               *storeService.Service
+				rustfsService        *storageService.RustFSService
+				xpyunClient          *xpyun.Client
 			)
 			if authConfig, err = bootstrap.LoadAuthConfig(ctx); err != nil {
 				return err
@@ -111,6 +117,19 @@ var (
 			if stores, err = storeService.NewService(storeService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
+			// RustFS 对象存储（移植自 tower-go）：未启用时跳过；初始化失败不阻断收银主流程，
+			// 仅让对象存储接口以未启用状态响应，便于部署后排查配置。
+			if rustfsConfig := bootstrap.LoadRustFSConfig(); rustfsConfig.Enabled {
+				if rustfsService, err = storageService.NewRustFSServiceWithNotify(rustfsConfig.Endpoint, rustfsConfig.AccessKey, rustfsConfig.SecretKey, rustfsConfig.Bucket, rustfsConfig.NotifyBucket, rustfsConfig.PublicBaseURL, rustfsConfig.UseSSL); err != nil {
+					g.Log().Warningf(ctx, "RustFS 初始化失败，对象存储接口将不可用: %v", err)
+					rustfsService = nil
+					err = nil
+				}
+			}
+			// 芯烨云打印机（移植自 tower-go 的 pkg/xpyun）：未配置 XPYUN_USER 时跳过。
+			if xpyunConfig := bootstrap.LoadXpyunConfig(); xpyunConfig.User != "" {
+				xpyunClient = xpyun.NewClientWithBaseURL(xpyunConfig.User, xpyunConfig.UserKey, xpyunConfig.BaseURL)
+			}
 
 			s := g.Server()
 			// SIGINT 和 SIGTERM 由 GoFrame 停掉监听并等待在途请求。10 秒后未完成的请求会被切断。
@@ -129,7 +148,7 @@ var (
 				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
-					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores))
+					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1(xpyunClient))
 				})
 				group.Group("/", func(platformProtected *ghttp.RouterGroup) {
 					platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
