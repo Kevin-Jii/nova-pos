@@ -12,9 +12,11 @@ type App struct {
 	cloud *CloudClient
 }
 
-// NewApp 构造收银台桌面应用，并初始化云端客户端。
+// NewApp 构造收银台桌面应用，并初始化云端客户端，恢复上次持久化的登录会话。
 func NewApp() *App {
-	return &App{cloud: NewCloudClient()}
+	app := &App{cloud: NewCloudClient()}
+	app.cloud.RestoreSession()
+	return app
 }
 
 // ServiceStartup 保存应用生命周期上下文，供后续云端请求在应用退出时取消。

@@ -135,6 +135,7 @@ type apiEnvelope struct {
 type CloudClient struct {
 	mu                                          sync.RWMutex
 	checkoutMu                                  sync.Mutex
+	refreshMu                                   sync.Mutex
 	baseURL, accessToken, refreshToken, storeID string
 	tenantID                                    string
 	kind                                        sessionKind
@@ -212,7 +213,8 @@ func (c *CloudClient) Configure(base string) error {
 	}
 	next := strings.TrimRight(u.String(), "/")
 	c.mu.Lock()
-	if c.baseURL != next {
+	changed := c.baseURL != next
+	if changed {
 		c.accessToken, c.refreshToken, c.storeID, c.tenantID = "", "", "", ""
 		c.kind = sessionKindNone
 		c.user = UserDTO{}
@@ -228,15 +230,19 @@ func (c *CloudClient) Configure(base string) error {
 	}
 	c.baseURL = next
 	c.mu.Unlock()
+	if changed {
+		c.clearPersistedSession()
+	}
 	return nil
 }
 
-// setTokens 保存当前访问令牌和刷新令牌。
+// setTokens 保存当前访问令牌和刷新令牌，并同步持久化会话。
 func (c *CloudClient) setTokens(access, refresh string) {
 	c.mu.Lock()
 	c.accessToken = access
 	c.refreshToken = refresh
 	c.mu.Unlock()
+	c.persistSession()
 }
 
 // token 返回当前访问令牌。
@@ -261,6 +267,7 @@ func (c *CloudClient) ClearSession() {
 	c.pendingRefundDecision = nil
 	c.pendingRefundComplete = nil
 	c.mu.Unlock()
+	c.clearPersistedSession()
 }
 
 // stripQuery 去掉路径中的查询字符串，只保留路径部分。
@@ -509,27 +516,47 @@ func (c *CloudClient) adminPermissionTreePath() (string, error) {
 	return "/api/v1/admin/role-options/permissions", nil
 }
 
-// request 向云端发送 HTTP 请求，必要时自动刷新令牌并解析统一响应。
+// request 向云端发送 HTTP 请求并解析统一响应；访问令牌过期（401）时用刷新令牌换新后重试一次。
 func (c *CloudClient) request(ctx context.Context, method, path string, body any, idempotency string, out any) error {
-	var payload io.Reader
+	var bodyBytes []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
-		payload = bytes.NewReader(b)
+		bodyBytes = b
+	}
+	if err := c.authorizeRequestPath(path); err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		err, status, usedToken := c.doRequest(ctx, method, path, bodyBytes, idempotency, out)
+		if err == nil {
+			return nil
+		}
+		if status != http.StatusUnauthorized || attempt > 0 || isPublicAuthPath(path) {
+			return err
+		}
+		if !c.refreshAccessToken(ctx, usedToken) {
+			return err
+		}
+	}
+}
+
+// doRequest 执行一次 HTTP 请求并解析统一响应，返回错误、HTTP 状态码和本次使用的访问令牌。
+func (c *CloudClient) doRequest(ctx context.Context, method, path string, bodyBytes []byte, idempotency string, out any) (error, int, string) {
+	var payload io.Reader
+	if bodyBytes != nil {
+		payload = bytes.NewReader(bodyBytes)
 	}
 	c.mu.RLock()
 	baseURL, accessToken := c.baseURL, c.accessToken
 	c.mu.RUnlock()
-	if err := c.authorizeRequestPath(path); err != nil {
-		return err
-	}
 	req, err := http.NewRequestWithContext(ctx, method, baseURL+path, payload)
 	if err != nil {
-		return err
+		return err, 0, accessToken
 	}
-	if body != nil {
+	if bodyBytes != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if accessToken != "" && !isPublicAuthPath(path) {
@@ -540,26 +567,61 @@ func (c *CloudClient) request(ctx context.Context, method, path string, body any
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("请求云端 API 失败：%w", err)
+		return fmt.Errorf("请求云端 API 失败：%w", err), 0, accessToken
 	}
 	defer resp.Body.Close()
 	var env apiEnvelope
 	dec := json.NewDecoder(io.LimitReader(resp.Body, 4<<20))
 	if err = dec.Decode(&env); err != nil {
-		return fmt.Errorf("云端 API 返回的响应结构无效（HTTP %d）：%w", resp.StatusCode, err)
+		return fmt.Errorf("云端 API 返回的响应结构无效（HTTP %d）：%w", resp.StatusCode, err), resp.StatusCode, accessToken
 	}
 	if env.Code == nil || env.Message == "" || len(env.Data) == 0 {
-		return fmt.Errorf("云端 API 返回的响应结构无效（HTTP %d）", resp.StatusCode)
+		return fmt.Errorf("云端 API 返回的响应结构无效（HTTP %d）", resp.StatusCode), resp.StatusCode, accessToken
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || *env.Code != 0 {
-		return &APIError{Status: resp.StatusCode, Code: *env.Code, Module: env.Module, Reason: env.Reason, Message: env.Message, Analysis: env.Analysis, RequestID: env.RequestID}
+		return &APIError{Status: resp.StatusCode, Code: *env.Code, Module: env.Module, Reason: env.Reason, Message: env.Message, Analysis: env.Analysis, RequestID: env.RequestID}, resp.StatusCode, accessToken
 	}
 	if out != nil {
 		if err = json.Unmarshal(env.Data, out); err != nil {
-			return fmt.Errorf("解析云端 API 数据失败：%w", err)
+			return fmt.Errorf("解析云端 API 数据失败：%w", err), resp.StatusCode, accessToken
 		}
 	}
-	return nil
+	return nil, resp.StatusCode, accessToken
+}
+
+// refreshAccessToken 用刷新令牌换取新的令牌对。staleToken 是刚才收到 401 的请求所用的访问令牌，
+// 若其他协程已经刷新过则直接复用新令牌；刷新成功或已刷新返回 true。
+func (c *CloudClient) refreshAccessToken(ctx context.Context, staleToken string) bool {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	c.mu.RLock()
+	access, refresh, kind := c.accessToken, c.refreshToken, c.kind
+	c.mu.RUnlock()
+	if access != "" && access != staleToken {
+		return true
+	}
+	if refresh == "" {
+		return false
+	}
+	path := "/api/v1/auth/refresh"
+	if kind == sessionKindPlatform {
+		path = "/api/v1/platform/auth/refresh"
+	}
+	var result struct {
+		Tokens TokenPairDTO `json:"tokens"`
+	}
+	if err := c.request(ctx, http.MethodPost, path, map[string]string{"refreshToken": refresh}, "", &result); err != nil {
+		return false
+	}
+	if result.Tokens.AccessToken == "" {
+		return false
+	}
+	newRefresh := result.Tokens.RefreshToken
+	if newRefresh == "" {
+		newRefresh = refresh
+	}
+	c.setTokens(result.Tokens.AccessToken, newRefresh)
+	return true
 }
 
 type LoginInput struct {
@@ -1434,6 +1496,7 @@ func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionD
 	c.accessToken = result.AccessToken
 	c.storeID = result.StoreID
 	c.mu.Unlock()
+	c.persistSession()
 	session := c.GetSession()
 	session.StoreID = result.StoreID
 	session.Authenticated = true
@@ -1506,6 +1569,7 @@ func (c *CloudClient) SelectTenant(ctx context.Context, tenantID string) (Sessio
 		c.mu.Lock()
 		c.tenantID = ""
 		c.mu.Unlock()
+		c.persistSession()
 		return c.GetSession(), nil
 	}
 	var tenant TenantDTO
@@ -1518,6 +1582,7 @@ func (c *CloudClient) SelectTenant(ctx context.Context, tenantID string) (Sessio
 	c.mu.Lock()
 	c.tenantID = tenant.ID
 	c.mu.Unlock()
+	c.persistSession()
 	return c.GetSession(), nil
 }
 

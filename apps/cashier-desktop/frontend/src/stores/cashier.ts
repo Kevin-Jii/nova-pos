@@ -216,7 +216,9 @@ export const useCashierStore = defineStore('cashier', () => {
     const current = await run(() => desktop.getSession())
     if (!current?.authenticated) return
     const account = await run(() => Promise.all([desktop.getMe(), desktop.listStores(), desktop.getPermissions(), desktop.getMyMenus()]))
-    if (!account) { resetLocalState(); await desktop.clearSession(); return }
+    // 加载失败不销毁桥接层会话：令牌过期会由桥接层自动刷新，后端短暂不可用时下次刷新页面即可恢复；
+    // 会话确实失效时停留在登录页，用户重新登录即可（登录本身会先清理旧会话）。
+    if (!account) { resetLocalState(); return }
     await applyAccount(current, account[0], account[1], account[2], account[3])
     if (isPlatformSession(session.value, identity.value)) return
     if (current.storeId) {
