@@ -19,5 +19,4 @@ bin
 **/config/config.yaml
 .env
 .env.*
-!.env.example
 apolloConfigCache/
