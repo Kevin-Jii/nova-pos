@@ -246,15 +246,15 @@ export function CreateShiftCashMovement(shiftID: string, $in: $models.CreateShif
 }
 
 /**
- * DeleteAdminDepartment 通过云端客户端删除部门。
- */
-/**
  * DecideCashRefund 按幂等键批准或拒绝现金退款。
  */
 export function DecideCashRefund($in: $models.DecideCashRefundInput): $CancellablePromise<$models.CashRefundResultDTO> {
     return $Call.ByID(737241892, $in);
 }
 
+/**
+ * DeleteAdminDepartment 通过云端客户端删除部门。
+ */
 export function DeleteAdminDepartment(departmentID: string): $CancellablePromise<void> {
     return $Call.ByID(3015370251, departmentID);
 }
@@ -736,6 +736,13 @@ export function RemoveAdminRoleMember(roleID: string, userID: string): $Cancella
 }
 
 /**
+ * ReorderDiningAreas 通过云端客户端调整就餐区域顺序。
+ */
+export function ReorderDiningAreas($in: $models.ReorderDiningAreasInput): $CancellablePromise<$models.DiningAreaListDTO> {
+    return $Call.ByID(1230808117, $in);
+}
+
+/**
  * ReplaceAdminRolePermissions 通过云端客户端替换角色的权限和菜单。
  */
 export function ReplaceAdminRolePermissions(roleID: string, permissionIDs: string[] | null, menuIDs: string[] | null): $CancellablePromise<$models.AdminRoleDetailDTO> {
@@ -757,22 +764,15 @@ export function ReplaceAdminUserStores(userID: string, storeIDs: string[] | null
 }
 
 /**
- * ReorderDiningAreas 通过云端客户端调整就餐区域顺序。
- */
-export function ReorderDiningAreas($in: $models.ReorderDiningAreasInput): $CancellablePromise<$models.DiningAreaListDTO> {
-    return $Call.ByID(3428868720, $in);
-}
-
-/**
- * ResetAdminUserPassword 通过云端客户端重置用户密码。
- */
-/**
  * RequestCashRefund 按幂等键从订单发起现金退款申请。请求只带本次金额。
  */
 export function RequestCashRefund($in: $models.RequestCashRefundInput): $CancellablePromise<$models.CashRefundResultDTO> {
     return $Call.ByID(1735223095, $in);
 }
 
+/**
+ * ResetAdminUserPassword 通过云端客户端重置用户密码。
+ */
 export function ResetAdminUserPassword(userID: string, password: string): $CancellablePromise<void> {
     return $Call.ByID(870202237, userID, password);
 }
@@ -935,14 +935,14 @@ export function SetDefaultCashDrawer(drawerID: string): $CancellablePromise<$mod
  * SetDiningAreaStatus 通过云端客户端启用或停用就餐区域。
  */
 export function SetDiningAreaStatus(areaID: string, status: number): $CancellablePromise<$models.DiningAreaDTO> {
-    return $Call.ByID(1241455754, areaID, status);
+    return $Call.ByID(3099473721, areaID, status);
 }
 
 /**
  * SetDiningTableStatus 通过云端客户端启用或停用桌台。
  */
 export function SetDiningTableStatus(tableID: string, status: number): $CancellablePromise<$models.DiningTableDTO> {
-    return $Call.ByID(1953017245, tableID, status);
+    return $Call.ByID(492074624, tableID, status);
 }
 
 /**
@@ -1103,14 +1103,14 @@ export function UpdateCatalogSpecValue(valueID: string, $in: $models.CatalogSpec
  * UpdateDiningArea 通过云端客户端更新就餐区域。
  */
 export function UpdateDiningArea(areaID: string, $in: $models.UpdateDiningAreaInput): $CancellablePromise<$models.DiningAreaDTO> {
-    return $Call.ByID(3563703377, areaID, $in);
+    return $Call.ByID(3893222632, areaID, $in);
 }
 
 /**
  * UpdateDiningTable 通过云端客户端更新桌台。
  */
 export function UpdateDiningTable(tableID: string, $in: $models.UpdateDiningTableInput): $CancellablePromise<$models.DiningTableDTO> {
-    return $Call.ByID(1405439548, tableID, $in);
+    return $Call.ByID(1657243115, tableID, $in);
 }
 
 /**

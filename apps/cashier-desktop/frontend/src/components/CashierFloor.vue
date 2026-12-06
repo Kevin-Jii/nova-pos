@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Armchair, Clock3, ShoppingBag, Users, UtensilsCrossed } from '@lucide/vue'
+import { Armchair, ArrowRight, Clock3, History, ShoppingBag, Users, UtensilsCrossed, Zap } from '@lucide/vue'
 import { useCashierStore } from '../stores/cashier'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DsButton, DsStatusTag } from '@/design-system/components'
 import type { DiningTableDTO } from '../types/desktop'
 
-const emit = defineEmits<{ shift: [] }>()
+const emit = defineEmits<{ shift: []; held: [] }>()
 const cashier = useCashierStore()
 const now = ref(Date.now())
 const areaId = ref('all')
@@ -53,6 +53,44 @@ function areaKind(id: string) {
 /** 返回状态对应的中文标签。 */
 function statusLabel(status: string) {
   return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', disabled: '已停用' }[status] || status
+}
+/** 返回状态标签的颜色。 */
+function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
+  const tones: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = { idle: 'success', opened: 'info', dining: 'warning', checkout: 'danger', disabled: 'neutral' }
+  return tones[status] ?? 'neutral'
+}
+/** 返回状态图标块的配色：空闲绿、已开台蓝、用餐中黄、待结账红、停用灰。 */
+function statusIconClass(status: string) {
+  return {
+    idle: 'bg-success-subtle text-success',
+    opened: 'bg-primary-subtle text-primary',
+    dining: 'bg-warning-subtle text-warning',
+    checkout: 'bg-danger-subtle text-danger',
+    disabled: 'bg-surface-secondary text-fg-muted',
+  }[status] || 'bg-surface-secondary text-fg-muted'
+}
+/** 返回统计圆点的颜色，与状态标签保持一致。 */
+function statusDotClass(status: string) {
+  return {
+    idle: 'bg-success',
+    opened: 'bg-primary',
+    dining: 'bg-warning',
+    checkout: 'bg-danger',
+    disabled: 'bg-fg-placeholder',
+  }[status] || 'bg-fg-placeholder'
+}
+/** 返回桌台卡片的边框与背景：用餐中和待结账用状态色描边，其余保持中性，悬停时加深。 */
+function cardClass(status: string) {
+  if (status === 'disabled') return 'cursor-not-allowed border-border opacity-50'
+  if (status === 'dining') return 'cursor-pointer border-warning/40 hover:border-warning'
+  if (status === 'checkout') return 'cursor-pointer border-danger/40 hover:border-danger'
+  if (status === 'opened') return 'cursor-pointer border-primary/40 hover:border-primary'
+  return 'cursor-pointer border-border hover:border-primary/60'
+}
+/** 班次号太长，工具栏只显示末尾短号，完整号码放在 title 里。 */
+function shortShiftNo(shiftNo?: string) {
+  if (!shiftNo) return ''
+  return shiftNo.length > 10 ? `…${shiftNo.slice(-6)}` : shiftNo
 }
 /** 返回就餐服务方式的中文标签。 */
 function modeLabel(mode?: string) {
@@ -124,56 +162,67 @@ function enterTable(table: DiningTableDTO) {
 
 <template>
   <main class="flex min-h-0 flex-1 flex-col overflow-auto bg-background p-6 text-fg">
-    <div class="flex flex-wrap items-center justify-end gap-2">
-      <span class="text-sm text-fg-secondary">空闲 {{ stats.idle }}</span>
-      <span class="text-sm text-fg-secondary">已开台 {{ stats.opened }}</span>
-      <span class="text-sm text-fg-secondary">用餐中 {{ stats.dining }}</span>
-      <span class="text-sm text-fg-secondary">待结账 {{ stats.checkout }}</span>
-      <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">开班</DsButton>
-      <DsStatusTag v-else tone="success">班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-card">
+        <DsButton :variant="areaId === 'all' ? 'primary' : 'ghost'" class="rounded-full" @click="areaId = 'all'">全部</DsButton>
+        <DsButton v-for="area in activeAreas" :key="area.id" :variant="areaId === area.id ? 'primary' : 'ghost'" class="rounded-full" @click="areaId = area.id">{{ area.name }}</DsButton>
+      </div>
+      <div class="flex items-center gap-2">
+        <DsButton variant="secondary" @click="cashier.setSaleChannel('takeaway')"><ShoppingBag :size="16" />外带下单</DsButton>
+        <DsButton variant="secondary" @click="cashier.setSaleChannel('quick_sale')"><Zap :size="16" />快速收银</DsButton>
+        <DsButton v-if="cashier.canRecallOrder" variant="secondary" @click="emit('held')"><History :size="16" />取单</DsButton>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-4 rounded-full border border-border bg-surface px-4 py-2 shadow-card">
+          <span v-for="item in [{ key: 'idle', label: '空闲', count: stats.idle }, { key: 'opened', label: '已开台', count: stats.opened }, { key: 'dining', label: '用餐中', count: stats.dining }, { key: 'checkout', label: '待结账', count: stats.checkout }]" :key="item.key" class="inline-flex items-center gap-1.5 text-sm text-fg-secondary">
+            <span class="h-2 w-2 rounded-full" :class="statusDotClass(item.key)" />{{ item.label }}<b class="tabular-nums text-fg">{{ item.count }}</b>
+          </span>
+        </div>
+        <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="emit('shift')">开班</DsButton>
+        <DsStatusTag v-else tone="success" class="border border-success/30" :title="cashier.shift.shiftNo">班次进行中 {{ shortShiftNo(cashier.shift.shiftNo) }}</DsStatusTag>
+      </div>
     </div>
 
-    <div class="mt-5 flex gap-2 overflow-auto pb-1">
-      <DsButton :variant="areaId === 'all' ? 'primary' : 'secondary'" @click="areaId = 'all'">全部</DsButton>
-      <DsButton v-for="area in activeAreas" :key="area.id" :variant="areaId === area.id ? 'primary' : 'secondary'" @click="areaId = area.id">{{ area.name }}</DsButton>
-    </div>
-
-    <div v-if="visibleTables.length" class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+    <div v-if="visibleTables.length" class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
       <article
         v-for="table in visibleTables"
         :key="table.id"
-        class="rounded-ds-lg border bg-surface p-4 shadow-card transition-colors"
-        :class="table.floorStatus === 'disabled'
-          ? 'cursor-not-allowed border-border opacity-50'
-          : table.floorStatus === 'opened' || table.floorStatus === 'busy'
-            ? 'cursor-pointer border-primary/40 bg-primary-subtle/40 hover:border-primary'
-            : 'cursor-pointer border-border hover:border-primary'"
+        class="flex min-h-[128px] flex-col rounded-ds-lg border bg-surface p-4 shadow-card transition-all duration-150 hover:shadow-dropdown motion-safe:hover:-translate-y-0.5"
+        :class="cardClass(table.floorStatus)"
         @click="enterTable(table)"
       >
-        <header class="flex items-center justify-between gap-2">
-          <strong class="text-base text-fg">{{ table.code }}</strong>
-          <DsStatusTag :tone="table.floorStatus === 'disabled' ? 'neutral' : (table.openSession ? 'info' : 'success')">{{ statusLabel(table.floorStatus) }}</DsStatusTag>
+        <header class="flex items-start gap-3">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-ds-md" :class="statusIconClass(table.floorStatus)"><Armchair :size="20" /></span>
+          <div class="min-w-0 flex-1">
+            <strong class="block truncate text-lg font-semibold leading-snug text-fg">{{ table.code }}</strong>
+            <span class="block truncate text-xs text-fg-muted">{{ table.name !== table.code ? table.name : areaNameOf(table.areaId) }}</span>
+          </div>
+          <DsStatusTag :tone="statusTone(table.floorStatus)">{{ statusLabel(table.floorStatus) }}</DsStatusTag>
         </header>
-        <h2 v-if="table.name !== table.code" class="mt-2 m-0 text-sm font-medium text-fg">{{ table.name }}</h2>
-        <p class="m-0 mt-1 text-xs text-fg-muted">{{ areaNameOf(table.areaId) }} · {{ table.capacity }} 人</p>
-        <div v-if="table.openSession" class="mt-3 flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
-          <span class="inline-flex items-center gap-1">
-            <component :is="table.openSession.serviceMode === 'takeaway' ? ShoppingBag : UtensilsCrossed" :size="14" />{{ modeLabel(table.openSession.serviceMode) }}
-          </span>
-          <span class="inline-flex items-center gap-1"><Users :size="14" />{{ table.openSession.guestCount }} 人</span>
-          <b class="inline-flex items-center gap-1 font-medium"><Clock3 :size="14" />{{ elapsed(table.openSession.openedAt) }}</b>
-        </div>
-        <p v-else class="m-0 mt-3 text-xs text-fg-muted">点击开台，开台后开始计时</p>
-        <p v-if="table.openSession" class="m-0 mt-1 text-xs text-fg-muted">点击进入收银台</p>
-        <p v-if="table.openSession?.activeOrderTotal" class="m-0 mt-2 text-sm font-semibold tabular-nums text-fg">未结 {{ money(table.openSession.activeOrderTotal) }}</p>
-        <div v-if="table.openSession" class="mt-3">
-          <DsButton
-            variant="secondary"
-            :disabled="!cashier.canCloseTable || hasActiveOrder(table)"
-            :title="hasActiveOrder(table) ? '活动订单存在时不能关台' : ''"
-            @click.stop="submitClose(table)"
-          >关台</DsButton>
-          <p v-if="hasActiveOrder(table)" class="m-0 mt-2 text-xs text-warning">活动订单存在时不能关台</p>
+        <p class="m-0 mb-3 mt-3 inline-flex items-center gap-1.5 text-xs text-fg-secondary">
+          <Users :size="14" class="text-fg-muted" />可坐 {{ table.capacity }} 人<template v-if="table.name !== table.code"> · {{ areaNameOf(table.areaId) }}</template>
+        </p>
+        <div class="mt-auto border-t border-border pt-3">
+          <div v-if="table.openSession" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
+            <span class="inline-flex items-center gap-1">
+              <component :is="table.openSession.serviceMode === 'takeaway' ? ShoppingBag : UtensilsCrossed" :size="14" />{{ modeLabel(table.openSession.serviceMode) }}
+            </span>
+            <span class="inline-flex items-center gap-1"><Users :size="14" />{{ table.openSession.guestCount }} 人</span>
+            <b class="inline-flex items-center gap-1 text-sm tabular-nums text-fg"><Clock3 :size="14" />{{ elapsed(table.openSession.openedAt) }}</b>
+            <strong v-if="table.openSession.activeOrderTotal" class="ml-auto text-sm tabular-nums text-fg">未结 {{ money(table.openSession.activeOrderTotal) }}</strong>
+          </div>
+          <p v-else class="m-0 inline-flex items-center gap-1 text-xs font-medium text-primary">点击开台<ArrowRight :size="14" /></p>
+          <div v-if="table.openSession" class="mt-3 flex items-center gap-2">
+            <DsButton
+              variant="secondary"
+              class="h-8 px-3 text-xs"
+              :disabled="!cashier.canCloseTable || hasActiveOrder(table)"
+              :title="hasActiveOrder(table) ? '活动订单存在时不能关台' : ''"
+              @click.stop="submitClose(table)"
+            >关台</DsButton>
+            <span class="text-xs text-fg-muted">点击卡片进入收银台</span>
+            <span v-if="hasActiveOrder(table)" class="text-xs text-warning">有活动订单，不能关台</span>
+          </div>
         </div>
       </article>
     </div>

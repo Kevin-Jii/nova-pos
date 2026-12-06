@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {
-  AlertTriangle, ArrowRightLeft, ChevronLeft, CircleDollarSign, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
+  AlertTriangle, ArrowRightLeft, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, LayoutDashboard, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
 } from '@lucide/vue'
+import { flattenMenus, isPageMenu, menuViewOf } from '@/composables/useMenu'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePageTitle } from '@/composables/usePageTitle'
@@ -54,6 +55,13 @@ function confirmSelection(selection: ItemSelection) {
 /** 关闭规格、加料和套餐选择。 */
 function closeConfiguration(open: boolean) {
   if (!open) configuring.value = null
+}
+
+/** 数据中心入口：顶栏不再平铺后台菜单，点账号菜单里的「数据中心」进入第一个有权限的后台页面（带侧栏菜单列表）。 */
+const dataCenterView = computed(() => flattenMenus(shell.toolbarMenus).filter(isPageMenu).map(menuViewOf).find((view) => view && view !== 'pos') || '')
+/** 进入数据中心（后台）。没有后台菜单权限时入口不显示。 */
+function goDataCenter() {
+  if (dataCenterView.value) shell.navigate(dataCenterView.value)
 }
 
 /** 打开挂单列表并读取云端草稿。 */
@@ -118,30 +126,66 @@ usePageTitle(orderingTitle)
             <small class="text-[11px] text-fg-muted">{{ cashier.selectedStore?.name }}</small>
           </div>
         </div>
-        <h1 class="m-0 min-w-0 max-w-[240px] truncate text-xl font-semibold tracking-tight text-fg">{{ shell.pageTitle }}</h1>
-        <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
-          <AppNavItems :items="shell.toolbarMenus" :active-view="shell.activeView" variant="toolbar" @navigate="shell.navigate" />
-        </nav>
+        <h1 class="m-0 min-w-0 max-w-[240px] truncate border-l border-border pl-3 text-xl font-semibold tracking-tight text-fg">{{ shell.pageTitle }}</h1>
       </div>
       <div class="flex items-center gap-2">
         <Badge variant="secondary" class="gap-1.5 bg-success-subtle text-success"><Wifi :size="14" />在线</Badge>
         <DsButton variant="secondary" class="h-9 w-9 p-0" title="刷新收银数据" :disabled="cashier.loading" @click="shell.refresh">
           <RefreshCw :class="{ 'animate-spin motion-reduce:animate-none': cashier.loading }" :size="16" />
         </DsButton>
-        <DsButton v-if="cashier.canOpenCashRefund" variant="secondary" :disabled="cashier.loading" @click="cashier.openCashRefund()">
-          <CircleDollarSign :size="16" />现金退款
-        </DsButton>
-        <DsButton v-if="shell.canHandover" variant="secondary" :disabled="cashier.loading" @click="shell.openHandover">
-          <ArrowRightLeft :size="16" />交接班
-        </DsButton>
-        <div class="ml-1 flex items-center gap-2 border-l border-border pl-3">
-          <span class="grid h-8 w-8 place-items-center rounded-ds-md bg-primary-subtle text-[11px] font-bold text-primary">{{ shell.initials(cashier.cashierData?.me.displayName) }}</span>
-          <div class="hidden leading-tight sm:block">
-            <strong class="block text-xs text-fg">{{ cashier.cashierData?.me.displayName || cashier.cashierData?.me.username }}</strong>
-            <small class="truncate text-[10px] text-fg-muted">{{ shell.accountContextLabel }}</small>
-          </div>
-        </div>
-        <DsButton variant="ghost" class="h-9 w-9 p-0" title="退出" @click="cashier.logout"><LogOut :size="16" /></DsButton>
+        <DropdownMenu>
+          <DropdownMenuTrigger class="ml-1 flex h-11 shrink-0 appearance-none items-center gap-2.5 whitespace-nowrap rounded-full border border-solid border-border bg-surface py-1 pl-1 pr-3 text-left shadow-card outline-none transition-colors hover:border-primary/50 hover:bg-primary-subtle/50" title="账号功能">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white" style="background-color: var(--primary)">{{ shell.initials(cashier.cashierData?.me.displayName) }}</span>
+            <span class="hidden leading-tight sm:block">
+              <strong class="block text-xs font-semibold text-fg">{{ cashier.cashierData?.me.displayName || cashier.cashierData?.me.username }}</strong>
+              <small class="block truncate text-[10px] text-fg-muted">{{ shell.isPlatform ? shell.accountContextLabel : (cashier.shift ? '班次进行中' : '未开班') }}</small>
+            </span>
+            <ChevronDown :size="14" class="shrink-0 text-fg-muted" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" :side-offset="8" class="w-72 rounded-ds-lg border-border bg-surface p-2 shadow-dropdown">
+            <div class="mb-1.5 flex items-center gap-3 rounded-ds-md bg-surface-secondary px-3 py-2.5">
+              <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-white">{{ shell.initials(cashier.cashierData?.me.displayName) }}</span>
+              <span class="min-w-0 leading-tight">
+                <strong class="block truncate text-sm font-semibold text-fg">{{ cashier.cashierData?.me.displayName || cashier.cashierData?.me.username }}</strong>
+                <small class="block truncate text-xs text-fg-muted">{{ shell.accountContextLabel }}</small>
+              </span>
+              <span v-if="cashier.shift" class="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-success"><span class="h-1.5 w-1.5 rounded-full bg-success" />班次中</span>
+              <span v-else class="ml-auto shrink-0 text-[11px] font-medium text-fg-muted">未开班</span>
+            </div>
+            <DropdownMenuItem v-if="dataCenterView" class="h-12 cursor-pointer gap-3 rounded-ds-md px-2 focus:bg-primary-subtle" @select="goDataCenter">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><LayoutDashboard :size="17" /></span>
+              <span class="grid leading-tight">
+                <span class="text-sm font-medium text-fg">数据中心</span>
+                <small class="text-[11px] font-normal text-fg-muted">经营数据与后台管理</small>
+              </span>
+              <ChevronRight :size="15" class="ml-auto shrink-0 text-fg-placeholder" />
+            </DropdownMenuItem>
+            <DropdownMenuItem class="h-12 cursor-pointer gap-3 rounded-ds-md px-2 focus:bg-warning-subtle" :disabled="!shell.canHandover || cashier.loading" @select="shell.openHandover">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-ds-md bg-warning-subtle text-warning"><ArrowRightLeft :size="17" /></span>
+              <span class="grid leading-tight">
+                <span class="text-sm font-medium text-fg">交接班</span>
+                <small class="text-[11px] font-normal text-fg-muted">{{ shell.canHandover ? '结束当前班次并交接' : '开班后可交接班' }}</small>
+              </span>
+              <ChevronRight :size="15" class="ml-auto shrink-0 text-fg-placeholder" />
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="cashier.canOpenCashRefund" class="h-12 cursor-pointer gap-3 rounded-ds-md px-2 focus:bg-success-subtle" :disabled="cashier.loading" @select="cashier.openCashRefund()">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-ds-md bg-success-subtle text-success"><CircleDollarSign :size="17" /></span>
+              <span class="grid leading-tight">
+                <span class="text-sm font-medium text-fg">现金退款</span>
+                <small class="text-[11px] font-normal text-fg-muted">处理现金退款</small>
+              </span>
+              <ChevronRight :size="15" class="ml-auto shrink-0 text-fg-placeholder" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator class="my-1.5" />
+            <DropdownMenuItem class="h-12 cursor-pointer gap-3 rounded-ds-md px-2 focus:bg-danger-subtle" @select="cashier.logout">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-ds-md bg-danger-subtle text-danger"><LogOut :size="17" /></span>
+              <span class="grid leading-tight">
+                <span class="text-sm font-medium text-danger">退出账号</span>
+                <small class="text-[11px] font-normal text-fg-muted">退出当前收银账号</small>
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
 
@@ -151,18 +195,14 @@ usePageTitle(orderingTitle)
       <DsButton variant="ghost" class="text-danger" @click="shell.clearError">关闭</DsButton>
     </div>
 
-    <div class="flex shrink-0 items-center gap-2 border-b border-border bg-surface px-5 py-3">
-      <DsButton v-for="channel in (['dine_in', 'takeaway', 'quick_sale'] as const)" :key="channel" :variant="cashier.saleChannel === channel && !cashier.orderingTable ? 'primary' : (cashier.saleChannel === channel && channel === 'dine_in' ? 'primary' : 'secondary')" @click="cashier.setSaleChannel(channel)">{{ channelLabels[channel] }}</DsButton>
-      <DsButton v-if="cashier.canRecallOrder" variant="secondary" class="ml-auto" @click="openHeld">取单</DsButton>
-    </div>
-
     <div class="grid min-h-0 flex-1" :class="showTicket ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
-      <CashierFloor v-if="!showTicket" @shift="shell.prepareShift" />
+      <CashierFloor v-if="!showTicket" @shift="shell.prepareShift" @held="openHeld" />
       <main v-else class="min-w-0 overflow-auto p-6">
         <div class="flex items-center justify-between gap-4">
           <p class="m-0 text-sm text-fg-muted">{{ modeLabel }}<template v-if="cashier.orderingTable?.openSession"> · {{ cashier.orderingTable.openSession.guestCount }} 人</template></p>
           <div class="flex items-center gap-2">
             <DsButton v-if="cashier.orderingTable" variant="secondary" @click="cashier.leaveOrder()"><ChevronLeft :size="16" />返回桌台</DsButton>
+            <DsButton v-else-if="!cashier.recalled && cashier.saleChannel !== 'dine_in'" variant="secondary" @click="cashier.setSaleChannel('dine_in')"><ChevronLeft :size="16" />返回桌台</DsButton>
             <DsButton v-if="!cashier.shift" variant="secondary" class="border-warning/40 bg-warning-subtle text-warning" @click="shell.prepareShift">
               <AlertTriangle :size="16" />开班
             </DsButton>
@@ -182,7 +222,7 @@ usePageTitle(orderingTitle)
             v-for="product in shell.filteredProducts"
             :key="product.id"
             type="button"
-            class="flex flex-col gap-3 rounded-ds-lg border border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex appearance-none flex-col gap-3 rounded-ds-lg border border-solid border-border bg-surface p-4 text-left shadow-card transition-colors hover:border-primary hover:bg-primary-subtle disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="!product.enabled || cashier.blocksNewItems"
             :title="product.unavailableReason"
             @click="chooseProduct(product)"
@@ -272,10 +312,7 @@ usePageTitle(orderingTitle)
           </div>
           <div class="mt-4 grid gap-2">
             <Label for="received-amount">现金实收（元）</Label>
-            <div class="relative">
-              <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">¥</span>
-              <Input id="received-amount" v-model="shell.received" class="pl-8 text-lg font-semibold tabular-nums" inputmode="decimal" placeholder="0.00" />
-            </div>
+            <AmountKeypadInput id="received-amount" v-model="shell.received" placement="top" input-class="text-lg font-semibold" :quick-amounts="[10, 20, 50, 100]" :exact-amount="shell.tableDue / 100" />
           </div>
           <div class="mt-2 flex items-end justify-between gap-3">
             <span class="text-sm text-fg-secondary">实收金额</span>
@@ -310,7 +347,7 @@ usePageTitle(orderingTitle)
         </DialogHeader>
         <p v-if="!cashier.heldOrders.length" class="text-sm text-fg-muted">没有挂单</p>
         <div v-else class="grid max-h-80 gap-2 overflow-auto">
-          <button v-for="ticket in cashier.heldOrders" :key="ticket.id" type="button" class="flex items-center justify-between gap-3 rounded-ds-md border border-border px-3 py-2 text-left hover:bg-primary-subtle" @click="pickHeld(ticket)">
+          <button v-for="ticket in cashier.heldOrders" :key="ticket.id" type="button" class="flex appearance-none items-center justify-between gap-3 rounded-ds-md border border-solid border-border bg-surface px-3 py-2 text-left hover:bg-primary-subtle" @click="pickHeld(ticket)">
             <span class="min-w-0">
               <strong class="block text-sm text-fg">{{ ticket.orderNo }} · {{ orderTypeLabel(ticket.orderType) }}</strong>
               <span class="text-xs text-fg-muted">{{ ticket.tableCode || '无桌台' }}<template v-if="ticket.note"> · {{ ticket.note }}</template></span>

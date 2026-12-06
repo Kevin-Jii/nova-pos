@@ -14,7 +14,9 @@ export const buttonVariants = cva(
   [
     'inline-flex items-center justify-center gap-2 whitespace-nowrap select-none',
     'font-sans font-semibold tracking-tight',
-    'appearance-none border-0 bg-transparent',
+    // preflight 关闭时 <button> 的 UA 边框样式是 outset（斜面：上/左浅、下/右深），
+    // 只给 border-width 和颜色会出现「只有下边框」的假象，必须显式 border-solid。
+    'appearance-none border-0 border-solid bg-transparent',
     'transition-colors duration-150 ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
     'disabled:pointer-events-none disabled:opacity-40',

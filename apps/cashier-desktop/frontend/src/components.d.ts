@@ -21,6 +21,7 @@ declare module 'vue' {
     Alert: typeof import('./components/ui/alert/Alert.vue')['default']
     AlertDescription: typeof import('./components/ui/alert/AlertDescription.vue')['default']
     AlertTitle: typeof import('./components/ui/alert/AlertTitle.vue')['default']
+    AmountKeypadInput: typeof import('./components/cashier/AmountKeypadInput.vue')['default']
     AppLogo: typeof import('./components/AppLogo.vue')['default']
     AppNavIcon: typeof import('./components/AppNavIcon.vue')['default']
     AppNavItems: typeof import('./components/AppNavItems.vue')['default']

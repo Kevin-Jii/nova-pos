@@ -30,7 +30,7 @@ const cashier = useCashierStore()
         </div>
         <div class="grid gap-2">
           <Label for="opening-float">备用金（元）</Label>
-          <Input id="opening-float" v-model="shell.openingFloat" inputmode="decimal" required placeholder="0.00" />
+          <AmountKeypadInput id="opening-float" v-model="shell.openingFloat" :quick-amounts="[100, 200, 500]" />
         </div>
         <div class="grid gap-2">
           <Label for="shift-note">开班备注</Label>

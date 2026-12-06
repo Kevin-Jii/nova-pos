@@ -230,10 +230,10 @@ export interface CashRefundDTO {
     "reason": string;
     "status": string;
     "requestedAt": string;
-    "approvedAt"?: string;
-    "rejectedAt"?: string;
+    "approvedAt"?: string | null;
+    "rejectedAt"?: string | null;
     "rejectionReason"?: string;
-    "completedAt"?: string;
+    "completedAt"?: string | null;
 }
 
 /**
@@ -823,6 +823,25 @@ export interface ListCashRefundsInput {
     "pageSize": number;
 }
 
+/**
+ * ListOrdersInput 是历史订单列表的筛选条件。时间使用 RFC3339，营业日使用 YYYY-MM-DD。
+ */
+export interface ListOrdersInput {
+    "orderNo"?: string;
+    "createdFrom"?: string;
+    "createdTo"?: string;
+    "businessDay"?: string;
+    "status"?: string;
+    "payment"?: string;
+    "cashierId"?: string;
+    "tableId"?: string;
+    "source"?: string;
+    "incomplete"?: boolean;
+    "held"?: string;
+    "page": number;
+    "pageSize": number;
+}
+
 export interface ListShiftsInput {
     "status"?: string;
     "page": number;
@@ -944,6 +963,14 @@ export interface OrderDetailDTO {
 }
 
 /**
+ * OrderHeldDTO 是挂起或恢复后的结果。
+ */
+export interface OrderHeldDTO {
+    "orderId": string;
+    "held": boolean;
+}
+
+/**
  * OrderItemReturnDTO 是一条退菜记录。它不是支付退款。金额单位为分。
  */
 export interface OrderItemReturnDTO {
@@ -955,33 +982,6 @@ export interface OrderItemReturnDTO {
     "reason": string;
     "returnedBy"?: string;
     "returnedAt": string;
-}
-
-/**
- * OrderHeldDTO 是挂起或恢复后的结果。
- */
-export interface OrderHeldDTO {
-    "orderId": string;
-    "held": boolean;
-}
-
-/**
- * ListOrdersInput 是历史订单列表的筛选条件。时间使用 RFC3339，营业日使用 YYYY-MM-DD。
- */
-export interface ListOrdersInput {
-    "orderNo"?: string;
-    "createdFrom"?: string;
-    "createdTo"?: string;
-    "businessDay"?: string;
-    "status"?: string;
-    "payment"?: string;
-    "cashierId"?: string;
-    "tableId"?: string;
-    "source"?: string;
-    "incomplete"?: boolean;
-    "held"?: string;
-    "page": number;
-    "pageSize": number;
 }
 
 export interface OrderLineDTO {
