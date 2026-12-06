@@ -20,6 +20,8 @@ withDefaults(defineProps<{
     :aria-hidden="label ? undefined : 'true'"
     focusable="false"
   >
-    <path fill-rule="evenodd" d="M228 126 L164.6 162.6 L128 226 L91.4 162.6 L28 126 L91.4 89.4 L128 26 L164.6 89.4 Z M110 102 H146 A6 6 0 0 1 152 108 V144 A6 6 0 0 1 146 150 H110 A6 6 0 0 1 104 144 V108 A6 6 0 0 1 110 102 Z"/>
+    <!-- 星 Λ 标志：去横笔的三角 Λ 之上悬一颗四角星（Nova 之星）。 -->
+    <path d="M36 224 L106 84 H150 L220 224 H186 L128 128 L70 224 Z" />
+    <path d="M128 20 C131.5 41 139 49 160 52 C139 55 131.5 63 128 86 C124.5 63 117 55 96 52 C117 49 124.5 41 128 20 Z" />
   </svg>
 </template>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 	"time"
 
 	"api-server/internal/dao"
@@ -17,7 +18,12 @@ import (
 	"github.com/gogf/gf/v2/os/gtime"
 )
 
-type MySQLRepository struct{}
+// MySQLRepository 是身份模块的 MySQL 仓储；菜单定义为全局基础数据，带进程内短时缓存。
+type MySQLRepository struct {
+	menuDefinitionsMu      sync.Mutex
+	menuDefinitionsCache   []model.MenuDefinition
+	menuDefinitionsExpires time.Time
+}
 
 // NewMySQLRepository 构造身份模块的 MySQL 仓储。
 func NewMySQLRepository() *MySQLRepository {
@@ -214,92 +220,123 @@ func (r *MySQLRepository) FindActiveRoleGrants(
 	}
 
 	grants := make([]model.RoleGrant, 0, len(roleRows))
+	if len(roleRows) == 0 {
+		return grants, nil
+	}
+	roleIDs := make([]string, 0, len(roleRows))
 	for _, role := range roleRows {
-		var (
-			permissionRows []entity.Permissions
-			menuRows       []entity.Menus
-		)
-		if err = r.findRolePermissions(ctx, tenantID, role.Id, &permissionRows); err != nil {
-			return nil, err
-		}
-		if err = r.findRoleMenus(ctx, tenantID, role.Id, &menuRows); err != nil {
-			return nil, err
-		}
-		grant := model.RoleGrant{RoleID: role.Id, DataScope: role.DataScope}
-		for _, permission := range permissionRows {
-			grant.PermissionCodes = append(grant.PermissionCodes, permission.Code)
-		}
-		for _, menu := range menuRows {
-			grant.MenuCodes = append(grant.MenuCodes, menu.Code)
-		}
-		grants = append(grants, grant)
+		roleIDs = append(roleIDs, role.Id)
+	}
+	// 权限与菜单各用一次 IN 批量查询代替逐角色查询，避免 N+1 往返。
+	permissionCodes, err := r.findRolesPermissionCodes(ctx, tenantID, roleIDs)
+	if err != nil {
+		return nil, err
+	}
+	menuCodes, err := r.findRolesMenuCodes(ctx, tenantID, roleIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, role := range roleRows {
+		grants = append(grants, model.RoleGrant{
+			RoleID:          role.Id,
+			DataScope:       role.DataScope,
+			PermissionCodes: permissionCodes[role.Id],
+			MenuCodes:       menuCodes[role.Id],
+		})
 	}
 	return grants, nil
 }
 
-// findRolePermissions 查询指定角色已绑定的权限列表。
-func (r *MySQLRepository) findRolePermissions(
+// roleCodeRow 是批量授权查询的单行结果：一行对应某个角色拥有的一条编码。
+type roleCodeRow struct {
+	RoleID string `orm:"role_id"`
+	Code   string `orm:"code"`
+}
+
+// findRolesPermissionCodes 一次查询多个角色的全部权限编码，按角色 ID 分组返回（组内按编码排序）。
+func (r *MySQLRepository) findRolesPermissionCodes(
 	ctx context.Context,
-	tenantID, roleID string,
-	rows *[]entity.Permissions,
-) error {
+	tenantID string,
+	roleIDs []string,
+) (map[string][]string, error) {
 	var (
 		permissionColumns     = dao.Permissions.Columns()
 		rolePermissionColumns = dao.RolePermissions.Columns()
 		roleColumns           = dao.Roles.Columns()
 	)
+	var rows []roleCodeRow
 	err := dao.Permissions.Ctx(ctx).
 		InnerJoin(dao.RolePermissions.Table()+" rp",
 			"rp."+rolePermissionColumns.PermissionId+"="+dao.Permissions.Table()+"."+permissionColumns.Id).
 		InnerJoin(dao.Roles.Table()+" r",
 			"r."+roleColumns.Id+"=rp."+rolePermissionColumns.RoleId+
 				" AND r."+roleColumns.TenantId+"=rp."+rolePermissionColumns.TenantId).
-		Fields(dao.Permissions.Table()+".*").
+		Fields("rp."+rolePermissionColumns.RoleId+" AS role_id", dao.Permissions.Table()+"."+permissionColumns.Code+" AS code").
 		Where("rp."+rolePermissionColumns.TenantId, tenantID).
-		Where("rp."+rolePermissionColumns.RoleId, roleID).
+		WhereIn("rp."+rolePermissionColumns.RoleId, roleIDs).
 		Where("r."+roleColumns.TenantId, tenantID).
 		Where("r."+roleColumns.Status, activeStatus).
+		Order("rp." + rolePermissionColumns.RoleId).
 		Order(dao.Permissions.Table() + "." + permissionColumns.Code).
-		Scan(rows)
+		Scan(&rows)
 	if err != nil {
-		return gerror.Wrap(err, "查询角色权限")
+		return nil, gerror.Wrap(err, "批量查询角色权限")
 	}
-	return nil
+	grouped := make(map[string][]string, len(roleIDs))
+	for _, row := range rows {
+		grouped[row.RoleID] = append(grouped[row.RoleID], row.Code)
+	}
+	return grouped, nil
 }
 
-// findRoleMenus 查询指定角色已绑定的菜单列表。
-func (r *MySQLRepository) findRoleMenus(
+// findRolesMenuCodes 一次查询多个角色的全部菜单编码，按角色 ID 分组返回（组内按菜单排序号、编码排序）。
+func (r *MySQLRepository) findRolesMenuCodes(
 	ctx context.Context,
-	tenantID, roleID string,
-	rows *[]entity.Menus,
-) error {
+	tenantID string,
+	roleIDs []string,
+) (map[string][]string, error) {
 	var (
 		menuColumns     = dao.Menus.Columns()
 		roleMenuColumns = dao.RoleMenus.Columns()
 		roleColumns     = dao.Roles.Columns()
 	)
+	var rows []roleCodeRow
 	err := dao.Menus.Ctx(ctx).
 		InnerJoin(dao.RoleMenus.Table()+" rm",
 			"rm."+roleMenuColumns.MenuId+"="+dao.Menus.Table()+"."+menuColumns.Id).
 		InnerJoin(dao.Roles.Table()+" r",
 			"r."+roleColumns.Id+"=rm."+roleMenuColumns.RoleId+
 				" AND r."+roleColumns.TenantId+"=rm."+roleMenuColumns.TenantId).
-		Fields(dao.Menus.Table()+".*").
+		Fields("rm."+roleMenuColumns.RoleId+" AS role_id", dao.Menus.Table()+"."+menuColumns.Code+" AS code").
 		Where("rm."+roleMenuColumns.TenantId, tenantID).
-		Where("rm."+roleMenuColumns.RoleId, roleID).
+		WhereIn("rm."+roleMenuColumns.RoleId, roleIDs).
 		Where("r."+roleColumns.TenantId, tenantID).
 		Where("r."+roleColumns.Status, activeStatus).
+		Order("rm." + roleMenuColumns.RoleId).
 		Order(dao.Menus.Table() + "." + menuColumns.SortOrder).
 		Order(dao.Menus.Table() + "." + menuColumns.Code).
-		Scan(rows)
+		Scan(&rows)
 	if err != nil {
-		return gerror.Wrap(err, "查询角色菜单")
+		return nil, gerror.Wrap(err, "批量查询角色菜单")
 	}
-	return nil
+	grouped := make(map[string][]string, len(roleIDs))
+	for _, row := range rows {
+		grouped[row.RoleID] = append(grouped[row.RoleID], row.Code)
+	}
+	return grouped, nil
 }
 
-// FindAllMenuDefinitions 按排序号查询全部菜单定义。
+// menuDefinitionsCacheTTL 是菜单定义的进程内缓存时长。菜单定义是全局基础数据，极少变更，
+// 每次授权都全表查询纯属浪费；过期后下一次调用自动回源。
+const menuDefinitionsCacheTTL = time.Minute
+
+// FindAllMenuDefinitions 按排序号查询全部菜单定义，命中缓存时不查库。
 func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.MenuDefinition, error) {
+	r.menuDefinitionsMu.Lock()
+	defer r.menuDefinitionsMu.Unlock()
+	if r.menuDefinitionsCache != nil && time.Now().Before(r.menuDefinitionsExpires) {
+		return r.menuDefinitionsCache, nil
+	}
 	var rows []entity.Menus
 	columns := dao.Menus.Columns()
 	if err := dao.Menus.Ctx(ctx).
@@ -317,6 +354,8 @@ func (r *MySQLRepository) FindAllMenuDefinitions(ctx context.Context) ([]model.M
 			Audience: row.Audience,
 		})
 	}
+	r.menuDefinitionsCache = definitions
+	r.menuDefinitionsExpires = time.Now().Add(menuDefinitionsCacheTTL)
 	return definitions, nil
 }
 

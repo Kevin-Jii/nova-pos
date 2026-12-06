@@ -82,6 +82,7 @@ export default defineConfig({
 					items: [
 						{ label: '第三方平台接入', slug: 'integrations/platform-access' },
 						{ label: '对象存储与云打印机', slug: 'integrations/storage-and-printer' },
+						{ label: '微信支付对接', slug: 'integrations/wechat-pay' },
 					],
 				},
 			],

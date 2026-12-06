@@ -25,6 +25,7 @@ declare module 'vue' {
     AppLogo: typeof import('./components/AppLogo.vue')['default']
     AppNavIcon: typeof import('./components/AppNavIcon.vue')['default']
     AppNavItems: typeof import('./components/AppNavItems.vue')['default']
+    AppWordmark: typeof import('./components/AppWordmark.vue')['default']
     Badge: typeof import('./components/ui/badge/Badge.vue')['default']
     BaseButton: typeof import('./components/ui/BaseButton.vue')['default']
     BaseCard: typeof import('./components/ui/BaseCard.vue')['default']

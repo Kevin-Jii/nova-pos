@@ -59,10 +59,12 @@ type fakeAuthorizationRepository struct {
 	lastTenantID       string
 	lastUserID         string
 	lastStoreDataScope string
+	grantsCalls        int
 }
 
 // FindActiveRoleGrants 测试仓储：返回预设的有效角色授权。
 func (f *fakeAuthorizationRepository) FindActiveRoleGrants(_ context.Context, tenantID, userID string) ([]model.RoleGrant, error) {
+	f.grantsCalls++
 	f.lastTenantID, f.lastUserID = tenantID, userID
 	return f.roles, nil
 }
@@ -124,6 +126,34 @@ func TestAuthorizationServiceReloadsAndAppliesEffectiveScope(t *testing.T) {
 	allowed, err = service.CanAccessStore(context.Background(), "tenant-1", "user-1", "foreign-store")
 	if err != nil || allowed {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", allowed, err)
+	}
+}
+
+// TestAuthorizationServiceCachesGrantsWithinTTL 验证短时缓存命中时不重复加载角色授权，主动失效后重新加载。
+func TestAuthorizationServiceCachesGrantsWithinTTL(t *testing.T) {
+	repository := &fakeAuthorizationRepository{
+		roles:        []model.RoleGrant{{DataScope: DataScopeTenant, PermissionCodes: []string{"order.read"}}},
+		tenantStores: []model.StoreScope{{StoreID: "store-a", Code: "A"}},
+	}
+	service, err := NewAuthorizationService(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.GetAuthorization(context.Background(), "tenant-1", "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.GetAuthorization(context.Background(), "tenant-1", "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if repository.grantsCalls != 1 {
+		t.Fatalf("缓存未生效：FindActiveRoleGrants 被调用 %d 次，期望 1 次", repository.grantsCalls)
+	}
+	service.InvalidateAuthorizationCache()
+	if _, err := service.GetAuthorization(context.Background(), "tenant-1", "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if repository.grantsCalls != 2 {
+		t.Fatalf("失效后未重新加载：FindActiveRoleGrants 被调用 %d 次，期望 2 次", repository.grantsCalls)
 	}
 }
 

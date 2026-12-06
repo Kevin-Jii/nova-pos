@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 	"sort"
+	"sync"
+	"time"
 
 	"api-server/internal/model"
 
@@ -42,8 +44,22 @@ type AuthorizationRepository interface {
 	FindActiveUser(ctx context.Context, tenantID, userID string) (*ActiveUser, error)
 }
 
+// authorizationCacheTTL 是单用户授权数据的进程内缓存时长。业务接口每次调用都要校验授权，
+// 无缓存时每个请求都要往返数据库多次；代价是授权变更最长延迟该时长生效，
+// 需要立即生效的场景可调用 InvalidateAuthorizationCache 主动清空。
+const authorizationCacheTTL = 10 * time.Second
+
+// authorizationCacheEntry 缓存一个用户的角色授权与可访问门店（菜单定义另有仓储级缓存）。
+type authorizationCacheEntry struct {
+	roles     []model.RoleGrant
+	stores    []model.StoreScope
+	expiresAt time.Time
+}
+
 type AuthorizationService struct {
 	repository AuthorizationRepository
+	cacheMu    sync.Mutex
+	cache      map[string]authorizationCacheEntry
 }
 
 // NewAuthorizationService 构造授权服务，注入授权仓储。
@@ -51,28 +67,76 @@ func NewAuthorizationService(repository AuthorizationRepository) (*Authorization
 	if repository == nil {
 		return nil, gerror.New("授权存储库不能为空")
 	}
-	return &AuthorizationService{repository: repository}, nil
+	return &AuthorizationService{
+		repository: repository,
+		cache:      make(map[string]authorizationCacheEntry),
+	}, nil
 }
 
-// GetAuthorization 始终重新加载有效角色、授权、菜单定义和有效门店，因此授权变更无需等待访问令牌
-// 过期即可生效。
+// InvalidateAuthorizationCache 清空全部授权缓存，下一次授权查询将重新加载。
+func (s *AuthorizationService) InvalidateAuthorizationCache() {
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	s.cache = make(map[string]authorizationCacheEntry)
+}
+
+// GetAuthorization 组装用户的权限、菜单树与可访问门店。角色授权与门店走 authorizationCacheTTL
+// 短时缓存、菜单定义走仓储级缓存，命中时不查库；菜单树每次按缓存数据重新组装（纯内存、微秒级）。
 func (s *AuthorizationService) GetAuthorization(ctx context.Context, tenantID, userID string) (Authorization, error) {
-	roles, err := s.repository.FindActiveRoleGrants(ctx, tenantID, userID)
+	roles, stores, err := s.loadGrantsAndStores(ctx, tenantID, userID)
 	if err != nil {
-		return Authorization{}, gerror.Wrap(err, "查找有效角色授权")
+		return Authorization{}, err
 	}
 	definitions, err := s.repository.FindAllMenuDefinitions(ctx)
 	if err != nil {
 		return Authorization{}, gerror.Wrap(err, "查找菜单定义")
 	}
-	resolved := ResolveAuthorization(roles, definitions, nil)
-	stores, err := s.repository.FindAccessibleStores(ctx, tenantID, userID, resolved.DataScope)
-	if err != nil {
-		return Authorization{}, gerror.Wrap(err, "查找可访问门店")
+	return ResolveAuthorization(roles, definitions, stores), nil
+}
+
+// loadGrantsAndStores 加载用户的角色授权与可访问门店，命中短时缓存时不查库。
+func (s *AuthorizationService) loadGrantsAndStores(ctx context.Context, tenantID, userID string) ([]model.RoleGrant, []model.StoreScope, error) {
+	key := tenantID + "\x00" + userID
+	s.cacheMu.Lock()
+	if entry, ok := s.cache[key]; ok && time.Now().Before(entry.expiresAt) {
+		roles, stores := entry.roles, entry.stores
+		s.cacheMu.Unlock()
+		return roles, stores, nil
 	}
-	resolved.Stores = append([]model.StoreScope(nil), stores...)
-	sort.Slice(resolved.Stores, func(i, j int) bool { return resolved.Stores[i].Code < resolved.Stores[j].Code })
-	return resolved, nil
+	s.cacheMu.Unlock()
+
+	roles, err := s.repository.FindActiveRoleGrants(ctx, tenantID, userID)
+	if err != nil {
+		return nil, nil, gerror.Wrap(err, "查找有效角色授权")
+	}
+	stores, err := s.repository.FindAccessibleStores(ctx, tenantID, userID, effectiveDataScope(roles))
+	if err != nil {
+		return nil, nil, gerror.Wrap(err, "查找可访问门店")
+	}
+
+	s.cacheMu.Lock()
+	if len(s.cache) >= 1024 {
+		// 简单防膨胀：条目过多时整体清空重建。
+		s.cache = make(map[string]authorizationCacheEntry)
+	}
+	s.cache[key] = authorizationCacheEntry{
+		roles:     roles,
+		stores:    stores,
+		expiresAt: time.Now().Add(authorizationCacheTTL),
+	}
+	s.cacheMu.Unlock()
+	return roles, stores, nil
+}
+
+// effectiveDataScope 计算多个角色合并后的有效数据范围（租户 > 指定门店 > 本人）。
+func effectiveDataScope(roles []model.RoleGrant) string {
+	scope := DataScopeSelf
+	for _, role := range roles {
+		if scopeRank(role.DataScope) > scopeRank(scope) {
+			scope = role.DataScope
+		}
+	}
+	return scope
 }
 
 // ListActiveUsers 列出租户下的在职用户，没有数据时返回空列表。
