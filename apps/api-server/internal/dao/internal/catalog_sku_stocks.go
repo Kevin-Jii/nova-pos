@@ -28,6 +28,9 @@ type CatalogSkuStocksColumns struct {
 	TrackStock string // 1 跟踪库存，0 不跟踪（不限量）
 	StockQty   string // 当前库存，按 SKU 销售单位计
 	WarnQty    string // 低库存预警阈值，NULL 不预警
+	DefaultQty string // 默认库存：开启次日自动补满时每日补齐到该数量，NULL 未设置
+	AutoRefill string // 1 次日自动补满库存，0 不自动补
+	LastRefilledOn string // 最近一次自动补满日期
 	CreatedAt  string //
 	UpdatedAt  string //
 }
@@ -41,6 +44,9 @@ var catalogSkuStocksColumns = CatalogSkuStocksColumns{
 	TrackStock: "track_stock",
 	StockQty:   "stock_qty",
 	WarnQty:    "warn_qty",
+	DefaultQty: "default_qty",
+	AutoRefill: "auto_refill",
+	LastRefilledOn: "last_refilled_on",
 	CreatedAt:  "created_at",
 	UpdatedAt:  "updated_at",
 }

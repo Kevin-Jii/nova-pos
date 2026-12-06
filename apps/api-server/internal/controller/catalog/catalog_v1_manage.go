@@ -183,7 +183,7 @@ func (c *ControllerV1) UpdateSKU(ctx context.Context, req *v1.UpdateSKUReq) (*v1
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.UpdateSKU(ctx, actor, actor.StoreID, req.SKUID, catalogService.UpdateSKUInput{Code: req.Code, Name: req.Name, Barcode: req.Barcode, QuantityValue: req.QuantityValue, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
+	value, err := c.service.UpdateSKU(ctx, actor, actor.StoreID, req.SKUID, catalogService.UpdateSKUInput{Code: req.Code, Name: req.Name, Barcode: req.Barcode, QuantityValue: req.QuantityValue, UnitID: req.UnitID, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
 	if err != nil {
 		return nil, err
 	}
@@ -519,7 +519,7 @@ func (c *ControllerV1) SetSKUStock(ctx context.Context, req *v1.SetSKUStockReq) 
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.SetSKUStock(ctx, actor, req.StoreID, req.SKUID, catalogService.SetSKUStockInput{TrackStock: req.TrackStock, StockQty: req.StockQty, WarnQty: req.WarnQty, Remark: req.Remark})
+	value, err := c.service.SetSKUStock(ctx, actor, req.StoreID, req.SKUID, catalogService.SetSKUStockInput{TrackStock: req.TrackStock, StockQty: req.StockQty, WarnQty: req.WarnQty, Remark: req.Remark, DefaultQty: req.DefaultQty, AutoRefill: req.AutoRefill})
 	if err != nil {
 		return nil, err
 	}

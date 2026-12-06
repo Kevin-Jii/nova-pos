@@ -536,6 +536,8 @@ export interface CatalogSKUDTO {
     "name": string;
     "barcode"?: string;
     "quantityValue"?: number | null;
+    "unitId"?: string;
+    "unitName"?: string;
     "priceAmount": number;
     "costAmount"?: number | null;
     "isDefault": boolean;
@@ -550,6 +552,7 @@ export interface CatalogSKUInput {
     "name": string;
     "barcode"?: string;
     "quantityValue"?: number | null;
+    "unitId"?: string;
     "priceAmount": number;
     "costAmount"?: number | null;
     "isDefault": boolean;
@@ -562,6 +565,8 @@ export interface CatalogSKUStockDTO {
     "trackStock": boolean;
     "stockQty": number;
     "warnQty"?: number | null;
+    "defaultQty"?: number | null;
+    "autoRefill": boolean;
     "updatedAt"?: string;
 }
 
@@ -570,6 +575,8 @@ export interface CatalogSKUStockInput {
     "stockQty": number;
     "warnQty"?: number | null;
     "remark"?: string;
+    "defaultQty"?: number | null;
+    "autoRefill"?: boolean | null;
 }
 
 export interface CatalogSpecGroupDTO {

@@ -101,6 +101,7 @@ export interface MenuSku {
   trackStock?: boolean
   stockQty?: number | null
   quantityValue?: number | null
+  unitName?: string
 }
 
 export interface MenuSpecValue {
@@ -903,6 +904,8 @@ export interface CatalogSKUDTO {
   name: string
   barcode?: string
   quantityValue?: number | null
+  unitId?: string
+  unitName?: string
   priceAmount: number
   costAmount?: number | null
   isDefault: boolean
@@ -917,6 +920,7 @@ export interface CatalogSKUInput {
   name: string
   barcode?: string
   quantityValue?: number | null
+  unitId?: string
   priceAmount: number
   costAmount?: number | null
   isDefault: boolean

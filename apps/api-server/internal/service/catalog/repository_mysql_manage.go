@@ -213,8 +213,12 @@ func (r *MySQLRepository) UpdateSKU(ctx context.Context, value model.CatalogSKU)
 	if value.QuantityValue != nil {
 		quantity = *value.QuantityValue
 	}
+	var unitID any
+	if value.UnitID != "" {
+		unitID = value.UnitID
+	}
 	result, err := dao.CatalogSkus.Ctx(ctx).Where(do.CatalogSkus{TenantId: value.TenantID, Id: value.ID}).Data(g.Map{
-		"code": value.Code, "name": value.Name, "quantity_value": quantity, "barcode": barcode, "price_amount": value.PriceAmount,
+		"code": value.Code, "name": value.Name, "quantity_value": quantity, "unit_id": unitID, "unit_name": value.UnitName, "barcode": barcode, "price_amount": value.PriceAmount,
 		"cost_amount": cost, "is_default": value.IsDefault, "sort_order": value.SortOrder,
 	}).Update()
 	return catalogUpdateError(result, err, "更新商品 SKU")
@@ -629,6 +633,8 @@ type skuRow struct {
 	Code          string   `orm:"code"`
 	Name          string   `orm:"name"`
 	QuantityValue *float64 `orm:"quantity_value"`
+	UnitId        *string  `orm:"unit_id"`
+	UnitName      string   `orm:"unit_name"`
 	Barcode       *string  `orm:"barcode"`
 	PriceAmount   int64    `orm:"price_amount"`
 	CostAmount    *int64   `orm:"cost_amount"`
@@ -643,9 +649,13 @@ func skuFromRow(row skuRow) model.CatalogSKU {
 	if row.Barcode != nil {
 		barcode = *row.Barcode
 	}
+	unitID := ""
+	if row.UnitId != nil {
+		unitID = *row.UnitId
+	}
 	return model.CatalogSKU{
 		ID: row.ID, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code, Name: row.Name,
-		Barcode: barcode, QuantityValue: row.QuantityValue, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
+		Barcode: barcode, QuantityValue: row.QuantityValue, UnitID: unitID, UnitName: row.UnitName, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
 		IsDefault: row.IsDefault == 1, SortOrder: row.SortOrder, Status: uint8(row.Status),
 	}
 }

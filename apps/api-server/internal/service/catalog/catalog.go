@@ -61,6 +61,7 @@ type CreateSKUInput struct {
 	Name          string
 	Barcode       string
 	QuantityValue *float64
+	UnitID        string
 	PriceAmount   int64
 	CostAmount    *int64
 	IsDefault     bool
@@ -248,6 +249,10 @@ type CatalogStockRepository interface {
 	ApplySKUStock(ctx context.Context, stock model.CatalogSKUStock, movement *model.CatalogStockMovement) error
 	// ListStockMovements 分页查询门店内指定 SKU 的库存流水。
 	ListStockMovements(ctx context.Context, tenantID, storeID, skuID string, page, pageSize int) (model.CatalogStockMovementPage, error)
+	// ListAutoRefillDue 跨租户列出开启次日自动补满、已设默认库存且当日尚未补满的库存（系统任务用）。
+	ListAutoRefillDue(ctx context.Context, today string) ([]model.CatalogSKUStock, error)
+	// ApplyAutoRefill 在一个事务内把库存补齐到默认库存、标记补满日期；movement 非空时追加 refill 流水。
+	ApplyAutoRefill(ctx context.Context, stock model.CatalogSKUStock, movement *model.CatalogStockMovement) error
 }
 
 type StoreSKUOverrideRepository interface {
@@ -438,12 +443,20 @@ func formatQuantityValue(value float64) string {
 	return strings.TrimRight(text, ".")
 }
 
-// deriveSKUName 在用户未填 SKU 名称时按「数量 + 商品单位」拼出展示名，如「80克」；无数量时为「默认规格」。
+// deriveSKUName 在用户未填 SKU 名称时按「单位 * 数量」拼出展示名，如「360g * 1」「500ml * 12」（每件规格 × 件数）；
+// 只有单位时用单位本身，只有数量时用数量本身，两者皆无时为「默认规格」。
 func deriveSKUName(quantity *float64, unitName string) string {
-	if quantity == nil {
-		return "默认规格"
+	unitName = strings.TrimSpace(unitName)
+	if quantity != nil && unitName != "" {
+		return unitName + " * " + formatQuantityValue(*quantity)
 	}
-	return formatQuantityValue(*quantity) + strings.TrimSpace(unitName)
+	if unitName != "" {
+		return unitName
+	}
+	if quantity != nil {
+		return formatQuantityValue(*quantity)
+	}
+	return "默认规格"
 }
 
 // autoCodeSuffix 从新 ID 尾部取 8 位小写字符，作为自动生成编码的后缀（ID 租户内唯一，后缀冲突概率极低，仍有唯一键兜底）。
@@ -562,11 +575,19 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 	name := strings.TrimSpace(input.Name)
 	autoCode := code == ""
 	autoBarcode := barcode == ""
-	if name == "" {
-		unitName := ""
-		if product, perr := s.repository.GetProduct(ctx, actor.TenantID, input.ProductID); perr == nil && product != nil {
-			unitName = product.UnitName
+	// SKU 单位与规格名一起维护：传了 UnitID 按单位主数据解析，未传时继承商品单位。
+	unitID, unitName := "", ""
+	if product, perr := s.repository.GetProduct(ctx, actor.TenantID, input.ProductID); perr == nil && product != nil {
+		unitID, unitName = product.UnitID, product.UnitName
+	}
+	if strings.TrimSpace(input.UnitID) != "" {
+		resolvedID, resolvedName, uerr := s.resolveUnit(ctx, actor.TenantID, input.UnitID, "")
+		if uerr != nil {
+			return nil, uerr
 		}
+		unitID, unitName = resolvedID, resolvedName
+	}
+	if name == "" {
 		name = deriveSKUName(quantity, unitName)
 	}
 	isDefault := input.IsDefault
@@ -589,7 +610,7 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 		sku := model.CatalogSKU{
 			ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
 			Code: code, Name: name, Barcode: barcode,
-			QuantityValue: quantity,
+			QuantityValue: quantity, UnitID: unitID, UnitName: unitName,
 			PriceAmount:   input.PriceAmount, CostAmount: input.CostAmount, IsDefault: isDefault,
 			SortOrder: input.SortOrder, Status: 1,
 		}

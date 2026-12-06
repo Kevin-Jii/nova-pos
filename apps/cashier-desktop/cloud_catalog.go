@@ -74,6 +74,8 @@ type CatalogSKUDTO struct {
 	Name          string               `json:"name"`
 	Barcode       string               `json:"barcode,omitempty"`
 	QuantityValue *float64             `json:"quantityValue,omitempty"`
+	UnitID        string               `json:"unitId,omitempty"`
+	UnitName      string               `json:"unitName,omitempty"`
 	PriceAmount   int64                `json:"priceAmount"`
 	CostAmount    *int64               `json:"costAmount,omitempty"`
 	IsDefault     bool                 `json:"isDefault"`
@@ -88,6 +90,7 @@ type CatalogSKUInput struct {
 	Name          string   `json:"name"`
 	Barcode       string   `json:"barcode,omitempty"`
 	QuantityValue *float64 `json:"quantityValue,omitempty"`
+	UnitID        string   `json:"unitId,omitempty"`
 	PriceAmount   int64    `json:"priceAmount"`
 	CostAmount    *int64   `json:"costAmount,omitempty"`
 	IsDefault     bool     `json:"isDefault"`
@@ -297,6 +300,8 @@ type CatalogSKUStockDTO struct {
 	TrackStock bool     `json:"trackStock"`
 	StockQty   float64  `json:"stockQty"`
 	WarnQty    *float64 `json:"warnQty,omitempty"`
+	DefaultQty *float64 `json:"defaultQty,omitempty"`
+	AutoRefill bool     `json:"autoRefill"`
 	UpdatedAt  string   `json:"updatedAt,omitempty"`
 }
 
@@ -305,6 +310,8 @@ type CatalogSKUStockInput struct {
 	StockQty   float64  `json:"stockQty"`
 	WarnQty    *float64 `json:"warnQty,omitempty"`
 	Remark     string   `json:"remark,omitempty"`
+	DefaultQty *float64 `json:"defaultQty,omitempty"`
+	AutoRefill *bool    `json:"autoRefill,omitempty"`
 }
 
 type CatalogStockMovementDTO struct {

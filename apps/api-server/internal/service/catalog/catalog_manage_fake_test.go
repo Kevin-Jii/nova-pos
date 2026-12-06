@@ -799,6 +799,26 @@ func (f *fakeRepository) ApplySKUStock(_ context.Context, stock model.CatalogSKU
 	return nil
 }
 
+// ListAutoRefillDue 测试仓储：返回开启自动补满、已设默认库存且当日未补的内存库存。
+func (f *fakeRepository) ListAutoRefillDue(_ context.Context, today string) ([]model.CatalogSKUStock, error) {
+	items := make([]model.CatalogSKUStock, 0)
+	for _, stock := range f.stocks {
+		if stock.AutoRefill && stock.TrackStock && stock.DefaultQty != nil && stock.LastRefilledOn != today {
+			items = append(items, stock)
+		}
+	}
+	return items, nil
+}
+
+// ApplyAutoRefill 测试仓储：保存补满后的库存，流水非空时一并追加。
+func (f *fakeRepository) ApplyAutoRefill(_ context.Context, stock model.CatalogSKUStock, movement *model.CatalogStockMovement) error {
+	f.stocks[stock.TenantID+stock.StoreID+stock.SKUID] = stock
+	if movement != nil {
+		f.movements = append(f.movements, *movement)
+	}
+	return nil
+}
+
 // ListStockMovements 测试仓储：分页返回内存中的库存流水（后写入的在前）。
 func (f *fakeRepository) ListStockMovements(_ context.Context, tenantID, storeID, skuID string, page, pageSize int) (model.CatalogStockMovementPage, error) {
 	items := make([]model.CatalogStockMovement, 0)

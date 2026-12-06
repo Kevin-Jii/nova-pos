@@ -170,6 +170,87 @@ func TestSpecAndModifierGroupAutoGenerateCode(t *testing.T) {
 	}
 }
 
+// TestStockDefaultQtyAndAutoRefill 验证默认库存与次日自动补满：无默认库存开补满套用系统默认 88、
+// 旧入口不传新字段时设置保留、补满把数量补齐并写 refill 流水、同日不重复补。
+func TestStockDefaultQtyAndAutoRefill(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+	refill := true
+
+	initial, err := service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 10, AutoRefill: &refill})
+	if err != nil || initial.DefaultQty == nil || *initial.DefaultQty != 88 || !initial.AutoRefill {
+		t.Fatalf("未设默认库存开自动补满时应套用系统默认 88：%v %+v", err, initial)
+	}
+	defaultQty := 20.0
+	stock, err := service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 10, DefaultQty: &defaultQty, AutoRefill: &refill})
+	if err != nil || stock.DefaultQty == nil || *stock.DefaultQty != 20 || !stock.AutoRefill {
+		t.Fatalf("默认库存与自动补满未保存：%v %+v", err, stock)
+	}
+	stock, err = service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 6})
+	if err != nil || stock.DefaultQty == nil || *stock.DefaultQty != 20 || !stock.AutoRefill {
+		t.Fatalf("不传新字段时默认库存与开关应保留：%v %+v", err, stock)
+	}
+	count, err := service.RunAutoStockRefill(ctx)
+	if err != nil || count != 1 {
+		t.Fatalf("应补满 1 条：count=%d err=%v", count, err)
+	}
+	stock, err = service.GetSKUStock(ctx, actor, "store-1", "sku-1")
+	if err != nil || stock.StockQty != 20 || stock.LastRefilledOn != "2026-01-02" {
+		t.Fatalf("补满后数量与日期不正确：%v %+v", err, stock)
+	}
+	page, err := service.ListStockMovements(ctx, actor, "store-1", "sku-1", 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, movement := range page.Items {
+		if movement.MovementType == "refill" && movement.ChangeQty == 14 && movement.AfterQty == 20 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("应有一条 refill 流水：%+v", page.Items)
+	}
+	count, err = service.RunAutoStockRefill(ctx)
+	if err != nil || count != 0 {
+		t.Fatalf("同日不应重复补满：count=%d err=%v", count, err)
+	}
+}
+
+// TestSKUUnitOverride 验证 SKU 可单独选单位：未传时继承商品单位，传了按 SKU 单位拼规格名，更新时可切换单位。
+func TestSKUUnitOverride(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	gram, err := service.CreateUnit(ctx, actor, "store-1", CreateUnitInput{Name: "克"})
+	if err != nil {
+		t.Fatalf("创建单位克失败：%v", err)
+	}
+	bottle, err := service.CreateUnit(ctx, actor, "store-1", CreateUnitInput{Name: "瓶"})
+	if err != nil {
+		t.Fatalf("创建单位瓶失败：%v", err)
+	}
+	qty2 := 2.0
+	sku, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "item-prod", QuantityValue: &qty2, UnitID: bottle.ID, PriceAmount: 500})
+	if err != nil || sku.UnitName != "瓶" || sku.Name != "瓶 * 2" {
+		t.Fatalf("SKU 指定单位瓶时应拼出 瓶 * 2：%v %+v", err, sku)
+	}
+	qty1 := 1.0
+	inherited, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "item-prod", QuantityValue: &qty1, PriceAmount: 300})
+	if err != nil || inherited.UnitName != "碗" || inherited.Name != "碗 * 1" {
+		t.Fatalf("SKU 未指定单位时应继承商品单位碗：%v %+v", err, inherited)
+	}
+	qty500 := 500.0
+	updated, err := service.UpdateSKU(ctx, actor, "store-1", sku.ID, UpdateSKUInput{QuantityValue: &qty500, UnitID: gram.ID, PriceAmount: 900})
+	if err != nil || updated.UnitName != "克" || updated.Name != "克 * 500" {
+		t.Fatalf("更新 SKU 单位为克后应拼出 克 * 500：%v %+v", err, updated)
+	}
+}
+
 // TestUnitLifecycleAndProductBinding 验证单位主数据增删改、商品按 UnitID 绑定并同步名称快照、被引用时拒绝删除。
 func TestUnitLifecycleAndProductBinding(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
@@ -318,8 +399,8 @@ func TestSKUAutoCodeBarcodeAndDerivedName(t *testing.T) {
 			t.Fatalf("SKU 条码应为纯数字：%q", first.Barcode)
 		}
 	}
-	if first.Name != "80克" {
-		t.Fatalf("SKU 名称应按数量+单位生成：%q", first.Name)
+	if first.Name != "克 * 80" {
+		t.Fatalf("SKU 名称应按单位 * 数量生成：%q", first.Name)
 	}
 	if !first.IsDefault {
 		t.Fatal("商品的第一个 SKU 应自动设为默认")
@@ -333,13 +414,13 @@ func TestSKUAutoCodeBarcodeAndDerivedName(t *testing.T) {
 	if second.Code == first.Code || second.Barcode == first.Barcode {
 		t.Fatal("两个 SKU 的编码与条码不应重复")
 	}
-	if second.Name != "160克" || second.IsDefault {
+	if second.Name != "克 * 160" || second.IsDefault {
 		t.Fatalf("第二个 SKU 名称与默认标记不正确：%+v", second)
 	}
 
 	plain, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "dish-prod", PriceAmount: 1000})
-	if err != nil || plain.Name != "默认规格" {
-		t.Fatalf("无数量 SKU 名称应为默认规格：%v %+v", err, plain)
+	if err != nil || plain.Name != "克" {
+		t.Fatalf("无数量 SKU 名称应为单位本身：%v %+v", err, plain)
 	}
 
 	qty500 := 500.0
@@ -350,7 +431,7 @@ func TestSKUAutoCodeBarcodeAndDerivedName(t *testing.T) {
 	if updated.Code != first.Code || updated.Barcode != first.Barcode {
 		t.Fatal("维护 SKU 时编码与条码应保持不变")
 	}
-	if updated.Name != "500克" || updated.PriceAmount != 2600 {
+	if updated.Name != "克 * 500" || updated.PriceAmount != 2600 {
 		t.Fatalf("维护 SKU 后名称应随数量更新：%+v", updated)
 	}
 }

@@ -101,7 +101,7 @@ func (c *ControllerV1) CreateSKU(ctx context.Context, req *v1.CreateSKUReq) (*v1
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.CreateSKU(ctx, actor, actor.StoreID, catalogService.CreateSKUInput{ProductID: req.ProductID, Code: req.Code, Name: req.Name, Barcode: req.Barcode, QuantityValue: req.QuantityValue, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
+	value, err := c.service.CreateSKU(ctx, actor, actor.StoreID, catalogService.CreateSKUInput{ProductID: req.ProductID, Code: req.Code, Name: req.Name, Barcode: req.Barcode, QuantityValue: req.QuantityValue, UnitID: req.UnitID, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
 	if err != nil {
 		return nil, err
 	}

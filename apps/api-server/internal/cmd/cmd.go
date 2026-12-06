@@ -105,6 +105,8 @@ var (
 			if catalog, err = catalogService.NewService(catalogService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
+			// 库存次日自动补满后台任务：启动先补一轮，之后每 15 分钟检查跨日到期项。
+			catalogService.StartAutoRefillJob(ctx, catalog)
 			if dining, err = diningService.NewService(diningService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}

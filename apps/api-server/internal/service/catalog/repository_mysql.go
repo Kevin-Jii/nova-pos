@@ -89,9 +89,13 @@ func (r *MySQLRepository) CreateSKU(ctx context.Context, value model.CatalogSKU)
 	if value.QuantityValue != nil {
 		quantity = *value.QuantityValue
 	}
+	var unitID any
+	if value.UnitID != "" {
+		unitID = value.UnitID
+	}
 	_, err := dao.CatalogSkus.Ctx(ctx).Data(do.CatalogSkus{
 		Id: value.ID, TenantId: value.TenantID, ProductId: value.ProductID, Code: value.Code,
-		Name: value.Name, QuantityValue: quantity, Barcode: barcode, PriceAmount: value.PriceAmount, CostAmount: cost,
+		Name: value.Name, QuantityValue: quantity, UnitId: unitID, UnitName: value.UnitName, Barcode: barcode, PriceAmount: value.PriceAmount, CostAmount: cost,
 		IsDefault: value.IsDefault, SortOrder: value.SortOrder, Status: value.Status,
 	}).Insert()
 	return catalogWriteError(err, "写入商品 SKU")
@@ -106,6 +110,8 @@ func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*
 		Code          string   `orm:"code"`
 		Name          string   `orm:"name"`
 		QuantityValue *float64 `orm:"quantity_value"`
+		UnitId        *string  `orm:"unit_id"`
+		UnitName      string   `orm:"unit_name"`
 		Barcode       *string  `orm:"barcode"`
 		PriceAmount   int64    `orm:"price_amount"`
 		CostAmount    *int64   `orm:"cost_amount"`
@@ -124,8 +130,12 @@ func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*
 	if row.Barcode != nil {
 		barcode = *row.Barcode
 	}
+	unitID := ""
+	if row.UnitId != nil {
+		unitID = *row.UnitId
+	}
 	return &model.CatalogSKU{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code,
-		Name: row.Name, Barcode: barcode, QuantityValue: row.QuantityValue, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
+		Name: row.Name, Barcode: barcode, QuantityValue: row.QuantityValue, UnitID: unitID, UnitName: row.UnitName, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
 		IsDefault: row.IsDefault == 1, SortOrder: row.SortOrder, Status: uint8(row.Status)}, nil
 }
 
@@ -524,6 +534,7 @@ type draftMenuRow struct {
 	SkuCode           *string  `orm:"sku_code"`
 	SkuName           *string  `orm:"sku_name"`
 	SkuQuantity       *float64 `orm:"sku_quantity"`
+	SkuUnit           *string  `orm:"sku_unit"`
 	SkuSort           *int     `orm:"sku_sort"`
 	SkuPrice          *int64   `orm:"sku_price"`
 	SkuIsDefault      *int     `orm:"sku_is_default"`
@@ -556,7 +567,7 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 	var rows []draftMenuRow
 	query := "SELECT c.id category_id,c.code category_code,c.name category_name,c.sort_order category_sort," +
 		"p.id product_id,p.code product_code,p.name product_name,p.product_type,p.unit_name product_unit,p.sort_order product_sort," +
-		"s.id sku_id,s.code sku_code,s.name sku_name,s.quantity_value sku_quantity,s.sort_order sku_sort,s.price_amount sku_price,s.is_default sku_is_default," +
+		"s.id sku_id,s.code sku_code,s.name sku_name,s.quantity_value sku_quantity,s.unit_name sku_unit,s.sort_order sku_sort,s.price_amount sku_price,s.is_default sku_is_default," +
 		"o.price_amount override_price,o.is_available override_available,stk.track_stock stock_track,stk.stock_qty stock_qty " +
 		"FROM catalog_categories c " +
 		"LEFT JOIN catalog_products p ON p.tenant_id=c.tenant_id AND p.category_id=c.id AND p.status=? " +
@@ -612,10 +623,14 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 		}
 		product := &menu.Categories[location.category].Products[location.product]
 		skuIndexes[*row.SkuId] = menuSKULocation{category: location.category, product: location.product, sku: len(product.SKUs)}
+		skuUnitName := stringValue(row.SkuUnit)
+		if skuUnitName == "" {
+			skuUnitName = stringValue(row.ProductUnit)
+		}
 		product.SKUs = append(product.SKUs, model.DraftMenuSKU{
 			ID: *row.SkuId, Code: stringValue(row.SkuCode), Name: stringValue(row.SkuName), FinalPriceAmount: price, Available: available,
 			IsDefault: intValue(row.SkuIsDefault) != 0, SortOrder: intValue(row.SkuSort), SpecValueIDs: make([]string, 0),
-			TrackStock: trackStock, StockQty: stockQty, QuantityValue: row.SkuQuantity,
+			TrackStock: trackStock, StockQty: stockQty, QuantityValue: row.SkuQuantity, UnitName: skuUnitName,
 		})
 	}
 	if err := loadDraftSpecGroups(ctx, db, tenantID, storeID, &menu, productIndexes); err != nil {

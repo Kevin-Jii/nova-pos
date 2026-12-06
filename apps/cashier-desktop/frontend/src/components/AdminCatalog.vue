@@ -83,7 +83,7 @@ const categoryDialogOpen = ref(false)
 const editingId = ref('')
 const productForm = reactive({ categoryId: '', code: '', name: '', description: '', productType: 'standard', unitId: '', sortOrder: '0' })
 const categoryForm = reactive({ parentId: '', code: '', name: '', description: '', sortOrder: '0' })
-const skuForm = reactive({ productId: '', code: '', name: '', barcode: '', quantity: '', price: '', cost: '', isDefault: false, sortOrder: '0' })
+const skuForm = reactive({ productId: '', code: '', name: '', barcode: '', quantity: '', unitId: '', price: '', cost: '', isDefault: false, sortOrder: '0' })
 const overrideForm = reactive({ skuId: '', price: '', inheritPrice: true })
 const specForm = reactive({ code: '', name: '', selectionMode: 'single', minSelect: '1', maxSelect: '1', sortOrder: '0' })
 const specValueForm = reactive({ specGroupId: '', code: '', name: '', sortOrder: '0' })
@@ -213,13 +213,30 @@ function qtyText(value: number | undefined | null) {
   return String(Math.round(value * 1000) / 1000)
 }
 /** 返回 SKU 的数量展示，如「80克」；未设置数量时为空字符串。 */
-function skuQuantityText(sku: { quantityValue?: number | null }, unitName?: string) {
+function skuQuantityText(sku: { quantityValue?: number | null; unitName?: string }, unitName?: string) {
   if (sku.quantityValue == null) return ''
-  return `${qtyText(sku.quantityValue)}${unitName || ''}`
+  const unit = sku.unitName || unitName || ''
+  return unit ? `${unit} * ${qtyText(sku.quantityValue)}` : qtyText(sku.quantityValue)
+}
+/** SKU 规格名预览：与服务端一致的「单位 * 数量」拼法，如 360g * 1。 */
+function skuNamePreview(quantity: string, unitName: string) {
+  const qty = quantity.trim()
+  if (qty && unitName) return `${unitName} * ${qty}`
+  if (unitName) return unitName
+  if (qty) return qty
+  return '默认规格'
 }
 /** 按商品 ID 查单位名（SKU 表单的数量单位提示用）。 */
 function productUnitName(productId: string) {
   return products.value.find((product) => product.id === productId)?.unitName || editor.value?.unitName || ''
+}
+/** 按商品 ID 查单位 ID（SKU 表单打开时默认继承商品单位用）。 */
+function productUnitId(productId: string) {
+  return products.value.find((product) => product.id === productId)?.unitId || editor.value?.unitId || ''
+}
+/** 按单位 ID 查单位名（SKU 表单的规格预览用）。 */
+function unitNameById(unitId: string) {
+  return units.value.find((unit) => unit.id === unitId)?.name || ''
 }
 /** 返回 SKU 的库存摘要：未跟踪时为空字符串。 */
 function skuStockText(sku: CatalogSKUDTO) {
@@ -417,6 +434,7 @@ function openSKU(productId: string, item?: CatalogSKUDTO) {
   skuForm.name = item?.name || ''
   skuForm.barcode = item?.barcode || ''
   skuForm.quantity = item?.quantityValue == null ? '' : qtyText(item.quantityValue)
+  skuForm.unitId = item?.unitId || productUnitId(productId)
   skuForm.price = fenToYuan(item?.priceAmount)
   skuForm.cost = item?.costAmount == null ? '' : fenToYuan(item.costAmount)
   skuForm.isDefault = item?.isDefault ?? false
@@ -590,8 +608,8 @@ function saveSKU() {
   }
   const quantityValue = parseSkuQuantity()
   if (quantityValue === undefined) return
-  // 编码、条码、名称由服务端自动生成/派生，前端只维护数量、售价和成本价。
-  const input = { productId: skuForm.productId, code: '', name: '', barcode: '', quantityValue, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
+  // 编码、条码、名称由服务端自动生成/派生，前端只维护数量、单位、售价和成本价。
+  const input = { productId: skuForm.productId, code: '', name: '', barcode: '', quantityValue, unitId: skuForm.unitId, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
   return run(async () => {
     if (editingId.value) await desktop.updateCatalogSKU(editingId.value, input)
     else await desktop.createCatalogSKU(input)
@@ -907,6 +925,7 @@ function editEditorSku(item?: CatalogSKUDTO) {
   skuForm.name = item?.name || ''
   skuForm.barcode = item?.barcode || ''
   skuForm.quantity = item?.quantityValue == null ? '' : qtyText(item.quantityValue)
+  skuForm.unitId = item?.unitId || editor.value.unitId || ''
   skuForm.price = fenToYuan(item?.priceAmount)
   skuForm.cost = item?.costAmount == null ? '' : fenToYuan(item.costAmount)
   skuForm.isDefault = item?.isDefault ?? false
@@ -923,8 +942,8 @@ async function saveEditorSku() {
   }
   const quantityValue = parseSkuQuantity()
   if (quantityValue === undefined) return
-  // 编码、条码、名称由服务端自动生成/派生，前端只维护数量、售价和成本价。
-  const input = { productId: skuForm.productId, code: '', name: '', barcode: '', quantityValue, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
+  // 编码、条码、名称由服务端自动生成/派生，前端只维护数量、单位、售价和成本价。
+  const input = { productId: skuForm.productId, code: '', name: '', barcode: '', quantityValue, unitId: skuForm.unitId, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
   saving.value = true
   error.value = ''
   try {
@@ -980,9 +999,78 @@ async function saveStock() {
     saving.value = false
   }
 }
+/** 独立库存弹窗：按商品维护每个 SKU 的默认库存与次日自动补满。 */
+const stockDialogProduct = ref<CatalogProductDetailDTO | null>(null)
+type StockDialogRow = { sku: CatalogSKUDTO; existed: boolean; trackStock: boolean; currentQty: number; warnQty: number | null; defaultQty: string; autoRefill: boolean }
+const stockDialogRows = ref<StockDialogRow[]>([])
+/** 打开独立库存弹窗：加载商品详情与各 SKU 的库存设置。 */
+async function openStockDialog(product: CatalogProductListItemDTO) {
+  error.value = ''
+  try {
+    const detail = await desktop.getCatalogProductDetail(product.id)
+    stockDialogProduct.value = detail
+    const skus = detail.skus || []
+    await loadStocks(skus)
+    stockDialogRows.value = skus.map((sku) => {
+      const stock = stockMap.value[sku.id]
+      const existed = Boolean(stock?.updatedAt)
+      // 从未配置过的 SKU 套用系统默认：默认库存 88、次日自动补满默认勾选、初始库存即 88，不用人工输入。
+      const unconfigured = stock?.defaultQty == null && !stock?.autoRefill
+      return {
+        sku,
+        existed,
+        trackStock: stock?.trackStock ?? false,
+        currentQty: !existed && unconfigured ? 88 : (stock?.stockQty ?? 0),
+        warnQty: stock?.warnQty ?? null,
+        defaultQty: stock?.defaultQty != null ? qtyText(stock.defaultQty) : (unconfigured ? '88' : ''),
+        autoRefill: unconfigured ? true : (stock?.autoRefill ?? false),
+      }
+    })
+  } catch (err) {
+    error.value = messageOf(err)
+  }
+}
+/** 保存独立库存弹窗：逐个 SKU 写入默认库存与自动补满；从未建账且未填任何内容的 SKU 跳过，避免误建零库存。 */
+async function saveStockDialog() {
+  if (!stockDialogProduct.value) return
+  const parsedRows = stockDialogRows.value.map((row) => {
+    const raw = row.defaultQty.trim()
+    // 开着自动补满又清空了默认库存时，按系统默认 88 处理，不用人工再填。
+    return { row, parsed: raw === '' ? (row.autoRefill ? 88 : null) : Number(raw) }
+  })
+  for (const { parsed } of parsedRows) {
+    if (parsed != null && (Number.isNaN(parsed) || parsed < 0)) {
+      error.value = '默认库存必须是大于等于 0 的数字，最多 3 位小数'
+      return
+    }
+  }
+  saving.value = true
+  error.value = ''
+  try {
+    for (const { row, parsed } of parsedRows) {
+      if (!row.existed && parsed == null && !row.autoRefill) continue
+      const saved = await desktop.setCatalogSKUStock(row.sku.id, {
+        trackStock: row.trackStock || parsed != null || row.autoRefill,
+        stockQty: row.currentQty,
+        warnQty: row.warnQty,
+        defaultQty: parsed ?? 0,
+        autoRefill: row.autoRefill,
+      })
+      stockMap.value = { ...stockMap.value, [row.sku.id]: saved }
+    }
+    stockDialogProduct.value = null
+    notice.value = '库存设置已保存'
+    emit('catalog-changed')
+    await load()
+  } catch (err) {
+    error.value = messageOf(err)
+  } finally {
+    saving.value = false
+  }
+}
 /** 库存流水类型的中文标签。 */
 function movementLabel(type: string) {
-  return type === 'init' ? '建账' : type === 'adjust' ? '盘点调整' : type === 'deduct' ? '销售扣减' : type === 'return' ? '退货入库' : type
+  return type === 'init' ? '建账' : type === 'adjust' ? '盘点调整' : type === 'refill' ? '自动补满' : type === 'deduct' ? '销售扣减' : type === 'return' ? '退货入库' : type
 }
 /** 在抽屉内保存套餐价（同步写入承载价格的 SKU）。 */
 async function saveComboPrice() {
@@ -1115,19 +1203,26 @@ async function viewVersion(version: number) {
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
     <div class="flex flex-nowrap items-center justify-between gap-3">
       <DsSegmented :model-value="tab" :options="tabOptions" @update:model-value="(v: string) => (tab = v as Tab)" />
-      <DsButton v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</DsButton>
+      <DsButton v-if="tab === 'menu' && canPublish" :disabled="saving" @click="publish">发布菜单</DsButton>
     </div>
-    <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
-    <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-    <p v-if="!canWrite && tab!=='menu'" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录，但不能新建或编辑。</p>
-    <p v-else-if="tab==='menu' && !canPublish" class="m-0 text-sm text-fg-muted">当前账号可以预览草稿和查看版本，但不能发布菜单。</p>
-    <div v-if="tab!=='menu'" class="flex flex-nowrap items-center gap-2">
+    <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">
+      {{ notice }}</div>
+    <Alert v-if="error" variant="destructive">
+      <AlertTriangle :size="16" />
+      <AlertDescription>{{ error }}</AlertDescription>
+    </Alert>
+    <p v-if="!canWrite && tab !== 'menu'" class="m-0 text-sm text-fg-muted">当前账号可以查看商品目录，但不能新建或编辑。</p>
+    <p v-else-if="tab === 'menu' && !canPublish" class="m-0 text-sm text-fg-muted">当前账号可以预览草稿和查看版本，但不能发布菜单。</p>
+    <div v-if="tab !== 'menu'" class="flex flex-nowrap items-center gap-2">
       <div class="relative w-64 min-w-0 max-w-full shrink">
         <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
-        <Input v-model="keyword" class="pl-9" :placeholder="tab==='products' ? '搜索名称、编码或条码' : '搜索名称或编码'" @keydown.enter.prevent="page=1; load()" />
+        <Input v-model="keyword" class="pl-9" :placeholder="tab === 'products' ? '搜索名称、编码或条码' : '搜索名称或编码'"
+          @keydown.enter.prevent="page = 1; load()" />
       </div>
       <Select :model-value="String(statusFilter)" @update:model-value="(v) => (statusFilter = Number(v))">
-        <SelectTrigger class="w-[128px] shrink-0"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-[128px] shrink-0">
+          <SelectValue />
+        </SelectTrigger>
         <SelectContent>
           <SelectItem value="0">全部状态</SelectItem>
           <SelectItem value="1">已启用</SelectItem>
@@ -1135,88 +1230,143 @@ async function viewVersion(version: number) {
         </SelectContent>
       </Select>
       <div class="ml-auto flex shrink-0 items-center gap-2">
-        <DsButton variant="secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</DsButton>
-        <DsButton v-if="tab==='products' && canWrite" :disabled="saving || !categoryFilter" @click="requestCreateProduct()"><Plus :size="16" />新建商品</DsButton>
-        <DsButton v-else-if="tab==='specs' && canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</DsButton>
-        <DsButton v-else-if="tab==='modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</DsButton>
-        <DsButton v-else-if="tab==='combos' && canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</DsButton>
-        <DsButton v-else-if="tab==='units' && canWrite" :disabled="saving" @click="openUnit()"><Plus :size="16" />新建单位</DsButton>
+        <DsButton variant="secondary" :disabled="loading || saving" @click="load">
+          <RefreshCw :size="16" :class="{ 'animate-spin motion-reduce:animate-none': loading }" />刷新
+        </DsButton>
+        <DsButton v-if="tab === 'products' && canWrite" :disabled="saving || !categoryFilter"
+          @click="requestCreateProduct()">
+          <Plus :size="16" />新建商品
+        </DsButton>
+        <DsButton v-else-if="tab === 'specs' && canWrite" :disabled="saving" @click="openSpec()">
+          <Plus :size="16" />新建规格组
+        </DsButton>
+        <DsButton v-else-if="tab === 'modifiers' && canWrite" :disabled="saving" @click="openModifierGroup()">
+          <Plus :size="16" />新建加料组
+        </DsButton>
+        <DsButton v-else-if="tab === 'combos' && canWrite" :disabled="saving" @click="openCombo()">
+          <Plus :size="16" />新建套餐
+        </DsButton>
+        <DsButton v-else-if="tab === 'units' && canWrite" :disabled="saving" @click="openUnit()">
+          <Plus :size="16" />新建单位
+        </DsButton>
       </div>
     </div>
 
-    <div v-if="tab==='products'" class="grid min-h-0 flex-1 items-stretch gap-4 xl:grid-cols-[232px_minmax(0,1fr)]">
+    <div v-if="tab === 'products'" class="grid min-h-0 flex-1 items-stretch gap-4 xl:grid-cols-[232px_minmax(0,1fr)]">
       <div class="flex min-h-0 flex-col overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
         <header class="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
           <h2 class="m-0 text-sm font-semibold">商品分类</h2>
-          <DsButton v-if="canWrite" variant="ghost" class="h-7 px-2 text-xs" :disabled="saving" @click="openCategory()"><Plus :size="14" />新建</DsButton>
+          <DsButton v-if="canWrite" variant="ghost" class="h-7 px-2 text-xs" :disabled="saving" @click="openCategory()">
+            <Plus :size="14" />新建
+          </DsButton>
         </header>
         <nav class="grid min-h-0 flex-1 content-start overflow-y-auto p-1.5">
-          <button type="button" class="flex h-9 items-center gap-2 rounded-ds-md border-solid px-2.5 text-left text-[13px] transition-colors" :class="categoryFilter==='' ? 'border border-primary/30 bg-primary-subtle font-semibold text-primary' : 'border border-transparent text-fg hover:bg-surface-secondary'" @click="categoryFilter=''">
+          <button type="button"
+            class="flex h-9 items-center gap-2 rounded-ds-md border-solid px-2.5 text-left text-[13px] transition-colors"
+            :class="categoryFilter === '' ? 'border border-primary/30 bg-primary-subtle font-semibold text-primary' : 'border border-transparent text-fg hover:bg-surface-secondary'"
+            @click="categoryFilter = ''">
             <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
             <span class="min-w-0 flex-1 truncate">全部商品</span>
             <span class="shrink-0 text-xs tabular-nums text-fg-muted">{{ productTotal }}</span>
           </button>
-          <div v-for="item in categories" :key="item.id" class="group flex h-9 items-center gap-2 rounded-ds-md px-2.5 text-[13px] transition-colors" :class="categoryFilter===item.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'">
-            <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" @click="categoryFilter=item.id">
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="item.status===1 ? 'bg-success' : 'bg-fg-placeholder'" />
+          <div v-for="item in categories" :key="item.id"
+            class="group flex h-9 items-center gap-2 rounded-ds-md px-2.5 text-[13px] transition-colors"
+            :class="categoryFilter === item.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left"
+              @click="categoryFilter = item.id">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="item.status === 1 ? 'bg-success' : 'bg-fg-placeholder'" />
               <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
               <span class="shrink-0 text-xs tabular-nums text-fg-muted">{{ categoryCounts.get(item.id) ?? 0 }}</span>
             </button>
             <span v-if="canWrite" class="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-              <button type="button" title="编辑分类" class="grid h-6 w-6 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted transition-colors hover:bg-surface hover:text-primary" @click="openCategory(item)"><Pencil :size="13" /></button>
-              <button type="button" :title="item.status===1 ? '停用分类' : '启用分类'" class="grid h-6 w-6 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted transition-colors hover:bg-surface" :class="item.status===1 ? 'hover:text-warning' : 'hover:text-success'" @click="toggleStatus('category', item.id, item.status)"><Power :size="13" /></button>
-              <button type="button" title="删除分类" class="grid h-6 w-6 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted transition-colors hover:bg-surface hover:text-danger" @click="askDeleteCategory(item)"><Trash2 :size="13" /></button>
+              <button type="button" title="编辑分类"
+                class="grid h-6 w-6 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted transition-colors hover:bg-surface hover:text-primary"
+                @click="openCategory(item)">
+                <Pencil :size="13" />
+              </button>
+              <button type="button" :title="item.status === 1 ? '停用分类' : '启用分类'"
+                class="grid h-6 w-6 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted transition-colors hover:bg-surface"
+                :class="item.status === 1 ? 'hover:text-warning' : 'hover:text-success'"
+                @click="toggleStatus('category', item.id, item.status)">
+                <Power :size="13" />
+              </button>
+              <button type="button" title="删除分类"
+                class="grid h-6 w-6 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted transition-colors hover:bg-surface hover:text-danger"
+                @click="askDeleteCategory(item)">
+                <Trash2 :size="13" />
+              </button>
             </span>
           </div>
         </nav>
-        <div v-if="!categories.length && !loading" class="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-fg-muted">
+        <div v-if="!categories.length && !loading"
+          class="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-fg-muted">
           <template v-if="canWrite">
             <span>还没有分类，先新建一个分类再添加商品。</span>
-            <DsButton :disabled="saving" @click="openCategory()"><Plus :size="16" />新建分类</DsButton>
+            <DsButton :disabled="saving" @click="openCategory()">
+              <Plus :size="16" />新建分类
+            </DsButton>
           </template>
           <span v-else>还没有分类。当前账号只能查看，不能新建。</span>
         </div>
       </div>
-      <DsDataTable
-        fill
-        :columns="productColumns"
-        :rows="products"
-        :loading="loading"
-        loading-title="正在载入商品…"
-        :show-pagination="productTotal > 0"
-        empty-description=""
-      >
+      <DsDataTable fill :columns="productColumns" :rows="products" :loading="loading" loading-title="正在载入商品…"
+        :show-pagination="productTotal > 0" empty-description="">
         <template #empty>
           <div class="flex flex-col items-center gap-3 text-sm text-fg-muted">
             <Package :size="18" />
-            <span>{{ keyword || statusFilter ? '没有符合条件的商品，试试清除筛选。' : !categoryFilter ? '请先在左侧选择一个分类，再新建商品。' : '还没有商品。新建后请继续添加 SKU 和售价。' }}</span>
-            <DsButton v-if="canWrite && !keyword && !statusFilter" :disabled="saving || !categoryFilter" @click="requestCreateProduct()"><Plus :size="16" />新建商品</DsButton>
+            <span>{{ keyword || statusFilter ? '没有符合条件的商品，试试清除筛选。' : !categoryFilter ? '请先在左侧选择一个分类，再新建商品。' :
+              '还没有商品。新建后请继续添加 SKU 和售价。' }}</span>
+            <DsButton v-if="canWrite && !keyword && !statusFilter" :disabled="saving || !categoryFilter"
+              @click="requestCreateProduct()">
+              <Plus :size="16" />新建商品
+            </DsButton>
           </div>
         </template>
         <template #cell-name="{ row }">
           <div class="flex items-center gap-2.5">
-            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary"><Package :size="16" /></span>
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-ds-md bg-primary-subtle text-primary">
+              <Package :size="16" />
+            </span>
             <div class="min-w-0">
               <strong class="block truncate text-sm text-fg">{{ row.name }}</strong>
-              <small class="text-xs text-fg-muted">{{ categoryName(row.categoryId) }}<template v-if="row.productType==='combo'"> · 套餐</template><template v-if="row.unitName"> · {{ row.unitName }}</template></small>
+              <small class="text-xs text-fg-muted">{{ categoryName(row.categoryId) }}<template
+                  v-if="row.productType === 'combo'"> · 套餐</template><template v-if="row.unitName"> · {{ row.unitName
+                  }}</template></small>
             </div>
           </div>
         </template>
         <template #cell-skus="{ row }">
           <div v-if="row.skus?.length" class="grid gap-1">
-            <div v-for="sku in row.skus" :key="sku.id" class="flex flex-nowrap items-center gap-2 rounded-ds-sm bg-surface-secondary px-2 py-1">
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="skuAvailable(sku) ? 'bg-success' : 'bg-warning'" />
-              <span class="min-w-0 flex-1 truncate text-[13px] text-fg">{{ sku.name }}<small class="ml-1 text-xs text-fg-muted">{{ sku.code }}</small><small v-if="skuQuantityText(sku, row.unitName)" class="ml-1 text-xs font-medium text-primary">{{ skuQuantityText(sku, row.unitName) }}</small></span>
-              <span v-if="skuStockText(sku)" class="shrink-0 text-xs tabular-nums" :class="skuStockText(sku)==='已售罄' ? 'font-semibold text-danger' : 'text-fg-muted'">{{ skuStockText(sku) }}</span>
-              <span class="shrink-0 text-[13px] font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku)) }}</span>
+            <div v-for="sku in row.skus" :key="sku.id"
+              class="flex flex-nowrap items-center gap-2 rounded-ds-sm bg-surface-secondary px-2 py-1">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="skuAvailable(sku) ? 'bg-success' : 'bg-warning'" />
+              <span class="min-w-0 flex-1 truncate text-[13px] text-fg">{{ sku.name }}<small
+                  class="ml-1 text-xs text-fg-muted">{{ sku.code }}</small><small
+                  v-if="skuQuantityText(sku, row.unitName)" class="ml-1 text-xs font-medium text-primary">{{
+                    skuQuantityText(sku, row.unitName) }}</small></span>
+              <span v-if="skuStockText(sku)" class="shrink-0 text-xs tabular-nums"
+                :class="skuStockText(sku) === '已售罄' ? 'font-semibold text-danger' : 'text-fg-muted'">{{
+                  skuStockText(sku)
+                }}</span>
+              <span class="shrink-0 text-[13px] font-semibold tabular-nums text-fg">{{ money(skuFinalPrice(sku))
+              }}</span>
               <DropdownMenu v-if="canWrite">
-                <DropdownMenuTrigger class="grid h-7 w-7 shrink-0 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted hover:bg-surface hover:text-fg" aria-label="SKU 操作"><MoreHorizontal :size="15" /></DropdownMenuTrigger>
+                <DropdownMenuTrigger
+                  class="grid h-7 w-7 shrink-0 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted hover:bg-surface hover:text-fg"
+                  aria-label="SKU 操作">
+                  <MoreHorizontal :size="15" />
+                </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem @click="openEditor(row.id)">编辑 / 库存</DropdownMenuItem>
                   <DropdownMenuItem @click="openOverride(sku)">门店价</DropdownMenuItem>
-                  <DropdownMenuItem @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}</DropdownMenuItem>
+                  <DropdownMenuItem @click="soldOut(sku, !skuAvailable(sku))">{{ skuAvailable(sku) ? '沽清' : '恢复可售' }}
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
+                  <DropdownMenuItem @click="toggleStatus('sku', sku.id, sku.status)">{{ sku.status === 1 ? '停用' : '启用'
+                    }}
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -1224,39 +1374,42 @@ async function viewVersion(version: number) {
           <span v-else class="text-xs text-fg-muted">尚未添加 SKU</span>
         </template>
         <template #cell-stock="{ row }">
-          <span class="text-[13px]" :class="productStockText(row)==='全部售罄' ? 'font-semibold text-danger' : 'text-fg-muted'">{{ productStockText(row) }}</span>
+          <span class="text-[13px]"
+            :class="productStockText(row) === '全部售罄' ? 'font-semibold text-danger' : 'text-fg-muted'">{{
+              productStockText(row) }}</span>
         </template>
         <template #cell-status="{ row }">
-          <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
+          <DsStatusTag :tone="row.status === 1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
         </template>
         <template #cell-actions="{ row }">
           <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
-            <DsButton variant="ghost" @click="openEditor(row.id)">编辑</DsButton>
+            <DsButton v-if="row.productType !== 'combo'" variant="ghost" @click="openStockDialog(row)">编辑库存</DsButton>
+            <DsButton variant="ghost" @click="openEditor(row.id)">编辑商品</DsButton>
             <DsButton variant="ghost" class="text-danger hover:text-danger" @click="askDeleteProduct(row)">删除</DsButton>
             <DropdownMenu>
-              <DropdownMenuTrigger class="grid h-8 w-8 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted hover:bg-surface-secondary hover:text-fg" aria-label="更多操作"><MoreHorizontal :size="16" /></DropdownMenuTrigger>
+              <DropdownMenuTrigger
+                class="grid h-8 w-8 place-items-center rounded-ds-sm border border-solid border-transparent text-fg-muted hover:bg-surface-secondary hover:text-fg"
+                aria-label="更多操作">
+                <MoreHorizontal :size="16" />
+              </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem @click="openBind(row.id)">规格/加料</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem @click="toggleStatus('product', row.id, row.status)">{{ row.status===1 ? '停用' : '启用' }}</DropdownMenuItem>
+                <DropdownMenuItem @click="toggleStatus('product', row.id, row.status)">{{ row.status === 1 ? '停用' : '启用'
+                }}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </template>
         <template #pagination>
-          <DsPagination
-            :page="page"
-            :page-size="pageSize"
-            :total="productTotal"
-            :disabled="loading"
-            item-label="个商品"
-            @update:page="goToListPage"
-          />
+          <DsPagination :page="page" :page-size="pageSize" :total="productTotal" :disabled="loading" item-label="个商品"
+            @update:page="goToListPage" />
         </template>
       </DsDataTable>
     </div>
 
-    <div v-else-if="tab==='specs'" class="min-h-0 flex-1 overflow-y-auto rounded-ds-lg border border-border bg-surface shadow-card">
+    <div v-else-if="tab === 'specs'"
+      class="min-h-0 flex-1 overflow-y-auto rounded-ds-lg border border-border bg-surface shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
@@ -1273,31 +1426,46 @@ async function viewVersion(version: number) {
               <strong class="block text-sm">{{ group.name }}</strong>
               <div class="text-xs text-fg-muted">{{ group.code }}</div>
             </TableCell>
-            <TableCell>{{ group.selectionMode === 'multiple' ? '多选' : '单选' }} · {{ group.minSelect }}-{{ group.maxSelect }}</TableCell>
+            <TableCell>{{ group.selectionMode === 'multiple' ? '多选' : '单选' }} · {{ group.minSelect }}-{{ group.maxSelect
+            }}
+            </TableCell>
             <TableCell>
               <div class="flex flex-wrap gap-1">
-                <Badge v-for="value in group.values || []" :key="value.id" variant="secondary">{{ value.name }}<template v-if="value.status!==1">（停用）</template></Badge>
+                <Badge v-for="value in group.values || []" :key="value.id" variant="secondary">{{ value.name }}<template
+                    v-if="value.status !== 1">（停用）</template></Badge>
               </div>
               <DsButton v-if="canWrite" variant="ghost" class="mt-1" @click="openSpecValue(group.id)">添加规格值</DsButton>
             </TableCell>
-            <TableCell><DsStatusTag :tone="group.status===1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}</DsStatusTag></TableCell>
+            <TableCell>
+              <DsStatusTag :tone="group.status === 1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}
+              </DsStatusTag>
+            </TableCell>
             <TableCell v-if="canWrite">
               <div class="flex flex-wrap gap-1">
                 <DsButton variant="ghost" @click="openSpec(group)">编辑</DsButton>
-                <DsButton variant="ghost" @click="toggleStatus('spec', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</DsButton>
+                <DsButton variant="ghost" @click="toggleStatus('spec', group.id, group.status)">{{ group.status === 1 ?
+                  '停用' :
+                  '启用' }}</DsButton>
               </div>
             </TableCell>
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !specGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入规格…</div>
-      <div v-else-if="!specGroups.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
+      <div v-if="loading && !specGroups.length"
+        class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted">
+        <LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入规格…
+      </div>
+      <div v-else-if="!specGroups.length"
+        class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
         <span>还没有规格组。</span>
-        <DsButton v-if="canWrite" :disabled="saving" @click="openSpec()"><Plus :size="16" />新建规格组</DsButton>
+        <DsButton v-if="canWrite" :disabled="saving" @click="openSpec()">
+          <Plus :size="16" />新建规格组
+        </DsButton>
       </div>
     </div>
 
-    <div v-else-if="tab==='modifiers'" class="min-h-0 flex-1 overflow-y-auto rounded-ds-lg border border-border bg-surface shadow-card">
+    <div v-else-if="tab === 'modifiers'"
+      class="min-h-0 flex-1 overflow-y-auto rounded-ds-lg border border-border bg-surface shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
@@ -1317,50 +1485,56 @@ async function viewVersion(version: number) {
             <TableCell>{{ group.minSelect }}-{{ group.maxSelect }}{{ group.allowRepeat ? ' · 可重复' : '' }}</TableCell>
             <TableCell>
               <div class="grid gap-2">
-                <div v-for="item in group.modifiers || []" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
+                <div v-for="item in group.modifiers || []" :key="item.id"
+                  class="flex flex-wrap items-center justify-between gap-2 rounded-ds-md border border-border bg-surface-secondary px-3 py-2">
                   <div>
                     <strong class="text-sm">{{ item.name }}</strong>
                     <small class="block text-xs text-fg-muted">{{ item.code }}</small>
                   </div>
                   <span class="text-sm tabular-nums">{{ money(item.priceAmount) }}</span>
                   <DsButton v-if="canWrite" variant="ghost" @click="openModifier(group.id, item)">编辑</DsButton>
-                  <DsButton v-if="canWrite" variant="ghost" @click="toggleStatus('modifier', item.id, item.status)">{{ item.status===1 ? '停用' : '启用' }}</DsButton>
+                  <DsButton v-if="canWrite" variant="ghost" @click="toggleStatus('modifier', item.id, item.status)">{{
+                    item.status === 1 ? '停用' : '启用' }}</DsButton>
                 </div>
               </div>
               <DsButton v-if="canWrite" variant="ghost" class="mt-1" @click="openModifier(group.id)">添加加料</DsButton>
             </TableCell>
-            <TableCell><DsStatusTag :tone="group.status===1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}</DsStatusTag></TableCell>
+            <TableCell>
+              <DsStatusTag :tone="group.status === 1 ? 'success' : 'neutral'">{{ statusLabel(group.status) }}
+              </DsStatusTag>
+            </TableCell>
             <TableCell v-if="canWrite">
               <div class="flex flex-wrap gap-1">
                 <DsButton variant="ghost" @click="openModifierGroup(group)">编辑</DsButton>
-                <DsButton variant="ghost" @click="toggleStatus('modifierGroup', group.id, group.status)">{{ group.status===1 ? '停用' : '启用' }}</DsButton>
+                <DsButton variant="ghost" @click="toggleStatus('modifierGroup', group.id, group.status)">{{
+                  group.status === 1
+                    ? '停用' : '启用' }}</DsButton>
               </div>
             </TableCell>
           </TableRow>
         </TableBody>
       </Table>
-      <div v-if="loading && !modifierGroups.length" class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入加料…</div>
-      <div v-else-if="!modifierGroups.length" class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
+      <div v-if="loading && !modifierGroups.length"
+        class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-fg-muted">
+        <LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入加料…
+      </div>
+      <div v-else-if="!modifierGroups.length"
+        class="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm text-fg-muted">
         <span>还没有加料组。</span>
-        <DsButton v-if="canWrite" :disabled="saving" @click="openModifierGroup()"><Plus :size="16" />新建加料组</DsButton>
+        <DsButton v-if="canWrite" :disabled="saving" @click="openModifierGroup()">
+          <Plus :size="16" />新建加料组
+        </DsButton>
       </div>
     </div>
 
-    <DsDataTable
-      v-else-if="tab==='combos'"
-      fill
-      class="min-h-0 flex-1"
-      :columns="comboColumns"
-      :rows="combos"
-      :loading="loading"
-      loading-title="正在载入套餐…"
-      :show-pagination="comboTotal > 0"
-      empty-description=""
-    >
+    <DsDataTable v-else-if="tab === 'combos'" fill class="min-h-0 flex-1" :columns="comboColumns" :rows="combos"
+      :loading="loading" loading-title="正在载入套餐…" :show-pagination="comboTotal > 0" empty-description="">
       <template #empty>
         <div class="flex flex-col items-center gap-3 text-sm text-fg-muted">
           <span>还没有套餐。新建套餐后，在「构成」里选择普通商品加入套餐。</span>
-          <DsButton v-if="canWrite" :disabled="saving" @click="openCombo()"><Plus :size="16" />新建套餐</DsButton>
+          <DsButton v-if="canWrite" :disabled="saving" @click="openCombo()">
+            <Plus :size="16" />新建套餐
+          </DsButton>
         </div>
       </template>
       <template #cell-name="{ row }">
@@ -1371,67 +1545,61 @@ async function viewVersion(version: number) {
       </template>
       <template #cell-groups="{ row }">
         <div v-if="row.items?.length" class="flex flex-wrap gap-1">
-          <Badge v-for="item in row.items" :key="item.id" variant="secondary">{{ item.productName || item.skuName }} · {{ item.skuName }} ×{{ item.quantity }}</Badge>
+          <Badge v-for="item in row.items" :key="item.id" variant="secondary">{{ item.productName || item.skuName }} ·
+            {{ item.skuName }} ×{{ item.quantity }}</Badge>
         </div>
         <div v-else-if="row.groups?.length">
           <div v-for="group in row.groups" :key="group.id" class="mb-2 last:mb-0">
             <strong class="text-[13px]">{{ group.name }}</strong>
             <small class="text-xs text-fg-muted"> 任选 {{ group.minSelect }}-{{ group.maxSelect }}（旧模式）</small>
             <div class="mt-1 flex flex-wrap gap-1">
-              <Badge v-for="option in group.options || []" :key="option.id" variant="outline">{{ option.skuId }} · {{ money(option.priceDeltaAmount) }}<template v-if="option.isDefault"> · 默认</template></Badge>
+              <Badge v-for="option in group.options || []" :key="option.id" variant="outline">{{ option.skuId }} · {{
+                money(option.priceDeltaAmount) }}<template v-if="option.isDefault"> · 默认</template>
+              </Badge>
             </div>
           </div>
         </div>
         <span v-else class="text-xs text-fg-muted">尚未设置组成，请在商品页编辑套餐商品添加打包内容</span>
       </template>
       <template #cell-status="{ row }">
-        <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
+        <DsStatusTag :tone="row.status === 1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
       </template>
       <template #cell-actions="{ row }">
         <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
           <DsButton variant="ghost" @click="openEditor(row.productId)">构成</DsButton>
           <DsButton variant="ghost" @click="openCombo(row)">编辑</DsButton>
-          <DsButton variant="ghost" @click="toggleStatus('combo', row.id, row.status)">{{ row.status===1 ? '停用' : '启用' }}</DsButton>
+          <DsButton variant="ghost" @click="toggleStatus('combo', row.id, row.status)">{{ row.status === 1 ? '停用' : '启用'
+          }}</DsButton>
         </div>
       </template>
       <template #pagination>
-        <DsPagination
-          :page="page"
-          :page-size="pageSize"
-          :total="comboTotal"
-          :disabled="loading"
-          item-label="个套餐"
-          @update:page="goToListPage"
-        />
+        <DsPagination :page="page" :page-size="pageSize" :total="comboTotal" :disabled="loading" item-label="个套餐"
+          @update:page="goToListPage" />
       </template>
     </DsDataTable>
 
-    <DsDataTable
-      v-else-if="tab==='units'"
-      fill
-      class="min-h-0 flex-1"
-      :columns="unitColumns"
-      :rows="units"
-      :loading="loading"
-      loading-title="正在载入单位…"
-      empty-description=""
-    >
+    <DsDataTable v-else-if="tab === 'units'" fill class="min-h-0 flex-1" :columns="unitColumns" :rows="units"
+      :loading="loading" loading-title="正在载入单位…" empty-description="">
       <template #empty>
         <div class="flex flex-col items-center gap-3 text-sm text-fg-muted">
           <span>还没有单位。先维护克、瓶、杯等单位，商品和 SKU 数量会引用它。</span>
-          <DsButton v-if="canWrite" :disabled="saving" @click="openUnit()"><Plus :size="16" />新建单位</DsButton>
+          <DsButton v-if="canWrite" :disabled="saving" @click="openUnit()">
+            <Plus :size="16" />新建单位
+          </DsButton>
         </div>
       </template>
       <template #cell-name="{ row }">
         <strong class="text-sm">{{ row.name }}</strong>
       </template>
       <template #cell-status="{ row }">
-        <DsStatusTag :tone="row.status===1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
+        <DsStatusTag :tone="row.status === 1 ? 'success' : 'neutral'">{{ statusLabel(row.status) }}</DsStatusTag>
       </template>
       <template #cell-actions="{ row }">
         <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
           <DsButton variant="ghost" @click="openUnit(row)">编辑</DsButton>
-          <DsButton variant="ghost" @click="toggleStatus('unit', row.id, row.status)">{{ row.status===1 ? '停用' : '启用' }}</DsButton>
+          <DsButton variant="ghost" @click="toggleStatus('unit', row.id, row.status)">{{ row.status === 1 ? '停用' : '启用'
+            }}
+          </DsButton>
           <DsButton variant="ghost" class="text-danger hover:text-danger" @click="askDeleteUnit(row)">删除</DsButton>
         </div>
       </template>
@@ -1443,32 +1611,34 @@ async function viewVersion(version: number) {
           <h2 class="m-0 text-base font-semibold">草稿预览</h2>
           <p class="m-0 mt-1 text-sm text-fg-muted">以下是当前草稿菜单，发布前不会出现在收银台。</p>
         </header>
-        <div v-if="loading && !draft" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted"><LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入草稿…</div>
+        <div v-if="loading && !draft" class="flex items-center justify-center gap-2 py-10 text-sm text-fg-muted">
+          <LoaderCircle class="animate-spin motion-reduce:animate-none" />正在载入草稿…
+        </div>
         <div v-else-if="!draftCategories.length" class="py-10 text-center text-sm text-fg-muted">草稿中还没有可发布的分类或商品。</div>
         <div v-else class="grid gap-4">
           <article v-for="category in draftCategories" :key="category.id">
             <strong class="text-sm">{{ category.name }}</strong>
-            <div v-for="product in category.products || []" :key="product.id" class="mt-2 rounded-ds-md bg-surface-secondary px-3 py-2">
-              <div class="text-sm">{{ product.name }} · {{ typeLabel(product.productType || 'standard') }}<template v-if="product.unitName"> · {{ product.unitName }}</template></div>
+            <div v-for="product in category.products || []" :key="product.id"
+              class="mt-2 rounded-ds-md bg-surface-secondary px-3 py-2">
+              <div class="text-sm">{{ product.name }} · {{ typeLabel(product.productType || 'standard') }}<template
+                  v-if="product.unitName"> · {{ product.unitName }}</template></div>
               <div class="mt-1 flex flex-wrap gap-1">
-                <Badge v-for="sku in product.skus || []" :key="sku.id" variant="secondary">{{ sku.name }}<template v-if="skuQuantityText(sku, product.unitName)"> · {{ skuQuantityText(sku, product.unitName) }}</template> {{ money(sku.finalPriceAmount) }} · {{ sku.available ? '可售' : '沽清' }}<template v-if="sku.trackStock"> · 剩 {{ qtyText(sku.stockQty) }}</template></Badge>
+                <Badge v-for="sku in product.skus || []" :key="sku.id" variant="secondary">{{ sku.name }}<template
+                    v-if="skuQuantityText(sku, product.unitName)"> · {{ skuQuantityText(sku, product.unitName)
+                    }}</template>
+                  {{ money(sku.finalPriceAmount) }} · {{ sku.available ? '可售' : '沽清' }}<template v-if="sku.trackStock">
+                    · 剩 {{ qtyText(sku.stockQty) }}</template></Badge>
               </div>
               <div v-if="product.combo?.items?.length" class="mt-1 flex flex-wrap gap-1">
-                <Badge v-for="item in product.combo.items" :key="item.id" variant="outline">{{ item.productName }} · {{ item.name }} ×{{ item.quantity }}</Badge>
+                <Badge v-for="item in product.combo.items" :key="item.id" variant="outline">{{ item.productName }} · {{
+                  item.name }} ×{{ item.quantity }}</Badge>
               </div>
             </div>
           </article>
         </div>
       </section>
-      <DsDataTable
-        :columns="publicationColumns"
-        :rows="publications"
-        :loading="loading"
-        loading-title="正在载入发布记录…"
-        :show-pagination="publicationTotal > 0"
-        empty-title="还没有发布记录。"
-        empty-description=""
-      >
+      <DsDataTable :columns="publicationColumns" :rows="publications" :loading="loading" loading-title="正在载入发布记录…"
+        :show-pagination="publicationTotal > 0" empty-title="还没有发布记录。" empty-description="">
         <template #header>
           <h2 class="m-0 text-base font-semibold">发布记录</h2>
         </template>
@@ -1488,234 +1658,382 @@ async function viewVersion(version: number) {
           <DsButton variant="ghost" @click="viewVersion(row.version)">查看</DsButton>
         </template>
         <template #pagination>
-          <DsPagination
-            :page="publicationPage"
-            :page-size="pageSize"
-            :total="publicationTotal"
-            :disabled="loading"
-            item-label="个版本"
-            @update:page="goToPublicationPage"
-          />
+          <DsPagination :page="publicationPage" :page-size="pageSize" :total="publicationTotal" :disabled="loading"
+            item-label="个版本" @update:page="goToPublicationPage" />
         </template>
       </DsDataTable>
     </div>
 
-    <DsDialog :model-value="Boolean(editor)" width="56rem" max-height="92vh" hide-footer @update:model-value="(v: boolean) => { if (!v) editor=null }">
+    <DsDialog :model-value="Boolean(editor)" width="56rem" max-height="92vh" hide-footer
+      @update:model-value="(v: boolean) => { if (!v) editor = null }">
       <template #title>
         <span class="flex items-center gap-2">
           <span class="truncate">{{ editor?.name }}</span>
-          <DsStatusTag v-if="editor" :tone="editor.status===1 ? 'success' : 'neutral'">{{ statusLabel(editor.status) }}</DsStatusTag>
-          <Badge v-if="editor?.productType==='combo'" variant="secondary">套餐</Badge>
+          <DsStatusTag v-if="editor" :tone="editor.status === 1 ? 'success' : 'neutral'">{{ statusLabel(editor.status)
+            }}
+          </DsStatusTag>
+          <Badge v-if="editor?.productType === 'combo'" variant="secondary">套餐</Badge>
         </span>
       </template>
-      <p class="m-0 mb-4 text-sm text-fg-muted">{{ editor ? categoryName(editor.categoryId) : '' }}<template v-if="editor?.unitName"> · 单位 {{ editor.unitName }}</template>。修改后需重新发布菜单，收银台点单价格才会更新；库存与沽清实时生效。</p>
+      <p class="m-0 mb-4 text-sm text-fg-muted">{{ editor ? categoryName(editor.categoryId) : '' }}<template
+          v-if="editor?.unitName"> · 单位 {{ editor.unitName }}</template>。修改后需重新发布菜单，收银台点单价格才会更新；库存与沽清实时生效。</p>
       <div v-if="editor" class="grid gap-5">
-          <section class="grid gap-3">
-            <h3 class="m-0 text-sm font-semibold">基本信息</h3>
+        <section class="grid gap-3">
+          <h3 class="m-0 text-sm font-semibold">基本信息</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="grid gap-1.5">
+              <Label>分类</Label>
+              <Select :model-value="productForm.categoryId || undefined" :disabled="!canWrite"
+                @update:model-value="(v) => (productForm.categoryId = String(v ?? ''))">
+                <SelectTrigger class="w-full">
+                  <SelectValue placeholder="请选择分类" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-1.5"><Label>名称</Label><Input v-model="productForm.name" maxlength="128"
+                :disabled="!canWrite" /></div>
+            <div class="grid gap-1.5">
+              <Label>单位</Label>
+              <Select :model-value="productForm.unitId || 'none'" :disabled="!canWrite"
+                @update:model-value="(v) => (productForm.unitId = v === 'none' ? '' : String(v ?? ''))">
+                <SelectTrigger class="w-full">
+                  <SelectValue placeholder="不设置单位" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">不设置</SelectItem>
+                  <SelectItem v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.name }}<template
+                      v-if="unit.status !== 1">（停用）</template></SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-1.5"><Label>排序</Label><Input v-model="productForm.sortOrder" inputmode="numeric"
+                :disabled="!canWrite" /></div>
+            <div class="grid gap-1.5"><Label>说明</Label><Input v-model="productForm.description" maxlength="1000"
+                :disabled="!canWrite" /></div>
+          </div>
+          <div v-if="canWrite" class="flex justify-end">
+            <DsButton :disabled="saving" @click="saveEditorProduct">保存基本信息</DsButton>
+          </div>
+        </section>
+
+        <section class="grid gap-3 border-t border-border pt-4">
+          <div class="flex items-center justify-between">
+            <h3 class="m-0 text-sm font-semibold">SKU 与售价</h3>
+            <DsButton v-if="canWrite && editor.productType !== 'combo' && !editorSkuFormVisible" variant="secondary"
+              class="h-8 px-2.5 text-xs" :disabled="saving" @click="editEditorSku()">
+              <Plus :size="14" />添加 SKU
+            </DsButton>
+          </div>
+          <p v-if="editor.productType === 'combo'" class="m-0 text-xs text-fg-muted">套餐售价由下方「套餐价」统一维护，系统会自动同步到承载
+            SKU，这里仅供查看。
+          </p>
+          <div class="grid gap-1.5">
+            <div v-for="sku in editor.skus || []" :key="sku.id"
+              class="flex flex-nowrap items-center gap-2 rounded-ds-md border border-border px-3 py-2"
+              :class="stockSku?.id === sku.id ? 'border-primary/40 bg-primary-subtle/40' : 'bg-surface'">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="skuAvailable(sku) ? 'bg-success' : 'bg-warning'" />
+              <div class="min-w-0 flex-1">
+                <strong class="text-[13px]">{{ sku.name }}</strong>
+                <small class="ml-1.5 text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.isDefault"> ·
+                    默认</template><template v-if="skuQuantityText(sku, editor.unitName)"> · {{ skuQuantityText(sku,
+                      editor.unitName) }}</template><template v-if="skuStockText(sku)"> · {{ skuStockText(sku)
+                    }}</template></small>
+              </div>
+              <span class="shrink-0 text-[13px] font-semibold tabular-nums">{{ money(skuFinalPrice(sku)) }}</span>
+              <template v-if="canWrite">
+                <DsButton v-if="editor.productType !== 'combo'" variant="ghost" class="h-7 px-2 text-xs"
+                  @click="selectStockSku(sku)">库存</DsButton>
+                <DsButton v-if="editor.productType !== 'combo'" variant="ghost" class="h-7 px-2 text-xs"
+                  @click="openOverride(sku)">门店价</DsButton>
+                <DsButton v-if="editor.productType !== 'combo'" variant="ghost" class="h-7 px-2 text-xs"
+                  @click="editEditorSku(sku)">编辑</DsButton>
+                <DsButton variant="ghost" class="h-7 px-2 text-xs"
+                  @click="toggleStatus('sku', sku.id, sku.status).then(refreshEditor)">{{ sku.status === 1 ? '停用' : '启用'
+                  }}</DsButton>
+              </template>
+            </div>
+            <p v-if="!editor.skus?.length" class="m-0 py-2 text-center text-xs text-fg-muted">尚未添加 SKU</p>
+          </div>
+          <form v-if="editorSkuFormVisible" class="grid gap-3 rounded-ds-md bg-surface-secondary p-3"
+            @submit.prevent="saveEditorSku">
+            <p class="m-0 text-xs text-fg-muted">维护 SKU：编码与条码由系统自动生成，规格名按「单位 * 数量」自动拼出（如 360g * 1），只需填数量、单位、售价和成本价。</p>
             <div class="grid grid-cols-2 gap-3">
-              <div class="grid gap-1.5">
-                <Label>分类</Label>
-                <Select :model-value="productForm.categoryId || undefined" :disabled="!canWrite" @update:model-value="(v) => (productForm.categoryId = String(v ?? ''))">
-                  <SelectTrigger class="w-full"><SelectValue placeholder="请选择分类" /></SelectTrigger>
+              <div class="grid gap-1.5"><Label>数量（件数）</Label><Input v-model="skuForm.quantity" inputmode="decimal"
+                  placeholder="如：1 / 6 / 12，可空" /></div>
+              <div class="grid gap-1.5"><Label>单位</Label>
+                <Select :model-value="skuForm.unitId || 'none'"
+                  @update:model-value="(v) => (skuForm.unitId = v === 'none' ? '' : String(v ?? ''))">
+                  <SelectTrigger class="w-full">
+                    <SelectValue placeholder="继承商品单位" />
+                  </SelectTrigger>
                   <SelectContent>
-                    <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+                    <SelectItem value="none">继承商品单位<template v-if="editor.unitName">（{{ editor.unitName }}）</template>
+                    </SelectItem>
+                    <SelectItem v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.name }}<template
+                        v-if="unit.status !== 1">（停用）</template></SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div class="grid gap-1.5"><Label>名称</Label><Input v-model="productForm.name" maxlength="128" :disabled="!canWrite" /></div>
-              <div class="grid gap-1.5">
-                <Label>单位</Label>
-                <Select :model-value="productForm.unitId || 'none'" :disabled="!canWrite" @update:model-value="(v) => (productForm.unitId = v === 'none' ? '' : String(v ?? ''))">
-                  <SelectTrigger class="w-full"><SelectValue placeholder="不设置单位" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">不设置</SelectItem>
-                    <SelectItem v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.name }}<template v-if="unit.status!==1">（停用）</template></SelectItem>
-                  </SelectContent>
-                </Select>
+              <div class="grid gap-1.5"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal"
+                  required />
               </div>
-              <div class="grid gap-1.5"><Label>排序</Label><Input v-model="productForm.sortOrder" inputmode="numeric" :disabled="!canWrite" /></div>
-              <div class="grid gap-1.5"><Label>说明</Label><Input v-model="productForm.description" maxlength="1000" :disabled="!canWrite" /></div>
+              <div class="grid gap-1.5"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" />
+              </div>
             </div>
-            <div v-if="canWrite" class="flex justify-end">
-              <DsButton :disabled="saving" @click="saveEditorProduct">保存基本信息</DsButton>
+            <p v-if="skuForm.quantity.trim() || skuForm.unitId || editor.unitName" class="m-0 text-xs text-fg-muted">
+              规格将显示为：<span class="font-semibold text-primary">{{ skuNamePreview(skuForm.quantity,
+                unitNameById(skuForm.unitId) || editor.unitName) }}</span>（按「单位 * 数量」自动拼出，单位就在上方直接选）</p>
+            <div class="flex justify-end gap-2">
+              <DsButton type="button" variant="secondary" @click="editorSkuFormVisible = false">取消</DsButton>
+              <DsButton type="submit" :disabled="saving">{{ editorSkuId ? '保存 SKU' : '添加 SKU' }}</DsButton>
             </div>
-          </section>
+          </form>
+        </section>
 
-          <section class="grid gap-3 border-t border-border pt-4">
-            <div class="flex items-center justify-between">
-              <h3 class="m-0 text-sm font-semibold">SKU 与售价</h3>
-              <DsButton v-if="canWrite && editor.productType!=='combo' && !editorSkuFormVisible" variant="secondary" class="h-8 px-2.5 text-xs" :disabled="saving" @click="editEditorSku()"><Plus :size="14" />添加 SKU</DsButton>
+        <section v-if="stockSku" class="grid gap-3 border-t border-border pt-4">
+          <h3 class="m-0 text-sm font-semibold">库存 · {{ stockSku.name }}</h3>
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="flex h-9 items-center gap-2 text-sm">
+              <Checkbox :checked="stockForm.trackStock" :disabled="!canWrite"
+                @update:checked="(v) => (stockForm.trackStock = v === true)" />跟踪库存
+            </label>
+            <div class="grid gap-1.5"><Label>当前库存</Label><Input v-model="stockForm.qty" class="w-28" inputmode="decimal"
+                :disabled="!canWrite || !stockForm.trackStock" /></div>
+            <div class="grid gap-1.5"><Label>预警值（可空）</Label><Input v-model="stockForm.warn" class="w-28"
+                inputmode="decimal" :disabled="!canWrite || !stockForm.trackStock" /></div>
+            <div class="grid flex-1 gap-1.5"><Label>调整备注</Label><Input v-model="stockForm.remark" maxlength="255"
+                :disabled="!canWrite" placeholder="如：盘点修正" /></div>
+            <DsButton v-if="canWrite" :disabled="saving" @click="saveStock">保存库存</DsButton>
+          </div>
+          <p class="m-0 text-xs text-fg-muted">跟踪库存且数量为 0 时，该 SKU 在菜单中自动售罄；本期库存需人工盘点维护，下单暂不自动扣减。</p>
+          <div v-if="movements.length" class="grid gap-1">
+            <div v-for="movement in movements" :key="movement.id"
+              class="flex flex-nowrap items-center gap-2 text-xs text-fg-muted">
+              <span class="w-16 shrink-0">{{ movementLabel(movement.movementType) }}</span>
+              <span class="w-24 shrink-0 tabular-nums">{{ movement.beforeQty }} → {{ movement.afterQty }}（{{
+                movement.changeQty > 0 ? '+' : '' }}{{ movement.changeQty }}）</span>
+              <span class="min-w-0 flex-1 truncate">{{ movement.remark || '—' }}</span>
+              <span class="shrink-0">{{ formatTime(movement.createdAt) }}</span>
             </div>
-            <p v-if="editor.productType==='combo'" class="m-0 text-xs text-fg-muted">套餐售价由下方「套餐价」统一维护，系统会自动同步到承载 SKU，这里仅供查看。</p>
-            <div class="grid gap-1.5">
-              <div v-for="sku in editor.skus || []" :key="sku.id" class="flex flex-nowrap items-center gap-2 rounded-ds-md border border-border px-3 py-2" :class="stockSku?.id===sku.id ? 'border-primary/40 bg-primary-subtle/40' : 'bg-surface'">
-                <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="skuAvailable(sku) ? 'bg-success' : 'bg-warning'" />
-                <div class="min-w-0 flex-1">
-                  <strong class="text-[13px]">{{ sku.name }}</strong>
-                  <small class="ml-1.5 text-xs text-fg-muted">{{ sku.code }}<template v-if="sku.isDefault"> · 默认</template><template v-if="skuQuantityText(sku, editor.unitName)"> · {{ skuQuantityText(sku, editor.unitName) }}</template><template v-if="skuStockText(sku)"> · {{ skuStockText(sku) }}</template></small>
-                </div>
-                <span class="shrink-0 text-[13px] font-semibold tabular-nums">{{ money(skuFinalPrice(sku)) }}</span>
-                <template v-if="canWrite">
-                  <DsButton v-if="editor.productType!=='combo'" variant="ghost" class="h-7 px-2 text-xs" @click="selectStockSku(sku)">库存</DsButton>
-                  <DsButton v-if="editor.productType!=='combo'" variant="ghost" class="h-7 px-2 text-xs" @click="openOverride(sku)">门店价</DsButton>
-                  <DsButton v-if="editor.productType!=='combo'" variant="ghost" class="h-7 px-2 text-xs" @click="editEditorSku(sku)">编辑</DsButton>
-                  <DsButton variant="ghost" class="h-7 px-2 text-xs" @click="toggleStatus('sku', sku.id, sku.status).then(refreshEditor)">{{ sku.status===1 ? '停用' : '启用' }}</DsButton>
-                </template>
-              </div>
-              <p v-if="!editor.skus?.length" class="m-0 py-2 text-center text-xs text-fg-muted">尚未添加 SKU</p>
-            </div>
-            <form v-if="editorSkuFormVisible" class="grid gap-3 rounded-ds-md bg-surface-secondary p-3" @submit.prevent="saveEditorSku">
-              <p class="m-0 text-xs text-fg-muted">维护 SKU：编码与条码由系统自动生成，名称按数量与单位自动拼出，只需填数量、售价和成本价。</p>
-              <div class="grid grid-cols-2 gap-3">
-                <div class="grid gap-1.5"><Label>数量<template v-if="editor.unitName">（{{ editor.unitName }}）</template></Label><Input v-model="skuForm.quantity" inputmode="decimal" placeholder="如：80 / 160，可空" /></div>
-                <div class="grid gap-1.5"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal" required /></div>
-                <div class="grid gap-1.5"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" /></div>
-              </div>
-              <div class="flex justify-end gap-2">
-                <DsButton type="button" variant="secondary" @click="editorSkuFormVisible=false">取消</DsButton>
-                <DsButton type="submit" :disabled="saving">{{ editorSkuId ? '保存 SKU' : '添加 SKU' }}</DsButton>
-              </div>
-            </form>
-          </section>
+          </div>
+        </section>
 
-          <section v-if="stockSku" class="grid gap-3 border-t border-border pt-4">
-            <h3 class="m-0 text-sm font-semibold">库存 · {{ stockSku.name }}</h3>
-            <div class="flex flex-wrap items-end gap-3">
-              <label class="flex h-9 items-center gap-2 text-sm">
-                <Checkbox :checked="stockForm.trackStock" :disabled="!canWrite" @update:checked="(v) => (stockForm.trackStock = v === true)" />跟踪库存
-              </label>
-              <div class="grid gap-1.5"><Label>当前库存</Label><Input v-model="stockForm.qty" class="w-28" inputmode="decimal" :disabled="!canWrite || !stockForm.trackStock" /></div>
-              <div class="grid gap-1.5"><Label>预警值（可空）</Label><Input v-model="stockForm.warn" class="w-28" inputmode="decimal" :disabled="!canWrite || !stockForm.trackStock" /></div>
-              <div class="grid flex-1 gap-1.5"><Label>调整备注</Label><Input v-model="stockForm.remark" maxlength="255" :disabled="!canWrite" placeholder="如：盘点修正" /></div>
-              <DsButton v-if="canWrite" :disabled="saving" @click="saveStock">保存库存</DsButton>
-            </div>
-            <p class="m-0 text-xs text-fg-muted">跟踪库存且数量为 0 时，该 SKU 在菜单中自动售罄；本期库存需人工盘点维护，下单暂不自动扣减。</p>
-            <div v-if="movements.length" class="grid gap-1">
-              <div v-for="movement in movements" :key="movement.id" class="flex flex-nowrap items-center gap-2 text-xs text-fg-muted">
-                <span class="w-16 shrink-0">{{ movementLabel(movement.movementType) }}</span>
-                <span class="w-24 shrink-0 tabular-nums">{{ movement.beforeQty }} → {{ movement.afterQty }}（{{ movement.changeQty > 0 ? '+' : '' }}{{ movement.changeQty }}）</span>
-                <span class="min-w-0 flex-1 truncate">{{ movement.remark || '—' }}</span>
-                <span class="shrink-0">{{ formatTime(movement.createdAt) }}</span>
+        <section v-if="editor.combo" class="grid gap-3 border-t border-border pt-4">
+          <h3 class="m-0 text-sm font-semibold">套餐构成（固定打包）</h3>
+          <div class="flex flex-wrap items-end gap-3">
+            <div class="grid gap-1.5"><Label>套餐价（元）</Label><Input v-model="comboPriceForm.price" class="w-32"
+                inputmode="decimal" :disabled="!canWrite" /></div>
+            <DsButton v-if="canWrite" :disabled="saving" @click="saveComboPrice">保存套餐价</DsButton>
+            <span class="pb-2 text-xs text-fg-muted">组成商品的单价合计仅供参考，实际按下单时套餐价结算。</span>
+          </div>
+          <div class="grid gap-1.5">
+            <div v-for="item in editor.combo.items || []" :key="item.id"
+              class="flex flex-nowrap items-center gap-2 rounded-ds-md border border-border bg-surface px-3 py-2">
+              <div class="min-w-0 flex-1">
+                <strong class="text-[13px]">{{ item.productName }}</strong>
+                <small class="ml-1.5 text-xs text-fg-muted">{{ item.skuName }} · {{ item.skuCode }}<template
+                    v-if="item.unitName"> · {{ item.unitName }}</template></small>
               </div>
+              <span class="text-xs text-fg-muted">×</span>
+              <Input :model-value="String(item.quantity)" class="h-8 w-16 text-center" inputmode="numeric"
+                :disabled="!canWrite"
+                @change="(e: Event) => updateComboItemQty(item, (e.target as HTMLInputElement).value)" />
+              <DsButton v-if="canWrite" variant="ghost" class="h-7 px-2 text-xs text-danger hover:text-danger"
+                :disabled="saving" @click="removeComboItem(item)">移除</DsButton>
             </div>
-          </section>
-
-          <section v-if="editor.combo" class="grid gap-3 border-t border-border pt-4">
-            <h3 class="m-0 text-sm font-semibold">套餐构成（固定打包）</h3>
-            <div class="flex flex-wrap items-end gap-3">
-              <div class="grid gap-1.5"><Label>套餐价（元）</Label><Input v-model="comboPriceForm.price" class="w-32" inputmode="decimal" :disabled="!canWrite" /></div>
-              <DsButton v-if="canWrite" :disabled="saving" @click="saveComboPrice">保存套餐价</DsButton>
-              <span class="pb-2 text-xs text-fg-muted">组成商品的单价合计仅供参考，实际按下单时套餐价结算。</span>
-            </div>
-            <div class="grid gap-1.5">
-              <div v-for="item in editor.combo.items || []" :key="item.id" class="flex flex-nowrap items-center gap-2 rounded-ds-md border border-border bg-surface px-3 py-2">
-                <div class="min-w-0 flex-1">
-                  <strong class="text-[13px]">{{ item.productName }}</strong>
-                  <small class="ml-1.5 text-xs text-fg-muted">{{ item.skuName }} · {{ item.skuCode }}<template v-if="item.unitName"> · {{ item.unitName }}</template></small>
-                </div>
-                <span class="text-xs text-fg-muted">×</span>
-                <Input :model-value="String(item.quantity)" class="h-8 w-16 text-center" inputmode="numeric" :disabled="!canWrite" @change="(e: Event) => updateComboItemQty(item, (e.target as HTMLInputElement).value)" />
-                <DsButton v-if="canWrite" variant="ghost" class="h-7 px-2 text-xs text-danger hover:text-danger" :disabled="saving" @click="removeComboItem(item)">移除</DsButton>
-              </div>
-              <p v-if="!editor.combo.items?.length" class="m-0 py-2 text-center text-xs text-fg-muted">尚未添加组成商品，套餐至少需要一项组成才能发布。</p>
-            </div>
-            <div v-if="canWrite" class="grid gap-2">
-              <Label>添加组成商品</Label>
-              <div class="grid grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)] overflow-hidden rounded-ds-md border border-border bg-surface">
-                <div class="border-r border-border">
-                  <p class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">分类</p>
-                  <div class="max-h-52 overflow-y-auto p-1.5">
-                    <button v-for="category in comboPickerCategories" :key="category.id" type="button" class="flex w-full items-center rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors" :class="comboPickerCategoryId===category.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'" @click="selectComboCategory(category.id)">{{ category.name }}</button>
-                    <p v-if="!comboPickerCategories.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">暂无可选分类</p>
-                  </div>
-                </div>
-                <div class="border-r border-border">
-                  <p class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">商品</p>
-                  <div class="max-h-52 overflow-y-auto p-1.5">
-                    <button v-for="product in comboPickerProducts" :key="product.id" type="button" class="flex w-full items-center rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors" :class="comboPickerProductId===product.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'" @click="selectComboProduct(product.id)">{{ product.name }}</button>
-                    <p v-if="!comboPickerProducts.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">先在左侧选择分类</p>
-                  </div>
-                </div>
-                <div>
-                  <p class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">规格</p>
-                  <div class="max-h-52 overflow-y-auto p-1.5">
-                    <button v-for="sku in comboPickerSkus" :key="sku.id" type="button" class="flex w-full items-center justify-between gap-2 rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors" :class="comboItemForm.skuId===sku.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'" @click="comboItemForm.skuId = sku.id">
-                      <span class="min-w-0 truncate">{{ skuQuantityText(sku, productUnitName(comboPickerProductId)) || sku.name }}</span>
-                      <span class="shrink-0 tabular-nums">{{ money(sku.priceAmount) }}</span>
-                    </button>
-                    <p v-if="!comboPickerSkus.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">先选择商品</p>
-                  </div>
+            <p v-if="!editor.combo.items?.length" class="m-0 py-2 text-center text-xs text-fg-muted">
+              尚未添加组成商品，套餐至少需要一项组成才能发布。</p>
+          </div>
+          <div v-if="canWrite" class="grid gap-2">
+            <Label>添加组成商品</Label>
+            <div
+              class="grid grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)] overflow-hidden rounded-ds-md border border-border bg-surface">
+              <div class="border-r border-border">
+                <p
+                  class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">
+                  分类
+                </p>
+                <div class="max-h-52 overflow-y-auto p-1.5">
+                  <button v-for="category in comboPickerCategories" :key="category.id" type="button"
+                    class="flex w-full items-center rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors"
+                    :class="comboPickerCategoryId === category.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'"
+                    @click="selectComboCategory(category.id)">{{ category.name }}</button>
+                  <p v-if="!comboPickerCategories.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">暂无可选分类</p>
                 </div>
               </div>
-              <div class="flex items-end gap-2">
-                <div class="grid gap-1.5"><Label>数量</Label><Input v-model="comboItemForm.quantity" class="w-20" inputmode="numeric" /></div>
-                <DsButton :disabled="saving || !comboItemForm.skuId" @click="addComboItem">加入套餐</DsButton>
-                <span v-if="comboItemForm.skuId" class="pb-2 text-xs text-fg-muted">已选规格，填好数量后点「加入套餐」</span>
+              <div class="border-r border-border">
+                <p
+                  class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">
+                  商品
+                </p>
+                <div class="max-h-52 overflow-y-auto p-1.5">
+                  <button v-for="product in comboPickerProducts" :key="product.id" type="button"
+                    class="flex w-full items-center rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors"
+                    :class="comboPickerProductId === product.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'"
+                    @click="selectComboProduct(product.id)">{{ product.name }}</button>
+                  <p v-if="!comboPickerProducts.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">先在左侧选择分类</p>
+                </div>
+              </div>
+              <div>
+                <p
+                  class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">
+                  规格
+                </p>
+                <div class="max-h-52 overflow-y-auto p-1.5">
+                  <button v-for="sku in comboPickerSkus" :key="sku.id" type="button"
+                    class="flex w-full items-center justify-between gap-2 rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors"
+                    :class="comboItemForm.skuId === sku.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'"
+                    @click="comboItemForm.skuId = sku.id">
+                    <span class="min-w-0 truncate">{{ skuQuantityText(sku, productUnitName(comboPickerProductId)) ||
+                      sku.name }}</span>
+                    <span class="shrink-0 tabular-nums">{{ money(sku.priceAmount) }}</span>
+                  </button>
+                  <p v-if="!comboPickerSkus.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">先选择商品</p>
+                </div>
               </div>
             </div>
-          </section>
-        </div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+            <div class="flex items-end gap-2">
+              <div class="grid gap-1.5"><Label>数量</Label><Input v-model="comboItemForm.quantity" class="w-20"
+                  inputmode="numeric" /></div>
+              <DsButton :disabled="saving || !comboItemForm.skuId" @click="addComboItem">加入套餐</DsButton>
+              <span v-if="comboItemForm.skuId" class="pb-2 text-xs text-fg-muted">已选规格，填好数量后点「加入套餐」</span>
+            </div>
+          </div>
+        </section>
+      </div>
+      <Alert v-if="error" variant="destructive">
+        <AlertTriangle :size="16" />
+        <AlertDescription>{{ error }}</AlertDescription>
+      </Alert>
     </DsDialog>
 
-    <DsDialog :model-value="Boolean(deletingProduct)" title="删除商品" confirm-text="确认删除" confirm-variant="danger" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) closeDeleteProduct() }" @confirm="confirmDeleteProduct">
+    <DsDialog :model-value="Boolean(deletingProduct)" title="删除商品" confirm-text="确认删除" confirm-variant="danger"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) closeDeleteProduct() }"
+      @confirm="confirmDeleteProduct">
       <p class="m-0 text-sm text-fg-muted">确认删除「{{ deletingProduct?.name }}」？删除后不可恢复。若该商品已被订单引用，系统将拒绝删除，请改为停用。</p>
-      <Alert v-if="error" class="mt-4" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+      <Alert v-if="error" class="mt-4" variant="destructive">
+        <AlertTriangle :size="16" />
+        <AlertDescription>{{ error }}</AlertDescription>
+      </Alert>
     </DsDialog>
 
-    <DsDialog :model-value="Boolean(deletingCategory)" title="删除分类" confirm-text="确认删除" confirm-variant="danger" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) deletingCategory=null }" @confirm="confirmDeleteCategory">
+    <DsDialog :model-value="Boolean(deletingCategory)" title="删除分类" confirm-text="确认删除" confirm-variant="danger"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) deletingCategory = null }"
+      @confirm="confirmDeleteCategory">
       <p class="m-0 text-sm text-fg-muted">确认删除分类「{{ deletingCategory?.name }}」？分类下还有子分类或商品时无法删除，请先移走或删除其中的内容。</p>
-      <Alert v-if="error" class="mt-4" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+      <Alert v-if="error" class="mt-4" variant="destructive">
+        <AlertTriangle :size="16" />
+        <AlertDescription>{{ error }}</AlertDescription>
+      </Alert>
     </DsDialog>
 
-    <DsDialog :model-value="Boolean(deletingUnit)" title="删除单位" confirm-text="确认删除" confirm-variant="danger" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) deletingUnit=null }" @confirm="confirmDeleteUnit">
+    <DsDialog :model-value="Boolean(deletingUnit)" title="删除单位" confirm-text="确认删除" confirm-variant="danger"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) deletingUnit = null }"
+      @confirm="confirmDeleteUnit">
       <p class="m-0 text-sm text-fg-muted">确认删除单位「{{ deletingUnit?.name }}」？仍被商品使用的单位无法删除，请先修改商品的单位或停用该单位。</p>
-      <Alert v-if="error" class="mt-4" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+      <Alert v-if="error" class="mt-4" variant="destructive">
+        <AlertTriangle :size="16" />
+        <AlertDescription>{{ error }}</AlertDescription>
+      </Alert>
     </DsDialog>
 
-    <DsDialog :model-value="Boolean(historical)" :title="`第 ${historical?.version ?? ''} 版（只读）`" width="42rem" max-height="90vh" hide-footer @update:model-value="(v: boolean) => { if (!v) historical=null }">
+    <DsDialog :model-value="Boolean(stockDialogProduct)" :title="`编辑库存 · ${stockDialogProduct?.name ?? ''}`"
+      width="42rem" confirm-text="保存库存" :confirm-loading="saving"
+      @update:model-value="(v: boolean) => { if (!v) stockDialogProduct = null }" @confirm="saveStockDialog">
+      <div class="grid gap-3">
+        <div v-for="row in stockDialogRows" :key="row.sku.id"
+          class="flex flex-wrap items-center gap-3 rounded-ds-md border border-border bg-surface px-3 py-2.5">
+          <div class="min-w-36 flex-1">
+            <strong class="text-[13px]">{{ skuQuantityText(row.sku, stockDialogProduct?.unitName) || row.sku.name
+            }}</strong>
+            <small class="ml-1.5 text-xs text-fg-muted">当前库存 {{ qtyText(row.currentQty) }}</small>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <Label class="text-xs">默认库存</Label>
+            <Input v-model="row.defaultQty" class="w-24" inputmode="decimal" placeholder="未设置" :disabled="!canWrite" />
+            <span class="text-xs text-fg-muted">{{ stockDialogProduct?.unitName || '个' }}</span>
+          </div>
+          <label class="flex items-center gap-2 text-[13px]">
+            <Checkbox :checked="row.autoRefill" :disabled="!canWrite"
+              @update:checked="(v) => (row.autoRefill = v === true)" />次日自动补满
+          </label>
+        </div>
+        <p v-if="!stockDialogRows.length" class="m-0 py-2 text-center text-xs text-fg-muted">该商品还没有 SKU，先在编辑商品里维护 SKU。
+        </p>
+        <p class="m-0 text-xs text-fg-muted">系统默认每个规格的默认库存为
+          88、「次日自动补满」默认开启，不用逐个填写；保存后每天自动补到默认库存，补满记录会记入库存流水。个别规格需要不同数量时再改。
+        </p>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
+      </div>
+    </DsDialog>
+
+    <DsDialog :model-value="Boolean(historical)" :title="`第 ${historical?.version ?? ''} 版（只读）`" width="42rem"
+      max-height="90vh" hide-footer @update:model-value="(v: boolean) => { if (!v) historical = null }">
       <p class="m-0 mb-3 text-sm text-fg-muted">这是发布时冻结的快照，不会叠加之后的临时沽清。</p>
-      <pre class="m-0 max-h-[60vh] overflow-auto rounded-ds-md bg-surface-secondary p-3 text-xs text-fg">{{ historical ? JSON.stringify(historical.snapshot, null, 2) : '' }}</pre>
+      <pre class="m-0 max-h-[60vh] overflow-auto rounded-ds-md bg-surface-secondary p-3 text-xs text-fg">{{ historical ?
+        JSON.stringify(historical.snapshot, null, 2) : '' }}</pre>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='bind' && Boolean(bindProduct)" :title="`${bindProduct?.name ?? ''} · 规格与加料`" width="32rem" max-height="90vh" hide-footer @update:model-value="(v: boolean) => { if (!v) dialog=null }">
+    <DsDialog :model-value="dialog === 'bind' && Boolean(bindProduct)" :title="`${bindProduct?.name ?? ''} · 规格与加料`"
+      width="32rem" max-height="90vh" hide-footer @update:model-value="(v: boolean) => { if (!v) dialog = null }">
       <p class="m-0 mb-4 text-sm text-fg-muted">绑定后需要重新发布菜单，收银台才会看到最新规格和加料。</p>
       <div class="grid gap-4">
         <h3 class="m-0 text-sm font-semibold">规格组</h3>
         <div class="grid gap-2">
-          <div v-for="group in specGroups.filter((item) => item.status===1)" :key="group.id" class="flex items-center justify-between gap-2 rounded-ds-md border border-border px-3 py-2">
+          <div v-for="group in specGroups.filter((item) => item.status === 1)" :key="group.id"
+            class="flex items-center justify-between gap-2 rounded-ds-md border border-border px-3 py-2">
             <div>
               <strong class="text-sm">{{ group.name }}</strong>
               <small class="block text-xs text-fg-muted">{{ group.code }}</small>
             </div>
-            <DsStatusTag v-if="bindProduct?.specGroups?.some((item) => item.specGroupId===group.id)" tone="success">已绑定</DsStatusTag>
+            <DsStatusTag v-if="bindProduct?.specGroups?.some((item) => item.specGroupId === group.id)" tone="success">
+              已绑定
+            </DsStatusTag>
             <DsButton v-else variant="secondary" :disabled="saving" @click="bindSpec(group.id)">绑定</DsButton>
           </div>
         </div>
         <h3 class="m-0 text-sm font-semibold">加料组</h3>
         <div class="grid gap-2">
-          <div v-for="group in modifierGroups.filter((item) => item.status===1)" :key="group.id" class="flex items-center justify-between gap-2 rounded-ds-md border border-border px-3 py-2">
+          <div v-for="group in modifierGroups.filter((item) => item.status === 1)" :key="group.id"
+            class="flex items-center justify-between gap-2 rounded-ds-md border border-border px-3 py-2">
             <div>
               <strong class="text-sm">{{ group.name }}</strong>
               <small class="block text-xs text-fg-muted">{{ group.code }}</small>
             </div>
-            <DsStatusTag v-if="bindProduct?.modifierGroups?.some((item) => item.modifierGroupId===group.id)" tone="success">已绑定</DsStatusTag>
+            <DsStatusTag v-if="bindProduct?.modifierGroups?.some((item) => item.modifierGroupId === group.id)"
+              tone="success">
+              已绑定</DsStatusTag>
             <DsButton v-else variant="secondary" :disabled="saving" @click="bindModifier(group.id)">绑定</DsButton>
           </div>
         </div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog v-model="categoryDialogOpen" :title="editingId ? '编辑分类' : '新建分类'" confirm-text="保存" :confirm-loading="saving" @confirm="saveCategory">
+    <DsDialog v-model="categoryDialogOpen" :title="editingId ? '编辑分类' : '新建分类'" confirm-text="保存"
+      :confirm-loading="saving" @confirm="saveCategory">
       <div class="grid gap-4">
         <div class="grid gap-2">
           <Label>上级分类</Label>
-          <Select :model-value="categoryForm.parentId || 'none'" @update:model-value="(v) => (categoryForm.parentId = v === 'none' ? '' : String(v ?? ''))">
-            <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
+          <Select :model-value="categoryForm.parentId || 'none'"
+            @update:model-value="(v) => (categoryForm.parentId = v === 'none' ? '' : String(v ?? ''))">
+            <SelectTrigger class="w-full">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">无（顶级分类）</SelectItem>
-              <SelectItem v-for="item in categories.filter((category) => category.id !== editingId)" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+              <SelectItem v-for="item in categories.filter((category) => category.id !== editingId)" :key="item.id"
+                :value="item.id">{{ item.name }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -1730,166 +2048,268 @@ async function viewVersion(version: number) {
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='product'" :title="editingId ? '编辑商品' : '新建商品'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveProduct">
+    <DsDialog :model-value="dialog === 'product'" :title="editingId ? '编辑商品' : '新建商品'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveProduct">
       <div class="grid gap-4">
-            <div class="grid gap-2">
-              <Label>分类</Label>
-              <Select :model-value="productForm.categoryId || undefined" required @update:model-value="(v) => (productForm.categoryId = String(v ?? ''))">
-                <SelectTrigger class="w-full"><SelectValue placeholder="请选择分类" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="productForm.name" maxlength="128" /></div>
-            <div class="grid gap-2">
-              <Label>单位</Label>
-              <Select :model-value="productForm.unitId || 'none'" @update:model-value="(v) => (productForm.unitId = v === 'none' ? '' : String(v ?? ''))">
-                <SelectTrigger class="w-full"><SelectValue placeholder="不设置单位" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">不设置</SelectItem>
-                  <SelectItem v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.name }}<template v-if="unit.status!==1">（停用）</template></SelectItem>
-                </SelectContent>
-              </Select>
-              <p class="m-0 text-xs text-fg-muted">单位在「单位」页统一维护，如克、瓶、杯；规格数量在 SKU 里填写。</p>
-            </div>
-            <div class="grid gap-2"><Label>说明</Label><Input v-model="productForm.description" maxlength="1000" /></div>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="productForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div class="grid gap-2">
+          <Label>分类</Label>
+          <Select :model-value="productForm.categoryId || undefined" required
+            @update:model-value="(v) => (productForm.categoryId = String(v ?? ''))">
+            <SelectTrigger class="w-full">
+              <SelectValue placeholder="请选择分类" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="productForm.name" maxlength="128" /></div>
+        <div class="grid gap-2">
+          <Label>单位</Label>
+          <Select :model-value="productForm.unitId || 'none'"
+            @update:model-value="(v) => (productForm.unitId = v === 'none' ? '' : String(v ?? ''))">
+            <SelectTrigger class="w-full">
+              <SelectValue placeholder="不设置单位" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">不设置</SelectItem>
+              <SelectItem v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.name }}<template
+                  v-if="unit.status !== 1">（停用）</template></SelectItem>
+            </SelectContent>
+          </Select>
+          <p class="m-0 text-xs text-fg-muted">单位在「单位」页统一维护，如克、瓶、杯；规格数量在 SKU 里填写。</p>
+        </div>
+        <div class="grid gap-2"><Label>说明</Label><Input v-model="productForm.description" maxlength="1000" /></div>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="productForm.sortOrder" inputmode="numeric" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='sku'" title="维护 SKU" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveSKU">
+    <DsDialog :model-value="dialog === 'sku'" title="维护 SKU" confirm-text="保存" :confirm-loading="saving"
+      @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveSKU">
       <div class="grid gap-4">
-            <p class="m-0 text-sm text-fg-muted">SKU 编码与条码由系统自动生成，名称按数量与单位自动拼出，你只需维护数量、售价和成本价。</p>
-            <div class="grid gap-2"><Label>数量<template v-if="productUnitName(skuForm.productId)">（{{ productUnitName(skuForm.productId) }}）</template></Label><Input v-model="skuForm.quantity" inputmode="decimal" placeholder="如：80 / 160，可空" /></div>
-            <div class="grid gap-2"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal" required /></div>
-            <div class="grid gap-2"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <p class="m-0 text-sm text-fg-muted">SKU 编码与条码由系统自动生成，规格名按「单位 * 数量」自动拼出（如 360g * 1），你只需维护数量、单位、售价和成本价。</p>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="grid gap-2"><Label>数量（件数）</Label><Input v-model="skuForm.quantity" inputmode="decimal"
+              placeholder="如：1 / 6 / 12，可空" /></div>
+          <div class="grid gap-2"><Label>单位</Label>
+            <Select :model-value="skuForm.unitId || 'none'"
+              @update:model-value="(v) => (skuForm.unitId = v === 'none' ? '' : String(v ?? ''))">
+              <SelectTrigger class="w-full">
+                <SelectValue placeholder="继承商品单位" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">继承商品单位<template v-if="productUnitName(skuForm.productId)">（{{
+                  productUnitName(skuForm.productId) }}）</template>
+                </SelectItem>
+                <SelectItem v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.name }}<template
+                    v-if="unit.status !== 1">（停用）</template></SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <p v-if="skuForm.quantity.trim() || skuForm.unitId || productUnitName(skuForm.productId)"
+          class="m-0 text-xs text-fg-muted">规格将显示为：<span class="font-semibold text-primary">{{
+            skuNamePreview(skuForm.quantity, unitNameById(skuForm.unitId) || productUnitName(skuForm.productId))
+          }}</span>（按「单位 * 数量」自动拼出，单位就在上方直接选）</p>
+        <div class="grid gap-2"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal" required /></div>
+        <div class="grid gap-2"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='override'" title="门店售价覆盖" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveOverride">
+    <DsDialog :model-value="dialog === 'override'" title="门店售价覆盖" confirm-text="保存" :confirm-loading="saving"
+      @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveOverride">
       <div class="grid gap-4">
-            <p class="m-0 text-sm text-fg-muted">留空并勾选“沿用目录售价”即清除门店售价覆盖。临时沽清请在商品列表中操作，不必重新发布菜单。</p>
-            <label class="flex items-center gap-2 text-sm">
-              <Checkbox :checked="overrideForm.inheritPrice" @update:checked="(v) => (overrideForm.inheritPrice = v === true)" />沿用目录售价
-            </label>
-            <div class="grid gap-2"><Label>门店售价（元）</Label><Input v-model="overrideForm.price" inputmode="decimal" :disabled="overrideForm.inheritPrice" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <p class="m-0 text-sm text-fg-muted">留空并勾选“沿用目录售价”即清除门店售价覆盖。临时沽清请在商品列表中操作，不必重新发布菜单。</p>
+        <label class="flex items-center gap-2 text-sm">
+          <Checkbox :checked="overrideForm.inheritPrice"
+            @update:checked="(v) => (overrideForm.inheritPrice = v === true)" />沿用目录售价
+        </label>
+        <div class="grid gap-2"><Label>门店售价（元）</Label><Input v-model="overrideForm.price" inputmode="decimal"
+            :disabled="overrideForm.inheritPrice" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='spec'" :title="editingId ? '编辑规格组' : '新建规格组'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveSpec">
+    <DsDialog :model-value="dialog === 'spec'" :title="editingId ? '编辑规格组' : '新建规格组'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveSpec">
       <div class="grid gap-4">
-            <div v-if="editingId" class="grid gap-2"><Label>编码</Label><Input v-model="specForm.code" disabled /></div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="specForm.name" maxlength="128" required /></div>
-            <div class="grid gap-2">
-              <Label>选择方式</Label>
-              <Select :model-value="specForm.selectionMode" @update:model-value="(v) => (specForm.selectionMode = String(v) as typeof specForm.selectionMode)">
-                <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="single">单选</SelectItem>
-                  <SelectItem value="multiple">多选</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="grid gap-2"><Label>最少选择</Label><Input v-model="specForm.minSelect" inputmode="numeric" /></div>
-            <div class="grid gap-2"><Label>最多选择</Label><Input v-model="specForm.maxSelect" inputmode="numeric" /></div>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="specForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div v-if="editingId" class="grid gap-2"><Label>编码</Label><Input v-model="specForm.code" disabled /></div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="specForm.name" maxlength="128" required /></div>
+        <div class="grid gap-2">
+          <Label>选择方式</Label>
+          <Select :model-value="specForm.selectionMode"
+            @update:model-value="(v) => (specForm.selectionMode = String(v) as typeof specForm.selectionMode)">
+            <SelectTrigger class="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="single">单选</SelectItem>
+              <SelectItem value="multiple">多选</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="grid gap-2"><Label>最少选择</Label><Input v-model="specForm.minSelect" inputmode="numeric" /></div>
+        <div class="grid gap-2"><Label>最多选择</Label><Input v-model="specForm.maxSelect" inputmode="numeric" /></div>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="specForm.sortOrder" inputmode="numeric" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='specValue'" :title="editingId ? '编辑规格值' : '新建规格值'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveSpecValue">
+    <DsDialog :model-value="dialog === 'specValue'" :title="editingId ? '编辑规格值' : '新建规格值'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }"
+      @confirm="saveSpecValue">
       <div class="grid gap-4">
-            <div class="grid gap-2"><Label>编码</Label><Input v-model="specValueForm.code" maxlength="64" required /></div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="specValueForm.name" maxlength="128" required /></div>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="specValueForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div class="grid gap-2"><Label>编码</Label><Input v-model="specValueForm.code" maxlength="64" required /></div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="specValueForm.name" maxlength="128" required /></div>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="specValueForm.sortOrder" inputmode="numeric" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='modifierGroup'" :title="editingId ? '编辑加料组' : '新建加料组'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveModifierGroup">
+    <DsDialog :model-value="dialog === 'modifierGroup'" :title="editingId ? '编辑加料组' : '新建加料组'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }"
+      @confirm="saveModifierGroup">
       <div class="grid gap-4">
-            <div v-if="editingId" class="grid gap-2"><Label>编码</Label><Input v-model="modifierGroupForm.code" disabled /></div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierGroupForm.name" maxlength="128" required /></div>
-            <div class="grid gap-2"><Label>最少选择</Label><Input v-model="modifierGroupForm.minSelect" inputmode="numeric" /></div>
-            <div class="grid gap-2"><Label>最多选择</Label><Input v-model="modifierGroupForm.maxSelect" inputmode="numeric" /></div>
-            <label class="flex items-center gap-2 text-sm">
-              <Checkbox :checked="modifierGroupForm.allowRepeat" @update:checked="(v) => (modifierGroupForm.allowRepeat = v === true)" />允许重复选择
-            </label>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="modifierGroupForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div v-if="editingId" class="grid gap-2"><Label>编码</Label><Input v-model="modifierGroupForm.code" disabled />
+        </div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierGroupForm.name" maxlength="128" required />
+        </div>
+        <div class="grid gap-2"><Label>最少选择</Label><Input v-model="modifierGroupForm.minSelect" inputmode="numeric" />
+        </div>
+        <div class="grid gap-2"><Label>最多选择</Label><Input v-model="modifierGroupForm.maxSelect" inputmode="numeric" />
+        </div>
+        <label class="flex items-center gap-2 text-sm">
+          <Checkbox :checked="modifierGroupForm.allowRepeat"
+            @update:checked="(v) => (modifierGroupForm.allowRepeat = v === true)" />允许重复选择
+        </label>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="modifierGroupForm.sortOrder" inputmode="numeric" />
+        </div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='modifier'" :title="editingId ? '编辑加料项' : '新建加料项'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveModifier">
+    <DsDialog :model-value="dialog === 'modifier'" :title="editingId ? '编辑加料项' : '新建加料项'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveModifier">
       <div class="grid gap-4">
-            <div class="grid gap-2"><Label>编码</Label><Input v-model="modifierForm.code" maxlength="64" required /></div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierForm.name" maxlength="128" required /></div>
-            <div class="grid gap-2"><Label>加价（元）</Label><Input v-model="modifierForm.price" inputmode="decimal" required /></div>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="modifierForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div class="grid gap-2"><Label>编码</Label><Input v-model="modifierForm.code" maxlength="64" required /></div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierForm.name" maxlength="128" required /></div>
+        <div class="grid gap-2"><Label>加价（元）</Label><Input v-model="modifierForm.price" inputmode="decimal" required />
+        </div>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="modifierForm.sortOrder" inputmode="numeric" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='combo'" :title="editingId ? '编辑套餐' : '新建套餐'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveCombo">
+    <DsDialog :model-value="dialog === 'combo'" :title="editingId ? '编辑套餐' : '新建套餐'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveCombo">
       <div class="grid gap-4">
-            <div v-if="!editingId" class="grid gap-2">
-              <Label>所属分类</Label>
-              <Select :model-value="comboForm.categoryId || undefined" @update:model-value="(v) => (comboForm.categoryId = String(v ?? ''))">
-                <SelectTrigger class="w-full"><SelectValue placeholder="请选择分类" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="comboForm.name" maxlength="128" /></div>
-            <div class="grid gap-2"><Label>套餐价（元）</Label><Input v-model="comboForm.price" inputmode="decimal" placeholder="可留空，创建后可在构成里调整" /></div>
-            <p v-if="!editingId" class="m-0 text-xs text-fg-muted">创建后会自动打开构成编辑，在那里选择普通商品加入套餐。</p>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div v-if="!editingId" class="grid gap-2">
+          <Label>所属分类</Label>
+          <Select :model-value="comboForm.categoryId || undefined"
+            @update:model-value="(v) => (comboForm.categoryId = String(v ?? ''))">
+            <SelectTrigger class="w-full">
+              <SelectValue placeholder="请选择分类" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="comboForm.name" maxlength="128" /></div>
+        <div class="grid gap-2"><Label>套餐价（元）</Label><Input v-model="comboForm.price" inputmode="decimal"
+            placeholder="可留空，创建后可在构成里调整" /></div>
+        <p v-if="!editingId" class="m-0 text-xs text-fg-muted">创建后会自动打开构成编辑，在那里选择普通商品加入套餐。</p>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='comboGroup'" :title="editingId ? '编辑套餐分组' : '新建套餐分组'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveComboGroup">
+    <DsDialog :model-value="dialog === 'comboGroup'" :title="editingId ? '编辑套餐分组' : '新建套餐分组'" confirm-text="保存"
+      :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog = null }"
+      @confirm="saveComboGroup">
       <div class="grid gap-4">
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="comboGroupForm.name" maxlength="128" required /></div>
-            <div class="grid gap-2"><Label>最少选择</Label><Input v-model="comboGroupForm.minSelect" inputmode="numeric" /></div>
-            <div class="grid gap-2"><Label>最多选择</Label><Input v-model="comboGroupForm.maxSelect" inputmode="numeric" /></div>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="comboGroupForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="comboGroupForm.name" maxlength="128" required /></div>
+        <div class="grid gap-2"><Label>最少选择</Label><Input v-model="comboGroupForm.minSelect" inputmode="numeric" />
+        </div>
+        <div class="grid gap-2"><Label>最多选择</Label><Input v-model="comboGroupForm.maxSelect" inputmode="numeric" />
+        </div>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="comboGroupForm.sortOrder" inputmode="numeric" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='comboOption'" title="套餐选项" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveComboOption">
+    <DsDialog :model-value="dialog === 'comboOption'" title="套餐选项" confirm-text="保存" :confirm-loading="saving"
+      @update:model-value="(v: boolean) => { if (!v) dialog = null }" @confirm="saveComboOption">
       <div class="grid gap-4">
-            <div class="grid gap-2">
-              <Label>选项 SKU</Label>
-              <Select :model-value="comboOptionForm.skuId || undefined" required @update:model-value="(v) => (comboOptionForm.skuId = String(v ?? ''))">
-                <SelectTrigger class="w-full"><SelectValue placeholder="请选择可加入套餐的 SKU" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="sku in products.flatMap((product) => (product.skus || []).map((item) => ({ ...item, productName: product.name })))" :key="sku.id" :value="sku.id">{{ sku.productName }} · {{ sku.name }} · {{ sku.code }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="grid gap-2"><Label>加价（元）</Label><Input v-model="comboOptionForm.priceDelta" inputmode="decimal" required /></div>
-            <label class="flex items-center gap-2 text-sm">
-              <Checkbox :checked="comboOptionForm.isDefault" @update:checked="(v) => (comboOptionForm.isDefault = v === true)" />默认选项
-            </label>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="comboOptionForm.sortOrder" inputmode="numeric" /></div>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <div class="grid gap-2">
+          <Label>选项 SKU</Label>
+          <Select :model-value="comboOptionForm.skuId || undefined" required
+            @update:model-value="(v) => (comboOptionForm.skuId = String(v ?? ''))">
+            <SelectTrigger class="w-full">
+              <SelectValue placeholder="请选择可加入套餐的 SKU" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="sku in products.flatMap((product) => (product.skus || []).map((item) => ({ ...item, productName: product.name })))"
+                :key="sku.id" :value="sku.id">{{ sku.productName }} · {{ sku.name }} · {{ sku.code }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="grid gap-2"><Label>加价（元）</Label><Input v-model="comboOptionForm.priceDelta" inputmode="decimal"
+            required /></div>
+        <label class="flex items-center gap-2 text-sm">
+          <Checkbox :checked="comboOptionForm.isDefault"
+            @update:checked="(v) => (comboOptionForm.isDefault = v === true)" />默认选项
+        </label>
+        <div class="grid gap-2"><Label>排序</Label><Input v-model="comboOptionForm.sortOrder" inputmode="numeric" /></div>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
 
-    <DsDialog v-model="unitDialogOpen" :title="editingId ? '编辑单位' : '新建单位'" confirm-text="保存" :confirm-loading="saving" @confirm="saveUnit">
+    <DsDialog v-model="unitDialogOpen" :title="editingId ? '编辑单位' : '新建单位'" confirm-text="保存" :confirm-loading="saving"
+      @confirm="saveUnit">
       <div class="grid gap-4">
-        <div class="grid gap-2"><Label>名称</Label><Input v-model="unitForm.name" maxlength="32" placeholder="如：克 / 瓶 / 杯 / 份" /></div>
+        <div class="grid gap-2"><Label>名称</Label><Input v-model="unitForm.name" maxlength="32"
+            placeholder="如：克 / 瓶 / 杯 / 份" /></div>
         <div class="grid gap-2"><Label>排序</Label><Input v-model="unitForm.sortOrder" inputmode="numeric" /></div>
-        <p class="m-0 text-xs text-fg-muted">单位供商品引用，SKU 再填写数量，如 80 克、160 克、1 瓶。单位改名会同步更新商品展示。</p>
-        <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
+        <p class="m-0 text-xs text-fg-muted">单位填每件的规格，如 360g、500ml、瓶、杯、份；SKU 的数量填件数，规格名自动拼成「单位 * 数量」，如 360g * 1、500ml *
+          12。单位改名会同步更新商品展示。</p>
+        <Alert v-if="error" variant="destructive">
+          <AlertTriangle :size="16" />
+          <AlertDescription>{{ error }}</AlertDescription>
+        </Alert>
       </div>
     </DsDialog>
   </section>
 </template>
-

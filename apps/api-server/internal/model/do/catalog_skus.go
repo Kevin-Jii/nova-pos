@@ -18,6 +18,8 @@ type CatalogSkus struct {
 	Code          any         //
 	Name          any         //
 	QuantityValue any         // 数量值，如 80（克）；0 表示未设置
+	UnitId        any         // SKU 单位 ID，空为继承商品单位
+	UnitName      any         // SKU 单位名称快照，如 克/瓶/杯
 	Barcode       any         //
 	PriceAmount   any         // minimum currency unit
 	CostAmount    any         // minimum currency unit

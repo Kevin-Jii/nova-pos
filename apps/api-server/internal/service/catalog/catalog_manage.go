@@ -41,6 +41,7 @@ type UpdateSKUInput struct {
 	Name          string
 	Barcode       string
 	QuantityValue *float64
+	UnitID        string
 	PriceAmount   int64
 	CostAmount    *int64
 	IsDefault     bool
@@ -493,7 +494,7 @@ func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID str
 		return nil, err
 	}
 	// 编码、条码、名称不由用户维护：编码留空时保留原值；条码留空时保留原值，原值也没有时自动生成；
-	// 名称留空时按「数量 + 商品单位」重新拼出。用户只需维护数量、售价和成本价。
+	// 名称留空时按「数量 + SKU 单位」重新拼出。用户只需维护数量、单位、售价和成本价。
 	if code := strings.TrimSpace(input.Code); code != "" {
 		sku.Code = code
 	}
@@ -506,14 +507,22 @@ func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID str
 		}
 		sku.Barcode = generated
 	}
+	// SKU 单位：传了 UnitID 时切换到该单位；未传时沿用 SKU 已有单位，为空再继承商品单位。
+	if strings.TrimSpace(input.UnitID) != "" {
+		unitID, unitName, uerr := s.resolveUnit(ctx, actor.TenantID, input.UnitID, "")
+		if uerr != nil {
+			return nil, uerr
+		}
+		sku.UnitID, sku.UnitName = unitID, unitName
+	} else if sku.UnitName == "" {
+		if product, perr := s.repository.GetProduct(ctx, actor.TenantID, sku.ProductID); perr == nil && product != nil {
+			sku.UnitID, sku.UnitName = product.UnitID, product.UnitName
+		}
+	}
 	if name := strings.TrimSpace(input.Name); name != "" {
 		sku.Name = name
 	} else {
-		unitName := ""
-		if product, perr := s.repository.GetProduct(ctx, actor.TenantID, sku.ProductID); perr == nil && product != nil {
-			unitName = product.UnitName
-		}
-		sku.Name = deriveSKUName(quantity, unitName)
+		sku.Name = deriveSKUName(quantity, sku.UnitName)
 	}
 	sku.QuantityValue = quantity
 	sku.PriceAmount = input.PriceAmount

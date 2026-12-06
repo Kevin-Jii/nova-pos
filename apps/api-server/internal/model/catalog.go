@@ -50,6 +50,8 @@ type CatalogSKU struct {
 	Name          string   `json:"name"`
 	Barcode       string   `json:"barcode,omitempty"`
 	QuantityValue *float64 `json:"quantityValue,omitempty"`
+	UnitID        string   `json:"unitId,omitempty"`
+	UnitName      string   `json:"unitName,omitempty"`
 	PriceAmount   int64    `json:"priceAmount"`
 	CostAmount    *int64   `json:"costAmount,omitempty"`
 	IsDefault     bool     `json:"isDefault"`
@@ -215,6 +217,7 @@ type DraftMenuSKU struct {
 	TrackStock       bool     `json:"trackStock,omitempty"`
 	StockQty         *float64 `json:"stockQty,omitempty"`
 	QuantityValue    *float64 `json:"quantityValue,omitempty"`
+	UnitName         string   `json:"unitName,omitempty"`
 }
 
 type DraftMenuSpecGroup struct {
@@ -458,6 +461,9 @@ type CatalogSKUStock struct {
 	TrackStock bool       `json:"trackStock"`
 	StockQty   float64    `json:"stockQty"`
 	WarnQty    *float64   `json:"warnQty,omitempty"`
+	DefaultQty *float64   `json:"defaultQty,omitempty"`
+	AutoRefill bool       `json:"autoRefill"`
+	LastRefilledOn string  `json:"lastRefilledOn,omitempty"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
 }
 

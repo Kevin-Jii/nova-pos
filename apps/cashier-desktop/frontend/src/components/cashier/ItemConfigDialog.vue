@@ -57,9 +57,13 @@ const errorText = computed(() => menuProduct.value ? selectionError(menuProduct.
 const selectedSku = computed(() => available.value.find((sku) => sku.id === skuId.value) ?? null)
 
 /** 返回 SKU 的数量展示，如「80克」，与商品单位组合。 */
-function quantityLabel(sku: { quantityValue?: number | null }) {
+function quantityLabel(sku: { name?: string; quantityValue?: number | null; unitName?: string }) {
   if (sku.quantityValue == null) return ''
-  return `${String(Math.round(sku.quantityValue * 1000) / 1000)}${menuProduct.value?.unitName || ''}`
+  const unit = sku.unitName || menuProduct.value?.unitName || ''
+  const qty = String(Math.round(sku.quantityValue * 1000) / 1000)
+  const text = unit ? `${unit} * ${qty}` : qty
+  // 规格名本身已是「单位 * 数量」时不重复展示。
+  return text === sku.name ? '' : text
 }
 /** 选择一个规格值，并匹配对应的可售 SKU。 */
 function chooseSpec(product: MenuProduct, groupId: string, valueId: string) {
@@ -126,7 +130,7 @@ function confirm() {
           <h3 class="m-0 text-sm font-semibold text-fg">规格</h3>
           <div class="flex flex-wrap gap-2">
             <DsButton v-for="sku in available" :key="sku.id" type="button" :variant="skuId === sku.id ? 'primary' : 'secondary'" @click="skuId = sku.id">
-              {{ sku.name }}<template v-if="sku.quantityValue != null"> · {{ quantityLabel(sku) }}</template> · {{ money(sku.finalPriceAmount) }}
+              {{ sku.name }}<template v-if="quantityLabel(sku)"> · {{ quantityLabel(sku) }}</template> · {{ money(sku.finalPriceAmount) }}
             </DsButton>
           </div>
         </section>

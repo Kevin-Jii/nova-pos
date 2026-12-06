@@ -111,6 +111,7 @@ type UpdateSKUReq struct {
 	Name          string   `json:"name" v:"length:0,128"`
 	Barcode       string   `json:"barcode" v:"length:0,64"`
 	QuantityValue *float64 `json:"quantityValue"`
+	UnitID        string   `json:"unitId" v:"length:0,26"`
 	PriceAmount   int64    `json:"priceAmount" v:"min:0"`
 	CostAmount    *int64   `json:"costAmount"`
 	IsDefault     bool     `json:"isDefault"`
@@ -268,6 +269,8 @@ type SetSKUStockReq struct {
 	StockQty   float64  `json:"stockQty" v:"min:0"`
 	WarnQty    *float64 `json:"warnQty" v:"min:0"`
 	Remark     string   `json:"remark" v:"length:0,255"`
+	DefaultQty *float64 `json:"defaultQty" v:"min:0"`
+	AutoRefill *bool    `json:"autoRefill"`
 }
 type SetSKUStockRes model.CatalogSKUStock
 
