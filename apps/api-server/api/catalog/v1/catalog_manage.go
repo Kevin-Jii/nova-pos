@@ -107,8 +107,8 @@ type DeleteProductRes model.CatalogProduct
 type UpdateSKUReq struct {
 	g.Meta        `path:"/api/v1/catalog/skus/{skuId}" tags:"商品目录" method:"put" summary:"更新 SKU" security:"Bearer"`
 	SKUID         string   `json:"skuId" in:"path" v:"required|length:1,26"`
-	Code          string   `json:"code" v:"required|length:1,64"`
-	Name          string   `json:"name" v:"required|length:1,128"`
+	Code          string   `json:"code" v:"length:0,64"`
+	Name          string   `json:"name" v:"length:0,128"`
 	Barcode       string   `json:"barcode" v:"length:0,64"`
 	QuantityValue *float64 `json:"quantityValue"`
 	PriceAmount   int64    `json:"priceAmount" v:"min:0"`

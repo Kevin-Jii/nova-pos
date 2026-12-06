@@ -6,12 +6,24 @@ import { parseYuan } from '../lib/money'
 
 const appShellKey = 'nova-app-shell'
 
+const knownViewSet = new Set(['pos', 'orders', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
+
+/** 读取上次停留的视图，刷新页面后回到原菜单；无记录或视图已下线时回到收银台。 */
+function initialView(): AppView {
+  try {
+    const stored = localStorage.getItem('nova-pos:active-view')
+    if (stored && knownViewSet.has(stored)) return stored as AppView
+  } catch { /* 存储不可用时忽略 */ }
+  return 'pos'
+}
+
 /** 创建应用壳状态，包含登录、选店、导航和收银台流程。 */
 function createAppShell() {
   const cashier = useCashierStore()
   const { canAccessView, firstAccessibleView, menus, menuNameOf, pageTitleOf } = useMenu()
   const { hasPermission } = usePermission()
   const showLogin = ref(true)
+  const ready = ref(false)
   const selectedStoreId = ref('')
   const activeCategory = ref('all')
   const query = ref('')
@@ -23,7 +35,7 @@ function createAppShell() {
   const shiftNote = ref('')
   const received = ref('')
   const orderNote = ref('')
-  const activeView = ref<AppView>('pos')
+  const activeView = ref<AppView>(initialView())
 
   const isPlatform = computed(() => cashier.isPlatform)
   const canHandover = computed(() => !isPlatform.value && Boolean(cashier.shift) && hasPermission('shift.close'))
@@ -38,7 +50,7 @@ function createAppShell() {
     if (override) return override
     return pageTitleOf(activeView.value) || (isPlatform.value ? '平台管理' : '组织管理')
   })
-  const knownViews = new Set(['pos', 'orders', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus'])
+  const knownViews = knownViewSet
   const toolbarMenus = computed(() => (menus.value || []).filter((item) => item.route !== 'pos' && item.code !== 'menu.pos'))
   const needsStore = computed(() => !isPlatform.value && !cashier.selectedStore && (activeView.value === 'pos' || !canAccessView(activeView.value)))
   const showAdmin = computed(() => activeView.value !== 'pos' && canAccessView(activeView.value))
@@ -223,8 +235,9 @@ function createAppShell() {
   watch([() => cashier.cart.length, () => cashier.recalled], () => {
     if (!cashier.cart.length && !cashier.recalled) received.value = ''
   })
-  watch(activeView, () => {
+  watch(activeView, (view) => {
     pageTitleOverride.value = ''
+    try { localStorage.setItem('nova-pos:active-view', view) } catch { /* 存储不可用时忽略 */ }
   })
   watch([() => cashier.menus, () => cashier.permissions, isPlatform], () => {
     if (!canAccessView(activeView.value)) activeView.value = fallbackView()
@@ -233,15 +246,20 @@ function createAppShell() {
     if (wasAuthenticated && !authenticated) showLogin.value = true
   })
   onMounted(async () => {
-    await cashier.bootstrap()
-    if (cashier.session?.authenticated) {
-      showLogin.value = false
-      if (cashier.isPlatform) activeView.value = fallbackView()
+    try {
+      await cashier.bootstrap()
+      if (cashier.session?.authenticated) {
+        showLogin.value = false
+        if (!canAccessView(activeView.value)) activeView.value = fallbackView()
+      }
+    } finally {
+      ready.value = true
     }
   })
 
   return reactive({
     showLogin,
+    ready,
     selectedStoreId,
     activeCategory,
     query,

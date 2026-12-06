@@ -582,6 +582,11 @@ func (a *App) SetCatalogCategoryStatus(categoryID string, status uint8) (Catalog
 	return a.cloud.SetCatalogCategoryStatus(a.ctx, categoryID, status)
 }
 
+// DeleteCatalogCategory 通过云端客户端删除商品分类。
+func (a *App) DeleteCatalogCategory(categoryID string) (CatalogCategoryDTO, error) {
+	return a.cloud.DeleteCatalogCategory(a.ctx, categoryID)
+}
+
 // ListCatalogProducts 通过云端客户端列出商品。
 func (a *App) ListCatalogProducts(in CatalogListInput) (CatalogProductPageDTO, error) {
 	return a.cloud.ListCatalogProducts(a.ctx, in)
@@ -760,6 +765,66 @@ func (a *App) UpdateCatalogComboOption(optionID string, in CatalogComboOptionInp
 // SetCatalogComboOptionStatus 通过云端客户端设置套餐选项状态。
 func (a *App) SetCatalogComboOptionStatus(optionID string, status uint8) (CatalogComboOptionDTO, error) {
 	return a.cloud.SetCatalogComboOptionStatus(a.ctx, optionID, status)
+}
+
+// ListCatalogComboItems 通过云端客户端列出套餐组成项。
+func (a *App) ListCatalogComboItems(comboID string) (CatalogComboItemsDTO, error) {
+	return a.cloud.ListCatalogComboItems(a.ctx, comboID)
+}
+
+// CreateCatalogComboItem 通过云端客户端新增套餐组成项。
+func (a *App) CreateCatalogComboItem(comboID string, in CatalogComboItemInput) (CatalogComboItemDTO, error) {
+	return a.cloud.CreateCatalogComboItem(a.ctx, comboID, in)
+}
+
+// UpdateCatalogComboItem 通过云端客户端更新套餐组成项。
+func (a *App) UpdateCatalogComboItem(itemID string, in CatalogComboItemInput) (CatalogComboItemDTO, error) {
+	return a.cloud.UpdateCatalogComboItem(a.ctx, itemID, in)
+}
+
+// DeleteCatalogComboItem 通过云端客户端删除套餐组成项。
+func (a *App) DeleteCatalogComboItem(itemID string) (CatalogComboItemDTO, error) {
+	return a.cloud.DeleteCatalogComboItem(a.ctx, itemID)
+}
+
+// GetCatalogSKUStock 通过云端客户端查询 SKU 门店库存。
+func (a *App) GetCatalogSKUStock(skuID string) (CatalogSKUStockDTO, error) {
+	return a.cloud.GetCatalogSKUStock(a.ctx, skuID)
+}
+
+// SetCatalogSKUStock 通过云端客户端设置 SKU 门店库存。
+func (a *App) SetCatalogSKUStock(skuID string, in CatalogSKUStockInput) (CatalogSKUStockDTO, error) {
+	return a.cloud.SetCatalogSKUStock(a.ctx, skuID, in)
+}
+
+// ListCatalogStockMovements 通过云端客户端分页列出 SKU 库存流水。
+func (a *App) ListCatalogStockMovements(skuID string, page, pageSize int) (CatalogStockMovementPageDTO, error) {
+	return a.cloud.ListCatalogStockMovements(a.ctx, skuID, page, pageSize)
+}
+
+// ListCatalogUnits 通过云端客户端列出商品单位。
+func (a *App) ListCatalogUnits() (CatalogUnitsDTO, error) {
+	return a.cloud.ListCatalogUnits(a.ctx)
+}
+
+// CreateCatalogUnit 通过云端客户端创建商品单位。
+func (a *App) CreateCatalogUnit(in CatalogUnitInput) (CatalogUnitDTO, error) {
+	return a.cloud.CreateCatalogUnit(a.ctx, in)
+}
+
+// UpdateCatalogUnit 通过云端客户端更新商品单位。
+func (a *App) UpdateCatalogUnit(unitID string, in CatalogUnitInput) (CatalogUnitDTO, error) {
+	return a.cloud.UpdateCatalogUnit(a.ctx, unitID, in)
+}
+
+// SetCatalogUnitStatus 通过云端客户端设置商品单位状态。
+func (a *App) SetCatalogUnitStatus(unitID string, status uint8) (CatalogUnitDTO, error) {
+	return a.cloud.SetCatalogUnitStatus(a.ctx, unitID, status)
+}
+
+// DeleteCatalogUnit 通过云端客户端删除商品单位。
+func (a *App) DeleteCatalogUnit(unitID string) (CatalogUnitDTO, error) {
+	return a.cloud.DeleteCatalogUnit(a.ctx, unitID)
 }
 
 // PutStoreSKUOverride 通过云端客户端设置门店 SKU 覆盖配置。

@@ -7,7 +7,12 @@ const cashier = useCashierStore()
   <div class="app-shell ds-root bg-background text-fg font-sans">
     <Loading :active="cashier.loading" />
 
-    <LoginView v-if="shell.showLogin" @completed="shell.onLoginCompleted" />
+    <div v-if="!shell.ready" class="flex min-h-screen flex-col items-center justify-center gap-4">
+      <div class="text-xl font-semibold">Nova POS 收银台</div>
+      <div class="h-8 w-8 animate-spin rounded-full border-solid border-2 border-border border-t-primary"></div>
+      <p class="text-sm opacity-60">正在恢复登录状态…</p>
+    </div>
+    <LoginView v-else-if="shell.showLogin" @completed="shell.onLoginCompleted" />
     <StoreSelectView v-else-if="shell.needsStore" />
     <AdminLayout v-else-if="shell.showAdmin" />
     <CashierWorkspace v-else />

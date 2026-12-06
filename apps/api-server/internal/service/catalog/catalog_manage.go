@@ -485,16 +485,36 @@ func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID str
 	if sku == nil {
 		return nil, fail(consts.CodeNotFound)
 	}
-	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
+	if input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
 		return nil, fail(consts.CodeInvalidRequest, "SKU 无效")
 	}
 	quantity, err := normalizeQuantityValue(input.QuantityValue)
 	if err != nil {
 		return nil, err
 	}
-	sku.Code = strings.TrimSpace(input.Code)
-	sku.Name = strings.TrimSpace(input.Name)
-	sku.Barcode = strings.TrimSpace(input.Barcode)
+	// 编码、条码、名称不由用户维护：编码留空时保留原值；条码留空时保留原值，原值也没有时自动生成；
+	// 名称留空时按「数量 + 商品单位」重新拼出。用户只需维护数量、售价和成本价。
+	if code := strings.TrimSpace(input.Code); code != "" {
+		sku.Code = code
+	}
+	if barcode := strings.TrimSpace(input.Barcode); barcode != "" {
+		sku.Barcode = barcode
+	} else if sku.Barcode == "" {
+		generated, gerr := randomSKUBarcode()
+		if gerr != nil {
+			return nil, preserveCode(gerr, "生成 SKU 条码")
+		}
+		sku.Barcode = generated
+	}
+	if name := strings.TrimSpace(input.Name); name != "" {
+		sku.Name = name
+	} else {
+		unitName := ""
+		if product, perr := s.repository.GetProduct(ctx, actor.TenantID, sku.ProductID); perr == nil && product != nil {
+			unitName = product.UnitName
+		}
+		sku.Name = deriveSKUName(quantity, unitName)
+	}
 	sku.QuantityValue = quantity
 	sku.PriceAmount = input.PriceAmount
 	sku.CostAmount = input.CostAmount

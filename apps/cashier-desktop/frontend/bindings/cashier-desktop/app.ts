@@ -155,6 +155,13 @@ export function CreateCatalogComboGroup(comboID: string, $in: $models.CatalogCom
 }
 
 /**
+ * CreateCatalogComboItem 通过云端客户端新增套餐组成项。
+ */
+export function CreateCatalogComboItem(comboID: string, $in: $models.CatalogComboItemInput): $CancellablePromise<$models.CatalogComboItemDTO> {
+    return $Call.ByID(3250832637, comboID, $in);
+}
+
+/**
  * CreateCatalogComboOption 通过云端客户端创建套餐选项。
  */
 export function CreateCatalogComboOption(groupID: string, $in: $models.CatalogComboOptionInput): $CancellablePromise<$models.CatalogComboOptionDTO> {
@@ -201,6 +208,13 @@ export function CreateCatalogSpecGroup($in: $models.CatalogSpecGroupInput): $Can
  */
 export function CreateCatalogSpecValue($in: $models.CatalogSpecValueInput): $CancellablePromise<$models.CatalogSpecValueDTO> {
     return $Call.ByID(3111508720, $in);
+}
+
+/**
+ * CreateCatalogUnit 通过云端客户端创建商品单位。
+ */
+export function CreateCatalogUnit($in: $models.CatalogUnitInput): $CancellablePromise<$models.CatalogUnitDTO> {
+    return $Call.ByID(4030234054, $in);
 }
 
 /**
@@ -274,10 +288,31 @@ export function DeleteAdminDictionaryType(typeID: string): $CancellablePromise<v
 }
 
 /**
+ * DeleteCatalogCategory 通过云端客户端删除商品分类。
+ */
+export function DeleteCatalogCategory(categoryID: string): $CancellablePromise<$models.CatalogCategoryDTO> {
+    return $Call.ByID(2981949645, categoryID);
+}
+
+/**
+ * DeleteCatalogComboItem 通过云端客户端删除套餐组成项。
+ */
+export function DeleteCatalogComboItem(itemID: string): $CancellablePromise<$models.CatalogComboItemDTO> {
+    return $Call.ByID(2577934878, itemID);
+}
+
+/**
  * DeleteCatalogProduct 通过云端客户端删除商品。
  */
 export function DeleteCatalogProduct(productID: string): $CancellablePromise<$models.CatalogProductDTO> {
     return $Call.ByID(650263744, productID);
+}
+
+/**
+ * DeleteCatalogUnit 通过云端客户端删除商品单位。
+ */
+export function DeleteCatalogUnit(unitID: string): $CancellablePromise<$models.CatalogUnitDTO> {
+    return $Call.ByID(4054721419, unitID);
 }
 
 /**
@@ -341,6 +376,13 @@ export function GetCatalogComboDetail(comboID: string): $CancellablePromise<$mod
  */
 export function GetCatalogProductDetail(productID: string): $CancellablePromise<$models.CatalogProductDetailDTO> {
     return $Call.ByID(1304467008, productID);
+}
+
+/**
+ * GetCatalogSKUStock 通过云端客户端查询 SKU 门店库存。
+ */
+export function GetCatalogSKUStock(skuID: string): $CancellablePromise<$models.CatalogSKUStockDTO> {
+    return $Call.ByID(2649167211, skuID);
 }
 
 /**
@@ -526,6 +568,13 @@ export function ListCatalogCategories($in: $models.CatalogListInput): $Cancellab
 }
 
 /**
+ * ListCatalogComboItems 通过云端客户端列出套餐组成项。
+ */
+export function ListCatalogComboItems(comboID: string): $CancellablePromise<$models.CatalogComboItemsDTO> {
+    return $Call.ByID(1309325958, comboID);
+}
+
+/**
  * ListCatalogCombos 通过云端客户端列出套餐。
  */
 export function ListCatalogCombos($in: $models.CatalogListInput): $CancellablePromise<$models.CatalogComboPageDTO> {
@@ -551,6 +600,20 @@ export function ListCatalogProducts($in: $models.CatalogListInput): $Cancellable
  */
 export function ListCatalogSpecGroups($in: $models.CatalogListInput): $CancellablePromise<$models.CatalogSpecGroupPageDTO> {
     return $Call.ByID(3479809943, $in);
+}
+
+/**
+ * ListCatalogStockMovements 通过云端客户端分页列出 SKU 库存流水。
+ */
+export function ListCatalogStockMovements(skuID: string, page: number, pageSize: number): $CancellablePromise<$models.CatalogStockMovementPageDTO> {
+    return $Call.ByID(4288113752, skuID, page, pageSize);
+}
+
+/**
+ * ListCatalogUnits 通过云端客户端列出商品单位。
+ */
+export function ListCatalogUnits(): $CancellablePromise<$models.CatalogUnitsDTO> {
+    return $Call.ByID(4253182843);
 }
 
 /**
@@ -911,6 +974,13 @@ export function SetCatalogSKUStatus(skuID: string, status: number): $Cancellable
 }
 
 /**
+ * SetCatalogSKUStock 通过云端客户端设置 SKU 门店库存。
+ */
+export function SetCatalogSKUStock(skuID: string, $in: $models.CatalogSKUStockInput): $CancellablePromise<$models.CatalogSKUStockDTO> {
+    return $Call.ByID(714730071, skuID, $in);
+}
+
+/**
  * SetCatalogSpecGroupStatus 通过云端客户端设置规格组状态。
  */
 export function SetCatalogSpecGroupStatus(groupID: string, status: number): $CancellablePromise<$models.CatalogSpecGroupDTO> {
@@ -922,6 +992,13 @@ export function SetCatalogSpecGroupStatus(groupID: string, status: number): $Can
  */
 export function SetCatalogSpecValueStatus(valueID: string, status: number): $CancellablePromise<$models.CatalogSpecValueDTO> {
     return $Call.ByID(4096928096, valueID, status);
+}
+
+/**
+ * SetCatalogUnitStatus 通过云端客户端设置商品单位状态。
+ */
+export function SetCatalogUnitStatus(unitID: string, status: number): $CancellablePromise<$models.CatalogUnitDTO> {
+    return $Call.ByID(2329286882, unitID, status);
 }
 
 /**
@@ -1051,6 +1128,13 @@ export function UpdateCatalogComboGroup(groupID: string, $in: $models.CatalogCom
 }
 
 /**
+ * UpdateCatalogComboItem 通过云端客户端更新套餐组成项。
+ */
+export function UpdateCatalogComboItem(itemID: string, $in: $models.CatalogComboItemInput): $CancellablePromise<$models.CatalogComboItemDTO> {
+    return $Call.ByID(2696626652, itemID, $in);
+}
+
+/**
  * UpdateCatalogComboOption 通过云端客户端更新套餐选项。
  */
 export function UpdateCatalogComboOption(optionID: string, $in: $models.CatalogComboOptionInput): $CancellablePromise<$models.CatalogComboOptionDTO> {
@@ -1097,6 +1181,13 @@ export function UpdateCatalogSpecGroup(groupID: string, $in: $models.CatalogSpec
  */
 export function UpdateCatalogSpecValue(valueID: string, $in: $models.CatalogSpecValueInput): $CancellablePromise<$models.CatalogSpecValueDTO> {
     return $Call.ByID(2153725325, valueID, $in);
+}
+
+/**
+ * UpdateCatalogUnit 通过云端客户端更新商品单位。
+ */
+export function UpdateCatalogUnit(unitID: string, $in: $models.CatalogUnitInput): $CancellablePromise<$models.CatalogUnitDTO> {
+    return $Call.ByID(4079490201, unitID, $in);
 }
 
 /**

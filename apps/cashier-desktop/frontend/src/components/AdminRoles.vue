@@ -2,9 +2,8 @@
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { DsButton, DsDataTable, DsPagination, DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDataTable, DsDialog, DsDrawer, DsPagination, DsStatusTag } from '@/design-system/components'
 import type { DsTableColumn } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, KeyRound, LoaderCircle, Plus, RefreshCw, Search, Shield, UserPlus, X } from '@lucide/vue'
@@ -133,36 +132,33 @@ async function editRole(role: AdminRoleDetailDTO) {
 /** 提交新建表单。 */
 async function saveCreate() {
   if (!can('role.create')) return
+  if (!form.code.trim() || !form.name.trim()) { error.value = '请填写角色编码和名称'; return }
   notice.value = ''
   await save(async () => {
     await desktop.createAdminRole({ code: form.code.trim(), name: form.name.trim(), dataScope: form.dataScope, permissionIds: can('role.permission.assign') ? form.permissionIds : [], menuIds: can('role.permission.assign') ? form.menuIds : [] })
     closeDialog(); await load(1); notice.value = '角色创建成功'
   })
 }
-/** 保存角色或用户的基础资料。 */
-async function saveProfile() {
-  if (!selected.value || !can('role.update')) return
-  notice.value = ''
-  await save(async () => {
-    selected.value = await desktop.updateAdminRole(selected.value!.id, { name: form.name.trim(), dataScope: form.dataScope })
-    const invalidate = maybeInvalidate(selected.value)
-    closeDialog()
-    await load()
-    notice.value = '角色资料已更新'
-    if (invalidate) emit('session-invalidated')
-  })
-}
-/** 保存角色的权限和菜单分配。 */
-async function savePermissions() {
-  if (!selected.value || !can('role.permission.assign') || isProtected(selected.value)) return
+/** 保存角色：资料与权限/菜单分配一次性提交，避免只保存资料导致权限修改被丢弃。 */
+async function saveEdit() {
+  if (!selected.value) return
+  if (!can('role.update') && !can('role.permission.assign')) return
+  if (!form.name.trim()) { error.value = '请填写角色名称'; return }
   const targetID = selected.value.id
   notice.value = ''
   await save(async () => {
-    selected.value = await desktop.replaceAdminRolePermissions(targetID, form.permissionIds, form.menuIds)
-    const invalidate = maybeInvalidate(selected.value)
+    let detail = selected.value!
+    if (can('role.update')) {
+      detail = await desktop.updateAdminRole(targetID, { name: form.name.trim(), dataScope: form.dataScope })
+    }
+    if (can('role.permission.assign') && !isProtected(detail)) {
+      detail = await desktop.replaceAdminRolePermissions(targetID, form.permissionIds, form.menuIds)
+    }
+    selected.value = detail
+    const invalidate = maybeInvalidate(detail)
     closeDialog()
     await load()
-    notice.value = '权限已更新，相关会话已失效'
+    notice.value = '角色已更新'
     if (invalidate) emit('session-invalidated')
   })
 }
@@ -388,13 +384,20 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
       </template>
     </DsDataTable>
 
-    <Dialog :open="Boolean(dialog)" @update:open="(v: boolean) => { if (!v) closeDialog() }">
-      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <form class="grid gap-4" @submit.prevent="dialog==='create'?saveCreate():saveProfile()">
-          <DialogHeader>
-            <DialogTitle>{{ dialog==='create'?'新建角色':'管理角色' }}</DialogTitle>
-            <DialogDescription v-if="selected">{{ selected.name }} · {{ selected.code }}<template v-if="selected.builtIn"> · 内置</template></DialogDescription>
-          </DialogHeader>
+    <DsDrawer
+      :model-value="Boolean(dialog)"
+      :title="dialog==='create' ? '新建角色' : '管理角色'"
+      :confirm-text="dialog==='create' ? '创建角色' : '保存'"
+      :confirm-disabled="saving || treeLoading || (dialog==='edit' && !can('role.update') && !can('role.permission.assign'))"
+      :confirm-loading="saving"
+      width="44rem"
+      @confirm="dialog==='create' ? saveCreate() : saveEdit()"
+      @cancel="closeDialog"
+      @close="closeDialog"
+      @update:model-value="(v: boolean) => { if (!v) closeDialog() }"
+    >
+      <div class="grid gap-4">
+        <p v-if="selected && dialog==='edit'" class="m-0 text-sm text-fg-muted">{{ selected.name }} · {{ selected.code }}<template v-if="selected.builtIn"> · 内置</template></p>
           <div class="grid gap-3 sm:grid-cols-2">
             <div v-if="dialog==='create'" class="grid gap-2">
               <Label>编码</Label>
@@ -402,7 +405,7 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
             </div>
             <div class="grid gap-2">
               <Label>名称</Label>
-              <Input v-model="form.name" required maxlength="128" />
+              <Input v-model="form.name" required maxlength="128" :disabled="dialog==='edit'" />
             </div>
           </div>
           <fieldset class="rounded-ds-md border border-border p-3">
@@ -440,26 +443,20 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
             <em v-if="!tree.modules.length" class="text-xs text-fg-muted">暂无权限定义</em>
           </div>
           <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-          <DialogFooter class="flex-col sm:flex-col">
-            <div class="flex w-full justify-end gap-2">
-              <DsButton type="button" variant="secondary" @click="closeDialog">取消</DsButton>
-              <DsButton v-if="dialog==='create'" type="submit" :disabled="saving || treeLoading">创建角色</DsButton>
-              <DsButton v-else type="submit" :disabled="saving||!can('role.update')">保存资料</DsButton>
-            </div>
-            <div v-if="dialog==='edit'" v-permission="'role.permission.assign'" class="flex w-full justify-end">
-              <DsButton type="button" variant="ghost" :disabled="saving || treeLoading || isProtected(selected)" @click="savePermissions">单独保存权限</DsButton>
-            </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </DsDrawer>
 
-    <Dialog :open="Boolean(memberDialog && selected)" @update:open="(v: boolean) => { if (!v) memberDialog=false }">
-      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{{ selected?.name }}</DialogTitle>
-          <DialogDescription>{{ selected?.memberCount }} 名成员 · {{ selected?.code }}</DialogDescription>
-        </DialogHeader>
+    <DsDialog
+      v-model="memberDialog"
+      :title="selected?.name || '角色成员'"
+      :show-confirm="false"
+      cancel-text="关闭"
+      width="56rem"
+      @cancel="memberDialog = false"
+      @close="memberDialog = false"
+    >
+      <div class="grid gap-4">
+        <p v-if="selected" class="m-0 text-sm text-fg-muted">{{ selected.memberCount }} 名成员 · {{ selected.code }}</p>
         <div class="relative">
           <Search :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-placeholder" />
           <Input v-model="memberKeyword" class="pl-9" placeholder="搜索已有成员" />
@@ -540,11 +537,8 @@ onMounted(() => { if (props.tenantReady === true && !props.tenantDisabled) { voi
           </DsDataTable>
         </template>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
-        <DialogFooter>
-          <DsButton type="button" variant="secondary" @click="memberDialog=false">关闭</DsButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </DsDialog>
   </section>
 </template>
 

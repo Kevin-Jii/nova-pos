@@ -7,8 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DsButton, DsDataTable, DsDialog, DsPagination, DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDataTable, DsDialog, DsPagination, DsSegmented, DsStatusTag } from '@/design-system/components'
 import type { DsTableColumn } from '@/design-system/components'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, MoreHorizontal, Package, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from '@lucide/vue'
@@ -29,6 +28,14 @@ const emit = defineEmits<{ (event: 'catalog-changed'): void }>()
 
 type Tab = 'products' | 'specs' | 'modifiers' | 'combos' | 'units' | 'menu'
 const tab = ref<Tab>('products')
+const tabOptions = [
+  { value: 'products', label: '商品' },
+  { value: 'specs', label: '规格' },
+  { value: 'modifiers', label: '加料' },
+  { value: 'combos', label: '套餐' },
+  { value: 'units', label: '单位' },
+  { value: 'menu', label: '菜单发布' },
+]
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -554,7 +561,7 @@ async function saveProduct() {
   try {
     const created = await desktop.createCatalogProduct(input)
     await load()
-    notice.value = '商品已创建，请继续添加 SKU 和售价'
+    notice.value = '商品已创建，请维护 SKU 的数量与售价'
     openSKU(created.id)
   } catch (err) {
     error.value = messageOf(err)
@@ -583,7 +590,8 @@ function saveSKU() {
   }
   const quantityValue = parseSkuQuantity()
   if (quantityValue === undefined) return
-  const input = { productId: skuForm.productId, code: skuForm.code.trim(), name: skuForm.name.trim(), barcode: skuForm.barcode.trim(), quantityValue, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
+  // 编码、条码、名称由服务端自动生成/派生，前端只维护数量、售价和成本价。
+  const input = { productId: skuForm.productId, code: '', name: '', barcode: '', quantityValue, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
   return run(async () => {
     if (editingId.value) await desktop.updateCatalogSKU(editingId.value, input)
     else await desktop.createCatalogSKU(input)
@@ -915,7 +923,8 @@ async function saveEditorSku() {
   }
   const quantityValue = parseSkuQuantity()
   if (quantityValue === undefined) return
-  const input = { productId: skuForm.productId, code: skuForm.code.trim(), name: skuForm.name.trim(), barcode: skuForm.barcode.trim(), quantityValue, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
+  // 编码、条码、名称由服务端自动生成/派生，前端只维护数量、售价和成本价。
+  const input = { productId: skuForm.productId, code: '', name: '', barcode: '', quantityValue, priceAmount, costAmount, isDefault: skuForm.isDefault, sortOrder: Number(skuForm.sortOrder || 0) }
   saving.value = true
   error.value = ''
   try {
@@ -1051,12 +1060,44 @@ async function removeComboItem(item: CatalogComboItemDTO) {
   }
 }
 /** 可被打包进套餐的 SKU 选项（普通商品的 SKU，排除已加入的）。 */
-const comboSkuOptions = computed(() => {
-  const used = new Set((editor.value?.combo?.items || []).map((item) => item.skuId))
-  return products.value
-    .filter((product) => product.productType !== 'combo')
-    .flatMap((product) => (product.skus || []).filter((sku) => !used.has(sku.id)).map((sku) => ({ ...sku, productName: product.name })))
+/** 套餐组成级联选择的状态：分类 → 商品 → 规格（SKU），逐级收窄。 */
+const comboPickerCategoryId = ref('')
+const comboPickerProductId = ref('')
+/** 已加入套餐的 SKU 集合，级联列表里不再出现。 */
+const comboUsedSkuIds = computed(() => new Set((editor.value?.combo?.items || []).map((item) => item.skuId)))
+/** 级联第一级：含可选商品的分类（普通商品且至少有一个未加入的 SKU）。 */
+const comboPickerCategories = computed(() => {
+  const ids = new Set(products.value
+    .filter((product) => product.productType !== 'combo' && (product.skus || []).some((sku) => !comboUsedSkuIds.value.has(sku.id)))
+    .map((product) => product.categoryId))
+  return categories.value.filter((category) => ids.has(category.id))
 })
+/** 级联第二级：所选分类下的可选商品。 */
+const comboPickerProducts = computed(() => products.value
+  .filter((product) => product.productType !== 'combo' && product.categoryId === comboPickerCategoryId.value
+    && (product.skus || []).some((sku) => !comboUsedSkuIds.value.has(sku.id))))
+/** 级联第三级：所选商品下未加入套餐的 SKU。 */
+const comboPickerSkus = computed(() => {
+  const product = products.value.find((item) => item.id === comboPickerProductId.value)
+  return (product?.skus || []).filter((sku) => !comboUsedSkuIds.value.has(sku.id))
+})
+/** 数据变化后把级联选中项修正到第一个可用项，避免停留在已失效的分类/商品上。 */
+watch([comboPickerCategories, comboPickerProducts], () => {
+  if (!comboPickerCategories.value.some((category) => category.id === comboPickerCategoryId.value))
+    comboPickerCategoryId.value = comboPickerCategories.value[0]?.id || ''
+  if (!comboPickerProducts.value.some((product) => product.id === comboPickerProductId.value))
+    comboPickerProductId.value = comboPickerProducts.value[0]?.id || ''
+}, { immediate: true })
+/** 级联选择分类时清掉下级的待加入 SKU。 */
+function selectComboCategory(categoryId: string) {
+  comboPickerCategoryId.value = categoryId
+  comboItemForm.skuId = ''
+}
+/** 级联选择商品时清掉待加入 SKU。 */
+function selectComboProduct(productId: string) {
+  comboPickerProductId.value = productId
+  comboItemForm.skuId = ''
+}
 
 /** 查看指定版本的已发布菜单。 */
 async function viewVersion(version: number) {
@@ -1073,16 +1114,7 @@ async function viewVersion(version: number) {
 <template>
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
     <div class="flex flex-nowrap items-center justify-between gap-3">
-      <Tabs :model-value="tab" @update:model-value="(v) => (tab = String(v) as typeof tab)">
-        <TabsList>
-          <TabsTrigger value="products">商品</TabsTrigger>
-          <TabsTrigger value="specs">规格</TabsTrigger>
-          <TabsTrigger value="modifiers">加料</TabsTrigger>
-          <TabsTrigger value="combos">套餐</TabsTrigger>
-          <TabsTrigger value="units">单位</TabsTrigger>
-          <TabsTrigger value="menu">菜单发布</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <DsSegmented :model-value="tab" :options="tabOptions" @update:model-value="(v: string) => (tab = v as Tab)" />
       <DsButton v-if="tab==='menu' && canPublish" :disabled="saving" @click="publish">发布菜单</DsButton>
     </div>
     <div v-if="notice" class="rounded-ds-md border border-success/20 bg-success-subtle px-3 py-2 text-sm text-success">{{ notice }}</div>
@@ -1533,18 +1565,12 @@ async function viewVersion(version: number) {
               <p v-if="!editor.skus?.length" class="m-0 py-2 text-center text-xs text-fg-muted">尚未添加 SKU</p>
             </div>
             <form v-if="editorSkuFormVisible" class="grid gap-3 rounded-ds-md bg-surface-secondary p-3" @submit.prevent="saveEditorSku">
+              <p class="m-0 text-xs text-fg-muted">维护 SKU：编码与条码由系统自动生成，名称按数量与单位自动拼出，只需填数量、售价和成本价。</p>
               <div class="grid grid-cols-2 gap-3">
-                <div class="grid gap-1.5"><Label>编码</Label><Input v-model="skuForm.code" maxlength="64" required /></div>
-                <div class="grid gap-1.5"><Label>名称</Label><Input v-model="skuForm.name" maxlength="128" required /></div>
-                <div class="grid gap-1.5"><Label>条码</Label><Input v-model="skuForm.barcode" maxlength="64" /></div>
                 <div class="grid gap-1.5"><Label>数量<template v-if="editor.unitName">（{{ editor.unitName }}）</template></Label><Input v-model="skuForm.quantity" inputmode="decimal" placeholder="如：80 / 160，可空" /></div>
-                <div class="grid gap-1.5"><Label>排序</Label><Input v-model="skuForm.sortOrder" inputmode="numeric" /></div>
                 <div class="grid gap-1.5"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal" required /></div>
                 <div class="grid gap-1.5"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" /></div>
               </div>
-              <label class="flex items-center gap-2 text-sm">
-                <Checkbox :checked="skuForm.isDefault" @update:checked="(v) => (skuForm.isDefault = v === true)" />默认 SKU
-              </label>
               <div class="flex justify-end gap-2">
                 <DsButton type="button" variant="secondary" @click="editorSkuFormVisible=false">取消</DsButton>
                 <DsButton type="submit" :disabled="saving">{{ editorSkuId ? '保存 SKU' : '添加 SKU' }}</DsButton>
@@ -1593,18 +1619,39 @@ async function viewVersion(version: number) {
               </div>
               <p v-if="!editor.combo.items?.length" class="m-0 py-2 text-center text-xs text-fg-muted">尚未添加组成商品，套餐至少需要一项组成才能发布。</p>
             </div>
-            <div v-if="canWrite" class="flex flex-wrap items-end gap-2">
-              <div class="grid min-w-56 flex-1 gap-1.5">
-                <Label>添加组成商品</Label>
-                <Select :model-value="comboItemForm.skuId || undefined" @update:model-value="(v) => (comboItemForm.skuId = String(v ?? ''))">
-                  <SelectTrigger class="w-full"><SelectValue placeholder="选择普通商品的 SKU" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem v-for="sku in comboSkuOptions" :key="sku.id" :value="sku.id">{{ sku.productName }} · {{ sku.name }} · {{ money(sku.priceAmount) }}</SelectItem>
-                  </SelectContent>
-                </Select>
+            <div v-if="canWrite" class="grid gap-2">
+              <Label>添加组成商品</Label>
+              <div class="grid grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)] overflow-hidden rounded-ds-md border border-border bg-surface">
+                <div class="border-r border-border">
+                  <p class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">分类</p>
+                  <div class="max-h-52 overflow-y-auto p-1.5">
+                    <button v-for="category in comboPickerCategories" :key="category.id" type="button" class="flex w-full items-center rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors" :class="comboPickerCategoryId===category.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'" @click="selectComboCategory(category.id)">{{ category.name }}</button>
+                    <p v-if="!comboPickerCategories.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">暂无可选分类</p>
+                  </div>
+                </div>
+                <div class="border-r border-border">
+                  <p class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">商品</p>
+                  <div class="max-h-52 overflow-y-auto p-1.5">
+                    <button v-for="product in comboPickerProducts" :key="product.id" type="button" class="flex w-full items-center rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors" :class="comboPickerProductId===product.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'" @click="selectComboProduct(product.id)">{{ product.name }}</button>
+                    <p v-if="!comboPickerProducts.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">先在左侧选择分类</p>
+                  </div>
+                </div>
+                <div>
+                  <p class="m-0 border-b border-border bg-surface-secondary px-3 py-1.5 text-xs font-medium text-fg-muted">规格</p>
+                  <div class="max-h-52 overflow-y-auto p-1.5">
+                    <button v-for="sku in comboPickerSkus" :key="sku.id" type="button" class="flex w-full items-center justify-between gap-2 rounded-ds-sm border-none bg-transparent px-2.5 py-2 text-left text-[13px] transition-colors" :class="comboItemForm.skuId===sku.id ? 'bg-primary-subtle font-semibold text-primary' : 'text-fg hover:bg-surface-secondary'" @click="comboItemForm.skuId = sku.id">
+                      <span class="min-w-0 truncate">{{ skuQuantityText(sku, productUnitName(comboPickerProductId)) || sku.name }}</span>
+                      <span class="shrink-0 tabular-nums">{{ money(sku.priceAmount) }}</span>
+                    </button>
+                    <p v-if="!comboPickerSkus.length" class="m-0 px-2.5 py-2 text-xs text-fg-muted">先选择商品</p>
+                  </div>
+                </div>
               </div>
-              <div class="grid gap-1.5"><Label>数量</Label><Input v-model="comboItemForm.quantity" class="w-20" inputmode="numeric" /></div>
-              <DsButton :disabled="saving || !comboItemForm.skuId" @click="addComboItem">加入套餐</DsButton>
+              <div class="flex items-end gap-2">
+                <div class="grid gap-1.5"><Label>数量</Label><Input v-model="comboItemForm.quantity" class="w-20" inputmode="numeric" /></div>
+                <DsButton :disabled="saving || !comboItemForm.skuId" @click="addComboItem">加入套餐</DsButton>
+                <span v-if="comboItemForm.skuId" class="pb-2 text-xs text-fg-muted">已选规格，填好数量后点「加入套餐」</span>
+              </div>
             </div>
           </section>
         </div>
@@ -1712,18 +1759,12 @@ async function viewVersion(version: number) {
       </div>
     </DsDialog>
 
-    <DsDialog :model-value="dialog==='sku'" :title="editingId ? '编辑 SKU' : '新建 SKU'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveSKU">
+    <DsDialog :model-value="dialog==='sku'" title="维护 SKU" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveSKU">
       <div class="grid gap-4">
-            <div class="grid gap-2"><Label>编码</Label><Input v-model="skuForm.code" maxlength="64" required /></div>
-            <div class="grid gap-2"><Label>名称</Label><Input v-model="skuForm.name" maxlength="128" required /></div>
-            <div class="grid gap-2"><Label>条码</Label><Input v-model="skuForm.barcode" maxlength="64" /></div>
+            <p class="m-0 text-sm text-fg-muted">SKU 编码与条码由系统自动生成，名称按数量与单位自动拼出，你只需维护数量、售价和成本价。</p>
             <div class="grid gap-2"><Label>数量<template v-if="productUnitName(skuForm.productId)">（{{ productUnitName(skuForm.productId) }}）</template></Label><Input v-model="skuForm.quantity" inputmode="decimal" placeholder="如：80 / 160，可空" /></div>
             <div class="grid gap-2"><Label>售价（元）</Label><Input v-model="skuForm.price" inputmode="decimal" required /></div>
             <div class="grid gap-2"><Label>成本（元，可空）</Label><Input v-model="skuForm.cost" inputmode="decimal" /></div>
-            <label class="flex items-center gap-2 text-sm">
-              <Checkbox :checked="skuForm.isDefault" @update:checked="(v) => (skuForm.isDefault = v === true)" />默认 SKU
-            </label>
-            <div class="grid gap-2"><Label>排序</Label><Input v-model="skuForm.sortOrder" inputmode="numeric" /></div>
         <Alert v-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
       </div>
     </DsDialog>
@@ -1741,7 +1782,7 @@ async function viewVersion(version: number) {
 
     <DsDialog :model-value="dialog==='spec'" :title="editingId ? '编辑规格组' : '新建规格组'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveSpec">
       <div class="grid gap-4">
-            <div class="grid gap-2"><Label>编码</Label><Input v-model="specForm.code" maxlength="64" required /></div>
+            <div v-if="editingId" class="grid gap-2"><Label>编码</Label><Input v-model="specForm.code" disabled /></div>
             <div class="grid gap-2"><Label>名称</Label><Input v-model="specForm.name" maxlength="128" required /></div>
             <div class="grid gap-2">
               <Label>选择方式</Label>
@@ -1771,7 +1812,7 @@ async function viewVersion(version: number) {
 
     <DsDialog :model-value="dialog==='modifierGroup'" :title="editingId ? '编辑加料组' : '新建加料组'" confirm-text="保存" :confirm-loading="saving" @update:model-value="(v: boolean) => { if (!v) dialog=null }" @confirm="saveModifierGroup">
       <div class="grid gap-4">
-            <div class="grid gap-2"><Label>编码</Label><Input v-model="modifierGroupForm.code" maxlength="64" required /></div>
+            <div v-if="editingId" class="grid gap-2"><Label>编码</Label><Input v-model="modifierGroupForm.code" disabled /></div>
             <div class="grid gap-2"><Label>名称</Label><Input v-model="modifierGroupForm.name" maxlength="128" required /></div>
             <div class="grid gap-2"><Label>最少选择</Label><Input v-model="modifierGroupForm.minSelect" inputmode="numeric" /></div>
             <div class="grid gap-2"><Label>最多选择</Label><Input v-model="modifierGroupForm.maxSelect" inputmode="numeric" /></div>

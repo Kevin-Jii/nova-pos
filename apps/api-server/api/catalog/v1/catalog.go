@@ -62,8 +62,8 @@ type GetProductRes model.CatalogProduct
 type CreateSKUReq struct {
 	g.Meta        `path:"/api/v1/catalog/skus" tags:"商品目录" method:"post" summary:"创建 SKU" security:"Bearer"`
 	ProductID     string   `json:"productId" v:"required|length:1,26"`
-	Code          string   `json:"code" v:"required|length:1,64"`
-	Name          string   `json:"name" v:"required|length:1,128"`
+	Code          string   `json:"code" v:"length:0,64"`
+	Name          string   `json:"name" v:"length:0,128"`
 	Barcode       string   `json:"barcode" v:"length:0,64"`
 	QuantityValue *float64 `json:"quantityValue"`
 	PriceAmount   int64    `json:"priceAmount" v:"min:0"`
@@ -81,7 +81,7 @@ type GetSKURes model.CatalogSKU
 
 type CreateSpecGroupReq struct {
 	g.Meta        `path:"/api/v1/catalog/spec-groups" tags:"商品目录" method:"post" summary:"创建规格组" security:"Bearer"`
-	Code          string `json:"code" v:"required|length:1,64"`
+	Code          string `json:"code" v:"length:0,64"`
 	Name          string `json:"name" v:"required|length:1,128"`
 	SelectionMode string `json:"selectionMode" v:"in:single,multiple"`
 	MinSelect     uint   `json:"minSelect" v:"max:65535"`
@@ -128,7 +128,7 @@ type BindSKUSpecValueRes model.CatalogSKUSpecValue
 
 type CreateModifierGroupReq struct {
 	g.Meta      `path:"/api/v1/catalog/modifier-groups" tags:"商品目录" method:"post" summary:"创建加料组" security:"Bearer"`
-	Code        string `json:"code" v:"required|length:1,64"`
+	Code        string `json:"code" v:"length:0,64"`
 	Name        string `json:"name" v:"required|length:1,128"`
 	MinSelect   uint   `json:"minSelect" v:"max:65535"`
 	MaxSelect   uint   `json:"maxSelect" v:"max:65535"`

@@ -144,6 +144,32 @@ func TestCreateCategoryAutoGeneratesCode(t *testing.T) {
 	}
 }
 
+// TestSpecAndModifierGroupAutoGenerateCode 验证规格组与加料组不传编码时由服务端自动生成（spec-/mod- 前缀）。
+func TestSpecAndModifierGroupAutoGenerateCode(t *testing.T) {
+	service, _, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	ctx := context.Background()
+
+	specGroup, err := service.CreateSpecGroup(ctx, actor, "store-1", CreateSpecGroupInput{Name: "辣度", SelectionMode: "single", MaxSelect: 1})
+	if err != nil {
+		t.Fatalf("未传编码创建规格组失败：%v", err)
+	}
+	if len(specGroup.Code) < 6 || specGroup.Code[:5] != "spec-" {
+		t.Fatalf("规格组自动编码不正确：%q", specGroup.Code)
+	}
+	modifierGroup, err := service.CreateModifierGroup(ctx, actor, "store-1", CreateModifierGroupInput{Name: "加料", MaxSelect: 3})
+	if err != nil {
+		t.Fatalf("未传编码创建加料组失败：%v", err)
+	}
+	if len(modifierGroup.Code) < 5 || modifierGroup.Code[:4] != "mod-" {
+		t.Fatalf("加料组自动编码不正确：%q", modifierGroup.Code)
+	}
+	second, err := service.CreateSpecGroup(ctx, actor, "store-1", CreateSpecGroupInput{Name: "冰量", SelectionMode: "single", MaxSelect: 1})
+	if err != nil || second.Code == specGroup.Code {
+		t.Fatalf("两次自动生成的规格组编码应不同：%v %q vs %q", err, second.Code, specGroup.Code)
+	}
+}
+
 // TestUnitLifecycleAndProductBinding 验证单位主数据增删改、商品按 UnitID 绑定并同步名称快照、被引用时拒绝删除。
 func TestUnitLifecycleAndProductBinding(t *testing.T) {
 	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
@@ -265,5 +291,66 @@ func TestValidatePublishableFixedCombo(t *testing.T) {
 	}
 	if err := validatePublishableMenu(menuWith(3800, true, false)); err == nil {
 		t.Fatal("缺少承载 SKU 应拒绝发布")
+	}
+}
+
+// TestSKUAutoCodeBarcodeAndDerivedName 验证 SKU 编码（15 位随机）、条码（13 位 EAN-13）与名称（数量+单位）
+// 全部由服务端生成，用户只维护数量、售价和成本价；商品的第一个 SKU 自动成为默认 SKU。
+func TestSKUAutoCodeBarcodeAndDerivedName(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	ctx := context.Background()
+	repository.products["tenant-1dish-prod"] = model.CatalogProduct{ID: "dish-prod", TenantID: "tenant-1", CategoryID: "cat-1", Code: "dish", Name: "小炒肉", ProductType: "standard", UnitName: "克", Status: 1}
+
+	qty80 := 80.0
+	first, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "dish-prod", QuantityValue: &qty80, PriceAmount: 2500, CostAmount: nil})
+	if err != nil {
+		t.Fatalf("自动生成 SKU 失败：%v", err)
+	}
+	if len(first.Code) != 15 {
+		t.Fatalf("SKU 编码应为 15 位：%q", first.Code)
+	}
+	if len(first.Barcode) != 13 {
+		t.Fatalf("SKU 条码应为 13 位：%q", first.Barcode)
+	}
+	for _, r := range first.Barcode {
+		if r < '0' || r > '9' {
+			t.Fatalf("SKU 条码应为纯数字：%q", first.Barcode)
+		}
+	}
+	if first.Name != "80克" {
+		t.Fatalf("SKU 名称应按数量+单位生成：%q", first.Name)
+	}
+	if !first.IsDefault {
+		t.Fatal("商品的第一个 SKU 应自动设为默认")
+	}
+
+	qty160 := 160.0
+	second, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "dish-prod", QuantityValue: &qty160, PriceAmount: 4200})
+	if err != nil {
+		t.Fatalf("第二个 SKU 创建失败：%v", err)
+	}
+	if second.Code == first.Code || second.Barcode == first.Barcode {
+		t.Fatal("两个 SKU 的编码与条码不应重复")
+	}
+	if second.Name != "160克" || second.IsDefault {
+		t.Fatalf("第二个 SKU 名称与默认标记不正确：%+v", second)
+	}
+
+	plain, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "dish-prod", PriceAmount: 1000})
+	if err != nil || plain.Name != "默认规格" {
+		t.Fatalf("无数量 SKU 名称应为默认规格：%v %+v", err, plain)
+	}
+
+	qty500 := 500.0
+	updated, err := service.UpdateSKU(ctx, actor, "store-1", first.ID, UpdateSKUInput{QuantityValue: &qty500, PriceAmount: 2600, IsDefault: true})
+	if err != nil {
+		t.Fatalf("维护 SKU 失败：%v", err)
+	}
+	if updated.Code != first.Code || updated.Barcode != first.Barcode {
+		t.Fatal("维护 SKU 时编码与条码应保持不变")
+	}
+	if updated.Name != "500克" || updated.PriceAmount != 2600 {
+		t.Fatalf("维护 SKU 后名称应随数量更新：%+v", updated)
 	}
 }

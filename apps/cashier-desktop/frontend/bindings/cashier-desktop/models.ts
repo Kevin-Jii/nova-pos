@@ -357,6 +357,16 @@ export interface CatalogComboItemDTO {
     "unitName"?: string;
 }
 
+export interface CatalogComboItemInput {
+    "skuId": string;
+    "quantity": number;
+    "sortOrder": number;
+}
+
+export interface CatalogComboItemsDTO {
+    "items": CatalogComboItemDTO[] | null;
+}
+
 export interface CatalogComboOptionDTO {
     "id": string;
     "comboGroupId": string;
@@ -546,6 +556,22 @@ export interface CatalogSKUInput {
     "sortOrder": number;
 }
 
+export interface CatalogSKUStockDTO {
+    "storeId": string;
+    "skuId": string;
+    "trackStock": boolean;
+    "stockQty": number;
+    "warnQty"?: number | null;
+    "updatedAt"?: string;
+}
+
+export interface CatalogSKUStockInput {
+    "trackStock": boolean;
+    "stockQty": number;
+    "warnQty"?: number | null;
+    "remark"?: string;
+}
+
 export interface CatalogSpecGroupDTO {
     "id": string;
     "code": string;
@@ -588,6 +614,42 @@ export interface CatalogSpecValueInput {
     "code": string;
     "name": string;
     "sortOrder": number;
+}
+
+export interface CatalogStockMovementDTO {
+    "id": string;
+    "storeId": string;
+    "skuId": string;
+    "movementType": string;
+    "changeQty": number;
+    "beforeQty": number;
+    "afterQty": number;
+    "remark"?: string;
+    "createdAt"?: string;
+}
+
+export interface CatalogStockMovementPageDTO {
+    "items": CatalogStockMovementDTO[] | null;
+    "page": number;
+    "pageSize": number;
+    "total": number;
+}
+
+export interface CatalogUnitDTO {
+    "id": string;
+    "code": string;
+    "name": string;
+    "sortOrder": number;
+    "status": number;
+}
+
+export interface CatalogUnitInput {
+    "name": string;
+    "sortOrder": number;
+}
+
+export interface CatalogUnitsDTO {
+    "items": CatalogUnitDTO[] | null;
 }
 
 export interface CloseShiftInput {

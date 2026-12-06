@@ -4,9 +4,12 @@ package catalog
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math/big"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -387,6 +390,62 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	}, nil
 }
 
+// skuCodeAlphabet 是自动生成 SKU 编码的字符集（去掉易混淆的 0/O/1/I/L）。
+const skuCodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+// randomSKUCode 生成 15 位随机 SKU 编码；租户内唯一由数据库唯一键兜底，冲突时由调用方换一组重试。
+func randomSKUCode() (string, error) {
+	var builder strings.Builder
+	builder.Grow(15)
+	for i := 0; i < 15; i++ {
+		index, err := rand.Int(rand.Reader, big.NewInt(int64(len(skuCodeAlphabet))))
+		if err != nil {
+			return "", err
+		}
+		builder.WriteByte(skuCodeAlphabet[index.Int64()])
+	}
+	return builder.String(), nil
+}
+
+// randomSKUBarcode 生成 13 位 EAN-13 条码：20 店内码前缀 + 10 位随机数字 + 校验位。
+func randomSKUBarcode() (string, error) {
+	digits := make([]byte, 0, 13)
+	digits = append(digits, '2', '0')
+	for i := 0; i < 10; i++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(10))
+		if err != nil {
+			return "", err
+		}
+		digits = append(digits, byte('0'+n.Int64()))
+	}
+	sum := 0
+	for i := 0; i < 12; i++ {
+		d := int(digits[i] - '0')
+		if i%2 == 0 {
+			sum += d
+		} else {
+			sum += d * 3
+		}
+	}
+	digits = append(digits, byte('0'+(10-sum%10)%10))
+	return string(digits), nil
+}
+
+// formatQuantityValue 把数量值格式化为去掉尾随零的字符串（最多 3 位小数），如 80、80.5。
+func formatQuantityValue(value float64) string {
+	text := strconv.FormatFloat(value, 'f', 3, 64)
+	text = strings.TrimRight(text, "0")
+	return strings.TrimRight(text, ".")
+}
+
+// deriveSKUName 在用户未填 SKU 名称时按「数量 + 商品单位」拼出展示名，如「80克」；无数量时为「默认规格」。
+func deriveSKUName(quantity *float64, unitName string) string {
+	if quantity == nil {
+		return "默认规格"
+	}
+	return formatQuantityValue(*quantity) + strings.TrimSpace(unitName)
+}
+
 // autoCodeSuffix 从新 ID 尾部取 8 位小写字符，作为自动生成编码的后缀（ID 租户内唯一，后缀冲突概率极低，仍有唯一键兜底）。
 func autoCodeSuffix(id string) string {
 	if len(id) > 8 {
@@ -484,29 +543,65 @@ func (s *Service) GetProduct(ctx context.Context, actor Actor, storeID, productI
 	return product, nil
 }
 
-// CreateSKU 校验写权限并校验商品、编码和名称后创建 SKU。
+// CreateSKU 校验写权限后创建 SKU。编码、条码、名称均可留空：编码由服务端生成 15 位随机唯一编码，
+// 条码生成 13 位 EAN-13，名称按「数量 + 商品单位」自动拼出；商品的第一个 SKU 自动设为默认 SKU。
+// 用户只需维护数量、售价和成本价。
 func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, input CreateSKUInput) (*model.CatalogSKU, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
+	if strings.TrimSpace(input.ProductID) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
 		return nil, fail(consts.CodeInvalidRequest, "SKU 无效")
 	}
 	quantity, err := normalizeQuantityValue(input.QuantityValue)
 	if err != nil {
 		return nil, err
 	}
-	sku := model.CatalogSKU{
-		ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
-		Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name), Barcode: strings.TrimSpace(input.Barcode),
-		QuantityValue: quantity,
-		PriceAmount:   input.PriceAmount, CostAmount: input.CostAmount, IsDefault: input.IsDefault,
-		SortOrder: input.SortOrder, Status: 1,
+	code := strings.TrimSpace(input.Code)
+	barcode := strings.TrimSpace(input.Barcode)
+	name := strings.TrimSpace(input.Name)
+	autoCode := code == ""
+	autoBarcode := barcode == ""
+	if name == "" {
+		unitName := ""
+		if product, perr := s.repository.GetProduct(ctx, actor.TenantID, input.ProductID); perr == nil && product != nil {
+			unitName = product.UnitName
+		}
+		name = deriveSKUName(quantity, unitName)
 	}
-	if err := s.repository.CreateSKU(ctx, sku); err != nil {
-		return nil, preserveCode(err, "创建商品 SKU")
+	isDefault := input.IsDefault
+	if !isDefault && s.management != nil {
+		if detail, derr := s.management.GetProductDetail(ctx, actor.TenantID, storeID, input.ProductID); derr == nil && detail != nil && len(detail.SKUs) == 0 {
+			isDefault = true
+		}
 	}
-	return &sku, nil
+	for attempt := 0; attempt < 5; attempt++ {
+		if autoCode {
+			if code, err = randomSKUCode(); err != nil {
+				return nil, preserveCode(err, "生成 SKU 编码")
+			}
+		}
+		if autoBarcode {
+			if barcode, err = randomSKUBarcode(); err != nil {
+				return nil, preserveCode(err, "生成 SKU 条码")
+			}
+		}
+		sku := model.CatalogSKU{
+			ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
+			Code: code, Name: name, Barcode: barcode,
+			QuantityValue: quantity,
+			PriceAmount:   input.PriceAmount, CostAmount: input.CostAmount, IsDefault: isDefault,
+			SortOrder: input.SortOrder, Status: 1,
+		}
+		if err := s.repository.CreateSKU(ctx, sku); err != nil {
+			if (autoCode || autoBarcode) && gerror.Code(err).Code() == consts.CodeConflict.Code() && attempt < 4 {
+				continue
+			}
+			return nil, preserveCode(err, "创建商品 SKU")
+		}
+		return &sku, nil
+	}
+	return nil, fail(consts.CodeConflict, "SKU 编码生成冲突，请重试")
 }
 
 // GetSKU 校验读权限后查询 SKU，不存在时返回未找到。
@@ -588,13 +683,19 @@ func (s *Service) CreateSpecGroup(ctx context.Context, actor Actor, storeID stri
 	if mode == "" {
 		mode = "single"
 	}
-	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" ||
+	if strings.TrimSpace(input.Name) == "" ||
 		(mode != "single" && mode != "multiple") || input.MaxSelect < input.MinSelect ||
 		(mode == "single" && input.MaxSelect > 1) {
 		return nil, fail(consts.CodeInvalidRequest, "规格组无效")
 	}
+	groupID := s.newID()
+	code := strings.TrimSpace(input.Code)
+	if code == "" {
+		// 编码未填写时由服务端自动生成：取新 ID 尾部 8 位，租户内唯一且可读。
+		code = "spec-" + autoCodeSuffix(groupID)
+	}
 	group := model.CatalogSpecGroup{
-		ID: s.newID(), TenantID: actor.TenantID, Code: strings.TrimSpace(input.Code),
+		ID: groupID, TenantID: actor.TenantID, Code: code,
 		Name: strings.TrimSpace(input.Name), SelectionMode: mode, MinSelect: input.MinSelect,
 		MaxSelect: input.MaxSelect, SortOrder: input.SortOrder, Status: 1,
 	}
@@ -706,11 +807,17 @@ func (s *Service) CreateModifierGroup(ctx context.Context, actor Actor, storeID 
 	if err := s.requireCatalogDetails(); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.MaxSelect < input.MinSelect {
+	if strings.TrimSpace(input.Name) == "" || input.MaxSelect < input.MinSelect {
 		return nil, fail(consts.CodeInvalidRequest, "加料组无效")
 	}
+	groupID := s.newID()
+	code := strings.TrimSpace(input.Code)
+	if code == "" {
+		// 编码未填写时由服务端自动生成：取新 ID 尾部 8 位，租户内唯一且可读。
+		code = "mod-" + autoCodeSuffix(groupID)
+	}
 	group := model.CatalogModifierGroup{
-		ID: s.newID(), TenantID: actor.TenantID, Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name),
+		ID: groupID, TenantID: actor.TenantID, Code: code, Name: strings.TrimSpace(input.Name),
 		MinSelect: input.MinSelect, MaxSelect: input.MaxSelect, AllowRepeat: input.AllowRepeat, SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.catalogDetails.CreateModifierGroup(ctx, group); err != nil {
