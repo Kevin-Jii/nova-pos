@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -28,6 +29,7 @@ const (
 	PermissionCashDrawerUpdate  = "cash_drawer.update"
 	PermissionCashDrawerDisable = "cash_drawer.disable"
 	PermissionCashPaymentCreate = "payment.cash.create"
+	PermissionPayConfigManage   = "payment.config.manage"
 	PermissionCashRefundCreate  = "refund.cash.create"
 	PermissionRefundApprove     = "refund.approve"
 	PermissionAuditRead         = "audit.read"
@@ -135,6 +137,10 @@ type Port interface {
 	CompleteCashRefund(context.Context, Actor, string, string, CompleteCashRefundInput) (model.CashRefundCompletionResult, error)
 	// ListAuditEvents 校验已选门店后分页查询收银相关审计事件。
 	ListAuditEvents(context.Context, Actor, string, ListAuditEventsInput) (model.AuditEventPage, error)
+	// GetPayConfig 查询当前租户的微信支付配置（密钥只暴露是否已设置）。
+	GetPayConfig(context.Context, Actor, string) (*model.TenantPayConfig, error)
+	// SavePayConfig 保存当前租户的微信支付配置，APIv3 密钥加密落库且只写不读。
+	SavePayConfig(context.Context, Actor, string, SavePayConfigInput) (*model.TenantPayConfig, error)
 }
 type AuthorizationProvider interface {
 	// GetAuthorization 查询指定用户在租户下的授权结果。
@@ -189,9 +195,15 @@ type Repository interface {
 type Service struct {
 	repository    Repository
 	authorization AuthorizationProvider
+	secretBox     *SecretBox
+	wechatMu      sync.Mutex
+	wechatClients map[string]wechatClientEntry
 	now           func() time.Time
 	newID         func() string
 }
+
+// SetSecretBox 注入支付配置加密器；未注入时无法保存租户的 APIv3 密钥。
+func (s *Service) SetSecretBox(box *SecretBox) { s.secretBox = box }
 
 var _ Port = (*Service)(nil)
 

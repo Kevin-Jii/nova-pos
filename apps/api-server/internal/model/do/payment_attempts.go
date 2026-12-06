@@ -16,8 +16,15 @@ type PaymentAttempts struct {
 	TenantId        any         //
 	StoreId         any         //
 	PaymentIntentId any         //
+	Channel         any         // cash, wechat_jsapi
+	OutTradeNo      any         // 商户订单号（通道侧），现金为空
+	PrepayId        any         //
+	ExternalTransactionId any   // 微信交易号
+	PayerOpenid     any         //
+	AmountCents     any         // 本次尝试金额（分），现金为空、取 intent 金额
+	NotifyDigest    any         // 最近一次支付回调解密报文（审计留存）
 	AttemptNo       any         //
-	Status          any         // processing, succeeded, failed
+	Status          any         // processing, succeeded, failed, closed
 	FailureReason   any         //
 	StartedAt       *gtime.Time //
 	FinishedAt      *gtime.Time //

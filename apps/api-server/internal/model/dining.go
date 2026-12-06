@@ -48,6 +48,12 @@ type DiningTable struct {
 	UpdatedAt   time.Time      `json:"updatedAt"`
 }
 
+// TableMiniCode 是桌台的小程序码图片（微信服务端接口生成，顾客扫码直接打开小程序）。
+type TableMiniCode struct {
+	ContentType string `json:"contentType"`
+	ImageBase64 string `json:"imageBase64"`
+}
+
 type DiningSession struct {
 	ID                string     `json:"id"`
 	TenantID          string     `json:"-"`

@@ -88,6 +88,13 @@ type SetTableStatusReq struct {
 }
 type SetTableStatusRes model.DiningTable
 
+type GetTableMiniCodeReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/mini-code" tags:"堂食管理" method:"get" summary:"生成桌台小程序码" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	TableID string `json:"tableId" in:"path" v:"required|length:1,26"`
+}
+type GetTableMiniCodeRes model.TableMiniCode
+
 type OpenSessionReq struct {
 	g.Meta      `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/sessions" tags:"堂食管理" method:"post" summary:"开台" security:"Bearer"`
 	StoreID     string `json:"storeId" in:"path" v:"required|length:1,26"`

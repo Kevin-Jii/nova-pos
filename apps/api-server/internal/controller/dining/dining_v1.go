@@ -90,6 +90,20 @@ func (c *ControllerV1) ListTables(ctx context.Context, req *v1.ListTablesReq) (*
 	return &v1.ListTablesRes{Items: items}, nil
 }
 
+// GetTableMiniCode 校验已选门店后生成桌台小程序码图片。
+func (c *ControllerV1) GetTableMiniCode(ctx context.Context, req *v1.GetTableMiniCodeReq) (*v1.GetTableMiniCodeRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetTableMiniCode(ctx, actor, req.StoreID, req.TableID)
+	if err != nil {
+		return nil, err
+	}
+	res := v1.GetTableMiniCodeRes(*value)
+	return &res, nil
+}
+
 // CreateTable 校验已选门店后创建桌台。
 func (c *ControllerV1) CreateTable(ctx context.Context, req *v1.CreateTableReq) (*v1.CreateTableRes, error) {
 	actor, err := selectedActor(ctx)

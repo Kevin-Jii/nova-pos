@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"encoding/base64"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -48,6 +50,48 @@ func LoadRustFSConfig() RustFSConfig {
 		NotifyBucket:  envDefault("RUSTFS_NOTIFY_BUCKET", "notify"),
 		UseSSL:        envBool("RUSTFS_USE_SSL", false),
 		PublicBaseURL: strings.TrimRight(envDefault("RUSTFS_PUBLIC_BASE_URL", ""), "/"),
+	}
+}
+
+// LoadPaySecretKey 读取支付配置加密主密钥（环境变量 NOVA_PAY_SECRET_KEY，
+// base64 编码的 32 字节）。未设置时返回 nil, nil：支付配置仍可保存非密钥字段，
+// 但保存或读取租户 APIv3 密钥会被拒绝。格式错误时返回错误以阻止带病启动。
+func LoadPaySecretKey() ([]byte, error) {
+	raw := strings.TrimSpace(os.Getenv("NOVA_PAY_SECRET_KEY"))
+	if raw == "" {
+		return nil, nil
+	}
+	key, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, fmt.Errorf("NOVA_PAY_SECRET_KEY 不是合法的 base64：%w", err)
+	}
+	if len(key) != 32 {
+		return nil, fmt.Errorf("NOVA_PAY_SECRET_KEY 必须为 32 字节，当前 %d 字节", len(key))
+	}
+	return key, nil
+}
+
+// WechatMiniConfig 是平台小程序的服务端接口配置（平台级单例小程序，全体租户共用）。
+type WechatMiniConfig struct {
+	AppID      string
+	Secret     string
+	EnvVersion string // release / trial / develop，默认 release
+	LaunchPage string // 扫码打开页，默认 pages/launch/index
+}
+
+// Configured 判断小程序凭据是否齐全；未配置时桌码小程序码生成不可用（其余功能不受影响）。
+func (c WechatMiniConfig) Configured() bool {
+	return strings.TrimSpace(c.AppID) != "" && strings.TrimSpace(c.Secret) != ""
+}
+
+// LoadWechatMiniConfig 从环境变量加载平台小程序配置
+// （NOVA_WX_MINI_APPID / NOVA_WX_MINI_SECRET / NOVA_WX_MINI_ENV_VERSION / NOVA_WX_MINI_LAUNCH_PAGE）。
+func LoadWechatMiniConfig() WechatMiniConfig {
+	return WechatMiniConfig{
+		AppID:      envDefault("NOVA_WX_MINI_APPID", ""),
+		Secret:     envDefault("NOVA_WX_MINI_SECRET", ""),
+		EnvVersion: envDefault("NOVA_WX_MINI_ENV_VERSION", "release"),
+		LaunchPage: envDefault("NOVA_WX_MINI_LAUNCH_PAGE", "pages/launch/index"),
 	}
 }
 

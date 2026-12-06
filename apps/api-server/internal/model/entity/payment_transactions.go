@@ -18,7 +18,7 @@ type PaymentTransactions struct {
 	PaymentAttemptId string      `json:"paymentAttemptId" orm:"payment_attempt_id" ` //
 	ShiftId          string      `json:"shiftId"          orm:"shift_id"           ` //
 	TransactionNo    string      `json:"transactionNo"    orm:"transaction_no"     ` //
-	Channel          string      `json:"channel"          orm:"channel"            ` // phase 1 only: cash
+	Channel          string      `json:"channel"          orm:"channel"            ` // cash, wechat_jsapi
 	Amount           int64       `json:"amount"           orm:"amount"             ` //
 	ReceivedAmount   int64       `json:"receivedAmount"   orm:"received_amount"    ` //
 	ChangeAmount     int64       `json:"changeAmount"     orm:"change_amount"      ` //

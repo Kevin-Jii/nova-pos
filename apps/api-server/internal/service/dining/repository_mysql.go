@@ -55,6 +55,21 @@ func (r *MySQLRepository) CreateArea(ctx context.Context, v model.DiningArea, pl
 	})
 }
 
+// GetTableQRToken 读取指定桌台的桌码 token，桌台不存在时返回未找到。
+func (r *MySQLRepository) GetTableQRToken(ctx context.Context, tenantID, storeID, tableID string) (string, error) {
+	var row struct {
+		QrToken string `orm:"qr_token"`
+	}
+	err := dao.DiningTables.Ctx(ctx).Fields("qr_token").Where(do.DiningTables{TenantId: tenantID, StoreId: storeID, Id: tableID}).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) || row.QrToken == "" {
+		return "", fail(consts.CodeNotFound, "未找到桌台")
+	}
+	if err != nil {
+		return "", gerror.Wrap(err, "读取桌台桌码")
+	}
+	return row.QrToken, nil
+}
+
 // ListTables 查询桌台列表，并左连接当前开台会话及进行中订单数量。
 func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, areaID string) ([]model.DiningTable, error) {
 	type row struct {

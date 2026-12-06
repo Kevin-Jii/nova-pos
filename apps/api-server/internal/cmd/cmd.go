@@ -31,6 +31,7 @@ import (
 	catalogService "api-server/internal/service/catalog"
 	diningService "api-server/internal/service/dining"
 	financeService "api-server/internal/service/finance"
+	"api-server/internal/service/wechatmini"
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
@@ -110,9 +111,31 @@ var (
 			if dining, err = diningService.NewService(diningService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
+			// 平台小程序码：配置了小程序凭据（NOVA_WX_MINI_*）时注入微信服务端接口客户端，
+			// 桌台页才能生成可直接打开小程序的桌码；未配置时其余功能不受影响。
+			if miniConfig := bootstrap.LoadWechatMiniConfig(); miniConfig.Configured() {
+				miniClient, miniErr := wechatmini.NewClient(wechatmini.Config{AppID: miniConfig.AppID, Secret: miniConfig.Secret, EnvVersion: miniConfig.EnvVersion, LaunchPage: miniConfig.LaunchPage})
+				if miniErr != nil {
+					return miniErr
+				}
+				dining.SetMiniCodeProvider(miniClient)
+			}
 			if finance, err = financeService.NewService(financeService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
+			// 支付配置加密主密钥（NOVA_PAY_SECRET_KEY）：注入后 finance 才能保存/读取
+			// 租户的 APIv3 密钥密文；未配置时支付配置接口拒绝保存密钥。
+			if paySecretKey, payErr := bootstrap.LoadPaySecretKey(); payErr != nil {
+				return payErr
+			} else if paySecretKey != nil {
+				var secretBox *financeService.SecretBox
+				if secretBox, err = financeService.NewSecretBox(paySecretKey); err != nil {
+					return err
+				}
+				finance.SetSecretBox(secretBox)
+			}
+			// 微信支付查单补偿：回调丢失时主动查单入账，超时未付自动关单。
+			financeService.StartWechatPayReconcileJob(ctx, finance)
 			if orders, err = orderService.NewService(orderService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
 			}
@@ -147,7 +170,7 @@ var (
 			// 先注册的中间件在最外层：RequestContext → AccessLog → HandlerResponse → Deadline → Controller。
 			s.Use(appMiddleware.Global()...)
 			s.Group("/", func(group *ghttp.RouterGroup) {
-				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService))
+				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
 					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1(xpyunClient))
@@ -157,6 +180,9 @@ var (
 					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog, departmentManagement, dictionaryManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
 				})
 			})
+
+			// 微信支付结果通知：需要原始报文验签与微信约定的应答结构，不走统一响应信封，单独绑定。
+			s.BindHandler("/api/v1/pay/wechat/notify/:tenantId", financeController.WechatNotifyHandler(finance))
 
 			// MCP 挂载在同一个 GoFrame HTTP 服务上，使本地 AI 客户端无需新增进程即可检查云端 API。
 			s.BindHandler("/mcp", ghttp.WrapH(newMCPServer()))

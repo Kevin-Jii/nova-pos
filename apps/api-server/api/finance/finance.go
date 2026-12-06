@@ -48,4 +48,8 @@ type IFinanceV1 interface {
 	CompleteCashRefund(context.Context, *v1.CompleteCashRefundReq) (*v1.CompleteCashRefundRes, error)
 	// ListAuditEvents 分页查询收银相关审计事件。
 	ListAuditEvents(context.Context, *v1.ListAuditEventsReq) (*v1.ListAuditEventsRes, error)
+	// GetWechatPayConfig 查询当前租户的微信支付配置（密钥不回显）。
+	GetWechatPayConfig(context.Context, *v1.GetWechatPayConfigReq) (*v1.GetWechatPayConfigRes, error)
+	// SaveWechatPayConfig 保存当前租户的微信支付配置，APIv3 密钥只写不读。
+	SaveWechatPayConfig(context.Context, *v1.SaveWechatPayConfigReq) (*v1.SaveWechatPayConfigRes, error)
 }

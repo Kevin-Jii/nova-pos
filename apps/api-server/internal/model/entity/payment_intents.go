@@ -14,7 +14,7 @@ type PaymentIntents struct {
 	TenantId        string      `json:"tenantId"        orm:"tenant_id"        ` //
 	StoreId         string      `json:"storeId"         orm:"store_id"         ` //
 	OrderId         string      `json:"orderId"         orm:"order_id"         ` //
-	Channel         string      `json:"channel"         orm:"channel"          ` // phase 1 only: cash
+	Channel         string      `json:"channel"         orm:"channel"          ` // cash, wechat_jsapi
 	RequestedAmount int64       `json:"requestedAmount" orm:"requested_amount" ` //
 	Status          string      `json:"status"          orm:"status"           ` // pending, succeeded, canceled
 	CreatedBy       string      `json:"createdBy"       orm:"created_by"       ` //

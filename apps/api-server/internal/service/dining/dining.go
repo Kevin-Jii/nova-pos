@@ -80,6 +80,8 @@ type Port interface {
 	OpenSession(context.Context, Actor, string, string, OpenSessionInput) (*model.DiningSession, error)
 	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, Actor, string, string) (*model.DiningSession, error)
+	// GetTableMiniCode 校验读权限后调微信服务端接口生成桌台小程序码图片。
+	GetTableMiniCode(context.Context, Actor, string, string) (*model.TableMiniCode, error)
 }
 
 type AuthorizationProvider interface {
@@ -111,6 +113,8 @@ type Repository interface {
 	OpenSession(context.Context, model.DiningSession) error
 	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, string, string, string, string, string, time.Time) (*model.DiningSession, error)
+	// GetTableQRToken 读取指定桌台的桌码 token，不存在时返回未找到。
+	GetTableQRToken(context.Context, string, string, string) (string, error)
 }
 
 type Service struct {
@@ -118,6 +122,8 @@ type Service struct {
 	authorization AuthorizationProvider
 	now           func() time.Time
 	newID         func() string
+	// miniCode 是可选的小程序码生成器（微信服务端接口客户端），未注入时桌码生成不可用。
+	miniCode MiniCodeProvider
 }
 
 var _ Port = (*Service)(nil)

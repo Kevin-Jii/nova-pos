@@ -24,6 +24,8 @@ type IDiningV1 interface {
 	UpdateTable(context.Context, *v1.UpdateTableReq) (*v1.UpdateTableRes, error)
 	// SetTableStatus 启用或停用指定门店的桌台。
 	SetTableStatus(context.Context, *v1.SetTableStatusReq) (*v1.SetTableStatusRes, error)
+	// GetTableMiniCode 生成指定桌台的小程序码图片。
+	GetTableMiniCode(context.Context, *v1.GetTableMiniCodeReq) (*v1.GetTableMiniCodeRes, error)
 	// OpenSession 为指定桌台开台。
 	OpenSession(context.Context, *v1.OpenSessionReq) (*v1.OpenSessionRes, error)
 	// CloseSession 关闭指定用餐会话。
