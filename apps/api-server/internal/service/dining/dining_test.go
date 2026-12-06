@@ -48,6 +48,16 @@ func (f *fakeRepo) ListTables(context.Context, string, string, string) ([]model.
 	return f.tables, nil
 }
 
+// GetTableQRToken 测试仓储：按编号返回内存桌台的桌码 token。
+func (f *fakeRepo) GetTableQRToken(_ context.Context, _, _, tableID string) (string, error) {
+	for _, table := range f.tables {
+		if table.ID == tableID {
+			return table.QrToken, nil
+		}
+	}
+	return "", fail(consts.CodeNotFound, "未找到桌台")
+}
+
 // CreateTable 测试仓储：记录平台操作者并把新桌台追加到内存。
 func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable, platformActor string) error {
 	f.tablePlatformActor = platformActor

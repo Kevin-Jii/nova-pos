@@ -633,6 +633,10 @@ export interface DiningTableDTO {
   floorStatus: 'idle' | 'opened' | 'dining' | 'checkout' | 'disabled' | string
   openSession?: DiningSessionDTO | null
 }
+export interface TableMiniCodeDTO {
+  contentType: string
+  imageBase64: string
+}
 export interface DiningAreaDTO {
   id: string
   code: string

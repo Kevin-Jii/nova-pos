@@ -8,7 +8,6 @@ import { DsButton, DsDataTable, DsStatusTag } from '@/design-system/components'
 import type { DsTableColumn } from '@/design-system/components'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { AlertTriangle, Armchair, ArrowDown, ArrowUp, LoaderCircle, Pencil, Plus, QrCode, RefreshCw } from '@lucide/vue'
-import QRCode from 'qrcode'
 import { Events } from '@wailsio/runtime'
 import { TableQrSaveProgress } from '../../bindings/events'
 import { desktop } from '../api/desktop'
@@ -80,18 +79,54 @@ function floorTone(status: string) {
   if (status === 'checkout') return 'danger'
   return 'neutral'
 }
-/** 根据表单组装提交给桌码组件的内容。 */
-function payload(token: string) {
-  return `nova-pos:table:${token}`
-}
-/** 绘制或刷新已有桌码展示。 */
+const codeTokens = ref<Record<string, string>>({})
+/** 拉取或刷新桌台的小程序码展示：码图由后端调微信服务端接口生成，token 未变的桌台不重复请求。 */
 async function paintCodes(items: DiningTableDTO[]) {
-  const next: Record<string, string> = {}
+  const next: Record<string, string> = { ...codes.value }
+  const nextTokens: Record<string, string> = {}
+  let firstError: unknown = null
+  let succeeded = 0
   await Promise.all(items.map(async (table) => {
     if (!table.qrToken) return
-    next[table.id] = await QRCode.toDataURL(payload(table.qrToken), { margin: 1, width: 180 })
+    nextTokens[table.id] = table.qrToken
+    if (codeTokens.value[table.id] === table.qrToken && next[table.id]) {
+      succeeded++
+      return
+    }
+    try {
+      const code = await desktop.getTableMiniCode(table.id)
+      next[table.id] = `data:${code.contentType};base64,${code.imageBase64}`
+      succeeded++
+    } catch (cause) {
+      // 单张失败不阻断列表：该桌台回退为「尚未生成」展示。
+      delete next[table.id]
+      if (firstError === null) firstError = cause
+    }
   }))
   codes.value = next
+  codeTokens.value = nextTokens
+  if (firstError !== null && succeeded === 0 && items.some((table) => table.qrToken)) {
+    error.value = `桌码生成失败：${messageOf(firstError)}`
+  }
+}
+/** 把小程序码图片转成 PNG 数据地址（保存桥接只接受 PNG）。 */
+async function toPngDataURL(src: string) {
+  if (src.startsWith('data:image/png')) return src
+  const image = new Image()
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve()
+    image.onerror = () => reject(new Error('桌码图片无法读取'))
+    image.src = src
+  })
+  const canvas = document.createElement('canvas')
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('桌码图片无法处理')
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(image, 0, 0)
+  return canvas.toDataURL('image/png')
 }
 /** 加载区域和桌台。 */
 async function load() {
@@ -260,7 +295,7 @@ async function download(table: DiningTableDTO) {
   qrSave.value = { name, percent: 0, label: '正在准备桌码' }
   error.value = ''
   try {
-    const saved = await desktop.saveTableQR(`${name}-桌码.png`, href)
+    const saved = await desktop.saveTableQR(`${name}-桌码.png`, await toPngDataURL(href))
     if (!saved) {
       qrSave.value = null
       return

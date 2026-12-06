@@ -2928,6 +2928,26 @@ func (c *CloudClient) SetDiningTableStatus(ctx context.Context, tableID string, 
 	return out, err
 }
 
+type TableMiniCodeDTO struct {
+	ContentType string `json:"contentType"`
+	ImageBase64 string `json:"imageBase64"`
+}
+
+// GetTableMiniCode 向云端获取桌台的小程序码图片（微信服务端接口生成）。
+func (c *CloudClient) GetTableMiniCode(ctx context.Context, tableID string) (TableMiniCodeDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return TableMiniCodeDTO{}, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	if tableID == "" {
+		return TableMiniCodeDTO{}, fmt.Errorf("请选择要生成桌码的桌台")
+	}
+	var out TableMiniCodeDTO
+	err = c.request(ctx, http.MethodGet, base+"/tables/"+url.PathEscape(tableID)+"/mini-code", nil, "", &out)
+	return out, err
+}
+
 // OpenDiningSession 向云端发起开启桌台就餐会话的请求。
 func (c *CloudClient) OpenDiningSession(ctx context.Context, tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	base, err := c.diningBase()

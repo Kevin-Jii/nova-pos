@@ -359,6 +359,11 @@ func (a *App) SetDiningTableStatus(tableID string, status uint8) (DiningTableDTO
 	return a.cloud.SetDiningTableStatus(a.ctx, tableID, status)
 }
 
+// GetTableMiniCode 通过云端客户端获取桌台的小程序码图片。
+func (a *App) GetTableMiniCode(tableID string) (TableMiniCodeDTO, error) {
+	return a.cloud.GetTableMiniCode(a.ctx, tableID)
+}
+
 // OpenDiningSession 通过云端客户端开启桌台就餐会话。
 func (a *App) OpenDiningSession(tableID string, in OpenDiningSessionInput) (DiningSessionDTO, error) {
 	return a.cloud.OpenDiningSession(a.ctx, tableID, in)

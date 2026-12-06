@@ -470,6 +470,13 @@ export function GetStoreSettings(): $CancellablePromise<$models.StoreSettingsDTO
 }
 
 /**
+ * GetTableMiniCode 通过云端客户端获取桌台的小程序码图片。
+ */
+export function GetTableMiniCode(tableID: string): $CancellablePromise<$models.TableMiniCodeDTO> {
+    return $Call.ByID(2477653067, tableID);
+}
+
+/**
  * HandoverShift 通过云端客户端将班次交接给继任者。
  */
 export function HandoverShift(shiftID: string, $in: $models.HandoverShiftInput): $CancellablePromise<$models.HandoverShiftResultDTO> {

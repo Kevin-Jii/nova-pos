@@ -158,6 +158,7 @@ export type {
     StoreSKUOverrideDTO,
     StoreSKUOverrideInput,
     StoreSettingsDTO,
+    TableMiniCodeDTO,
     TableSaleInput,
     TenantDTO,
     TenantPageDTO,

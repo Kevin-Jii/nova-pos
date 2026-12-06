@@ -1412,6 +1412,11 @@ export interface StoreSettingsDTO {
     "updatedAt": string;
 }
 
+export interface TableMiniCodeDTO {
+    "contentType": string;
+    "imageBase64": string;
+}
+
 export interface TableSaleInput {
     "orderType": string;
     "sessionId": string;

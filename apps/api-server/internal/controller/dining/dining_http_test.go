@@ -59,6 +59,16 @@ func (r *repo) ListTables(context.Context, string, string, string) ([]model.Dini
 	return r.tables, nil
 }
 
+// GetTableQRToken 测试仓储：按编号返回内存桌台的桌码 token。
+func (r *repo) GetTableQRToken(_ context.Context, _, _, tableID string) (string, error) {
+	for _, table := range r.tables {
+		if table.ID == tableID {
+			return table.QrToken, nil
+		}
+	}
+	return "", nil
+}
+
 // CreateTable 测试仓储：将新桌台追加到内存列表。
 func (r *repo) CreateTable(_ context.Context, v model.DiningTable, _ string) error {
 	r.tables = append(r.tables, v)

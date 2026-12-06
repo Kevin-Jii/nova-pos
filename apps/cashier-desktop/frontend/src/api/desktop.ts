@@ -247,6 +247,7 @@ export const desktop = {
   createDiningTable: (input: CreateDiningTableInput) => app().CreateDiningTable(input),
   updateDiningTable: (tableID: string, input: UpdateDiningTableInput) => app().UpdateDiningTable(tableID, input),
   setDiningTableStatus: (tableID: string, status: number) => app().SetDiningTableStatus(tableID, status),
+  getTableMiniCode: (tableID: string) => app().GetTableMiniCode(tableID),
   openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
   getOrder: (orderID: string) => app().GetOrder(orderID),
