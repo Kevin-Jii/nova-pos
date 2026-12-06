@@ -39,6 +39,7 @@ func (f *fakeMenuCatalogRepository) ListAllMenus(context.Context) ([]model.Manag
 	}
 	return items, nil
 }
+
 // GetMenu 测试仓储：按 ID 从内存中查询菜单。
 func (f *fakeMenuCatalogRepository) GetMenu(_ context.Context, id string) (*model.ManagedMenu, error) {
 	item, ok := f.menus[id]
@@ -48,6 +49,7 @@ func (f *fakeMenuCatalogRepository) GetMenu(_ context.Context, id string) (*mode
 	clone := item
 	return &clone, nil
 }
+
 // CodeExists 测试仓储：判断内存中是否已存在指定菜单编码。
 func (f *fakeMenuCatalogRepository) CodeExists(_ context.Context, code string) (bool, error) {
 	for _, item := range f.menus {
@@ -57,20 +59,24 @@ func (f *fakeMenuCatalogRepository) CodeExists(_ context.Context, code string) (
 	}
 	return false, nil
 }
+
 // PermissionExists 测试仓储：判断内存中是否存在指定权限编码。
 func (f *fakeMenuCatalogRepository) PermissionExists(_ context.Context, code string) (bool, error) {
 	return f.permissions[code], nil
 }
+
 // CreateMenu 测试仓储：把菜单保存到内存。
 func (f *fakeMenuCatalogRepository) CreateMenu(_ context.Context, menu model.ManagedMenu) error {
 	f.menus[menu.ID] = menu
 	return nil
 }
+
 // UpdateMenu 测试仓储：更新内存中的菜单记录。
 func (f *fakeMenuCatalogRepository) UpdateMenu(_ context.Context, menu model.ManagedMenu) error {
 	f.menus[menu.ID] = menu
 	return nil
 }
+
 // CountChildren 测试仓储：统计内存中指定菜单的子菜单数量。
 func (f *fakeMenuCatalogRepository) CountChildren(_ context.Context, id string) (int, error) {
 	count := 0
@@ -81,20 +87,24 @@ func (f *fakeMenuCatalogRepository) CountChildren(_ context.Context, id string) 
 	}
 	return count, nil
 }
+
 // CountRoleReferences 测试仓储：返回预设的角色引用计数。
 func (f *fakeMenuCatalogRepository) CountRoleReferences(_ context.Context, id string) (int, error) {
 	return f.roleRefs[id], nil
 }
+
 // DeleteMenu 测试仓储：从内存中删除指定菜单。
 func (f *fakeMenuCatalogRepository) DeleteMenu(_ context.Context, id string) error {
 	delete(f.menus, id)
 	return nil
 }
+
 // GrantMenuToSuperAdmins 测试仓储：记录已把菜单授权给超级管理员。
 func (f *fakeMenuCatalogRepository) GrantMenuToSuperAdmins(_ context.Context, menuID string, ancestorIDs []string) error {
 	f.grants = append(append([]string{menuID}, ancestorIDs...), f.grants...)
 	return nil
 }
+
 // ListPermissionOptions 测试仓储：返回内存中的权限选项。
 func (f *fakeMenuCatalogRepository) ListPermissionOptions(context.Context) ([]model.ManagedPermission, error) {
 	return []model.ManagedPermission{{ID: "1", Code: "user.read", Name: "查看员工", Module: "user"}}, nil

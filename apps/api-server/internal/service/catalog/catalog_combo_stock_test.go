@@ -1,0 +1,269 @@
+package catalog
+
+import (
+	"context"
+	"testing"
+
+	"api-server/internal/consts"
+	"api-server/internal/model"
+
+	"github.com/gogf/gf/v2/errors/gerror"
+)
+
+// seedComboStockFixture 写入套餐商品、普通商品与 SKU 的内存夹具。
+func seedComboStockFixture(repository *fakeRepository) {
+	repository.categories["tenant-1cat-1"] = model.CatalogCategory{ID: "cat-1", TenantID: "tenant-1", Code: "food", Name: "主食", Status: 1}
+	repository.products["tenant-1combo-prod"] = model.CatalogProduct{ID: "combo-prod", TenantID: "tenant-1", CategoryID: "cat-1", Code: "set-a", Name: "双人套餐", ProductType: "combo", Status: 1}
+	repository.products["tenant-1item-prod"] = model.CatalogProduct{ID: "item-prod", TenantID: "tenant-1", CategoryID: "cat-1", Code: "rice", Name: "米饭", ProductType: "standard", UnitName: "碗", Status: 1}
+	repository.skus["tenant-1sku-1"] = model.CatalogSKU{ID: "sku-1", TenantID: "tenant-1", ProductID: "item-prod", Code: "rice-1", Name: "米饭", PriceAmount: 300, Status: 1}
+	repository.skus["tenant-1sku-anchor"] = model.CatalogSKU{ID: "sku-anchor", TenantID: "tenant-1", ProductID: "combo-prod", Code: "set-a-set", Name: "双人套餐", PriceAmount: 3800, IsDefault: true, Status: 1}
+	repository.combos["tenant-1combo-1"] = model.CatalogCombo{ID: "combo-1", TenantID: "tenant-1", ProductID: "combo-prod", Code: "set-a", Name: "双人套餐", PriceAmount: 3800, Status: 1}
+}
+
+// TestComboItemLifecycle 验证固定打包组成的增删查、重复冲突与禁止套餐嵌套。
+func TestComboItemLifecycle(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	item, err := service.CreateComboItem(ctx, actor, "store-1", CreateComboItemInput{ComboID: "combo-1", SKUID: "sku-1", Quantity: 2})
+	if err != nil || item == nil || item.Quantity != 2 {
+		t.Fatalf("创建套餐组成失败：%v %+v", err, item)
+	}
+	if _, err = service.CreateComboItem(ctx, actor, "store-1", CreateComboItemInput{ComboID: "combo-1", SKUID: "sku-1", Quantity: 1}); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("同套餐重复加入同一 SKU 应冲突：%v", err)
+	}
+	if _, err = service.CreateComboItem(ctx, actor, "store-1", CreateComboItemInput{ComboID: "combo-1", SKUID: "sku-anchor", Quantity: 1}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("套餐不得打包套餐商品的 SKU：%v", err)
+	}
+	details, err := service.ListComboItems(ctx, actor, "store-1", "combo-1")
+	if err != nil || len(details) != 1 || details[0].ProductName != "米饭" || details[0].UnitName != "碗" {
+		t.Fatalf("套餐组成详情应带商品与单位：%v %+v", err, details)
+	}
+	if _, err = service.DeleteComboItem(ctx, actor, "store-1", item.ID); err != nil {
+		t.Fatalf("删除套餐组成失败：%v", err)
+	}
+	details, err = service.ListComboItems(ctx, actor, "store-1", "combo-1")
+	if err != nil || len(details) != 0 {
+		t.Fatalf("删除后组成应为空：%v %+v", err, details)
+	}
+}
+
+// TestSKUStockMovements 验证库存建账、盘点调整与仅改设置时的流水规则。
+func TestSKUStockMovements(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	stock, err := service.GetSKUStock(ctx, actor, "store-1", "sku-1")
+	if err != nil || stock == nil || stock.TrackStock || stock.StockQty != 0 {
+		t.Fatalf("未建账库存应为未跟踪零值：%v %+v", err, stock)
+	}
+	if _, err = service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 10}); err != nil {
+		t.Fatalf("库存建账失败：%v", err)
+	}
+	if _, err = service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 7, Remark: "盘点"}); err != nil {
+		t.Fatalf("库存调整失败：%v", err)
+	}
+	warn := 2.0
+	if _, err = service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 7, WarnQty: &warn}); err != nil {
+		t.Fatalf("仅改预警值失败：%v", err)
+	}
+	page, err := service.ListStockMovements(ctx, actor, "store-1", "sku-1", 1, 20)
+	if err != nil || page.Total != 2 {
+		t.Fatalf("数量变化才记流水，应为 2 条：%v %+v", err, page)
+	}
+	if page.Items[0].MovementType != "adjust" || page.Items[0].ChangeQty != -3 || page.Items[1].MovementType != "init" || page.Items[1].ChangeQty != 10 {
+		t.Fatalf("流水内容不正确：%+v", page.Items)
+	}
+	if _, err = service.SetSKUStock(ctx, actor, "store-1", "sku-1", SetSKUStockInput{TrackStock: true, StockQty: 1.0001}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("超过 3 位小数的库存数量应被拒绝：%v", err)
+	}
+}
+
+// TestComboPriceSyncsAnchorSKU 验证更新套餐价会同步到承载价格的默认 SKU。
+func TestComboPriceSyncsAnchorSKU(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	price := int64(4200)
+	updated, err := service.UpdateCombo(ctx, actor, "store-1", "combo-1", UpdateComboInput{Code: "set-a", Name: "双人套餐", PriceAmount: &price})
+	if err != nil || updated.PriceAmount != 4200 {
+		t.Fatalf("更新套餐价失败：%v %+v", err, updated)
+	}
+	anchor := repository.skus["tenant-1sku-anchor"]
+	if anchor.PriceAmount != 4200 || !anchor.IsDefault {
+		t.Fatalf("套餐价应同步到默认 SKU：%+v", anchor)
+	}
+}
+
+// TestComboPriceCreatesAnchorSKU 验证套餐商品没有 SKU 时，设置套餐价会自动创建承载 SKU。
+func TestComboPriceCreatesAnchorSKU(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	delete(repository.skus, "tenant-1sku-anchor")
+	ctx := context.Background()
+
+	price := int64(3600)
+	if _, err := service.UpdateCombo(ctx, actor, "store-1", "combo-1", UpdateComboInput{Code: "set-a", Name: "双人套餐", PriceAmount: &price}); err != nil {
+		t.Fatalf("更新套餐价失败：%v", err)
+	}
+	found := 0
+	for _, sku := range repository.skus {
+		if sku.ProductID == "combo-prod" {
+			found++
+			if sku.PriceAmount != 3600 || !sku.IsDefault || sku.Status != 1 {
+				t.Fatalf("自动创建的承载 SKU 不正确：%+v", sku)
+			}
+		}
+	}
+	if found != 1 {
+		t.Fatalf("应恰好创建一个承载 SKU，实际 %d", found)
+	}
+}
+
+// TestCreateCategoryAutoGeneratesCode 验证创建分类未传编码时由服务端自动生成。
+func TestCreateCategoryAutoGeneratesCode(t *testing.T) {
+	service, _, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	category, err := service.CreateCategory(context.Background(), actor, "store-1", CreateCategoryInput{Name: "饮品"})
+	if err != nil {
+		t.Fatalf("未传编码创建分类失败：%v", err)
+	}
+	if len(category.Code) < 5 || category.Code[:4] != "cat-" {
+		t.Fatalf("自动生成的编码不正确：%q", category.Code)
+	}
+	second, err := service.CreateCategory(context.Background(), actor, "store-1", CreateCategoryInput{Name: "小吃"})
+	if err != nil || second.Code == category.Code {
+		t.Fatalf("两次自动生成的编码应不同：%v %q vs %q", err, second.Code, category.Code)
+	}
+}
+
+// TestUnitLifecycleAndProductBinding 验证单位主数据增删改、商品按 UnitID 绑定并同步名称快照、被引用时拒绝删除。
+func TestUnitLifecycleAndProductBinding(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	unit, err := service.CreateUnit(ctx, actor, "store-1", CreateUnitInput{Name: "克"})
+	if err != nil || unit == nil || unit.Code == "" || unit.Status != catalogStatusActive {
+		t.Fatalf("创建单位失败：%v %+v", err, unit)
+	}
+	if _, err = service.CreateUnit(ctx, actor, "store-1", CreateUnitInput{Name: "克"}); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("同租户同名单位应冲突：%v", err)
+	}
+	product, err := service.CreateProduct(ctx, actor, "store-1", CreateProductInput{CategoryID: "cat-1", Name: "烤羊排", UnitID: unit.ID})
+	if err != nil || product == nil {
+		t.Fatalf("按单位创建商品失败：%v", err)
+	}
+	if product.UnitID != unit.ID || product.UnitName != "克" {
+		t.Fatalf("商品应绑定单位并同步名称快照：%+v", product)
+	}
+	if len(product.Code) < 6 || product.Code[:5] != "prod-" {
+		t.Fatalf("商品编码应由服务端自动生成：%q", product.Code)
+	}
+	if _, err = service.CreateProduct(ctx, actor, "store-1", CreateProductInput{CategoryID: "cat-1", Name: "不存在的单位", UnitID: "missing"}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("绑定不存在的单位应拒绝：%v", err)
+	}
+	if err = service.DeleteUnit(ctx, actor, "store-1", unit.ID); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("单位被商品引用时应拒绝删除：%v", err)
+	}
+	if _, err = service.UpdateUnit(ctx, actor, "store-1", unit.ID, UpdateUnitInput{Name: "千克"}); err != nil {
+		t.Fatalf("更新单位失败：%v", err)
+	}
+	stored := repository.products["tenant-1"+product.ID]
+	if stored.UnitName != "千克" {
+		t.Fatalf("单位改名应同步商品展示快照：%+v", stored)
+	}
+	if _, err = service.SetUnitStatus(ctx, actor, "store-1", unit.ID, catalogStatusDisabled); err != nil {
+		t.Fatalf("停用单位失败：%v", err)
+	}
+	if _, err = service.CreateProduct(ctx, actor, "store-1", CreateProductInput{CategoryID: "cat-1", Name: "停用单位商品", UnitID: unit.ID}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("绑定已停用单位应拒绝：%v", err)
+	}
+	units, err := service.ListUnits(ctx, actor, "store-1")
+	if err != nil || len(units) != 1 {
+		t.Fatalf("单位列表不正确：%v %+v", err, units)
+	}
+}
+
+// TestDeleteCategoryGuards 验证删除分类的守卫：有子分类、有商品时拒绝，空分类可删。
+func TestDeleteCategoryGuards(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	if err := service.DeleteCategory(ctx, actor, "store-1", "cat-1"); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("分类下有商品时应拒绝删除：%v", err)
+	}
+	repository.categories["tenant-1cat-parent"] = model.CatalogCategory{ID: "cat-parent", TenantID: "tenant-1", Code: "parent", Name: "父分类", Status: 1}
+	repository.categories["tenant-1cat-child"] = model.CatalogCategory{ID: "cat-child", TenantID: "tenant-1", ParentID: "cat-parent", Code: "child", Name: "子分类", Status: 1}
+	if err := service.DeleteCategory(ctx, actor, "store-1", "cat-parent"); gerror.Code(err).Code() != consts.CodeConflict.Code() {
+		t.Fatalf("分类下有子分类时应拒绝删除：%v", err)
+	}
+	if err := service.DeleteCategory(ctx, actor, "store-1", "cat-child"); err != nil {
+		t.Fatalf("删除空分类失败：%v", err)
+	}
+	if _, ok := repository.categories["tenant-1cat-child"]; ok {
+		t.Fatal("空分类应已被删除")
+	}
+	if err := service.DeleteCategory(ctx, actor, "store-1", "missing"); gerror.Code(err).Code() != consts.CodeNotFound.Code() {
+		t.Fatalf("删除不存在的分类应返回未找到：%v", err)
+	}
+}
+
+// TestSKUQuantityValue 验证 SKU 数量值的规范化：0 视为未设置，超过 3 位小数拒绝。
+func TestSKUQuantityValue(t *testing.T) {
+	service, repository, _ := newAuthorizedService(t, PermissionWrite, PermissionRead)
+	actor := Actor{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}
+	seedComboStockFixture(repository)
+	ctx := context.Background()
+
+	quantity := 80.0
+	sku, err := service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "item-prod", Code: "rice-80", Name: "小份", QuantityValue: &quantity, PriceAmount: 300})
+	if err != nil || sku == nil || sku.QuantityValue == nil || *sku.QuantityValue != 80 {
+		t.Fatalf("创建带数量值的 SKU 失败：%v %+v", err, sku)
+	}
+	invalid := 80.0001
+	if _, err = service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "item-prod", Code: "rice-bad", Name: "非法", QuantityValue: &invalid, PriceAmount: 300}); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("数量值超过 3 位小数应拒绝：%v", err)
+	}
+	zero := 0.0
+	sku, err = service.CreateSKU(ctx, actor, "store-1", CreateSKUInput{ProductID: "item-prod", Code: "rice-zero", Name: "未设置", QuantityValue: &zero, PriceAmount: 300})
+	if err != nil || sku == nil || sku.QuantityValue != nil {
+		t.Fatalf("数量值为 0 应规范化为未设置：%v %+v", err, sku)
+	}
+}
+
+// TestValidatePublishableFixedCombo 验证固定打包套餐的发布校验。
+func TestValidatePublishableFixedCombo(t *testing.T) {
+	menuWith := func(price int64, active bool, withSKU bool) model.DraftMenu {
+		product := model.DraftMenuProduct{
+			ID: "combo-prod", Code: "set-a", Name: "双人套餐", ProductType: "combo",
+			Combo: &model.DraftMenuCombo{ID: "combo-1", Code: "set-a", Name: "双人套餐", PriceAmount: price, Items: []model.DraftMenuComboItem{{ID: "item-1", SKUID: "sku-1", ProductName: "米饭", Quantity: 2, Available: active, Active: active}}},
+		}
+		if withSKU {
+			product.SKUs = []model.DraftMenuSKU{{ID: "sku-anchor", Code: "set-a-set", Name: "双人套餐", FinalPriceAmount: price, Available: true}}
+		}
+		return model.DraftMenu{Categories: []model.DraftMenuCategory{{ID: "cat-1", Products: []model.DraftMenuProduct{product}}}}
+	}
+	if err := validatePublishableMenu(menuWith(3800, true, true)); err != nil {
+		t.Fatalf("合法固定套餐应可发布：%v", err)
+	}
+	if err := validatePublishableMenu(menuWith(0, true, true)); err == nil {
+		t.Fatal("套餐价为 0 应拒绝发布")
+	}
+	if err := validatePublishableMenu(menuWith(3800, false, true)); err == nil {
+		t.Fatal("组成商品停用应拒绝发布")
+	}
+	if err := validatePublishableMenu(menuWith(3800, true, false)); err == nil {
+		t.Fatal("缺少承载 SKU 应拒绝发布")
+	}
+}

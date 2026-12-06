@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
@@ -46,18 +47,21 @@ type CreateProductInput struct {
 	Description string
 	ImageURL    string
 	ProductType string
+	UnitName    string
+	UnitID      string
 	SortOrder   int
 }
 
 type CreateSKUInput struct {
-	ProductID   string
-	Code        string
-	Name        string
-	Barcode     string
-	PriceAmount int64
-	CostAmount  *int64
-	IsDefault   bool
-	SortOrder   int
+	ProductID     string
+	Code          string
+	Name          string
+	Barcode       string
+	QuantityValue *float64
+	PriceAmount   int64
+	CostAmount    *int64
+	IsDefault     bool
+	SortOrder     int
 }
 
 type CreateSpecGroupInput struct {
@@ -113,9 +117,10 @@ type BindProductModifierGroupInput struct {
 }
 
 type CreateComboInput struct {
-	ProductID string
-	Code      string
-	Name      string
+	ProductID   string
+	Code        string
+	Name        string
+	PriceAmount int64
 }
 
 type CreateComboGroupInput struct {
@@ -213,6 +218,35 @@ type CatalogComboRepository interface {
 	GetComboOption(ctx context.Context, tenantID, optionID string) (*model.CatalogComboOption, error)
 }
 
+// CatalogComboItemRepository 提供固定打包套餐组成项的持久化能力，独立于旧套餐分组契约，
+// 以便旧仓储替身在未实现组成项时仍可构造 Service。
+type CatalogComboItemRepository interface {
+	// CreateComboItem 创建套餐组成项。
+	CreateComboItem(ctx context.Context, item model.CatalogComboItem) error
+	// GetComboItem 按 ID 查询套餐组成项。
+	GetComboItem(ctx context.Context, tenantID, itemID string) (*model.CatalogComboItem, error)
+	// UpdateComboItem 更新套餐组成项的 SKU、数量和排序。
+	UpdateComboItem(ctx context.Context, item model.CatalogComboItem) error
+	// DeleteComboItem 删除套餐组成项。
+	DeleteComboItem(ctx context.Context, tenantID, itemID string) error
+	// ListComboItemsByCombo 列出指定套餐的全部组成项。
+	ListComboItemsByCombo(ctx context.Context, tenantID, comboID string) ([]model.CatalogComboItem, error)
+	// ListComboItemsBySKU 列出引用指定 SKU 的全部套餐组成项。
+	ListComboItemsBySKU(ctx context.Context, tenantID, skuID string) ([]model.CatalogComboItem, error)
+}
+
+// CatalogStockRepository 提供门店 SKU 库存与流水的持久化能力，独立于核心契约。
+type CatalogStockRepository interface {
+	// GetSKUStock 查询门店内指定 SKU 的库存，不存在时返回空。
+	GetSKUStock(ctx context.Context, tenantID, storeID, skuID string) (*model.CatalogSKUStock, error)
+	// ListSKUStocksByStore 列出门店的全部库存记录。
+	ListSKUStocksByStore(ctx context.Context, tenantID, storeID string) ([]model.CatalogSKUStock, error)
+	// ApplySKUStock 在一个事务内写入库存设置；movement 为空时只更新设置不记流水。
+	ApplySKUStock(ctx context.Context, stock model.CatalogSKUStock, movement *model.CatalogStockMovement) error
+	// ListStockMovements 分页查询门店内指定 SKU 的库存流水。
+	ListStockMovements(ctx context.Context, tenantID, storeID, skuID string, page, pageSize int) (model.CatalogStockMovementPage, error)
+}
+
 type StoreSKUOverrideRepository interface {
 	// GetStoreSKUOverride 查询门店对指定 SKU 的覆盖配置。
 	GetStoreSKUOverride(ctx context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error)
@@ -299,6 +333,8 @@ type CatalogManagementRepository interface {
 	ListProductIDsByCategory(ctx context.Context, tenantID, categoryID string) ([]string, error)
 	// GetComboByProductID 按商品 ID 查询对应套餐，不存在时返回空。
 	GetComboByProductID(ctx context.Context, tenantID, productID string) (*model.CatalogCombo, error)
+	// DeleteCategory 删除指定分类（服务层保证无子分类、无商品引用）。
+	DeleteCategory(ctx context.Context, tenantID, categoryID string) error
 	// ListPublications 分页查询门店的菜单发布记录。
 	ListPublications(ctx context.Context, tenantID, storeID string, page, pageSize int) (model.MenuPublicationPage, error)
 	// GetPublicationByVersion 按版本号查询已发布菜单，不存在时返回空。
@@ -327,6 +363,9 @@ type Service struct {
 	repository        Repository
 	catalogDetails    CatalogDetailsRepository
 	catalogCombos     CatalogComboRepository
+	comboItems        CatalogComboItemRepository
+	stocks            CatalogStockRepository
+	units             CatalogUnitRepository
 	storeSKUOverrides StoreSKUOverrideRepository
 	management        CatalogManagementRepository
 	authorization     AuthorizationProvider
@@ -341,10 +380,19 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	}
 	return &Service{
 		repository: repository, catalogDetails: detailsRepositoryOrNil(repository),
-		catalogCombos: comboRepositoryOrNil(repository), storeSKUOverrides: storeSKUOverrideRepositoryOrNil(repository),
-		management: managementRepositoryOrNil(repository),
+		catalogCombos: comboRepositoryOrNil(repository), comboItems: comboItemRepositoryOrNil(repository),
+		stocks: stockRepositoryOrNil(repository), units: unitRepositoryOrNil(repository), storeSKUOverrides: storeSKUOverrideRepositoryOrNil(repository),
+		management:    managementRepositoryOrNil(repository),
 		authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() },
 	}, nil
+}
+
+// autoCodeSuffix 从新 ID 尾部取 8 位小写字符，作为自动生成编码的后缀（ID 租户内唯一，后缀冲突概率极低，仍有唯一键兜底）。
+func autoCodeSuffix(id string) string {
+	if len(id) > 8 {
+		id = id[len(id)-8:]
+	}
+	return strings.ToLower(id)
 }
 
 // CreateCategory 校验写权限并校验编码名称后创建商品分类。
@@ -352,12 +400,18 @@ func (s *Service) CreateCategory(ctx context.Context, actor Actor, storeID strin
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
-		return nil, fail(consts.CodeInvalidRequest, "分类编码和名称不能为空")
+	if strings.TrimSpace(input.Name) == "" {
+		return nil, fail(consts.CodeInvalidRequest, "分类名称不能为空")
+	}
+	categoryID := s.newID()
+	code := strings.TrimSpace(input.Code)
+	if code == "" {
+		// 编码未填写时由服务端自动生成：取新 ID 尾部 8 位，租户内唯一且可读。
+		code = "cat-" + autoCodeSuffix(categoryID)
 	}
 	category := model.CatalogCategory{
-		ID: s.newID(), TenantID: actor.TenantID, ParentID: input.ParentID,
-		Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name),
+		ID: categoryID, TenantID: actor.TenantID, ParentID: input.ParentID,
+		Code: code, Name: strings.TrimSpace(input.Name),
 		Description: input.Description, SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.repository.CreateCategory(ctx, category); err != nil {
@@ -390,13 +444,23 @@ func (s *Service) CreateProduct(ctx context.Context, actor Actor, storeID string
 	if productType == "" {
 		productType = "standard"
 	}
-	if strings.TrimSpace(input.CategoryID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || (productType != "standard" && productType != "combo") {
+	if strings.TrimSpace(input.CategoryID) == "" || strings.TrimSpace(input.Name) == "" || (productType != "standard" && productType != "combo") {
 		return nil, fail(consts.CodeInvalidRequest, "商品无效")
 	}
+	unitID, unitName, err := s.resolveUnit(ctx, actor.TenantID, input.UnitID, input.UnitName)
+	if err != nil {
+		return nil, err
+	}
+	productID := s.newID()
+	code := strings.TrimSpace(input.Code)
+	if code == "" {
+		// 商品编码由服务端自动生成，前端不展示、不填写。
+		code = "prod-" + autoCodeSuffix(productID)
+	}
 	product := model.CatalogProduct{
-		ID: s.newID(), TenantID: actor.TenantID, CategoryID: input.CategoryID,
-		Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name),
-		Description: input.Description, ImageURL: input.ImageURL, ProductType: productType,
+		ID: productID, TenantID: actor.TenantID, CategoryID: input.CategoryID,
+		Code: code, Name: strings.TrimSpace(input.Name),
+		Description: input.Description, ImageURL: input.ImageURL, ProductType: productType, UnitName: unitName, UnitID: unitID,
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.repository.CreateProduct(ctx, product); err != nil {
@@ -428,10 +492,15 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
 		return nil, fail(consts.CodeInvalidRequest, "SKU 无效")
 	}
+	quantity, err := normalizeQuantityValue(input.QuantityValue)
+	if err != nil {
+		return nil, err
+	}
 	sku := model.CatalogSKU{
 		ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
 		Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name), Barcode: strings.TrimSpace(input.Barcode),
-		PriceAmount: input.PriceAmount, CostAmount: input.CostAmount, IsDefault: input.IsDefault,
+		QuantityValue: quantity,
+		PriceAmount:   input.PriceAmount, CostAmount: input.CostAmount, IsDefault: input.IsDefault,
 		SortOrder: input.SortOrder, Status: 1,
 	}
 	if err := s.repository.CreateSKU(ctx, sku); err != nil {
@@ -465,6 +534,34 @@ func detailsRepositoryOrNil(repository Repository) CatalogDetailsRepository {
 func comboRepositoryOrNil(repository Repository) CatalogComboRepository {
 	combos, _ := repository.(CatalogComboRepository)
 	return combos
+}
+
+// comboItemRepositoryOrNil 若仓储实现了套餐组成项接口则返回该实现，否则返回空。
+func comboItemRepositoryOrNil(repository Repository) CatalogComboItemRepository {
+	items, _ := repository.(CatalogComboItemRepository)
+	return items
+}
+
+// stockRepositoryOrNil 若仓储实现了库存接口则返回该实现，否则返回空。
+func stockRepositoryOrNil(repository Repository) CatalogStockRepository {
+	stocks, _ := repository.(CatalogStockRepository)
+	return stocks
+}
+
+// requireComboItems 确认套餐组成项仓储可用，否则返回内部错误。
+func (s *Service) requireComboItems() error {
+	if s.comboItems == nil {
+		return fail(consts.CodeInternal, "套餐组成项存储库不可用")
+	}
+	return nil
+}
+
+// requireStocks 确认库存仓储可用，否则返回内部错误。
+func (s *Service) requireStocks() error {
+	if s.stocks == nil {
+		return fail(consts.CodeInternal, "库存存储库不可用")
+	}
+	return nil
 }
 
 // storeSKUOverrideRepositoryOrNil 若仓储实现了门店 SKU 覆盖接口则返回该实现，否则返回空。
@@ -711,6 +808,7 @@ func (s *Service) requireCatalogDetails() error {
 }
 
 // CreateCombo 校验写权限并确认套餐仓储可用后，为指定商品创建套餐。
+// 套餐价是独立售价：未传价格时沿用套餐商品默认 SKU 的价格；创建后同步承载套餐价的系统 SKU。
 func (s *Service) CreateCombo(ctx context.Context, actor Actor, storeID string, input CreateComboInput) (*model.CatalogCombo, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
 		return nil, err
@@ -718,17 +816,112 @@ func (s *Service) CreateCombo(ctx context.Context, actor Actor, storeID string, 
 	if s.catalogCombos == nil {
 		return nil, fail(consts.CodeInternal, "商品套餐存储库不可用")
 	}
-	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
+	if strings.TrimSpace(input.ProductID) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 {
 		return nil, fail(consts.CodeInvalidRequest, "套餐无效")
 	}
+	comboID := s.newID()
+	comboCode := strings.TrimSpace(input.Code)
+	if comboCode == "" {
+		comboCode = "combo-" + autoCodeSuffix(comboID)
+	}
 	combo := model.CatalogCombo{
-		ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
-		Code: strings.TrimSpace(input.Code), Name: strings.TrimSpace(input.Name), Status: 1,
+		ID: comboID, TenantID: actor.TenantID, ProductID: input.ProductID,
+		Code: comboCode, Name: strings.TrimSpace(input.Name), PriceAmount: input.PriceAmount, Status: 1,
+	}
+	if combo.PriceAmount == 0 {
+		if anchor, err := s.comboPriceAnchor(ctx, actor.TenantID, combo.ProductID); err == nil && anchor != nil {
+			combo.PriceAmount = anchor.PriceAmount
+		}
 	}
 	if err := s.catalogCombos.CreateCombo(ctx, combo); err != nil {
 		return nil, preserveCode(err, "创建商品套餐")
 	}
+	if err := s.syncComboPriceAnchor(ctx, actor.TenantID, &combo); err != nil {
+		return nil, err
+	}
 	return &combo, nil
+}
+
+// comboPriceAnchor 返回套餐商品承载价格的 SKU：优先默认 SKU，其次排序最靠前的启用 SKU。
+// 商品或管理仓储不可用时返回空，调用方按无锚点处理。
+func (s *Service) comboPriceAnchor(ctx context.Context, tenantID, productID string) (*model.CatalogSKU, error) {
+	if s.management == nil {
+		return nil, nil
+	}
+	skuIDs, err := s.management.ListSKUIDsByProduct(ctx, tenantID, productID)
+	if err != nil {
+		return nil, err
+	}
+	var firstActive, firstAny *model.CatalogSKU
+	for _, skuID := range skuIDs {
+		sku, err := s.repository.GetSKU(ctx, tenantID, skuID)
+		if err != nil {
+			return nil, err
+		}
+		if sku == nil {
+			continue
+		}
+		if sku.IsDefault {
+			return sku, nil
+		}
+		if firstAny == nil {
+			firstAny = sku
+		}
+		if sku.Status == catalogStatusActive && firstActive == nil {
+			firstActive = sku
+		}
+	}
+	if firstActive != nil {
+		return firstActive, nil
+	}
+	return firstAny, nil
+}
+
+// syncComboPriceAnchor 确保套餐商品有一个承载套餐价的默认 SKU，并把其价格同步为套餐价。
+// 套餐商品不存在或管理仓储不可用时跳过（例如旧测试替身），不阻断套餐本身的写入。
+func (s *Service) syncComboPriceAnchor(ctx context.Context, tenantID string, combo *model.CatalogCombo) error {
+	if s.management == nil {
+		return nil
+	}
+	product, err := s.repository.GetProduct(ctx, tenantID, combo.ProductID)
+	if err != nil {
+		return preserveCode(err, "检查套餐商品")
+	}
+	if product == nil || product.ProductType != "combo" {
+		return nil
+	}
+	anchor, err := s.comboPriceAnchor(ctx, tenantID, product.ID)
+	if err != nil {
+		return preserveCode(err, "检查套餐价格 SKU")
+	}
+	if anchor == nil {
+		code := product.Code
+		if utf8.RuneCountInString(code) > 60 {
+			code = string([]rune(code)[:60])
+		}
+		sku := model.CatalogSKU{
+			ID: s.newID(), TenantID: tenantID, ProductID: product.ID,
+			Code: code + "-SET", Name: product.Name, PriceAmount: combo.PriceAmount,
+			IsDefault: true, SortOrder: 0, Status: catalogStatusActive,
+		}
+		if err = s.repository.CreateSKU(ctx, sku); err != nil {
+			return preserveCode(err, "创建套餐价格 SKU")
+		}
+		return nil
+	}
+	if anchor.PriceAmount != combo.PriceAmount || !anchor.IsDefault {
+		anchor.PriceAmount = combo.PriceAmount
+		anchor.IsDefault = true
+		if err = s.management.UpdateSKU(ctx, *anchor); err != nil {
+			return preserveCode(err, "同步套餐价格 SKU")
+		}
+	}
+	if anchor.Status != catalogStatusActive {
+		if err = s.management.SetSKUStatus(ctx, tenantID, anchor.ID, catalogStatusActive); err != nil {
+			return preserveCode(err, "启用套餐价格 SKU")
+		}
+	}
+	return nil
 }
 
 // GetCombo 校验读权限后查询套餐，不存在时返回未找到。
@@ -1038,6 +1231,9 @@ func normalizeDraftMenu(menu *model.DraftMenu) {
 				}
 			}
 			if product.Combo != nil {
+				if product.Combo.Items == nil {
+					product.Combo.Items = make([]model.DraftMenuComboItem, 0)
+				}
 				if product.Combo.Groups == nil {
 					product.Combo.Groups = make([]model.DraftMenuComboGroup, 0)
 				}
@@ -1051,15 +1247,31 @@ func normalizeDraftMenu(menu *model.DraftMenu) {
 	}
 }
 
-// validatePublishableMenu 校验待发布菜单中套餐商品必须包含完整的套餐分组定义。
+// validatePublishableMenu 校验待发布菜单中套餐商品的定义完整性。
+// 固定打包套餐（有组成项）要求独立套餐价大于 0、组成项齐全且都处于启用状态，并有承载价格的 SKU；
+// 历史分组套餐（无组成项）沿用分组与默认选项的完整性校验。
 func validatePublishableMenu(menu model.DraftMenu) error {
 	for _, category := range menu.Categories {
 		for _, product := range category.Products {
 			if product.ProductType != "combo" {
 				continue
 			}
-			if product.Combo == nil || len(product.Combo.Groups) == 0 {
-				return failf(consts.CodeConflict, "套餐商品 %s 必须关联一个至少包含一个分组的启用套餐", product.Code)
+			if product.Combo == nil || (len(product.Combo.Items) == 0 && len(product.Combo.Groups) == 0) {
+				return failf(consts.CodeConflict, "套餐商品 %s 必须关联一个至少包含一项组成的启用套餐", product.Code)
+			}
+			if len(product.SKUs) == 0 {
+				return failf(consts.CodeConflict, "套餐商品 %s 缺少承载套餐价的 SKU", product.Code)
+			}
+			if len(product.Combo.Items) > 0 {
+				if product.Combo.PriceAmount <= 0 {
+					return failf(consts.CodeConflict, "套餐 %s 必须设置大于 0 的套餐价", product.Combo.Code)
+				}
+				for _, item := range product.Combo.Items {
+					if !item.Active {
+						return failf(consts.CodeConflict, "套餐 %s 的组成商品 %s 已停用，请先调整套餐组成", product.Combo.Code, item.ProductName)
+					}
+				}
+				continue
 			}
 			for _, group := range product.Combo.Groups {
 				if uint(len(group.Options)) < group.MinSelect {

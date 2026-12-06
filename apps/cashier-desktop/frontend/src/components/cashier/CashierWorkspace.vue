@@ -35,6 +35,17 @@ const modeLabel = computed(() => {
   return channelLabels[cashier.saleChannel]
 })
 
+/** 商品卡副标题：固定套餐展示打包内容，跟踪库存的 SKU 展示剩余数量，其余沿用原有提示。 */
+function productHint(product: SaleProduct) {
+  if (!product.enabled) return product.unavailableReason
+  const items = product.menuProduct.combo?.items ?? []
+  if (items.length) return items.map((item) => `${item.productName || item.name}×${item.quantity}`).join(' · ')
+  if (product.needsConfiguration) return '选择规格 / 加料 / 套餐'
+  const sku = product.sku
+  if (sku?.trackStock && sku.stockQty != null) return `${sku.name} · 剩 ${sku.stockQty}`
+  return sku?.name
+}
+
 /** 点击商品：制作中及之后的订单不能加菜；需要规格、加料或套餐时打开选择，否则直接加入。 */
 function chooseProduct(product: SaleProduct) {
   if (cashier.blocksNewItems || !product.enabled) return
@@ -234,9 +245,9 @@ usePageTitle(orderingTitle)
             <div>
               <small class="text-xs text-fg-muted">{{ product.categoryName }}</small>
               <h3 class="m-0 mt-0.5 text-sm font-semibold text-fg">{{ product.name }}</h3>
-              <p class="m-0 mt-1 text-xs text-fg-secondary">{{ product.enabled ? (product.needsConfiguration ? '选择规格 / 加料 / 套餐' : product.sku?.name) : product.unavailableReason }}</p>
+              <p class="m-0 mt-1 text-xs text-fg-secondary">{{ productHint(product) }}</p>
             </div>
-            <strong class="mt-auto text-base text-fg">{{ product.sku ? money(product.sku.finalPriceAmount) : '不可售' }}</strong>
+            <strong class="mt-auto text-base text-fg">{{ product.sku ? money(product.sku.finalPriceAmount) : '不可售' }}<span v-if="product.sku && product.menuProduct.unitName" class="text-xs font-normal text-fg-muted"> /{{ product.menuProduct.unitName }}</span></strong>
           </button>
         </div>
         <div v-else class="mt-16 flex flex-col items-center gap-2 text-center text-fg-muted">

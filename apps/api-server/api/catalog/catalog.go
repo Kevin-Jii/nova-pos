@@ -11,6 +11,10 @@ type ICatalogV1 interface {
 	CreateCategory(context.Context, *v1.CreateCategoryReq) (*v1.CreateCategoryRes, error)
 	// GetCategory 获取指定商品分类。
 	GetCategory(context.Context, *v1.GetCategoryReq) (*v1.GetCategoryRes, error)
+	// CreateUnit 创建商品单位。
+	CreateUnit(context.Context, *v1.CreateUnitReq) (*v1.CreateUnitRes, error)
+	// ListUnits 列出商品单位。
+	ListUnits(context.Context, *v1.ListUnitsReq) (*v1.ListUnitsRes, error)
 	// CreateProduct 创建商品。
 	CreateProduct(context.Context, *v1.CreateProductReq) (*v1.CreateProductRes, error)
 	// GetProduct 获取指定商品。
@@ -70,6 +74,14 @@ type ICatalogV1 interface {
 	UpdateCategory(context.Context, *v1.UpdateCategoryReq) (*v1.UpdateCategoryRes, error)
 	// SetCategoryStatus 更新商品分类的启用状态。
 	SetCategoryStatus(context.Context, *v1.SetCategoryStatusReq) (*v1.SetCategoryStatusRes, error)
+	// DeleteCategory 删除商品分类。
+	DeleteCategory(context.Context, *v1.DeleteCategoryReq) (*v1.DeleteCategoryRes, error)
+	// UpdateUnit 更新商品单位。
+	UpdateUnit(context.Context, *v1.UpdateUnitReq) (*v1.UpdateUnitRes, error)
+	// SetUnitStatus 更新商品单位的启用状态。
+	SetUnitStatus(context.Context, *v1.SetUnitStatusReq) (*v1.SetUnitStatusRes, error)
+	// DeleteUnit 删除商品单位。
+	DeleteUnit(context.Context, *v1.DeleteUnitReq) (*v1.DeleteUnitRes, error)
 	// ListProducts 列出商品。
 	ListProducts(context.Context, *v1.ListProductsReq) (*v1.ListProductsRes, error)
 	// GetProductDetail 获取商品详情，含规格和加料等绑定信息。

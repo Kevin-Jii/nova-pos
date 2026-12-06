@@ -43,6 +43,23 @@ type CatalogCategoryInput struct {
 	SortOrder   int    `json:"sortOrder"`
 }
 
+type CatalogUnitDTO struct {
+	ID        string `json:"id"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+	Status    uint8  `json:"status"`
+}
+
+type CatalogUnitsDTO struct {
+	Items []CatalogUnitDTO `json:"items"`
+}
+
+type CatalogUnitInput struct {
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+}
+
 type StoreSKUOverrideDTO struct {
 	StoreID     string `json:"storeId"`
 	SKUID       string `json:"skuId"`
@@ -56,6 +73,7 @@ type CatalogSKUDTO struct {
 	Code          string               `json:"code"`
 	Name          string               `json:"name"`
 	Barcode       string               `json:"barcode,omitempty"`
+	QuantityValue *float64             `json:"quantityValue,omitempty"`
 	PriceAmount   int64                `json:"priceAmount"`
 	CostAmount    *int64               `json:"costAmount,omitempty"`
 	IsDefault     bool                 `json:"isDefault"`
@@ -65,14 +83,15 @@ type CatalogSKUDTO struct {
 }
 
 type CatalogSKUInput struct {
-	ProductID   string `json:"productId,omitempty"`
-	Code        string `json:"code"`
-	Name        string `json:"name"`
-	Barcode     string `json:"barcode,omitempty"`
-	PriceAmount int64  `json:"priceAmount"`
-	CostAmount  *int64 `json:"costAmount,omitempty"`
-	IsDefault   bool   `json:"isDefault"`
-	SortOrder   int    `json:"sortOrder"`
+	ProductID     string   `json:"productId,omitempty"`
+	Code          string   `json:"code"`
+	Name          string   `json:"name"`
+	Barcode       string   `json:"barcode,omitempty"`
+	QuantityValue *float64 `json:"quantityValue,omitempty"`
+	PriceAmount   int64    `json:"priceAmount"`
+	CostAmount    *int64   `json:"costAmount,omitempty"`
+	IsDefault     bool     `json:"isDefault"`
+	SortOrder     int      `json:"sortOrder"`
 }
 
 type CatalogProductDTO struct {
@@ -83,6 +102,8 @@ type CatalogProductDTO struct {
 	Description string `json:"description"`
 	ImageURL    string `json:"imageUrl"`
 	ProductType string `json:"productType"`
+	UnitName    string `json:"unitName"`
+	UnitID      string `json:"unitId,omitempty"`
 	SortOrder   int    `json:"sortOrder"`
 	Status      uint8  `json:"status"`
 }
@@ -106,6 +127,8 @@ type CatalogProductInput struct {
 	Description string `json:"description"`
 	ImageURL    string `json:"imageUrl,omitempty"`
 	ProductType string `json:"productType,omitempty"`
+	UnitName    string `json:"unitName"`
+	UnitID      string `json:"unitId,omitempty"`
 	SortOrder   int    `json:"sortOrder"`
 }
 
@@ -219,13 +242,29 @@ type CatalogComboGroupDTO struct {
 	Options   []CatalogComboOptionDTO `json:"options,omitempty"`
 }
 
+type CatalogComboItemDTO struct {
+	ID          string `json:"id"`
+	ComboID     string `json:"comboId"`
+	SKUID       string `json:"skuId"`
+	Quantity    uint   `json:"quantity"`
+	SortOrder   int    `json:"sortOrder"`
+	SKUCode     string `json:"skuCode,omitempty"`
+	SKUName     string `json:"skuName,omitempty"`
+	ProductID   string `json:"productId,omitempty"`
+	ProductCode string `json:"productCode,omitempty"`
+	ProductName string `json:"productName,omitempty"`
+	UnitName    string `json:"unitName,omitempty"`
+}
+
 type CatalogComboDTO struct {
-	ID        string                 `json:"id"`
-	ProductID string                 `json:"productId"`
-	Code      string                 `json:"code"`
-	Name      string                 `json:"name"`
-	Status    uint8                  `json:"status"`
-	Groups    []CatalogComboGroupDTO `json:"groups,omitempty"`
+	ID          string                 `json:"id"`
+	ProductID   string                 `json:"productId"`
+	Code        string                 `json:"code"`
+	Name        string                 `json:"name"`
+	PriceAmount int64                  `json:"priceAmount"`
+	Status      uint8                  `json:"status"`
+	Items       []CatalogComboItemDTO  `json:"items,omitempty"`
+	Groups      []CatalogComboGroupDTO `json:"groups,omitempty"`
 }
 
 type CatalogComboPageDTO struct {
@@ -236,9 +275,55 @@ type CatalogComboPageDTO struct {
 }
 
 type CatalogComboInput struct {
-	ProductID string `json:"productId,omitempty"`
-	Code      string `json:"code"`
-	Name      string `json:"name"`
+	ProductID   string `json:"productId,omitempty"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	PriceAmount *int64 `json:"priceAmount,omitempty"`
+}
+
+type CatalogComboItemInput struct {
+	SKUID     string `json:"skuId"`
+	Quantity  uint   `json:"quantity"`
+	SortOrder int    `json:"sortOrder"`
+}
+
+type CatalogComboItemsDTO struct {
+	Items []CatalogComboItemDTO `json:"items"`
+}
+
+type CatalogSKUStockDTO struct {
+	StoreID    string   `json:"storeId"`
+	SKUID      string   `json:"skuId"`
+	TrackStock bool     `json:"trackStock"`
+	StockQty   float64  `json:"stockQty"`
+	WarnQty    *float64 `json:"warnQty,omitempty"`
+	UpdatedAt  string   `json:"updatedAt,omitempty"`
+}
+
+type CatalogSKUStockInput struct {
+	TrackStock bool     `json:"trackStock"`
+	StockQty   float64  `json:"stockQty"`
+	WarnQty    *float64 `json:"warnQty,omitempty"`
+	Remark     string   `json:"remark,omitempty"`
+}
+
+type CatalogStockMovementDTO struct {
+	ID           string  `json:"id"`
+	StoreID      string  `json:"storeId"`
+	SKUID        string  `json:"skuId"`
+	MovementType string  `json:"movementType"`
+	ChangeQty    float64 `json:"changeQty"`
+	BeforeQty    float64 `json:"beforeQty"`
+	AfterQty     float64 `json:"afterQty"`
+	Remark       string  `json:"remark,omitempty"`
+	CreatedAt    string  `json:"createdAt,omitempty"`
+}
+
+type CatalogStockMovementPageDTO struct {
+	Items    []CatalogStockMovementDTO `json:"items"`
+	Page     int                       `json:"page"`
+	PageSize int                       `json:"pageSize"`
+	Total    int                       `json:"total"`
 }
 
 type CatalogComboGroupInput struct {
@@ -384,6 +469,66 @@ func (c *CloudClient) SetCatalogCategoryStatus(ctx context.Context, categoryID s
 	}
 	var out CatalogCategoryDTO
 	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID))+"/status", map[string]uint8{"status": status}, "", &out)
+	return out, err
+}
+
+// DeleteCatalogCategory 向云端发起删除商品分类的请求。
+func (c *CloudClient) DeleteCatalogCategory(ctx context.Context, categoryID string) (CatalogCategoryDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogCategoryDTO{}, err
+	}
+	var out CatalogCategoryDTO
+	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID)), nil, "", &out)
+	return out, err
+}
+
+// ListCatalogUnits 向云端发起列出商品单位的请求。
+func (c *CloudClient) ListCatalogUnits(ctx context.Context) (CatalogUnitsDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogUnitsDTO{}, err
+	}
+	var out CatalogUnitsDTO
+	err := c.request(ctx, http.MethodGet, "/api/v1/catalog/units", nil, "", &out)
+	return out, err
+}
+
+// CreateCatalogUnit 向云端发起创建商品单位的请求。
+func (c *CloudClient) CreateCatalogUnit(ctx context.Context, in CatalogUnitInput) (CatalogUnitDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogUnitDTO{}, err
+	}
+	var out CatalogUnitDTO
+	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/units", in, "", &out)
+	return out, err
+}
+
+// UpdateCatalogUnit 向云端发起更新商品单位的请求。
+func (c *CloudClient) UpdateCatalogUnit(ctx context.Context, unitID string, in CatalogUnitInput) (CatalogUnitDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogUnitDTO{}, err
+	}
+	var out CatalogUnitDTO
+	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID)), in, "", &out)
+	return out, err
+}
+
+// SetCatalogUnitStatus 向云端发起设置商品单位状态的请求。
+func (c *CloudClient) SetCatalogUnitStatus(ctx context.Context, unitID string, status uint8) (CatalogUnitDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogUnitDTO{}, err
+	}
+	var out CatalogUnitDTO
+	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID))+"/status", map[string]uint8{"status": status}, "", &out)
+	return out, err
+}
+
+// DeleteCatalogUnit 向云端发起删除商品单位的请求。
+func (c *CloudClient) DeleteCatalogUnit(ctx context.Context, unitID string) (CatalogUnitDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogUnitDTO{}, err
+	}
+	var out CatalogUnitDTO
+	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID)), nil, "", &out)
 	return out, err
 }
 
@@ -779,6 +924,105 @@ func (c *CloudClient) SetCatalogComboOptionStatus(ctx context.Context, optionID 
 	var out CatalogComboOptionDTO
 	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combo-options/"+url.PathEscape(strings.TrimSpace(optionID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
+}
+
+// CreateCatalogComboItem 向云端发起为套餐添加固定打包组成的请求。
+func (c *CloudClient) CreateCatalogComboItem(ctx context.Context, comboID string, in CatalogComboItemInput) (CatalogComboItemDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogComboItemDTO{}, err
+	}
+	var out CatalogComboItemDTO
+	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/items", in, "", &out)
+	return out, err
+}
+
+// ListCatalogComboItems 向云端发起查询套餐固定打包组成的请求。
+func (c *CloudClient) ListCatalogComboItems(ctx context.Context, comboID string) (CatalogComboItemsDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogComboItemsDTO{}, err
+	}
+	var out CatalogComboItemsDTO
+	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/items", nil, "", &out); err != nil {
+		return CatalogComboItemsDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []CatalogComboItemDTO{}
+	}
+	return out, nil
+}
+
+// UpdateCatalogComboItem 向云端发起更新套餐固定打包组成的请求。
+func (c *CloudClient) UpdateCatalogComboItem(ctx context.Context, itemID string, in CatalogComboItemInput) (CatalogComboItemDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogComboItemDTO{}, err
+	}
+	var out CatalogComboItemDTO
+	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combo-items/"+url.PathEscape(strings.TrimSpace(itemID)), in, "", &out)
+	return out, err
+}
+
+// DeleteCatalogComboItem 向云端发起删除套餐固定打包组成的请求。
+func (c *CloudClient) DeleteCatalogComboItem(ctx context.Context, itemID string) (CatalogComboItemDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogComboItemDTO{}, err
+	}
+	var out CatalogComboItemDTO
+	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/combo-items/"+url.PathEscape(strings.TrimSpace(itemID)), nil, "", &out)
+	return out, err
+}
+
+// GetCatalogSKUStock 向云端发起查询当前门店 SKU 库存的请求。
+func (c *CloudClient) GetCatalogSKUStock(ctx context.Context, skuID string) (CatalogSKUStockDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogSKUStockDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return CatalogSKUStockDTO{}, err
+	}
+	var out CatalogSKUStockDTO
+	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock", nil, "", &out)
+	return out, err
+}
+
+// SetCatalogSKUStock 向云端发起设置当前门店 SKU 库存的请求。
+func (c *CloudClient) SetCatalogSKUStock(ctx context.Context, skuID string, in CatalogSKUStockInput) (CatalogSKUStockDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogSKUStockDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return CatalogSKUStockDTO{}, err
+	}
+	var out CatalogSKUStockDTO
+	err = c.request(ctx, http.MethodPut, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock", in, "", &out)
+	return out, err
+}
+
+// ListCatalogStockMovements 向云端发起分页查询当前门店 SKU 库存流水的请求。
+func (c *CloudClient) ListCatalogStockMovements(ctx context.Context, skuID string, page, pageSize int) (CatalogStockMovementPageDTO, error) {
+	if err := c.rejectPlatformCatalog(); err != nil {
+		return CatalogStockMovementPageDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return CatalogStockMovementPageDTO{}, err
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	query := url.Values{"page": []string{strconv.Itoa(page)}, "pageSize": []string{strconv.Itoa(pageSize)}}
+	var out CatalogStockMovementPageDTO
+	if err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock/movements?"+query.Encode(), nil, "", &out); err != nil {
+		return CatalogStockMovementPageDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []CatalogStockMovementDTO{}
+	}
+	return out, nil
 }
 
 // PutStoreSKUOverride 向云端发起设置门店 SKU 覆盖配置的请求。

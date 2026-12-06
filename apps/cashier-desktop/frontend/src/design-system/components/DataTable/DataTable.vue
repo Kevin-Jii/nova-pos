@@ -58,6 +58,8 @@ const props = withDefaults(
     hideWhenEmpty?: boolean
     /** 外观：default 为卡片表格，plain 用于对话框等紧凑场景。 */
     variant?: 'default' | 'plain'
+    /** 是否填充父容器高度：根节点纵向弹性布局，表体区域在内部滚动。 */
+    fill?: boolean
     /** 是否显示底部分页区；不传则在有分页插槽或分页参数时自动显示。 */
     showPagination?: boolean
   }>(),
@@ -76,6 +78,7 @@ const props = withDefaults(
     hideWhenSinglePage: false,
     hideWhenEmpty: false,
     variant: 'default',
+    fill: false,
   },
 )
 
@@ -154,12 +157,13 @@ function onRowClick(row: T) {
     :class="cn(
       'overflow-hidden bg-surface border border-border font-sans',
       variant === 'plain' ? 'rounded-ds-md' : 'rounded-ds-lg shadow-card',
+      fill && 'flex min-h-0 flex-col',
     )"
   >
     <header v-if="$slots.header" class="border-b border-border px-4 py-3">
       <slot name="header" />
     </header>
-    <div class="overflow-x-auto">
+    <div :class="fill ? 'min-h-0 flex-1 overflow-auto' : 'overflow-x-auto'">
       <Table class="border-collapse text-body">
         <TableHeader class="bg-surface-secondary">
           <TableRow class="border-border hover:bg-transparent">

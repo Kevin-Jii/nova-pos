@@ -13,6 +13,10 @@ type ICatalogV1 interface {
 	CreateCategory(context.Context, *v1.CreateCategoryReq) (*v1.CreateCategoryRes, error)
 	// GetCategory 以平台管理员身份，在目标租户下获取指定商品分类。
 	GetCategory(context.Context, *v1.GetCategoryReq) (*v1.GetCategoryRes, error)
+	// CreateUnit 以平台管理员身份，在目标租户下创建商品单位。
+	CreateUnit(context.Context, *v1.CreateUnitReq) (*v1.CreateUnitRes, error)
+	// ListUnits 以平台管理员身份，在目标租户下列出商品单位。
+	ListUnits(context.Context, *v1.ListUnitsReq) (*v1.ListUnitsRes, error)
 	// CreateProduct 以平台管理员身份，在目标租户下创建商品。
 	CreateProduct(context.Context, *v1.CreateProductReq) (*v1.CreateProductRes, error)
 	// GetProduct 以平台管理员身份，在目标租户下获取指定商品。
@@ -45,6 +49,10 @@ type ICatalogV1 interface {
 	BindProductModifierGroup(context.Context, *v1.BindProductModifierGroupReq) (*v1.BindProductModifierGroupRes, error)
 	// CreateCombo 以平台管理员身份，在目标租户下创建套餐。
 	CreateCombo(context.Context, *v1.CreateComboReq) (*v1.CreateComboRes, error)
+	// CreateComboItem 以平台管理员身份，在目标租户下为套餐添加固定打包组成。
+	CreateComboItem(context.Context, *v1.CreateComboItemReq) (*v1.CreateComboItemRes, error)
+	// ListComboItems 以平台管理员身份，在目标租户下查询套餐的固定打包组成。
+	ListComboItems(context.Context, *v1.ListComboItemsReq) (*v1.ListComboItemsRes, error)
 	// GetCombo 以平台管理员身份，在目标租户下获取指定套餐。
 	GetCombo(context.Context, *v1.GetComboReq) (*v1.GetComboRes, error)
 	// CreateComboGroup 以平台管理员身份，在目标租户下为套餐创建分组。
@@ -72,6 +80,14 @@ type ICatalogV1 interface {
 	UpdateCategory(context.Context, *v1.UpdateCategoryReq) (*v1.UpdateCategoryRes, error)
 	// SetCategoryStatus 以平台管理员身份，在目标租户下更新商品分类的启用状态。
 	SetCategoryStatus(context.Context, *v1.SetCategoryStatusReq) (*v1.SetCategoryStatusRes, error)
+	// DeleteCategory 以平台管理员身份，在目标租户下删除商品分类。
+	DeleteCategory(context.Context, *v1.DeleteCategoryReq) (*v1.DeleteCategoryRes, error)
+	// UpdateUnit 以平台管理员身份，在目标租户下更新商品单位。
+	UpdateUnit(context.Context, *v1.UpdateUnitReq) (*v1.UpdateUnitRes, error)
+	// SetUnitStatus 以平台管理员身份，在目标租户下更新商品单位的启用状态。
+	SetUnitStatus(context.Context, *v1.SetUnitStatusReq) (*v1.SetUnitStatusRes, error)
+	// DeleteUnit 以平台管理员身份，在目标租户下删除商品单位。
+	DeleteUnit(context.Context, *v1.DeleteUnitReq) (*v1.DeleteUnitRes, error)
 	// ListProducts 以平台管理员身份，在目标租户下列出商品。
 	ListProducts(context.Context, *v1.ListProductsReq) (*v1.ListProductsRes, error)
 	// GetProductDetail 以平台管理员身份，在目标租户下获取商品详情，含规格和加料等绑定信息。
@@ -120,6 +136,16 @@ type ICatalogV1 interface {
 	UpdateComboOption(context.Context, *v1.UpdateComboOptionReq) (*v1.UpdateComboOptionRes, error)
 	// SetComboOptionStatus 以平台管理员身份，在目标租户下更新套餐选项启用状态。
 	SetComboOptionStatus(context.Context, *v1.SetComboOptionStatusReq) (*v1.SetComboOptionStatusRes, error)
+	// UpdateComboItem 以平台管理员身份，在目标租户下更新套餐的固定打包组成。
+	UpdateComboItem(context.Context, *v1.UpdateComboItemReq) (*v1.UpdateComboItemRes, error)
+	// DeleteComboItem 以平台管理员身份，在目标租户下删除套餐的固定打包组成。
+	DeleteComboItem(context.Context, *v1.DeleteComboItemReq) (*v1.DeleteComboItemRes, error)
+	// GetSKUStock 以平台管理员身份，在目标租户下获取门店 SKU 库存。
+	GetSKUStock(context.Context, *v1.GetSKUStockReq) (*v1.GetSKUStockRes, error)
+	// SetSKUStock 以平台管理员身份，在目标租户下设置门店 SKU 库存。
+	SetSKUStock(context.Context, *v1.SetSKUStockReq) (*v1.SetSKUStockRes, error)
+	// ListStockMovements 以平台管理员身份，在目标租户下分页查询 SKU 库存流水。
+	ListStockMovements(context.Context, *v1.ListStockMovementsReq) (*v1.ListStockMovementsRes, error)
 	// MarkStoreSKUSoldOut 以平台管理员身份，在目标租户下将门店中的指定 SKU 标记为售罄。
 	MarkStoreSKUSoldOut(context.Context, *v1.MarkStoreSKUSoldOutReq) (*v1.MarkStoreSKUSoldOutRes, error)
 	// RestoreStoreSKUAvailability 以平台管理员身份，在目标租户下恢复门店中指定 SKU 的可售状态。

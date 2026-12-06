@@ -13,6 +13,8 @@ import type {
   CatalogSKUDTO, CatalogSKUInput, CatalogSpecGroupPageDTO, CatalogSpecGroupDTO, CatalogSpecGroupInput, CatalogSpecValueDTO, CatalogSpecValueInput,
   CatalogModifierGroupPageDTO, CatalogModifierGroupDTO, CatalogModifierGroupInput, CatalogModifierDTO, CatalogModifierInput,
   CatalogComboPageDTO, CatalogComboDTO, CatalogComboInput, CatalogComboGroupDTO, CatalogComboGroupInput, CatalogComboOptionDTO, CatalogComboOptionInput,
+  CatalogComboItemDTO, CatalogComboItemInput, CatalogComboItemsDTO, CatalogSKUStockDTO, CatalogSKUStockInput, CatalogStockMovementPageDTO,
+  CatalogUnitDTO, CatalogUnitsDTO, CatalogUnitInput,
   StoreSKUOverrideDTO, StoreSKUOverrideInput, DraftMenuDTO, MenuPublicationDTO, MenuPublicationPageDTO,
 } from '../types/desktop'
 
@@ -138,6 +140,12 @@ interface DesktopApp {
   CreateCatalogCategory(input: CatalogCategoryInput): Promise<CatalogCategoryDTO>
   UpdateCatalogCategory(categoryID: string, input: CatalogCategoryInput): Promise<CatalogCategoryDTO>
   SetCatalogCategoryStatus(categoryID: string, status: number): Promise<CatalogCategoryDTO>
+  DeleteCatalogCategory(categoryID: string): Promise<CatalogCategoryDTO>
+  ListCatalogUnits(): Promise<CatalogUnitsDTO>
+  CreateCatalogUnit(input: CatalogUnitInput): Promise<CatalogUnitDTO>
+  UpdateCatalogUnit(unitID: string, input: CatalogUnitInput): Promise<CatalogUnitDTO>
+  SetCatalogUnitStatus(unitID: string, status: number): Promise<CatalogUnitDTO>
+  DeleteCatalogUnit(unitID: string): Promise<CatalogUnitDTO>
   ListCatalogProducts(input: CatalogListInput): Promise<CatalogProductPageDTO>
   GetCatalogProductDetail(productID: string): Promise<CatalogProductDetailDTO>
   CreateCatalogProduct(input: CatalogProductInput): Promise<CatalogProductDTO>
@@ -174,6 +182,13 @@ interface DesktopApp {
   CreateCatalogComboOption(groupID: string, input: CatalogComboOptionInput): Promise<CatalogComboOptionDTO>
   UpdateCatalogComboOption(optionID: string, input: CatalogComboOptionInput): Promise<CatalogComboOptionDTO>
   SetCatalogComboOptionStatus(optionID: string, status: number): Promise<CatalogComboOptionDTO>
+  CreateCatalogComboItem(comboID: string, input: CatalogComboItemInput): Promise<CatalogComboItemDTO>
+  ListCatalogComboItems(comboID: string): Promise<CatalogComboItemsDTO>
+  UpdateCatalogComboItem(itemID: string, input: CatalogComboItemInput): Promise<CatalogComboItemDTO>
+  DeleteCatalogComboItem(itemID: string): Promise<CatalogComboItemDTO>
+  GetCatalogSKUStock(skuID: string): Promise<CatalogSKUStockDTO>
+  SetCatalogSKUStock(skuID: string, input: CatalogSKUStockInput): Promise<CatalogSKUStockDTO>
+  ListCatalogStockMovements(skuID: string, page: number, pageSize: number): Promise<CatalogStockMovementPageDTO>
   PutStoreSKUOverride(skuID: string, input: StoreSKUOverrideInput): Promise<StoreSKUOverrideDTO>
   MarkStoreSKUSoldOut(skuID: string): Promise<StoreSKUOverrideDTO>
   RestoreStoreSKUAvailability(skuID: string): Promise<StoreSKUOverrideDTO>
@@ -299,6 +314,12 @@ export const desktop = {
   createCatalogCategory: (input: CatalogCategoryInput) => app().CreateCatalogCategory(input),
   updateCatalogCategory: (id: string, input: CatalogCategoryInput) => app().UpdateCatalogCategory(id, input),
   setCatalogCategoryStatus: (id: string, status: number) => app().SetCatalogCategoryStatus(id, status),
+  deleteCatalogCategory: (id: string) => app().DeleteCatalogCategory(id),
+  listCatalogUnits: () => app().ListCatalogUnits(),
+  createCatalogUnit: (input: CatalogUnitInput) => app().CreateCatalogUnit(input),
+  updateCatalogUnit: (id: string, input: CatalogUnitInput) => app().UpdateCatalogUnit(id, input),
+  setCatalogUnitStatus: (id: string, status: number) => app().SetCatalogUnitStatus(id, status),
+  deleteCatalogUnit: (id: string) => app().DeleteCatalogUnit(id),
   listCatalogProducts: (input: CatalogListInput) => app().ListCatalogProducts(input),
   getCatalogProductDetail: (id: string) => app().GetCatalogProductDetail(id),
   createCatalogProduct: (input: CatalogProductInput) => app().CreateCatalogProduct(input),
@@ -335,6 +356,13 @@ export const desktop = {
   createCatalogComboOption: (groupID: string, input: CatalogComboOptionInput) => app().CreateCatalogComboOption(groupID, input),
   updateCatalogComboOption: (id: string, input: CatalogComboOptionInput) => app().UpdateCatalogComboOption(id, input),
   setCatalogComboOptionStatus: (id: string, status: number) => app().SetCatalogComboOptionStatus(id, status),
+  createCatalogComboItem: (comboID: string, input: CatalogComboItemInput) => app().CreateCatalogComboItem(comboID, input),
+  listCatalogComboItems: (comboID: string) => app().ListCatalogComboItems(comboID),
+  updateCatalogComboItem: (id: string, input: CatalogComboItemInput) => app().UpdateCatalogComboItem(id, input),
+  deleteCatalogComboItem: (id: string) => app().DeleteCatalogComboItem(id),
+  getCatalogSKUStock: (skuID: string) => app().GetCatalogSKUStock(skuID),
+  setCatalogSKUStock: (skuID: string, input: CatalogSKUStockInput) => app().SetCatalogSKUStock(skuID, input),
+  listCatalogStockMovements: (skuID: string, page: number, pageSize: number) => app().ListCatalogStockMovements(skuID, page, pageSize),
   putStoreSKUOverride: (skuID: string, input: StoreSKUOverrideInput) => app().PutStoreSKUOverride(skuID, input),
   markStoreSKUSoldOut: (skuID: string) => app().MarkStoreSKUSoldOut(skuID),
   restoreStoreSKUAvailability: (skuID: string) => app().RestoreStoreSKUAvailability(skuID),

@@ -43,51 +43,63 @@ type platformOrderManagementRepo struct{ resolvedTenant string }
 func (*platformOrderManagementRepo) ListManagedTenants(context.Context, identity.ListManagedTenantsInput) (model.ManagedTenantPage, error) {
 	return model.ManagedTenantPage{}, nil
 }
+
 // GetManagedTenant 测试仓储：返回已启用的固定目标租户。
 func (*platformOrderManagementRepo) GetManagedTenant(context.Context, string) (*model.ManagedTenant, error) {
 	return &model.ManagedTenant{ID: testTenantID, Status: 1}, nil
 }
+
 // ListManagedUsers 测试仓储桩：返回空的用户分页。
 func (*platformOrderManagementRepo) ListManagedUsers(context.Context, string, identity.ListManagedUsersInput) (model.ManagedUserPage, error) {
 	return model.ManagedUserPage{}, nil
 }
+
 // GetManagedUser 测试仓储桩：本用例不查询用户，固定返回空。
 func (*platformOrderManagementRepo) GetManagedUser(context.Context, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // ListManagedRoles 测试仓储桩：本用例不列出角色，固定返回空。
 func (*platformOrderManagementRepo) ListManagedRoles(context.Context, string) ([]model.ManagedRole, error) {
 	return nil, nil
 }
+
 // ListManagedStores 测试仓储桩：本用例不列出门店，固定返回空。
 func (*platformOrderManagementRepo) ListManagedStores(context.Context, string) ([]model.ManagedStore, error) {
 	return nil, nil
 }
+
 // GetManagedStore 测试仓储：记录解析到的租户，并返回已启用的对应门店。
 func (r *platformOrderManagementRepo) GetManagedStore(_ context.Context, tenantID, storeID string) (*model.ManagedStore, error) {
 	r.resolvedTenant = tenantID
 	return &model.ManagedStore{ID: storeID, Status: 1}, nil
 }
+
 // CreatePlatformManagedUser 测试仓储桩：本用例不创建用户，固定返回空。
 func (*platformOrderManagementRepo) CreatePlatformManagedUser(context.Context, string, string, model.ManagedUser, string, []string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // UpdatePlatformManagedUser 测试仓储桩：本用例不更新用户，固定返回空。
 func (*platformOrderManagementRepo) UpdatePlatformManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // SetPlatformManagedUserStatus 测试仓储桩：本用例不变更用户状态，固定返回空。
 func (*platformOrderManagementRepo) SetPlatformManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // ResetPlatformManagedUserPassword 测试仓储桩：本用例不重置密码，固定返回成功。
 func (*platformOrderManagementRepo) ResetPlatformManagedUserPassword(context.Context, string, string, string, string, string) error {
 	return nil
 }
+
 // ReplacePlatformManagedUserRoles 测试仓储桩：本用例不替换用户角色，固定返回空。
 func (*platformOrderManagementRepo) ReplacePlatformManagedUserRoles(context.Context, string, string, string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // ReplacePlatformManagedUserStores 测试仓储桩：本用例不替换用户门店，固定返回空。
 func (*platformOrderManagementRepo) ReplacePlatformManagedUserStores(context.Context, string, string, string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
@@ -97,31 +109,37 @@ type platformOrderPort struct{ actors []orderService.Actor }
 
 // record 测试辅助：记录服务调用时传入的操作者。
 func (p *platformOrderPort) record(actor orderService.Actor) { p.actors = append(p.actors, actor) }
+
 // GetOrder 测试服务桩：记录操作者并返回指定 ID 的空订单。
 func (p *platformOrderPort) GetOrder(_ context.Context, actor orderService.Actor, _, orderID string) (model.OrderDetail, error) {
 	p.record(actor)
 	return model.OrderDetail{ID: orderID, Items: []model.OrderLine{}}, nil
 }
+
 // CreateOrder 测试服务桩：记录操作者并返回固定的新建订单结果。
 func (p *platformOrderPort) CreateOrder(_ context.Context, actor orderService.Actor, _, _ string, _ orderService.CreateOrderInput) (model.OrderCreateResult, error) {
 	p.record(actor)
 	return model.OrderCreateResult{Order: model.Order{ID: "order-1"}}, nil
 }
+
 // SetOrderHeld 测试服务桩：记录操作者并回传挂单状态。
 func (p *platformOrderPort) SetOrderHeld(_ context.Context, actor orderService.Actor, _, orderID string, held bool) (model.OrderHeldResult, error) {
 	p.record(actor)
 	return model.OrderHeldResult{OrderID: orderID, Held: held}, nil
 }
+
 // TransitionOrder 测试服务桩：记录操作者并回传目标状态。
 func (p *platformOrderPort) TransitionOrder(_ context.Context, actor orderService.Actor, _, orderID, status string) (model.OrderTransitionResult, error) {
 	p.record(actor)
 	return model.OrderTransitionResult{OrderID: orderID, ToStatus: status}, nil
 }
+
 // AddOrderItems 测试服务桩：记录操作者并返回加菜结果。
 func (p *platformOrderPort) AddOrderItems(_ context.Context, actor orderService.Actor, _, orderID, _ string, _ []orderService.CreateOrderItemInput) (model.OrderAddItemsResult, error) {
 	p.record(actor)
 	return model.OrderAddItemsResult{OrderID: orderID}, nil
 }
+
 // QuoteOrder 测试服务桩：记录操作者并返回空试算。
 func (p *platformOrderPort) QuoteOrder(_ context.Context, actor orderService.Actor, _ string, _ orderService.QuoteOrderInput) (model.OrderQuote, error) {
 	p.record(actor)

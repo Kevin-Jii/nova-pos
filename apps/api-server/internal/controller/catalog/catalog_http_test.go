@@ -56,7 +56,7 @@ type catalogHTTPRepository struct {
 	draft                 model.DraftMenu
 	version               uint64
 	publications          []model.MenuPublication
-	orderItemSKUs        map[string]int
+	orderItemSKUs         map[string]int
 }
 
 // newCatalogHTTPRepository 构造内存版目录测试仓储，初始化各实体映射。
@@ -77,11 +77,13 @@ func newCatalogHTTPRepository() *catalogHTTPRepository {
 		draft:             model.DraftMenu{StoreID: "store-1", Categories: []model.DraftMenuCategory{}},
 	}
 }
+
 // CreateCategory 测试仓储：将分类写入内存映射。
 func (r *catalogHTTPRepository) CreateCategory(_ context.Context, v model.CatalogCategory) error {
 	r.categories[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetCategory 测试仓储：从内存映射读取分类，没有则返回空。
 func (r *catalogHTTPRepository) GetCategory(_ context.Context, tenantID, id string) (*model.CatalogCategory, error) {
 	v, ok := r.categories[tenantID+id]
@@ -90,11 +92,13 @@ func (r *catalogHTTPRepository) GetCategory(_ context.Context, tenantID, id stri
 	}
 	return &v, nil
 }
+
 // CreateProduct 测试仓储：将商品写入内存映射。
 func (r *catalogHTTPRepository) CreateProduct(_ context.Context, v model.CatalogProduct) error {
 	r.products[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetProduct 测试仓储：从内存映射读取商品，没有则返回空。
 func (r *catalogHTTPRepository) GetProduct(_ context.Context, tenantID, id string) (*model.CatalogProduct, error) {
 	v, ok := r.products[tenantID+id]
@@ -103,11 +107,13 @@ func (r *catalogHTTPRepository) GetProduct(_ context.Context, tenantID, id strin
 	}
 	return &v, nil
 }
+
 // CreateSKU 测试仓储：将SKU写入内存映射。
 func (r *catalogHTTPRepository) CreateSKU(_ context.Context, v model.CatalogSKU) error {
 	r.skus[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetSKU 测试仓储：从内存映射读取SKU，没有则返回空。
 func (r *catalogHTTPRepository) GetSKU(_ context.Context, tenantID, id string) (*model.CatalogSKU, error) {
 	v, ok := r.skus[tenantID+id]
@@ -116,11 +122,13 @@ func (r *catalogHTTPRepository) GetSKU(_ context.Context, tenantID, id string) (
 	}
 	return &v, nil
 }
+
 // CreateSpecGroup 测试仓储：将规格组写入内存映射。
 func (r *catalogHTTPRepository) CreateSpecGroup(_ context.Context, v model.CatalogSpecGroup) error {
 	r.specGroups[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetSpecGroup 测试仓储：从内存映射读取规格组，没有则返回空。
 func (r *catalogHTTPRepository) GetSpecGroup(_ context.Context, tenantID, id string) (*model.CatalogSpecGroup, error) {
 	v, ok := r.specGroups[tenantID+id]
@@ -129,11 +137,13 @@ func (r *catalogHTTPRepository) GetSpecGroup(_ context.Context, tenantID, id str
 	}
 	return &v, nil
 }
+
 // CreateSpecValue 测试仓储：将规格值写入内存映射。
 func (r *catalogHTTPRepository) CreateSpecValue(_ context.Context, v model.CatalogSpecValue) error {
 	r.specValues[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetSpecValue 测试仓储：从内存映射读取规格值，没有则返回空。
 func (r *catalogHTTPRepository) GetSpecValue(_ context.Context, tenantID, id string) (*model.CatalogSpecValue, error) {
 	v, ok := r.specValues[tenantID+id]
@@ -142,21 +152,25 @@ func (r *catalogHTTPRepository) GetSpecValue(_ context.Context, tenantID, id str
 	}
 	return &v, nil
 }
+
 // BindProductSpecGroup 测试仓储：将商品规格组写入内存映射。
 func (r *catalogHTTPRepository) BindProductSpecGroup(_ context.Context, v model.CatalogProductSpecGroup) error {
 	r.productSpecGroups = append(r.productSpecGroups, v)
 	return nil
 }
+
 // BindSKUSpecValue 测试仓储：将SKU 规格值写入内存映射。
 func (r *catalogHTTPRepository) BindSKUSpecValue(_ context.Context, v model.CatalogSKUSpecValue) error {
 	r.skuSpecValues = append(r.skuSpecValues, v)
 	return nil
 }
+
 // CreateModifierGroup 测试仓储：将加料组写入内存映射。
 func (r *catalogHTTPRepository) CreateModifierGroup(_ context.Context, v model.CatalogModifierGroup) error {
 	r.modifierGroups[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetModifierGroup 测试仓储：从内存映射读取加料组，没有则返回空。
 func (r *catalogHTTPRepository) GetModifierGroup(_ context.Context, tenantID, id string) (*model.CatalogModifierGroup, error) {
 	v, ok := r.modifierGroups[tenantID+id]
@@ -165,11 +179,13 @@ func (r *catalogHTTPRepository) GetModifierGroup(_ context.Context, tenantID, id
 	}
 	return &v, nil
 }
+
 // CreateModifier 测试仓储：将加料项写入内存映射。
 func (r *catalogHTTPRepository) CreateModifier(_ context.Context, v model.CatalogModifier) error {
 	r.modifiers[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetModifier 测试仓储：从内存映射读取加料项，没有则返回空。
 func (r *catalogHTTPRepository) GetModifier(_ context.Context, tenantID, id string) (*model.CatalogModifier, error) {
 	v, ok := r.modifiers[tenantID+id]
@@ -178,16 +194,19 @@ func (r *catalogHTTPRepository) GetModifier(_ context.Context, tenantID, id stri
 	}
 	return &v, nil
 }
+
 // BindProductModifierGroup 测试仓储：将商品加料组写入内存映射。
 func (r *catalogHTTPRepository) BindProductModifierGroup(_ context.Context, v model.CatalogProductModifierGroup) error {
 	r.productModifierGroups = append(r.productModifierGroups, v)
 	return nil
 }
+
 // CreateCombo 测试仓储：将套餐写入内存映射。
 func (r *catalogHTTPRepository) CreateCombo(_ context.Context, v model.CatalogCombo) error {
 	r.combos[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetCombo 测试仓储：从内存映射读取套餐，没有则返回空。
 func (r *catalogHTTPRepository) GetCombo(_ context.Context, tenantID, id string) (*model.CatalogCombo, error) {
 	v, ok := r.combos[tenantID+id]
@@ -196,11 +215,13 @@ func (r *catalogHTTPRepository) GetCombo(_ context.Context, tenantID, id string)
 	}
 	return &v, nil
 }
+
 // CreateComboGroup 测试仓储：将套餐分组写入内存映射。
 func (r *catalogHTTPRepository) CreateComboGroup(_ context.Context, v model.CatalogComboGroup) error {
 	r.comboGroups[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetComboGroup 测试仓储：从内存映射读取套餐分组，没有则返回空。
 func (r *catalogHTTPRepository) GetComboGroup(_ context.Context, tenantID, id string) (*model.CatalogComboGroup, error) {
 	v, ok := r.comboGroups[tenantID+id]
@@ -209,11 +230,13 @@ func (r *catalogHTTPRepository) GetComboGroup(_ context.Context, tenantID, id st
 	}
 	return &v, nil
 }
+
 // CreateComboOption 测试仓储：将套餐选项写入内存映射。
 func (r *catalogHTTPRepository) CreateComboOption(_ context.Context, v model.CatalogComboOption) error {
 	r.comboOptions[v.TenantID+v.ID] = v
 	return nil
 }
+
 // GetComboOption 测试仓储：从内存映射读取套餐选项，没有则返回空。
 func (r *catalogHTTPRepository) GetComboOption(_ context.Context, tenantID, id string) (*model.CatalogComboOption, error) {
 	v, ok := r.comboOptions[tenantID+id]
@@ -222,6 +245,7 @@ func (r *catalogHTTPRepository) GetComboOption(_ context.Context, tenantID, id s
 	}
 	return &v, nil
 }
+
 // GetStoreSKUOverride 测试仓储：从内存映射读取门店 SKU 覆盖，没有则返回空。
 func (r *catalogHTTPRepository) GetStoreSKUOverride(_ context.Context, tenantID, storeID, skuID string) (*model.StoreSKUOverride, error) {
 	v, ok := r.storeSKUOverrides[tenantID+storeID+skuID]
@@ -230,16 +254,19 @@ func (r *catalogHTTPRepository) GetStoreSKUOverride(_ context.Context, tenantID,
 	}
 	return &v, nil
 }
+
 // PutStoreSKUOverride 测试仓储：将门店 SKU 覆盖写入内存映射。
 func (r *catalogHTTPRepository) PutStoreSKUOverride(_ context.Context, v model.StoreSKUOverride) error {
 	r.overrideWrites++
 	r.storeSKUOverrides[v.TenantID+v.StoreID+v.SKUID] = v
 	return nil
 }
+
 // FindDraftMenu 测试仓储：在内存中处理草稿菜单相关操作。
 func (r *catalogHTTPRepository) FindDraftMenu(context.Context, string, string) (model.DraftMenu, error) {
 	return r.draft, nil
 }
+
 // FindLatestPublication 测试仓储：在内存中处理记录相关操作。
 func (r *catalogHTTPRepository) FindLatestPublication(context.Context, string, string) (*model.MenuPublication, error) {
 	if len(r.publications) == 0 {
@@ -248,6 +275,7 @@ func (r *catalogHTTPRepository) FindLatestPublication(context.Context, string, s
 	v := r.publications[len(r.publications)-1]
 	return &v, nil
 }
+
 // WithinPublishTransaction 测试仓储：在内存中处理记录相关操作。
 func (r *catalogHTTPRepository) WithinPublishTransaction(ctx context.Context, _, _ string, fn func(catalogService.MenuPublishTransaction) error) error {
 	return fn((*catalogHTTPPublishTransaction)(r))
@@ -265,23 +293,28 @@ func (r *catalogHTTPPublishTransaction) FindPublicationByIdempotency(_ context.C
 	}
 	return nil, nil
 }
+
 // LockCurrentVersion 测试发布事务：返回当前锁定的菜单版本号。
 func (r *catalogHTTPPublishTransaction) LockCurrentVersion(context.Context) (uint64, error) {
 	return r.version, nil
 }
+
 // FindDraftMenu 测试发布事务：返回内存中的草稿菜单。
 func (r *catalogHTTPPublishTransaction) FindDraftMenu(context.Context) (model.DraftMenu, error) {
 	return r.draft, nil
 }
+
 // InsertPublication 测试发布事务：将新的菜单发布记录追加到内存。
 func (r *catalogHTTPPublishTransaction) InsertPublication(_ context.Context, v model.MenuPublication) error {
 	r.publications = append(r.publications, v)
 	return nil
 }
+
 // InsertPlatformPublishAudit 测试发布事务桩：本用例不写平台发布审计，固定返回成功。
 func (r *catalogHTTPPublishTransaction) InsertPlatformPublishAudit(context.Context, model.MenuPublication) error {
 	return nil
 }
+
 // SetCurrentVersion 测试发布事务：更新内存中的当前菜单版本号。
 func (r *catalogHTTPPublishTransaction) SetCurrentVersion(_ context.Context, v uint64) error {
 	r.version = v

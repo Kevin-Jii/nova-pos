@@ -318,6 +318,7 @@ func (r *MySQLRepository) ListManagedRoles(ctx context.Context, tenantID string)
 	}
 	return nonNilRoles(out), nil
 }
+
 // ListManagedStores 列出本租户可供分配的门店。
 func (r *MySQLRepository) ListManagedStores(ctx context.Context, tenantID string) (out []model.ManagedStore, err error) {
 	err = g.DB().GetScan(ctx, &out, "SELECT id,code,name,status FROM stores WHERE tenant_id=? AND status=1 ORDER BY name,id", tenantID)
@@ -374,6 +375,7 @@ func validateUserDepartmentID(ctx context.Context, tx gdb.TX, tenantID, departme
 	}
 	return nil
 }
+
 // rejectSuperAdminAssignment 禁止把内置超级管理员角色分配给普通用户管理流程。
 func rejectSuperAdminAssignment(ctx context.Context, tx gdb.TX, tenantID string, ids []string) error {
 	for _, id := range ids {
@@ -388,6 +390,7 @@ func rejectSuperAdminAssignment(ctx context.Context, tx gdb.TX, tenantID string,
 	}
 	return nil
 }
+
 // validateRoleIDs 校验角色 ID 均属于当前租户且数量匹配。
 func validateRoleIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []string) error {
 	for _, id := range ids {
@@ -402,6 +405,7 @@ func validateRoleIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []stri
 	}
 	return nil
 }
+
 // validateStoreIDs 校验门店 ID 均属于当前租户且数量匹配。
 func validateStoreIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []string) error {
 	for _, id := range ids {
@@ -416,6 +420,7 @@ func validateStoreIDs(ctx context.Context, tx gdb.TX, tenantID string, ids []str
 	}
 	return nil
 }
+
 // currentIDs 提取角色或门店摘要中的 ID 列表。
 func currentIDs(ctx context.Context, tx gdb.TX, query string, args ...any) ([]string, error) {
 	var rows []struct{ ID string }
@@ -428,6 +433,7 @@ func currentIDs(ctx context.Context, tx gdb.TX, query string, args ...any) ([]st
 	}
 	return out, nil
 }
+
 // sameIDs 判断两个 ID 列表在去重后是否完全相同。
 func sameIDs(a, b []string) bool {
 	if len(a) != len(b) {
@@ -444,6 +450,7 @@ func sameIDs(a, b []string) bool {
 	}
 	return true
 }
+
 // hasBuiltInSuperAdmin 判断角色列表中是否包含内置超级管理员。
 func hasBuiltInSuperAdmin(ctx context.Context, tx gdb.TX, tenantID, userID string) (bool, error) {
 	var row struct{ ID string }
@@ -456,6 +463,7 @@ func hasBuiltInSuperAdmin(ctx context.Context, tx gdb.TX, tenantID, userID strin
 	}
 	return row.ID != "", nil
 }
+
 // revokeManagedUserSessions 撤销指定用户尚未失效的认证会话。
 func revokeManagedUserSessions(ctx context.Context, tx gdb.TX, tenantID, userID string) error {
 	if _, err := tx.Ctx(ctx).Exec("UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP(3)) WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL", tenantID, userID); err != nil {
@@ -463,6 +471,7 @@ func revokeManagedUserSessions(ctx context.Context, tx gdb.TX, tenantID, userID 
 	}
 	return nil
 }
+
 // bumpAndRevoke 提升用户令牌版本并撤销其有效会话。
 func bumpAndRevoke(ctx context.Context, tx gdb.TX, tenantID, userID string) error {
 	if _, err := tx.Ctx(ctx).Exec("UPDATE users SET token_version=token_version+1 WHERE tenant_id=? AND id=?", tenantID, userID); err != nil {
@@ -470,6 +479,7 @@ func bumpAndRevoke(ctx context.Context, tx gdb.TX, tenantID, userID string) erro
 	}
 	return revokeManagedUserSessions(ctx, tx, tenantID, userID)
 }
+
 // insertManagementAudit 写入用户管理审计事件。
 func insertManagementAudit(ctx context.Context, tx gdb.TX, tenantID, actorID, action, userID, requestID string, before, after any) error {
 	encode := func(v any) (any, error) {
@@ -493,6 +503,7 @@ func insertManagementAudit(ctx context.Context, tx gdb.TX, tenantID, actorID, ac
 	_, err = tx.Ctx(ctx).Exec("INSERT INTO audit_events (id,tenant_id,store_id,actor_user_id,action,resource_type,resource_id,request_id,before_data,after_data) VALUES (?,?,NULL,?,?,?,?,?,?,?)", ulid.Make().String(), tenantID, actorID, action, "user", userID, requestID, beforeJSON, afterJSON)
 	return managementWriteError(err, "写入用户审计记录")
 }
+
 // managementWriteError 把 MySQL 唯一冲突等错误映射为对应用户管理业务错误。
 func managementWriteError(err error, message string) error {
 	if err == nil {
@@ -511,6 +522,7 @@ func managementWriteError(err error, message string) error {
 	}
 	return gerror.Wrap(err, message)
 }
+
 // nonNilRoles 保证角色切片不为 nil，空值返回空列表。
 func nonNilRoles(v []model.ManagedRole) []model.ManagedRole {
 	if v == nil {
@@ -518,6 +530,7 @@ func nonNilRoles(v []model.ManagedRole) []model.ManagedRole {
 	}
 	return v
 }
+
 // nonNilStores 保证门店切片不为 nil，空值返回空列表。
 func nonNilStores(v []model.ManagedStore) []model.ManagedStore {
 	if v == nil {
@@ -525,6 +538,7 @@ func nonNilStores(v []model.ManagedStore) []model.ManagedStore {
 	}
 	return v
 }
+
 // escapeLike 转义 LIKE 查询中的反斜杠、百分号和下划线。
 func escapeLike(v string) string {
 	return strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(v)

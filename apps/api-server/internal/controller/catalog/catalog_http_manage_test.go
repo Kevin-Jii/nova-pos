@@ -43,7 +43,6 @@ func startCatalogHTTPServer(t *testing.T, repository *catalogHTTPRepository, aut
 	return fmt.Sprintf("http://127.0.0.1:%d", server.GetListenedPort())
 }
 
-
 // TestCatalogHTTPListUpdateDisableSoldOutAndVersions 验证目录列表、更新、停用、售罄和发布版本相关 HTTP 流程。
 func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 	repository := newCatalogHTTPRepository()

@@ -693,6 +693,9 @@ func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput)
 	if product.Combo == nil {
 		return nil, 0, fail(consts.CodeConflict, "套餐商品没有套餐定义")
 	}
+	if len(product.Combo.Items) > 0 {
+		return buildFixedCombo(product, requested)
+	}
 	byGroup := make(map[string][]ComboSelectionInput)
 	groups := make(map[string]model.DraftMenuComboGroup)
 	for _, group := range product.Combo.Groups {
@@ -739,6 +742,25 @@ func buildCombo(product model.DraftMenuProduct, requested []ComboSelectionInput)
 		result = append(result, snapshot)
 	}
 	return result, total, nil
+}
+
+// buildFixedCombo 组装固定打包套餐的订单快照：价格已包含在承载 SKU 的套餐价中，差价为 0，
+// 组成项原样写入快照供小票与历史展示。任一组成项不可售时整单拒绝。
+func buildFixedCombo(product model.DraftMenuProduct, requested []ComboSelectionInput) ([]model.OrderItemComboGroup, int64, error) {
+	if len(requested) != 0 {
+		return nil, 0, fail(consts.CodeInvalidRequest, "固定打包套餐不需要选择套餐选项")
+	}
+	group := model.OrderItemComboGroup{GroupID: product.Combo.ID, GroupName: "套餐内容", Selections: make([]model.OrderItemComboOption, 0, len(product.Combo.Items))}
+	for _, item := range product.Combo.Items {
+		if !item.Available {
+			return nil, 0, fail(consts.CodeInvalidRequest, "套餐包含不可售的组成商品")
+		}
+		group.Selections = append(group.Selections, model.OrderItemComboOption{
+			OptionID: item.ID, SKUID: item.SKUID, ProductCode: item.ProductCode, ProductName: item.ProductName,
+			SKUCode: item.Code, SKUName: item.Name, Quantity: item.Quantity, PriceDeltaAmount: 0,
+		})
+	}
+	return []model.OrderItemComboGroup{group}, 0, nil
 }
 
 // authorize 校验创建订单所需的权限。

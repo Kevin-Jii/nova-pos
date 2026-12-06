@@ -56,6 +56,11 @@ const selection = computed<ItemSelection>(() => ({
 const errorText = computed(() => menuProduct.value ? selectionError(menuProduct.value, selection.value) : '请选择商品')
 const selectedSku = computed(() => available.value.find((sku) => sku.id === skuId.value) ?? null)
 
+/** 返回 SKU 的数量展示，如「80克」，与商品单位组合。 */
+function quantityLabel(sku: { quantityValue?: number | null }) {
+  if (sku.quantityValue == null) return ''
+  return `${String(Math.round(sku.quantityValue * 1000) / 1000)}${menuProduct.value?.unitName || ''}`
+}
 /** 选择一个规格值，并匹配对应的可售 SKU。 */
 function chooseSpec(product: MenuProduct, groupId: string, valueId: string) {
   specValues.value = { ...specValues.value, [groupId]: valueId }
@@ -121,7 +126,7 @@ function confirm() {
           <h3 class="m-0 text-sm font-semibold text-fg">规格</h3>
           <div class="flex flex-wrap gap-2">
             <DsButton v-for="sku in available" :key="sku.id" type="button" :variant="skuId === sku.id ? 'primary' : 'secondary'" @click="skuId = sku.id">
-              {{ sku.name }} · {{ money(sku.finalPriceAmount) }}
+              {{ sku.name }}<template v-if="sku.quantityValue != null"> · {{ quantityLabel(sku) }}</template> · {{ money(sku.finalPriceAmount) }}
             </DsButton>
           </div>
         </section>
@@ -141,6 +146,17 @@ function confirm() {
               <b class="w-5 text-center text-sm tabular-nums">{{ modifierQty[`${group.id}\0${modifier.id}`] ?? 0 }}</b>
               <DsButton variant="secondary" class="h-7 w-7 p-0" type="button" @click="setModifier(group.id, modifier.id, (modifierQty[`${group.id}\0${modifier.id}`] ?? 0) + 1, Boolean(group.allowRepeat), group.maxSelect)"><Plus :size="14" /></DsButton>
             </div>
+          </div>
+        </section>
+
+        <section v-if="menuProduct.combo?.items?.length" class="grid gap-2">
+          <h3 class="m-0 text-sm font-semibold text-fg">套餐内容（固定打包）</h3>
+          <div v-for="item in menuProduct.combo.items" :key="item.id" class="flex items-center justify-between gap-3 rounded-ds-md border border-border px-3 py-2" :class="item.available ? '' : 'opacity-50'">
+            <div>
+              <strong class="text-sm text-fg">{{ item.productName || item.name }}</strong>
+              <p class="m-0 text-xs text-fg-muted">{{ item.name }}<template v-if="item.unitName"> · {{ item.unitName }}</template></p>
+            </div>
+            <span class="text-sm tabular-nums text-fg-secondary">×{{ item.quantity }}{{ item.available ? '' : ' · 不可售' }}</span>
           </div>
         </section>
 

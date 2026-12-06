@@ -36,10 +36,12 @@ type managementRepositoryStub struct {
 func (s *managementRepositoryStub) ListManagedUsers(context.Context, string, ListManagedUsersInput) (model.ManagedUserPage, error) {
 	return model.ManagedUserPage{}, nil
 }
+
 // GetManagedUser 测试仓储：按 ID 从内存中查询用户。
 func (s *managementRepositoryStub) GetManagedUser(context.Context, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // CreateManagedUser 测试仓储：把用户保存到内存。
 func (s *managementRepositoryStub) CreateManagedUser(_ context.Context, _ string, _ string, user model.ManagedUser, hash string, roleIDs, storeIDs []string, _ string) (*model.ManagedUser, error) {
 	s.createCalls++
@@ -49,31 +51,38 @@ func (s *managementRepositoryStub) CreateManagedUser(_ context.Context, _ string
 	s.storeIDs = storeIDs
 	return &user, nil
 }
+
 // UpdateManagedUser 测试仓储：更新内存中的用户记录。
 func (s *managementRepositoryStub) UpdateManagedUser(context.Context, string, string, string, string, string, string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // SetManagedUserStatus 测试仓储：更新内存中用户的启用状态。
 func (s *managementRepositoryStub) SetManagedUserStatus(context.Context, string, string, string, uint, string) (*model.ManagedUser, error) {
 	s.setStatusCalls++
 	return nil, nil
 }
+
 // ResetManagedUserPassword 测试仓储：记录重置密码请求。
 func (s *managementRepositoryStub) ResetManagedUserPassword(context.Context, string, string, string, string, string) error {
 	return nil
 }
+
 // ReplaceManagedUserRoles 测试仓储：替换内存中用户的角色绑定。
 func (s *managementRepositoryStub) ReplaceManagedUserRoles(context.Context, string, string, string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // ReplaceManagedUserStores 测试仓储：替换内存中用户的门店绑定。
 func (s *managementRepositoryStub) ReplaceManagedUserStores(context.Context, string, string, string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
 }
+
 // ListManagedRoles 测试仓储：返回内存中可供分配的角色。
 func (s *managementRepositoryStub) ListManagedRoles(context.Context, string) ([]model.ManagedRole, error) {
 	return nil, nil
 }
+
 // ListManagedStores 测试仓储：返回内存中可供分配的门店。
 func (s *managementRepositoryStub) ListManagedStores(context.Context, string) ([]model.ManagedStore, error) {
 	return nil, nil

@@ -57,7 +57,7 @@ func (r *MySQLRepository) CreateProduct(ctx context.Context, value model.Catalog
 	_, err := dao.CatalogProducts.Ctx(ctx).Data(do.CatalogProducts{
 		Id: value.ID, TenantId: value.TenantID, CategoryId: value.CategoryID, Code: value.Code,
 		Name: value.Name, Description: value.Description, ImageUrl: value.ImageURL,
-		ProductType: value.ProductType, SortOrder: value.SortOrder, Status: value.Status,
+		ProductType: value.ProductType, UnitName: value.UnitName, UnitId: value.UnitID, SortOrder: value.SortOrder, Status: value.Status,
 	}).Insert()
 	return catalogWriteError(err, "写入商品")
 }
@@ -85,9 +85,13 @@ func (r *MySQLRepository) CreateSKU(ctx context.Context, value model.CatalogSKU)
 	if value.Barcode != "" {
 		barcode = value.Barcode
 	}
+	var quantity any
+	if value.QuantityValue != nil {
+		quantity = *value.QuantityValue
+	}
 	_, err := dao.CatalogSkus.Ctx(ctx).Data(do.CatalogSkus{
 		Id: value.ID, TenantId: value.TenantID, ProductId: value.ProductID, Code: value.Code,
-		Name: value.Name, Barcode: barcode, PriceAmount: value.PriceAmount, CostAmount: cost,
+		Name: value.Name, QuantityValue: quantity, Barcode: barcode, PriceAmount: value.PriceAmount, CostAmount: cost,
 		IsDefault: value.IsDefault, SortOrder: value.SortOrder, Status: value.Status,
 	}).Insert()
 	return catalogWriteError(err, "写入商品 SKU")
@@ -96,17 +100,18 @@ func (r *MySQLRepository) CreateSKU(ctx context.Context, value model.CatalogSKU)
 // GetSKU 按租户和 ID 查询 SKU，不存在时返回空。
 func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*model.CatalogSKU, error) {
 	var row struct {
-		Id          string  `orm:"id"`
-		TenantId    string  `orm:"tenant_id"`
-		ProductId   string  `orm:"product_id"`
-		Code        string  `orm:"code"`
-		Name        string  `orm:"name"`
-		Barcode     *string `orm:"barcode"`
-		PriceAmount int64   `orm:"price_amount"`
-		CostAmount  *int64  `orm:"cost_amount"`
-		IsDefault   int     `orm:"is_default"`
-		SortOrder   int     `orm:"sort_order"`
-		Status      uint    `orm:"status"`
+		Id            string   `orm:"id"`
+		TenantId      string   `orm:"tenant_id"`
+		ProductId     string   `orm:"product_id"`
+		Code          string   `orm:"code"`
+		Name          string   `orm:"name"`
+		QuantityValue *float64 `orm:"quantity_value"`
+		Barcode       *string  `orm:"barcode"`
+		PriceAmount   int64    `orm:"price_amount"`
+		CostAmount    *int64   `orm:"cost_amount"`
+		IsDefault     int      `orm:"is_default"`
+		SortOrder     int      `orm:"sort_order"`
+		Status        uint     `orm:"status"`
 	}
 	err := dao.CatalogSkus.Ctx(ctx).Where(do.CatalogSkus{TenantId: tenantID, Id: skuID}).Scan(&row)
 	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
@@ -120,7 +125,7 @@ func (r *MySQLRepository) GetSKU(ctx context.Context, tenantID, skuID string) (*
 		barcode = *row.Barcode
 	}
 	return &model.CatalogSKU{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code,
-		Name: row.Name, Barcode: barcode, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
+		Name: row.Name, Barcode: barcode, QuantityValue: row.QuantityValue, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
 		IsDefault: row.IsDefault == 1, SortOrder: row.SortOrder, Status: uint8(row.Status)}, nil
 }
 
@@ -323,7 +328,7 @@ func (r *MySQLRepository) CreateCombo(ctx context.Context, value model.CatalogCo
 		}
 		_, err = tx.Model(dao.CatalogCombos.Table()).Safe().Ctx(ctx).Data(do.CatalogCombos{
 			Id: value.ID, TenantId: value.TenantID, ProductId: value.ProductID,
-			Code: value.Code, Name: value.Name, Status: value.Status,
+			Code: value.Code, Name: value.Name, PriceAmount: value.PriceAmount, Status: value.Status,
 		}).Insert()
 		return catalogWriteError(err, "写入商品套餐")
 	})
@@ -505,23 +510,27 @@ func (r *MySQLRepository) PutStoreSKUOverride(ctx context.Context, value model.S
 }
 
 type draftMenuRow struct {
-	CategoryId        string  `orm:"category_id"`
-	CategoryCode      string  `orm:"category_code"`
-	CategoryName      string  `orm:"category_name"`
-	CategorySort      int     `orm:"category_sort"`
-	ProductId         *string `orm:"product_id"`
-	ProductCode       *string `orm:"product_code"`
-	ProductName       *string `orm:"product_name"`
-	ProductType       *string `orm:"product_type"`
-	ProductSort       *int    `orm:"product_sort"`
-	SkuId             *string `orm:"sku_id"`
-	SkuCode           *string `orm:"sku_code"`
-	SkuName           *string `orm:"sku_name"`
-	SkuSort           *int    `orm:"sku_sort"`
-	SkuPrice          *int64  `orm:"sku_price"`
-	SkuIsDefault      *int    `orm:"sku_is_default"`
-	OverridePrice     *int64  `orm:"override_price"`
-	OverrideAvailable *int    `orm:"override_available"`
+	CategoryId        string   `orm:"category_id"`
+	CategoryCode      string   `orm:"category_code"`
+	CategoryName      string   `orm:"category_name"`
+	CategorySort      int      `orm:"category_sort"`
+	ProductId         *string  `orm:"product_id"`
+	ProductCode       *string  `orm:"product_code"`
+	ProductName       *string  `orm:"product_name"`
+	ProductType       *string  `orm:"product_type"`
+	ProductUnit       *string  `orm:"product_unit"`
+	ProductSort       *int     `orm:"product_sort"`
+	SkuId             *string  `orm:"sku_id"`
+	SkuCode           *string  `orm:"sku_code"`
+	SkuName           *string  `orm:"sku_name"`
+	SkuQuantity       *float64 `orm:"sku_quantity"`
+	SkuSort           *int     `orm:"sku_sort"`
+	SkuPrice          *int64   `orm:"sku_price"`
+	SkuIsDefault      *int     `orm:"sku_is_default"`
+	OverridePrice     *int64   `orm:"override_price"`
+	OverrideAvailable *int     `orm:"override_available"`
+	StockTrack        *int     `orm:"stock_track"`
+	StockQty          *float64 `orm:"stock_qty"`
 }
 
 type menuProductLocation struct{ category, product int }
@@ -546,16 +555,17 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 	menu := model.DraftMenu{SchemaVersion: 2, StoreID: storeID, Categories: make([]model.DraftMenuCategory, 0)}
 	var rows []draftMenuRow
 	query := "SELECT c.id category_id,c.code category_code,c.name category_name,c.sort_order category_sort," +
-		"p.id product_id,p.code product_code,p.name product_name,p.product_type,p.sort_order product_sort," +
-		"s.id sku_id,s.code sku_code,s.name sku_name,s.sort_order sku_sort,s.price_amount sku_price,s.is_default sku_is_default," +
-		"o.price_amount override_price,o.is_available override_available " +
+		"p.id product_id,p.code product_code,p.name product_name,p.product_type,p.unit_name product_unit,p.sort_order product_sort," +
+		"s.id sku_id,s.code sku_code,s.name sku_name,s.quantity_value sku_quantity,s.sort_order sku_sort,s.price_amount sku_price,s.is_default sku_is_default," +
+		"o.price_amount override_price,o.is_available override_available,stk.track_stock stock_track,stk.stock_qty stock_qty " +
 		"FROM catalog_categories c " +
 		"LEFT JOIN catalog_products p ON p.tenant_id=c.tenant_id AND p.category_id=c.id AND p.status=? " +
 		"LEFT JOIN catalog_skus s ON s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.status=? " +
 		"LEFT JOIN store_sku_overrides o ON o.tenant_id=s.tenant_id AND o.store_id=? AND o.sku_id=s.id " +
+		"LEFT JOIN catalog_sku_stocks stk ON stk.tenant_id=s.tenant_id AND stk.store_id=? AND stk.sku_id=s.id " +
 		"WHERE c.tenant_id=? AND c.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=c.tenant_id AND st.id=?) " +
 		"ORDER BY c.sort_order,c.id,p.sort_order,p.id,s.sort_order,s.id"
-	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, storeID, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&rows); err != nil {
+	if err := db.Raw(query, activeCatalogStatus, activeCatalogStatus, storeID, storeID, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&rows); err != nil {
 		return model.DraftMenu{}, gerror.Wrap(err, "查询门店草稿菜单基础树")
 	}
 	categoryIndexes := make(map[string]int)
@@ -576,7 +586,7 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 			location = menuProductLocation{category: ci, product: len(menu.Categories[ci].Products)}
 			productIndexes[*row.ProductId] = location
 			menu.Categories[ci].Products = append(menu.Categories[ci].Products, model.DraftMenuProduct{
-				ID: *row.ProductId, Code: stringValue(row.ProductCode), Name: stringValue(row.ProductName), ProductType: stringValue(row.ProductType), SortOrder: intValue(row.ProductSort),
+				ID: *row.ProductId, Code: stringValue(row.ProductCode), Name: stringValue(row.ProductName), ProductType: stringValue(row.ProductType), UnitName: stringValue(row.ProductUnit), SortOrder: intValue(row.ProductSort),
 				SKUs: make([]model.DraftMenuSKU, 0), SpecGroups: make([]model.DraftMenuSpecGroup, 0), ModifierGroups: make([]model.DraftMenuModifierGroup, 0),
 			})
 		}
@@ -588,11 +598,24 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 			price = *row.OverridePrice
 		}
 		available := row.OverrideAvailable == nil || *row.OverrideAvailable != 0
+		trackStock := row.StockTrack != nil && *row.StockTrack != 0
+		var stockQty *float64
+		if trackStock {
+			qty := float64(0)
+			if row.StockQty != nil {
+				qty = *row.StockQty
+			}
+			stockQty = &qty
+			if qty <= 0 {
+				available = false
+			}
+		}
 		product := &menu.Categories[location.category].Products[location.product]
 		skuIndexes[*row.SkuId] = menuSKULocation{category: location.category, product: location.product, sku: len(product.SKUs)}
 		product.SKUs = append(product.SKUs, model.DraftMenuSKU{
 			ID: *row.SkuId, Code: stringValue(row.SkuCode), Name: stringValue(row.SkuName), FinalPriceAmount: price, Available: available,
 			IsDefault: intValue(row.SkuIsDefault) != 0, SortOrder: intValue(row.SkuSort), SpecValueIDs: make([]string, 0),
+			TrackStock: trackStock, StockQty: stockQty, QuantityValue: row.SkuQuantity,
 		})
 	}
 	if err := loadDraftSpecGroups(ctx, db, tenantID, storeID, &menu, productIndexes); err != nil {
@@ -606,6 +629,24 @@ func findDraftMenu(ctx context.Context, db rawModeler, tenantID, storeID string)
 	}
 	if err := loadDraftCombos(ctx, db, tenantID, storeID, &menu, productIndexes); err != nil {
 		return model.DraftMenu{}, err
+	}
+	// 套餐商品在菜单中只暴露承载套餐价的一个 SKU（默认 SKU，无默认时取第一个），
+	// 其余 SKU 属于历史或误建数据，不进入菜单。
+	for ci := range menu.Categories {
+		for pi := range menu.Categories[ci].Products {
+			product := &menu.Categories[ci].Products[pi]
+			if product.ProductType != "combo" || len(product.SKUs) <= 1 {
+				continue
+			}
+			anchor := 0
+			for si := range product.SKUs {
+				if product.SKUs[si].IsDefault {
+					anchor = si
+					break
+				}
+			}
+			product.SKUs = []model.DraftMenuSKU{product.SKUs[anchor]}
+		}
 	}
 	return menu, nil
 }
@@ -723,11 +764,12 @@ func loadDraftModifierGroups(ctx context.Context, db rawModeler, tenantID, store
 func loadDraftCombos(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
 	var comboRows []struct {
 		ProductID, ComboID, ComboCode, ComboName string
+		PriceAmount                              int64
 		GroupID, GroupName                       *string
 		MinSelect, MaxSelect                     *uint
 		GroupSort                                *int
 	}
-	query := "SELECT p.id product_id,co.id combo_id,co.code combo_code,co.name combo_name," +
+	query := "SELECT p.id product_id,co.id combo_id,co.code combo_code,co.name combo_name,co.price_amount," +
 		"g.id group_id,g.name group_name,g.min_select,g.max_select,g.sort_order group_sort " +
 		"FROM catalog_products p JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
 		"JOIN catalog_combos co ON co.tenant_id=p.tenant_id AND co.product_id=p.id AND co.status=? " +
@@ -748,7 +790,7 @@ func loadDraftCombos(ctx context.Context, db rawModeler, tenantID, storeID strin
 		}
 		product := &menu.Categories[location.category].Products[location.product]
 		if product.Combo == nil {
-			product.Combo = &model.DraftMenuCombo{ID: row.ComboID, Code: row.ComboCode, Name: row.ComboName, Groups: make([]model.DraftMenuComboGroup, 0)}
+			product.Combo = &model.DraftMenuCombo{ID: row.ComboID, Code: row.ComboCode, Name: row.ComboName, PriceAmount: row.PriceAmount, Items: make([]model.DraftMenuComboItem, 0), Groups: make([]model.DraftMenuComboGroup, 0)}
 		}
 		if row.GroupID != nil {
 			groupLocations[*row.GroupID] = struct {
@@ -787,6 +829,72 @@ func loadDraftCombos(ctx context.Context, db rawModeler, tenantID, storeID strin
 		}
 		group := &menu.Categories[location.product.category].Products[location.product.product].Combo.Groups[location.group]
 		group.Options = append(group.Options, model.DraftMenuComboOption{ID: row.OptionID, SKUID: row.SKUID, Code: row.SKUCode, Name: row.SKUName, ProductID: row.ProductID, ProductCode: row.ProductCode, ProductName: row.ProductName, Available: row.OverrideAvailable != 0, PriceDeltaAmount: row.PriceDeltaAmount, IsDefault: row.IsDefault != 0, SortOrder: row.SortOrder})
+	}
+	if err := loadDraftComboItems(ctx, db, tenantID, storeID, menu, products); err != nil {
+		return err
+	}
+	return nil
+}
+
+// loadDraftComboItems 为草稿菜单加载固定打包套餐的组成项。
+// 组成项不按启用状态过滤：停用的组成会以 Active=false 进入快照，由发布校验拦截；
+// 任一组成当前不可售（停用、沽清或库存为 0）时，承载套餐价的 SKU 同步不可售。
+func loadDraftComboItems(ctx context.Context, db rawModeler, tenantID, storeID string, menu *model.DraftMenu, products map[string]menuProductLocation) error {
+	var itemRows []struct {
+		ProductID, ComboID, ItemID, SKUID, SKUCode, SKUName       string
+		ItemProductID, ItemProductCode, ItemProductName, UnitName string
+		Quantity                                                  uint
+		SortOrder                                                 int
+		SKUStatus, ProductStatus                                  int
+		OverrideAvailable                                         *int
+		StockTrack                                                *int
+		StockQty                                                  *float64
+	}
+	itemQuery := "SELECT p.id product_id,co.id combo_id,i.id item_id,s.id sku_id,s.code sku_code,s.name sku_name," +
+		"ip.id item_product_id,ip.code item_product_code,ip.name item_product_name,ip.unit_name,s.status sku_status,ip.status product_status," +
+		"i.quantity,i.sort_order,so.is_available override_available,stk.track_stock stock_track,stk.stock_qty stock_qty " +
+		"FROM catalog_products p JOIN catalog_categories c ON c.tenant_id=p.tenant_id AND c.id=p.category_id AND c.status=? " +
+		"JOIN catalog_combos co ON co.tenant_id=p.tenant_id AND co.product_id=p.id AND co.status=? " +
+		"JOIN catalog_combo_items i ON i.tenant_id=co.tenant_id AND i.combo_id=co.id " +
+		"JOIN catalog_skus s ON s.tenant_id=i.tenant_id AND s.id=i.sku_id " +
+		"JOIN catalog_products ip ON ip.tenant_id=s.tenant_id AND ip.id=s.product_id " +
+		"LEFT JOIN store_sku_overrides so ON so.tenant_id=s.tenant_id AND so.store_id=? AND so.sku_id=s.id " +
+		"LEFT JOIN catalog_sku_stocks stk ON stk.tenant_id=s.tenant_id AND stk.store_id=? AND stk.sku_id=s.id " +
+		"WHERE p.tenant_id=? AND p.status=? AND EXISTS (SELECT 1 FROM stores st WHERE st.tenant_id=p.tenant_id AND st.id=?) " +
+		"ORDER BY p.id,i.sort_order,i.id"
+	if err := db.Raw(itemQuery, activeCatalogStatus, activeCatalogStatus, storeID, storeID, tenantID, activeCatalogStatus, storeID).Ctx(ctx).Scan(&itemRows); err != nil {
+		return gerror.Wrap(err, "查询草稿套餐组成")
+	}
+	for _, row := range itemRows {
+		location, ok := products[row.ProductID]
+		if !ok {
+			continue
+		}
+		product := &menu.Categories[location.category].Products[location.product]
+		if product.Combo == nil || product.Combo.ID != row.ComboID {
+			continue
+		}
+		active := row.SKUStatus == activeCatalogStatus && row.ProductStatus == activeCatalogStatus
+		available := active && (row.OverrideAvailable == nil || *row.OverrideAvailable != 0)
+		if row.StockTrack != nil && *row.StockTrack != 0 {
+			qty := float64(0)
+			if row.StockQty != nil {
+				qty = *row.StockQty
+			}
+			if qty <= 0 {
+				available = false
+			}
+		}
+		product.Combo.Items = append(product.Combo.Items, model.DraftMenuComboItem{
+			ID: row.ItemID, SKUID: row.SKUID, Code: row.SKUCode, Name: row.SKUName,
+			ProductID: row.ItemProductID, ProductCode: row.ItemProductCode, ProductName: row.ItemProductName, UnitName: row.UnitName,
+			Quantity: row.Quantity, Available: available, Active: active, SortOrder: row.SortOrder,
+		})
+		if !available {
+			for si := range product.SKUs {
+				product.SKUs[si].Available = false
+			}
+		}
 	}
 	return nil
 }
@@ -851,6 +959,7 @@ func (t *mysqlPublishTransaction) LockCurrentVersion(ctx context.Context) (uint6
 func (t *mysqlPublishTransaction) FindDraftMenu(ctx context.Context) (model.DraftMenu, error) {
 	return findDraftMenu(ctx, t.tx, t.tenantID, t.storeID)
 }
+
 // InsertPublication 写入一条菜单发布记录，发布者 ID 为空时写入 SQL NULL。
 func (t *mysqlPublishTransaction) InsertPublication(ctx context.Context, p model.MenuPublication) error {
 	var tenantPublisher, platformPublisher any
@@ -867,6 +976,7 @@ func (t *mysqlPublishTransaction) InsertPublication(ctx context.Context, p model
 	}).Insert()
 	return catalogWriteError(err, "写入门店菜单发布记录")
 }
+
 // InsertPlatformPublishAudit 写入平台管理员发布菜单的审计事件。
 func (t *mysqlPublishTransaction) InsertPlatformPublishAudit(ctx context.Context, p model.MenuPublication) error {
 	details, err := json.Marshal(map[string]any{"storeId": p.StoreID, "version": p.Version, "idempotencyKey": p.IdempotencyKey})
@@ -879,6 +989,7 @@ func (t *mysqlPublishTransaction) InsertPlatformPublishAudit(ctx context.Context
 	)
 	return catalogWriteError(err, "写入平台菜单发布审计")
 }
+
 // SetCurrentVersion 更新门店菜单状态中的当前发布版本。
 func (t *mysqlPublishTransaction) SetCurrentVersion(ctx context.Context, version uint64) error {
 	result, err := t.tx.Model(dao.StoreMenuStates.Table()).Safe().Ctx(ctx).Where(do.StoreMenuStates{TenantId: t.tenantID, StoreId: t.storeID}).Data(do.StoreMenuStates{CurrentVersion: version}).Update()
@@ -913,42 +1024,57 @@ func catalogWriteError(err error, operation string) error {
 	}
 	return gerror.Wrap(err, operation)
 }
+
 // categoryFromEntity 把分类数据实体转换为业务模型。
 func categoryFromEntity(row entity.CatalogCategories) *model.CatalogCategory {
 	return &model.CatalogCategory{ID: row.Id, TenantID: row.TenantId, ParentID: row.ParentId, Code: row.Code, Name: row.Name, Description: row.Description, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // productFromEntity 把商品数据实体转换为业务模型。
 func productFromEntity(row entity.CatalogProducts) *model.CatalogProduct {
-	return &model.CatalogProduct{ID: row.Id, TenantID: row.TenantId, CategoryID: row.CategoryId, Code: row.Code, Name: row.Name, Description: row.Description, ImageURL: row.ImageUrl, ProductType: row.ProductType, SortOrder: row.SortOrder, Status: uint8(row.Status)}
+	return &model.CatalogProduct{ID: row.Id, TenantID: row.TenantId, CategoryID: row.CategoryId, Code: row.Code, Name: row.Name, Description: row.Description, ImageURL: row.ImageUrl, ProductType: row.ProductType, UnitName: row.UnitName, UnitID: row.UnitId, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // specGroupFromEntity 把规格组数据实体转换为业务模型。
 func specGroupFromEntity(row entity.CatalogSpecGroups) *model.CatalogSpecGroup {
 	return &model.CatalogSpecGroup{ID: row.Id, TenantID: row.TenantId, Code: row.Code, Name: row.Name, SelectionMode: row.SelectionMode, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // specValueFromEntity 把规格值数据实体转换为业务模型。
 func specValueFromEntity(row entity.CatalogSpecValues) *model.CatalogSpecValue {
 	return &model.CatalogSpecValue{ID: row.Id, TenantID: row.TenantId, SpecGroupID: row.SpecGroupId, Code: row.Code, Name: row.Name, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // modifierGroupFromEntity 把加料分组数据实体转换为业务模型。
 func modifierGroupFromEntity(row entity.CatalogModifierGroups) *model.CatalogModifierGroup {
 	return &model.CatalogModifierGroup{ID: row.Id, TenantID: row.TenantId, Code: row.Code, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, AllowRepeat: row.AllowRepeat != 0, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // modifierFromEntity 把加料项数据实体转换为业务模型。
 func modifierFromEntity(row entity.CatalogModifiers) *model.CatalogModifier {
 	return &model.CatalogModifier{ID: row.Id, TenantID: row.TenantId, ModifierGroupID: row.ModifierGroupId, Code: row.Code, Name: row.Name, PriceAmount: row.PriceAmount, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // comboFromEntity 把套餐数据实体转换为业务模型。
 func comboFromEntity(row entity.CatalogCombos) *model.CatalogCombo {
-	return &model.CatalogCombo{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code, Name: row.Name, Status: uint8(row.Status)}
+	return &model.CatalogCombo{ID: row.Id, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code, Name: row.Name, PriceAmount: row.PriceAmount, Status: uint8(row.Status)}
 }
+
+// comboItemFromEntity 把套餐组成项数据实体转换为业务模型。
+func comboItemFromEntity(row entity.CatalogComboItems) *model.CatalogComboItem {
+	return &model.CatalogComboItem{ID: row.Id, TenantID: row.TenantId, ComboID: row.ComboId, SKUID: row.SkuId, Quantity: row.Quantity, SortOrder: row.SortOrder}
+}
+
 // comboGroupFromEntity 把套餐分组数据实体转换为业务模型。
 func comboGroupFromEntity(row entity.CatalogComboGroups) *model.CatalogComboGroup {
 	return &model.CatalogComboGroup{ID: row.Id, TenantID: row.TenantId, ComboID: row.ComboId, Name: row.Name, MinSelect: row.MinSelect, MaxSelect: row.MaxSelect, SortOrder: row.SortOrder}
 }
+
 // comboOptionFromEntity 把套餐选项数据实体转换为业务模型。
 func comboOptionFromEntity(row entity.CatalogComboOptions) *model.CatalogComboOption {
 	return &model.CatalogComboOption{ID: row.Id, TenantID: row.TenantId, ComboGroupID: row.ComboGroupId, SKUID: row.SkuId, PriceDeltaAmount: row.PriceDeltaAmount, IsDefault: row.IsDefault != 0, SortOrder: row.SortOrder, Status: uint8(row.Status)}
 }
+
 // publicationFromEntity 把菜单发布记录实体转换为业务模型。
 func publicationFromEntity(row entity.StoreMenuPublications) *model.MenuPublication {
 	p := &model.MenuPublication{ID: row.Id, TenantID: row.TenantId, StoreID: row.StoreId, Version: row.Version, IdempotencyKey: row.IdempotencyKey, Snapshot: []byte(row.Snapshot), SnapshotSHA256: row.SnapshotSha256, PublishedBy: row.PublishedBy, PlatformPublishedBy: row.PlatformPublishedBy}
@@ -957,6 +1083,7 @@ func publicationFromEntity(row entity.StoreMenuPublications) *model.MenuPublicat
 	}
 	return p
 }
+
 // stringValue 把字符串指针转为字符串，空指针返回空串。
 func stringValue(v *string) string {
 	if v == nil {
@@ -964,6 +1091,7 @@ func stringValue(v *string) string {
 	}
 	return *v
 }
+
 // intValue 把整型指针转为 int，空指针返回 0。
 func intValue(v *int) int {
 	if v == nil {
@@ -971,6 +1099,7 @@ func intValue(v *int) int {
 	}
 	return *v
 }
+
 // int64Value 把 int64 指针转为 int64，空指针返回 0。
 func int64Value(v *int64) int64 {
 	if v == nil {
@@ -978,6 +1107,7 @@ func int64Value(v *int64) int64 {
 	}
 	return *v
 }
+
 // uintValue 把无符号整型指针转为 uint，空指针返回 0。
 func uintValue(v *uint) uint {
 	if v == nil {

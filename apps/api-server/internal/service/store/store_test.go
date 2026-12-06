@@ -34,6 +34,7 @@ func (r *fakeRepository) GetStore(context.Context, string, string) (*model.Store
 	copy := *r.store
 	return &copy, nil
 }
+
 // UpdateStore 测试仓储：按输入更新内存中的门店设置并保存副本。
 func (r *fakeRepository) UpdateStore(_ context.Context, _, _, _ string, in model.StoreSettings, _ string) (*model.StoreSettings, error) {
 	if r.store == nil {
@@ -52,6 +53,7 @@ func (r *fakeRepository) UpdateStore(_ context.Context, _, _, _ string, in model
 	r.updated = &copy
 	return &copy, nil
 }
+
 // SetStoreStatus 测试仓储：更新内存中的门店启用状态。
 func (r *fakeRepository) SetStoreStatus(_ context.Context, _, _, _ string, status uint, _ string) (*model.StoreSettings, error) {
 	if r.store == nil {

@@ -20,6 +20,8 @@ type CatalogProducts struct {
 	Description any         //
 	ImageUrl    any         //
 	ProductType any         // standard, combo
+	UnitName    any         // 销售单位，如 份/杯/瓶/斤
+	UnitId      any         // 销售单位 ID，引用 catalog_units
 	SortOrder   any         //
 	Status      any         // 1 active, 2 disabled
 	CreatedAt   *gtime.Time //

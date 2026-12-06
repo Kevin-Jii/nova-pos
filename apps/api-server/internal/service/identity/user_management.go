@@ -223,6 +223,7 @@ func (s *UserManagementService) ListRoles(ctx context.Context, actor ManagementA
 	}
 	return s.repository.ListManagedRoles(ctx, actor.TenantID)
 }
+
 // ListStores 校验读权限后列出本租户可供分配的门店。
 func (s *UserManagementService) ListStores(ctx context.Context, actor ManagementActor) ([]model.ManagedStore, error) {
 	if err := s.authorize(ctx, actor, PermissionUserRead); err != nil {
@@ -254,6 +255,7 @@ func (s *UserManagementService) authorize(ctx context.Context, actor ManagementA
 	}
 	return nil
 }
+
 // requireUser 查询指定用户，不存在时返回未找到。
 func (s *UserManagementService) requireUser(ctx context.Context, tenantID, userID string) (*model.ManagedUser, error) {
 	user, err := s.repository.GetManagedUser(ctx, tenantID, userID)
@@ -265,19 +267,24 @@ func (s *UserManagementService) requireUser(ctx context.Context, tenantID, userI
 	}
 	return user, nil
 }
+
 // validUsername 判断用户名长度合法且符合允许的字符规则。
 func validUsername(v string) bool {
 	return validText(v, 1, 64) && managedUsernamePattern.MatchString(v)
 }
+
 // validText 判断文本字符数是否落在指定区间内。
 func validText(v string, min, max int) bool {
 	n := utf8.RuneCountInString(v)
 	return n >= min && n <= max
 }
+
 // validManagedID 判断 ID 去掉空白后是否恰好为 26 个字符。
 func validManagedID(v string) bool { return len(strings.TrimSpace(v)) == 26 }
+
 // validRequestID 判断请求 ID 去掉空白后字符数是否在 1 到 64 之间。
 func validRequestID(v string) bool { return validText(strings.TrimSpace(v), 1, 64) }
+
 // validIDList 判断 ID 列表数量不超过 100 且每项都是合法 ID。
 func validIDList(values []string) bool {
 	if len(values) > 100 {
@@ -290,6 +297,7 @@ func validIDList(values []string) bool {
 	}
 	return true
 }
+
 // dedupe 去除字符串切片中的重复项并保持原有顺序。
 func dedupe(values []string) []string {
 	seen := map[string]bool{}

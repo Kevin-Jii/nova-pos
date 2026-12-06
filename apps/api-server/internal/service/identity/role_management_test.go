@@ -36,6 +36,7 @@ type roleManagementRepositoryStub struct {
 func (s *roleManagementRepositoryStub) ListManagedRoleDetails(context.Context, string, ListManagedRolesInput) (model.ManagedRolePage, error) {
 	return model.ManagedRolePage{}, nil
 }
+
 // GetManagedRole 测试仓储：按 ID 从内存中查询角色。
 func (s *roleManagementRepositoryStub) GetManagedRole(context.Context, string, string) (*model.ManagedRoleDetail, error) {
 	if s.role == nil {
@@ -46,6 +47,7 @@ func (s *roleManagementRepositoryStub) GetManagedRole(context.Context, string, s
 	copy.Menus = append([]model.ManagedMenu(nil), s.role.Menus...)
 	return &copy, nil
 }
+
 // CreateManagedRole 测试仓储：把角色保存到内存。
 func (s *roleManagementRepositoryStub) CreateManagedRole(_ context.Context, _ ManagementActor, role model.ManagedRole, permissionIDs, menuIDs []string, autoMenus bool, _ string) (*model.ManagedRoleDetail, error) {
 	s.createCalls++
@@ -55,6 +57,7 @@ func (s *roleManagementRepositoryStub) CreateManagedRole(_ context.Context, _ Ma
 	s.autoMenus = autoMenus
 	return &model.ManagedRoleDetail{ManagedRole: role}, nil
 }
+
 // UpdateManagedRole 测试仓储：更新内存中的角色记录。
 func (s *roleManagementRepositoryStub) UpdateManagedRole(context.Context, ManagementActor, string, string, string, string) (*model.ManagedRoleDetail, error) {
 	if s.role == nil {
@@ -63,6 +66,7 @@ func (s *roleManagementRepositoryStub) UpdateManagedRole(context.Context, Manage
 	copy := *s.role
 	return &copy, nil
 }
+
 // SetManagedRoleStatus 测试仓储：更新内存中角色的启用状态。
 func (s *roleManagementRepositoryStub) SetManagedRoleStatus(context.Context, ManagementActor, string, uint, string) (*model.ManagedRoleDetail, error) {
 	s.setStatusCalls++
@@ -72,6 +76,7 @@ func (s *roleManagementRepositoryStub) SetManagedRoleStatus(context.Context, Man
 	copy := *s.role
 	return &copy, nil
 }
+
 // ReplaceManagedRoleGrants 测试仓储：替换内存中角色的权限和菜单绑定。
 func (s *roleManagementRepositoryStub) ReplaceManagedRoleGrants(_ context.Context, _ ManagementActor, _ string, permissionIDs, menuIDs []string, autoMenus bool, _ string) (*model.ManagedRoleDetail, error) {
 	s.replaceCalls++
@@ -84,24 +89,29 @@ func (s *roleManagementRepositoryStub) ReplaceManagedRoleGrants(_ context.Contex
 	copy := *s.role
 	return &copy, nil
 }
+
 // ListManagedRoleMembers 测试仓储：返回内存中的角色成员分页。
 func (s *roleManagementRepositoryStub) ListManagedRoleMembers(context.Context, string, string, ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	return model.ManagedRoleMemberPage{}, nil
 }
+
 // ListManagedRoleMemberCandidates 测试仓储：返回可加入角色的用户分页。
 func (s *roleManagementRepositoryStub) ListManagedRoleMemberCandidates(context.Context, string, string, ListRoleMembersInput) (model.ManagedRoleMemberPage, error) {
 	return model.ManagedRoleMemberPage{}, nil
 }
+
 // AddManagedRoleMember 测试仓储：把用户加入内存中的角色。
 func (s *roleManagementRepositoryStub) AddManagedRoleMember(context.Context, ManagementActor, string, string, string) (*model.ManagedRoleDetail, error) {
 	s.addMemberCalls++
 	return &model.ManagedRoleDetail{}, nil
 }
+
 // RemoveManagedRoleMember 测试仓储：把用户从内存中的角色移除。
 func (s *roleManagementRepositoryStub) RemoveManagedRoleMember(context.Context, ManagementActor, string, string, string) (*model.ManagedRoleDetail, error) {
 	s.removeMemberCalls++
 	return &model.ManagedRoleDetail{}, nil
 }
+
 // GetPermissionTree 测试仓储：返回预设的权限树。
 func (s *roleManagementRepositoryStub) GetPermissionTree(context.Context) (model.PermissionTree, error) {
 	return s.tree, nil

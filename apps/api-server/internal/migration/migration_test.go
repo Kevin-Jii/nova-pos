@@ -388,7 +388,7 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql", "sql/00024_departments.sql", "sql/00025_dictionaries.sql", "sql/00026_store_pricing_rules.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql", "sql/00024_departments.sql", "sql/00025_dictionaries.sql", "sql/00026_store_pricing_rules.sql", "sql/00027_order_history_source.sql", "sql/00028_order_history_menu.sql", "sql/00029_catalog_units_combo_items_stock.sql", "sql/00030_catalog_unit_master_data.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", entries, want)
 	}
@@ -683,6 +683,51 @@ func TestOrderHistoryMenuMigrationSeedsTenantPage(t *testing.T) {
 	}
 	if strings.Contains(sqlText, ", type,") || strings.Contains(sqlText, "type = VALUES(type)") {
 		t.Error("menus 表字段是 menu_type，迁移不得使用 type 列名")
+	}
+}
+
+// TestCatalogUnitsComboItemsStockMigration 验证商品重构迁移包含单位、套餐独立价、固定打包明细与门店库存。
+func TestCatalogUnitsComboItemsStockMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00029_catalog_units_combo_items_stock.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"ALTER TABLE catalog_products", "unit_name",
+		"ALTER TABLE catalog_combos", "price_amount", "chk_catalog_combos_price_nonnegative",
+		"CREATE TABLE catalog_combo_items", "uk_catalog_combo_items_combo_sku", "chk_catalog_combo_items_quantity",
+		"CREATE TABLE catalog_sku_stocks", "uk_catalog_sku_stocks_store_sku", "track_stock", "stock_qty", "warn_qty",
+		"CREATE TABLE catalog_stock_movements", "movement_type", "before_qty", "after_qty",
+		"is_default = 1", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("商品重构迁移缺少：%q", required)
+		}
+	}
+	if strings.Contains(sqlText, "INSERT INTO permissions") {
+		t.Error("商品重构迁移不得新增权限，库存维护复用 catalog.write")
+	}
+}
+
+func TestCatalogUnitMasterDataMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00030_catalog_unit_master_data.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"CREATE TABLE catalog_units", "uk_catalog_units_tenant_name",
+		"ALTER TABLE catalog_products", "unit_id",
+		"ALTER TABLE catalog_skus", "quantity_value",
+		"INSERT INTO catalog_units", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("单位主数据迁移缺少：%q", required)
+		}
+	}
+	if strings.Contains(sqlText, "INSERT INTO permissions") {
+		t.Error("单位主数据迁移不得新增权限，单位维护复用 catalog.write")
 	}
 }
 

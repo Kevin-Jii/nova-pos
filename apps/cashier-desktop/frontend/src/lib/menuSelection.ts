@@ -16,7 +16,7 @@ export function needsConfiguration(product: MenuProduct): boolean {
 /** 返回商品暂时不能售卖的原因；可以售卖时返回空字符串。 */
 export function unavailableReason(product: MenuProduct): string {
   if (!availableSkus(product).length) return '当前不可售'
-  if ((product.productType === 'combo' || product.combo) && !product.combo?.groups?.length) return '套餐未配置'
+  if ((product.productType === 'combo' || product.combo) && !product.combo?.groups?.length && !product.combo?.items?.length) return '套餐未配置'
   const missingModifier = (product.modifierGroups ?? []).find((group) => group.minSelect > 0 && !(group.modifiers ?? []).length)
   if (missingModifier) return `${missingModifier.name}未配置可选项`
   return ''
@@ -76,6 +76,10 @@ export function selectionSummary(product: MenuProduct, selection: ItemSelection)
     const option = (product.combo?.groups ?? []).flatMap((group) => group.options ?? []).find((item) => item.id === pick.optionId)
     const name = option?.name || option?.productName
     if (name) parts.push(pick.quantity > 1 ? `${name}×${pick.quantity}` : name)
+  }
+  for (const item of product.combo?.items ?? []) {
+    const name = item.productName || item.name
+    if (name) parts.push(item.quantity > 1 ? `${name}×${item.quantity}` : name)
   }
   return parts.join(' · ')
 }

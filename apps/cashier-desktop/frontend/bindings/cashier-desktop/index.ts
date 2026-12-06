@@ -43,6 +43,7 @@ export type {
     CatalogComboGroupDTO,
     CatalogComboGroupInput,
     CatalogComboInput,
+    CatalogComboItemDTO,
     CatalogComboOptionDTO,
     CatalogComboOptionInput,
     CatalogComboPageDTO,

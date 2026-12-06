@@ -26,22 +26,35 @@ type CatalogProduct struct {
 	Description string `json:"description"`
 	ImageURL    string `json:"imageUrl"`
 	ProductType string `json:"productType"`
+	UnitName    string `json:"unitName"`
+	UnitID      string `json:"unitId,omitempty"`
 	SortOrder   int    `json:"sortOrder"`
 	Status      uint8  `json:"status"`
 }
 
+// CatalogUnit 是租户维护的销售单位主数据（克/瓶/杯/份等）。
+type CatalogUnit struct {
+	ID        string `json:"id"`
+	TenantID  string `json:"-"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+	Status    uint8  `json:"status"`
+}
+
 type CatalogSKU struct {
-	ID          string `json:"id"`
-	TenantID    string `json:"-"`
-	ProductID   string `json:"productId"`
-	Code        string `json:"code"`
-	Name        string `json:"name"`
-	Barcode     string `json:"barcode,omitempty"`
-	PriceAmount int64  `json:"priceAmount"`
-	CostAmount  *int64 `json:"costAmount,omitempty"`
-	IsDefault   bool   `json:"isDefault"`
-	SortOrder   int    `json:"sortOrder"`
-	Status      uint8  `json:"status"`
+	ID            string   `json:"id"`
+	TenantID      string   `json:"-"`
+	ProductID     string   `json:"productId"`
+	Code          string   `json:"code"`
+	Name          string   `json:"name"`
+	Barcode       string   `json:"barcode,omitempty"`
+	QuantityValue *float64 `json:"quantityValue,omitempty"`
+	PriceAmount   int64    `json:"priceAmount"`
+	CostAmount    *int64   `json:"costAmount,omitempty"`
+	IsDefault     bool     `json:"isDefault"`
+	SortOrder     int      `json:"sortOrder"`
+	Status        uint8    `json:"status"`
 }
 
 type CatalogSpecGroup struct {
@@ -112,12 +125,23 @@ type CatalogProductModifierGroup struct {
 }
 
 type CatalogCombo struct {
+	ID          string `json:"id"`
+	TenantID    string `json:"-"`
+	ProductID   string `json:"productId"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	PriceAmount int64  `json:"priceAmount"`
+	Status      uint8  `json:"status"`
+}
+
+// CatalogComboItem 是固定打包套餐的一项组成：某 SKU 打包若干件。
+type CatalogComboItem struct {
 	ID        string `json:"id"`
 	TenantID  string `json:"-"`
-	ProductID string `json:"productId"`
-	Code      string `json:"code"`
-	Name      string `json:"name"`
-	Status    uint8  `json:"status"`
+	ComboID   string `json:"comboId"`
+	SKUID     string `json:"skuId"`
+	Quantity  uint   `json:"quantity"`
+	SortOrder int    `json:"sortOrder"`
 }
 
 type CatalogComboGroup struct {
@@ -171,6 +195,7 @@ type DraftMenuProduct struct {
 	Code           string                   `json:"code"`
 	Name           string                   `json:"name"`
 	ProductType    string                   `json:"productType"`
+	UnitName       string                   `json:"unitName,omitempty"`
 	SortOrder      int                      `json:"sortOrder"`
 	SKUs           []DraftMenuSKU           `json:"skus"`
 	SpecGroups     []DraftMenuSpecGroup     `json:"specGroups"`
@@ -187,6 +212,9 @@ type DraftMenuSKU struct {
 	IsDefault        bool     `json:"isDefault"`
 	SortOrder        int      `json:"sortOrder"`
 	SpecValueIDs     []string `json:"specValueIds"`
+	TrackStock       bool     `json:"trackStock,omitempty"`
+	StockQty         *float64 `json:"stockQty,omitempty"`
+	QuantityValue    *float64 `json:"quantityValue,omitempty"`
 }
 
 type DraftMenuSpecGroup struct {
@@ -227,10 +255,28 @@ type DraftMenuModifier struct {
 }
 
 type DraftMenuCombo struct {
-	ID     string                `json:"id"`
-	Code   string                `json:"code"`
-	Name   string                `json:"name"`
-	Groups []DraftMenuComboGroup `json:"groups"`
+	ID          string                `json:"id"`
+	Code        string                `json:"code"`
+	Name        string                `json:"name"`
+	PriceAmount int64                 `json:"priceAmount"`
+	Items       []DraftMenuComboItem  `json:"items"`
+	Groups      []DraftMenuComboGroup `json:"groups"`
+}
+
+// DraftMenuComboItem 是固定打包套餐在菜单快照中的一项组成。
+type DraftMenuComboItem struct {
+	ID          string `json:"id"`
+	SKUID       string `json:"skuId"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	ProductID   string `json:"productId"`
+	ProductCode string `json:"productCode"`
+	ProductName string `json:"productName"`
+	UnitName    string `json:"unitName,omitempty"`
+	Quantity    uint   `json:"quantity"`
+	Available   bool   `json:"available"`
+	Active      bool   `json:"active"`
+	SortOrder   int    `json:"sortOrder"`
 }
 
 type DraftMenuComboGroup struct {
@@ -328,17 +374,29 @@ type CatalogComboGroupDetail struct {
 	Options []CatalogComboOption `json:"options"`
 }
 
+// CatalogComboItemDetail 是套餐组成项及其 SKU、商品展示信息。
+type CatalogComboItemDetail struct {
+	CatalogComboItem
+	SKUCode     string `json:"skuCode"`
+	SKUName     string `json:"skuName"`
+	ProductID   string `json:"productId"`
+	ProductCode string `json:"productCode"`
+	ProductName string `json:"productName"`
+	UnitName    string `json:"unitName,omitempty"`
+}
+
 type CatalogComboDetail struct {
 	CatalogCombo
+	Items  []CatalogComboItemDetail  `json:"items"`
 	Groups []CatalogComboGroupDetail `json:"groups"`
 }
 
 type CatalogProductDetail struct {
 	CatalogProduct
-	SKUs           []CatalogSKUView                   `json:"skus"`
-	SpecGroups     []CatalogProductSpecGroupDetail    `json:"specGroups"`
+	SKUs           []CatalogSKUView                    `json:"skus"`
+	SpecGroups     []CatalogProductSpecGroupDetail     `json:"specGroups"`
 	ModifierGroups []CatalogProductModifierGroupDetail `json:"modifierGroups"`
-	Combo          *CatalogComboDetail                `json:"combo,omitempty"`
+	Combo          *CatalogComboDetail                 `json:"combo,omitempty"`
 }
 
 type CatalogSpecGroupDetail struct {
@@ -388,4 +446,40 @@ type MenuPublicationPage struct {
 	Page     int                      `json:"page"`
 	PageSize int                      `json:"pageSize"`
 	Total    int                      `json:"total"`
+}
+
+// CatalogSKUStock 是某门店某 SKU 的库存设置与当前数量。未跟踪库存的 SKU 没有记录，
+// 读取时返回 TrackStock=false 的零值。数量按 SKU 销售单位计，可为小数（如按斤售卖）。
+type CatalogSKUStock struct {
+	ID         string     `json:"-"`
+	TenantID   string     `json:"-"`
+	StoreID    string     `json:"storeId"`
+	SKUID      string     `json:"skuId"`
+	TrackStock bool       `json:"trackStock"`
+	StockQty   float64    `json:"stockQty"`
+	WarnQty    *float64   `json:"warnQty,omitempty"`
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+}
+
+// CatalogStockMovement 是一条库存变动流水。ChangeQty = AfterQty - BeforeQty。
+type CatalogStockMovement struct {
+	ID                string    `json:"id"`
+	TenantID          string    `json:"-"`
+	StoreID           string    `json:"storeId"`
+	SKUID             string    `json:"skuId"`
+	MovementType      string    `json:"movementType"`
+	ChangeQty         float64   `json:"changeQty"`
+	BeforeQty         float64   `json:"beforeQty"`
+	AfterQty          float64   `json:"afterQty"`
+	Remark            string    `json:"remark"`
+	CreatedBy         string    `json:"createdBy,omitempty"`
+	PlatformCreatedBy string    `json:"platformCreatedBy,omitempty"`
+	CreatedAt         time.Time `json:"createdAt"`
+}
+
+type CatalogStockMovementPage struct {
+	Items    []CatalogStockMovement `json:"items"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"pageSize"`
+	Total    int                    `json:"total"`
 }

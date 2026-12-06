@@ -31,17 +31,20 @@ type UpdateProductInput struct {
 	Description string
 	ImageURL    string
 	ProductType string
+	UnitName    string
+	UnitID      string
 	SortOrder   int
 }
 
 type UpdateSKUInput struct {
-	Code        string
-	Name        string
-	Barcode     string
-	PriceAmount int64
-	CostAmount  *int64
-	IsDefault   bool
-	SortOrder   int
+	Code          string
+	Name          string
+	Barcode       string
+	QuantityValue *float64
+	PriceAmount   int64
+	CostAmount    *int64
+	IsDefault     bool
+	SortOrder     int
 }
 
 type UpdateSpecGroupInput struct {
@@ -76,8 +79,9 @@ type UpdateModifierInput struct {
 }
 
 type UpdateComboInput struct {
-	Code string
-	Name string
+	Code        string
+	Name        string
+	PriceAmount *int64
 }
 
 type UpdateComboGroupInput struct {
@@ -233,6 +237,48 @@ func (s *Service) SetCategoryStatus(ctx context.Context, actor Actor, storeID, c
 	return category, nil
 }
 
+// DeleteCategory 校验写权限后删除分类；存在子分类或分类下还有商品时拒绝删除。
+func (s *Service) DeleteCategory(ctx context.Context, actor Actor, storeID, categoryID string) error {
+	if err := s.authorize(ctx, actor, storeID, PermissionWrite); err != nil {
+		return err
+	}
+	if err := s.requireManagement(); err != nil {
+		return err
+	}
+	category, err := s.repository.GetCategory(ctx, actor.TenantID, categoryID)
+	if err != nil {
+		return preserveCode(err, "获取商品分类")
+	}
+	if category == nil {
+		return fail(consts.CodeNotFound)
+	}
+	for pageNo := 1; ; pageNo++ {
+		page, err := s.management.ListCategories(ctx, actor.TenantID, model.CatalogListQuery{Page: pageNo, PageSize: 100})
+		if err != nil {
+			return preserveCode(err, "检查子分类")
+		}
+		for _, item := range page.Items {
+			if item.ParentID == categoryID {
+				return fail(consts.CodeConflict, "该分类下还有子分类，不能删除")
+			}
+		}
+		if len(page.Items) == 0 || pageNo*100 >= page.Total {
+			break
+		}
+	}
+	productIDs, err := s.management.ListProductIDsByCategory(ctx, actor.TenantID, categoryID)
+	if err != nil {
+		return preserveCode(err, "检查分类下的商品")
+	}
+	if len(productIDs) > 0 {
+		return fail(consts.CodeConflict, "该分类下还有商品，不能删除，请先将商品移到其他分类或删除商品")
+	}
+	if err = s.management.DeleteCategory(ctx, actor.TenantID, categoryID); err != nil {
+		return preserveCode(err, "删除商品分类")
+	}
+	return nil
+}
+
 // ListProducts 校验读权限后按关键字和分类分页列出商品。
 func (s *Service) ListProducts(ctx context.Context, actor Actor, storeID string, query model.CatalogListQuery) (model.CatalogProductPage, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
@@ -302,7 +348,7 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, storeID, produ
 	if productType == "" {
 		productType = product.ProductType
 	}
-	if strings.TrimSpace(input.CategoryID) == "" || strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || (productType != "standard" && productType != "combo") {
+	if strings.TrimSpace(input.CategoryID) == "" || strings.TrimSpace(input.Name) == "" || (productType != "standard" && productType != "combo") {
 		return nil, fail(consts.CodeInvalidRequest, "商品无效")
 	}
 	if product.ProductType == "combo" && productType == "standard" {
@@ -314,12 +360,21 @@ func (s *Service) UpdateProduct(ctx context.Context, actor Actor, storeID, produ
 			return nil, fail(consts.CodeConflict, "已关联套餐的商品不能改为普通商品")
 		}
 	}
+	unitID, unitName, err := s.resolveUnit(ctx, actor.TenantID, input.UnitID, input.UnitName)
+	if err != nil {
+		return nil, err
+	}
 	product.CategoryID = strings.TrimSpace(input.CategoryID)
-	product.Code = strings.TrimSpace(input.Code)
+	if code := strings.TrimSpace(input.Code); code != "" {
+		// 编码由服务端生成，前端不再维护；仅当调用方显式传入时才更新。
+		product.Code = code
+	}
 	product.Name = strings.TrimSpace(input.Name)
 	product.Description = input.Description
 	product.ImageURL = input.ImageURL
 	product.ProductType = productType
+	product.UnitName = unitName
+	product.UnitID = unitID
 	product.SortOrder = input.SortOrder
 	if err = s.management.UpdateProduct(ctx, *product); err != nil {
 		return nil, preserveCode(err, "更新商品")
@@ -393,6 +448,21 @@ func (s *Service) DeleteProduct(ctx context.Context, actor Actor, storeID, produ
 				return nil, fail(consts.CodeConflict, "该商品的规格已被其他套餐引用，无法删除。请先从套餐中移除相关选项，或改为停用商品。")
 			}
 		}
+		if s.comboItems != nil {
+			items, err := s.comboItems.ListComboItemsBySKU(ctx, actor.TenantID, skuID)
+			if err != nil {
+				return nil, preserveCode(err, "检查套餐组成引用")
+			}
+			for _, item := range items {
+				combo, err := s.catalogCombos.GetCombo(ctx, actor.TenantID, item.ComboID)
+				if err != nil {
+					return nil, preserveCode(err, "检查套餐组成引用")
+				}
+				if combo != nil && combo.ProductID != productID {
+					return nil, fail(consts.CodeConflict, "该商品已被套餐打包引用，无法删除。请先从套餐中移除该商品，或改为停用商品。")
+				}
+			}
+		}
 	}
 	if err = s.management.DeleteProduct(ctx, actor.TenantID, productID); err != nil {
 		return nil, preserveCode(err, "删除商品")
@@ -418,9 +488,14 @@ func (s *Service) UpdateSKU(ctx context.Context, actor Actor, storeID, skuID str
 	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || input.PriceAmount < 0 || (input.CostAmount != nil && *input.CostAmount < 0) {
 		return nil, fail(consts.CodeInvalidRequest, "SKU 无效")
 	}
+	quantity, err := normalizeQuantityValue(input.QuantityValue)
+	if err != nil {
+		return nil, err
+	}
 	sku.Code = strings.TrimSpace(input.Code)
 	sku.Name = strings.TrimSpace(input.Name)
 	sku.Barcode = strings.TrimSpace(input.Barcode)
+	sku.QuantityValue = quantity
 	sku.PriceAmount = input.PriceAmount
 	sku.CostAmount = input.CostAmount
 	sku.IsDefault = input.IsDefault
@@ -755,6 +830,14 @@ func (s *Service) ListCombos(ctx context.Context, actor Actor, storeID string, q
 	if page.Items == nil {
 		page.Items = []model.CatalogComboDetail{}
 	}
+	for i := range page.Items {
+		if page.Items[i].Items == nil {
+			page.Items[i].Items = []model.CatalogComboItemDetail{}
+		}
+		if page.Items[i].Groups == nil {
+			page.Items[i].Groups = []model.CatalogComboGroupDetail{}
+		}
+	}
 	return page, nil
 }
 
@@ -772,6 +855,9 @@ func (s *Service) GetComboDetail(ctx context.Context, actor Actor, storeID, comb
 	}
 	if detail == nil {
 		return nil, fail(consts.CodeNotFound)
+	}
+	if detail.Items == nil {
+		detail.Items = []model.CatalogComboItemDetail{}
 	}
 	if detail.Groups == nil {
 		detail.Groups = []model.CatalogComboGroupDetail{}
@@ -797,13 +883,21 @@ func (s *Service) UpdateCombo(ctx context.Context, actor Actor, storeID, comboID
 	if combo == nil {
 		return nil, fail(consts.CodeNotFound)
 	}
-	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" {
+	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.Name) == "" || (input.PriceAmount != nil && *input.PriceAmount < 0) {
 		return nil, fail(consts.CodeInvalidRequest, "套餐无效")
 	}
 	combo.Code = strings.TrimSpace(input.Code)
 	combo.Name = strings.TrimSpace(input.Name)
+	if input.PriceAmount != nil {
+		combo.PriceAmount = *input.PriceAmount
+	}
 	if err = s.management.UpdateCombo(ctx, *combo); err != nil {
 		return nil, preserveCode(err, "更新商品套餐")
+	}
+	if input.PriceAmount != nil {
+		if err = s.syncComboPriceAnchor(ctx, actor.TenantID, combo); err != nil {
+			return nil, err
+		}
 	}
 	return combo, nil
 }
@@ -1120,30 +1214,47 @@ func validateComboGroupAfterDisabling(group model.CatalogComboGroup, options []m
 	return nil
 }
 
-// applyLiveAvailability 把门店 SKU 可售覆盖应用到已发布菜单快照。
+// applyLiveAvailability 把门店 SKU 可售覆盖与实时库存应用到已发布菜单快照。
+// 快照本身不可变，这里只调整本次响应中的可售状态与库存数量，订单仍按快照校验。
 func (s *Service) applyLiveAvailability(ctx context.Context, tenantID, storeID string, publication *model.MenuPublication) error {
-	if publication == nil || s.storeSKUOverrides == nil || len(publication.Snapshot) == 0 {
+	if publication == nil || len(publication.Snapshot) == 0 {
 		return nil
 	}
-	overrides, err := s.storeSKUOverrides.ListStoreSKUOverrides(ctx, tenantID, storeID)
-	if err != nil {
-		return preserveCode(err, "加载门店沽清状态")
-	}
-	availability := make(map[string]*bool, len(overrides))
-	for _, override := range overrides {
-		if override.IsAvailable != nil {
-			value := *override.IsAvailable
-			availability[override.SKUID] = &value
+	availability := make(map[string]*bool)
+	if s.storeSKUOverrides != nil {
+		overrides, err := s.storeSKUOverrides.ListStoreSKUOverrides(ctx, tenantID, storeID)
+		if err != nil {
+			return preserveCode(err, "加载门店沽清状态")
+		}
+		for _, override := range overrides {
+			if override.IsAvailable != nil {
+				value := *override.IsAvailable
+				availability[override.SKUID] = &value
+			}
 		}
 	}
-	if len(availability) == 0 {
+	var stocks []model.CatalogSKUStock
+	if s.stocks != nil {
+		var err error
+		stocks, err = s.stocks.ListSKUStocksByStore(ctx, tenantID, storeID)
+		if err != nil {
+			return preserveCode(err, "加载门店库存")
+		}
+	}
+	if len(availability) == 0 && len(stocks) == 0 {
 		return nil
 	}
 	var snapshot model.MenuSnapshot
-	if err = json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
+	if err := json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
 		return gerror.WrapCode(consts.CodeInternal, err, "解析已发布菜单快照")
 	}
-	changed := applyAvailabilityToSnapshot(&snapshot, availability)
+	changed := false
+	if len(availability) > 0 {
+		changed = applyAvailabilityToSnapshot(&snapshot, availability) || changed
+	}
+	if len(stocks) > 0 {
+		changed = applyStocksToSnapshot(&snapshot, stocks) || changed
+	}
 	if !changed {
 		return nil
 	}
@@ -1153,6 +1264,63 @@ func (s *Service) applyLiveAvailability(ctx context.Context, tenantID, storeID s
 	}
 	publication.Snapshot = encoded
 	return nil
+}
+
+// applyStocksToSnapshot 把实时库存写入快照：跟踪库存且数量为 0 的 SKU 不可售；
+// 套餐任一组成项不可售时，承载套餐价的 SKU 同步不可售。有变更时返回 true。
+func applyStocksToSnapshot(snapshot *model.MenuSnapshot, stocks []model.CatalogSKUStock) bool {
+	bySKU := make(map[string]model.CatalogSKUStock, len(stocks))
+	for _, stock := range stocks {
+		bySKU[stock.SKUID] = stock
+	}
+	soldOut := func(skuID string) bool {
+		stock, ok := bySKU[skuID]
+		return ok && stock.TrackStock && stock.StockQty <= 0
+	}
+	changed := false
+	for ci := range snapshot.Categories {
+		for pi := range snapshot.Categories[ci].Products {
+			product := &snapshot.Categories[ci].Products[pi]
+			for si := range product.SKUs {
+				sku := &product.SKUs[si]
+				if stock, ok := bySKU[sku.ID]; ok {
+					qty := stock.StockQty
+					if sku.TrackStock != stock.TrackStock || sku.StockQty == nil || *sku.StockQty != qty {
+						sku.TrackStock = stock.TrackStock
+						sku.StockQty = &qty
+						changed = true
+					}
+					if stock.TrackStock && stock.StockQty <= 0 && sku.Available {
+						sku.Available = false
+						changed = true
+					}
+				}
+			}
+			if product.Combo == nil {
+				continue
+			}
+			comboBlocked := false
+			for ii := range product.Combo.Items {
+				item := &product.Combo.Items[ii]
+				if soldOut(item.SKUID) && item.Available {
+					item.Available = false
+					changed = true
+				}
+				if !item.Available {
+					comboBlocked = true
+				}
+			}
+			if comboBlocked {
+				for si := range product.SKUs {
+					if product.SKUs[si].Available {
+						product.SKUs[si].Available = false
+						changed = true
+					}
+				}
+			}
+		}
+	}
+	return changed
 }
 
 // applyAvailabilityToSnapshot 按覆盖表更新快照中 SKU 的可售状态，有变更时返回 true。
@@ -1170,6 +1338,25 @@ func applyAvailabilityToSnapshot(snapshot *model.MenuSnapshot, availability map[
 			}
 			if product.Combo == nil {
 				continue
+			}
+			comboBlocked := false
+			for ii := range product.Combo.Items {
+				item := &product.Combo.Items[ii]
+				if available, ok := availability[item.SKUID]; ok && available != nil && !*available && item.Available {
+					item.Available = false
+					changed = true
+				}
+				if !item.Available {
+					comboBlocked = true
+				}
+			}
+			if comboBlocked {
+				for si := range product.SKUs {
+					if product.SKUs[si].Available {
+						product.SKUs[si].Available = false
+						changed = true
+					}
+				}
 			}
 			for gi := range product.Combo.Groups {
 				for oi := range product.Combo.Groups[gi].Options {

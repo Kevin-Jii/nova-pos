@@ -12,7 +12,7 @@ import (
 type CreateCategoryReq struct {
 	g.Meta      `path:"/api/v1/catalog/categories" tags:"商品目录" method:"post" summary:"创建商品分类" security:"Bearer"`
 	ParentID    string `json:"parentId" v:"length:0,26"`
-	Code        string `json:"code" v:"required|length:1,64"`
+	Code        string `json:"code" v:"length:0,64"`
 	Name        string `json:"name" v:"required|length:1,128"`
 	Description string `json:"description" v:"length:0,500"`
 	SortOrder   int    `json:"sortOrder"`
@@ -25,14 +25,30 @@ type GetCategoryReq struct {
 }
 type GetCategoryRes model.CatalogCategory
 
+type CreateUnitReq struct {
+	g.Meta    `path:"/api/v1/catalog/units" tags:"商品目录" method:"post" summary:"创建商品单位" security:"Bearer"`
+	Name      string `json:"name" v:"required|length:1,32"`
+	SortOrder int    `json:"sortOrder"`
+}
+type CreateUnitRes model.CatalogUnit
+
+type ListUnitsReq struct {
+	g.Meta `path:"/api/v1/catalog/units" tags:"商品目录" method:"get" summary:"查询商品单位列表" security:"Bearer"`
+}
+type ListUnitsRes struct {
+	Items []model.CatalogUnit `json:"items"`
+}
+
 type CreateProductReq struct {
 	g.Meta      `path:"/api/v1/catalog/products" tags:"商品目录" method:"post" summary:"创建商品" security:"Bearer"`
 	CategoryID  string `json:"categoryId" v:"required|length:1,26"`
-	Code        string `json:"code" v:"required|length:1,64"`
+	Code        string `json:"code" v:"length:0,64"`
 	Name        string `json:"name" v:"required|length:1,128"`
 	Description string `json:"description" v:"length:0,1000"`
 	ImageURL    string `json:"imageUrl" v:"length:0,500"`
 	ProductType string `json:"productType" v:"in:standard,combo"`
+	UnitName    string `json:"unitName" v:"length:0,32"`
+	UnitID      string `json:"unitId" v:"length:0,26"`
 	SortOrder   int    `json:"sortOrder"`
 }
 type CreateProductRes model.CatalogProduct
@@ -44,15 +60,16 @@ type GetProductReq struct {
 type GetProductRes model.CatalogProduct
 
 type CreateSKUReq struct {
-	g.Meta      `path:"/api/v1/catalog/skus" tags:"商品目录" method:"post" summary:"创建 SKU" security:"Bearer"`
-	ProductID   string `json:"productId" v:"required|length:1,26"`
-	Code        string `json:"code" v:"required|length:1,64"`
-	Name        string `json:"name" v:"required|length:1,128"`
-	Barcode     string `json:"barcode" v:"length:0,64"`
-	PriceAmount int64  `json:"priceAmount" v:"min:0"`
-	CostAmount  *int64 `json:"costAmount"`
-	IsDefault   bool   `json:"isDefault"`
-	SortOrder   int    `json:"sortOrder"`
+	g.Meta        `path:"/api/v1/catalog/skus" tags:"商品目录" method:"post" summary:"创建 SKU" security:"Bearer"`
+	ProductID     string   `json:"productId" v:"required|length:1,26"`
+	Code          string   `json:"code" v:"required|length:1,64"`
+	Name          string   `json:"name" v:"required|length:1,128"`
+	Barcode       string   `json:"barcode" v:"length:0,64"`
+	QuantityValue *float64 `json:"quantityValue"`
+	PriceAmount   int64    `json:"priceAmount" v:"min:0"`
+	CostAmount    *int64   `json:"costAmount"`
+	IsDefault     bool     `json:"isDefault"`
+	SortOrder     int      `json:"sortOrder"`
 }
 type CreateSKURes model.CatalogSKU
 
@@ -153,12 +170,30 @@ type BindProductModifierGroupReq struct {
 type BindProductModifierGroupRes model.CatalogProductModifierGroup
 
 type CreateComboReq struct {
-	g.Meta    `path:"/api/v1/catalog/combos" tags:"商品目录" method:"post" summary:"创建套餐" security:"Bearer"`
-	ProductID string `json:"productId" v:"required|length:1,26"`
-	Code      string `json:"code" v:"required|length:1,64"`
-	Name      string `json:"name" v:"required|length:1,128"`
+	g.Meta      `path:"/api/v1/catalog/combos" tags:"商品目录" method:"post" summary:"创建套餐" security:"Bearer"`
+	ProductID   string `json:"productId" v:"required|length:1,26"`
+	Code        string `json:"code" v:"length:0,64"`
+	Name        string `json:"name" v:"required|length:1,128"`
+	PriceAmount int64  `json:"priceAmount" v:"min:0"`
 }
 type CreateComboRes model.CatalogCombo
+
+type CreateComboItemReq struct {
+	g.Meta    `path:"/api/v1/catalog/combos/{comboId}/items" tags:"商品目录" method:"post" summary:"为套餐添加打包组成" security:"Bearer"`
+	ComboID   string `json:"comboId" in:"path" v:"required|length:1,26"`
+	SKUID     string `json:"skuId" v:"required|length:1,26"`
+	Quantity  uint   `json:"quantity" v:"required|min:1|max:9999"`
+	SortOrder int    `json:"sortOrder"`
+}
+type CreateComboItemRes model.CatalogComboItem
+
+type ListComboItemsReq struct {
+	g.Meta  `path:"/api/v1/catalog/combos/{comboId}/items" tags:"商品目录" method:"get" summary:"查询套餐打包组成" security:"Bearer"`
+	ComboID string `json:"comboId" in:"path" v:"required|length:1,26"`
+}
+type ListComboItemsRes struct {
+	Items []model.CatalogComboItemDetail `json:"items"`
+}
 
 type GetComboReq struct {
 	g.Meta  `path:"/api/v1/catalog/combos/{comboId}" tags:"商品目录" method:"get" summary:"获取套餐" security:"Bearer"`

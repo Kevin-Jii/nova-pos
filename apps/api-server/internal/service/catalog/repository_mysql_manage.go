@@ -67,6 +67,12 @@ func (r *MySQLRepository) SetCategoryStatus(ctx context.Context, tenantID, categ
 	return catalogUpdateError(result, err, "更新商品分类状态")
 }
 
+// DeleteCategory 删除指定分类（服务层已保证无子分类、无商品引用）。
+func (r *MySQLRepository) DeleteCategory(ctx context.Context, tenantID, categoryID string) error {
+	result, err := dao.CatalogCategories.Ctx(ctx).Where(do.CatalogCategories{TenantId: tenantID, Id: categoryID}).Delete()
+	return catalogUpdateError(result, err, "删除商品分类")
+}
+
 // ListCategories 按状态和关键字分页查询商品分类。
 func (r *MySQLRepository) ListCategories(ctx context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error) {
 	where, args := "WHERE tenant_id=?", []any{tenantID}
@@ -99,7 +105,7 @@ func (r *MySQLRepository) ListCategories(ctx context.Context, tenantID string, q
 func (r *MySQLRepository) UpdateProduct(ctx context.Context, value model.CatalogProduct) error {
 	result, err := dao.CatalogProducts.Ctx(ctx).Where(do.CatalogProducts{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogProducts{
 		CategoryId: value.CategoryID, Code: value.Code, Name: value.Name, Description: value.Description,
-		ImageUrl: value.ImageURL, ProductType: value.ProductType, SortOrder: value.SortOrder,
+		ImageUrl: value.ImageURL, ProductType: value.ProductType, UnitName: value.UnitName, UnitId: value.UnitID, SortOrder: value.SortOrder,
 	}).Update()
 	return catalogUpdateError(result, err, "更新商品")
 }
@@ -132,7 +138,7 @@ func (r *MySQLRepository) ListProducts(ctx context.Context, tenantID, storeID st
 	}
 	listArgs := append(append([]any{}, args...), query.PageSize, (query.Page-1)*query.PageSize)
 	var products []entity.CatalogProducts
-	if err := g.DB().GetScan(ctx, &products, "SELECT p.id,p.tenant_id,p.category_id,p.code,p.name,p.description,p.image_url,p.product_type,p.sort_order,p.status FROM catalog_products p "+where+" ORDER BY p.sort_order,p.id LIMIT ? OFFSET ?", listArgs...); err != nil {
+	if err := g.DB().GetScan(ctx, &products, "SELECT p.id,p.tenant_id,p.category_id,p.code,p.name,p.description,p.image_url,p.product_type,p.unit_name,p.unit_id,p.sort_order,p.status FROM catalog_products p "+where+" ORDER BY p.sort_order,p.id LIMIT ? OFFSET ?", listArgs...); err != nil {
 		return model.CatalogProductPage{}, gerror.Wrap(err, "查询商品列表")
 	}
 	items := make([]model.CatalogProductListItem, 0, len(products))
@@ -203,8 +209,12 @@ func (r *MySQLRepository) UpdateSKU(ctx context.Context, value model.CatalogSKU)
 	if value.Barcode != "" {
 		barcode = value.Barcode
 	}
+	var quantity any
+	if value.QuantityValue != nil {
+		quantity = *value.QuantityValue
+	}
 	result, err := dao.CatalogSkus.Ctx(ctx).Where(do.CatalogSkus{TenantId: value.TenantID, Id: value.ID}).Data(g.Map{
-		"code": value.Code, "name": value.Name, "barcode": barcode, "price_amount": value.PriceAmount,
+		"code": value.Code, "name": value.Name, "quantity_value": quantity, "barcode": barcode, "price_amount": value.PriceAmount,
 		"cost_amount": cost, "is_default": value.IsDefault, "sort_order": value.SortOrder,
 	}).Update()
 	return catalogUpdateError(result, err, "更新商品 SKU")
@@ -365,7 +375,7 @@ func (r *MySQLRepository) SetModifierStatus(ctx context.Context, tenantID, modif
 // UpdateCombo 更新套餐的编码和名称。
 func (r *MySQLRepository) UpdateCombo(ctx context.Context, value model.CatalogCombo) error {
 	result, err := dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: value.TenantID, Id: value.ID}).Data(do.CatalogCombos{
-		Code: value.Code, Name: value.Name,
+		Code: value.Code, Name: value.Name, PriceAmount: value.PriceAmount,
 	}).Update()
 	return catalogUpdateError(result, err, "更新商品套餐")
 }
@@ -394,7 +404,7 @@ func (r *MySQLRepository) ListCombos(ctx context.Context, tenantID string, query
 	}
 	listArgs := append(append([]any{}, args...), query.PageSize, (query.Page-1)*query.PageSize)
 	var combos []entity.CatalogCombos
-	if err := g.DB().GetScan(ctx, &combos, "SELECT c.id,c.tenant_id,c.product_id,c.code,c.name,c.status FROM catalog_combos c "+where+" ORDER BY c.id LIMIT ? OFFSET ?", listArgs...); err != nil {
+	if err := g.DB().GetScan(ctx, &combos, "SELECT c.id,c.tenant_id,c.product_id,c.code,c.name,c.price_amount,c.status FROM catalog_combos c "+where+" ORDER BY c.id LIMIT ? OFFSET ?", listArgs...); err != nil {
 		return model.CatalogComboPage{}, gerror.Wrap(err, "查询套餐列表")
 	}
 	items := make([]model.CatalogComboDetail, 0, len(combos))
@@ -418,7 +428,12 @@ func (r *MySQLRepository) GetComboDetail(ctx context.Context, tenantID, comboID 
 	if err != nil || combo == nil {
 		return nil, err
 	}
-	detail := &model.CatalogComboDetail{CatalogCombo: *combo, Groups: []model.CatalogComboGroupDetail{}}
+	detail := &model.CatalogComboDetail{CatalogCombo: *combo, Items: []model.CatalogComboItemDetail{}, Groups: []model.CatalogComboGroupDetail{}}
+	items, err := r.loadComboItemDetails(ctx, tenantID, comboID)
+	if err != nil {
+		return nil, err
+	}
+	detail.Items = items
 	var groups []entity.CatalogComboGroups
 	if err = dao.CatalogComboGroups.Ctx(ctx).Where(do.CatalogComboGroups{TenantId: tenantID, ComboId: comboID}).OrderAsc(dao.CatalogComboGroups.Columns().SortOrder).OrderAsc(dao.CatalogComboGroups.Columns().Id).Scan(&groups); err != nil {
 		return nil, gerror.Wrap(err, "查询套餐选项组")
@@ -608,17 +623,18 @@ func (r *MySQLRepository) GetPublicationByVersion(ctx context.Context, tenantID,
 }
 
 type skuRow struct {
-	ID          string  `orm:"id"`
-	TenantId    string  `orm:"tenant_id"`
-	ProductId   string  `orm:"product_id"`
-	Code        string  `orm:"code"`
-	Name        string  `orm:"name"`
-	Barcode     *string `orm:"barcode"`
-	PriceAmount int64   `orm:"price_amount"`
-	CostAmount  *int64  `orm:"cost_amount"`
-	IsDefault   int     `orm:"is_default"`
-	SortOrder   int     `orm:"sort_order"`
-	Status      uint    `orm:"status"`
+	ID            string   `orm:"id"`
+	TenantId      string   `orm:"tenant_id"`
+	ProductId     string   `orm:"product_id"`
+	Code          string   `orm:"code"`
+	Name          string   `orm:"name"`
+	QuantityValue *float64 `orm:"quantity_value"`
+	Barcode       *string  `orm:"barcode"`
+	PriceAmount   int64    `orm:"price_amount"`
+	CostAmount    *int64   `orm:"cost_amount"`
+	IsDefault     int      `orm:"is_default"`
+	SortOrder     int      `orm:"sort_order"`
+	Status        uint     `orm:"status"`
 }
 
 // skuFromRow 把 SKU 查询行转换为业务模型。
@@ -629,7 +645,7 @@ func skuFromRow(row skuRow) model.CatalogSKU {
 	}
 	return model.CatalogSKU{
 		ID: row.ID, TenantID: row.TenantId, ProductID: row.ProductId, Code: row.Code, Name: row.Name,
-		Barcode: barcode, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
+		Barcode: barcode, QuantityValue: row.QuantityValue, PriceAmount: row.PriceAmount, CostAmount: row.CostAmount,
 		IsDefault: row.IsDefault == 1, SortOrder: row.SortOrder, Status: uint8(row.Status),
 	}
 }
@@ -779,7 +795,6 @@ type rowsAffectedResult interface {
 	RowsAffected() (int64, error)
 }
 
-
 // CountOrderItemsBySKUs 统计指定 SKU 在订单明细中出现的次数。
 func (r *MySQLRepository) CountOrderItemsBySKUs(ctx context.Context, tenantID string, skuIDs []string) (int, error) {
 	if len(skuIDs) == 0 {
@@ -814,6 +829,12 @@ func (r *MySQLRepository) DeleteProduct(ctx context.Context, tenantID, productID
 			}
 		}
 		if len(skuIDs) > 0 {
+			if _, err = dao.CatalogStockMovements.Ctx(ctx).Where(do.CatalogStockMovements{TenantId: tenantID}).WhereIn(dao.CatalogStockMovements.Columns().SkuId, skuIDs).Delete(); err != nil {
+				return gerror.Wrap(err, "删除库存流水")
+			}
+			if _, err = dao.CatalogSkuStocks.Ctx(ctx).Where(do.CatalogSkuStocks{TenantId: tenantID}).WhereIn(dao.CatalogSkuStocks.Columns().SkuId, skuIDs).Delete(); err != nil {
+				return gerror.Wrap(err, "删除 SKU 库存")
+			}
 			if _, err = dao.StoreSkuOverrides.Ctx(ctx).Where(do.StoreSkuOverrides{TenantId: tenantID}).WhereIn(dao.StoreSkuOverrides.Columns().SkuId, skuIDs).Delete(); err != nil {
 				return gerror.Wrap(err, "删除门店 SKU 覆盖")
 			}
@@ -830,6 +851,9 @@ func (r *MySQLRepository) DeleteProduct(ctx context.Context, tenantID, productID
 			}
 		}
 		if combo != nil {
+			if _, err = dao.CatalogComboItems.Ctx(ctx).Where(do.CatalogComboItems{TenantId: tenantID, ComboId: combo.ID}).Delete(); err != nil {
+				return gerror.Wrap(err, "删除套餐组成")
+			}
 			if _, err = dao.CatalogCombos.Ctx(ctx).Where(do.CatalogCombos{TenantId: tenantID, Id: combo.ID}).Delete(); err != nil {
 				return gerror.Wrap(err, "删除套餐")
 			}

@@ -18,6 +18,8 @@ type CatalogProducts struct {
 	Description string      `json:"description" orm:"description"  ` //
 	ImageUrl    string      `json:"imageUrl"    orm:"image_url"    ` //
 	ProductType string      `json:"productType" orm:"product_type" ` // standard, combo
+	UnitName    string      `json:"unitName"    orm:"unit_name"    ` // 销售单位，如 份/杯/瓶/斤
+	UnitId      string      `json:"unitId"      orm:"unit_id"      ` // 销售单位 ID，引用 catalog_units
 	SortOrder   int         `json:"sortOrder"   orm:"sort_order"   ` //
 	Status      uint        `json:"status"      orm:"status"       ` // 1 active, 2 disabled
 	CreatedAt   *gtime.Time `json:"createdAt"   orm:"created_at"   ` //

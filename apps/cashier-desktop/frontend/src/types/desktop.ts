@@ -98,6 +98,9 @@ export interface MenuSku {
   isDefault: boolean
   sortOrder: number
   specValueIds: string[]
+  trackStock?: boolean
+  stockQty?: number | null
+  quantityValue?: number | null
 }
 
 export interface MenuSpecValue {
@@ -155,16 +158,31 @@ export interface MenuComboGroup {
   options: MenuComboOption[]
 }
 
+export interface MenuComboItem {
+  id: string
+  skuId: string
+  code?: string
+  name: string
+  productId?: string
+  productCode?: string
+  productName?: string
+  unitName?: string
+  quantity: number
+  available: boolean
+  sortOrder?: number
+}
+
 export interface MenuProduct {
   id: string
   code: string
   name: string
   productType: 'standard' | 'combo' | string
+  unitName?: string
   sortOrder: number
   skus: MenuSku[]
   specGroups: MenuSpecGroup[]
   modifierGroups: MenuModifierGroup[]
-  combo?: { id: string; code?: string; name: string; groups: MenuComboGroup[] }
+  combo?: { id: string; code?: string; name: string; priceAmount?: number; items?: MenuComboItem[]; groups: MenuComboGroup[] }
 }
 
 export interface MenuCategory {
@@ -854,6 +872,23 @@ export interface CatalogCategoryInput {
   sortOrder: number
 }
 
+export interface CatalogUnitDTO {
+  id: string
+  code: string
+  name: string
+  sortOrder: number
+  status: number
+}
+
+export interface CatalogUnitsDTO {
+  items: CatalogUnitDTO[]
+}
+
+export interface CatalogUnitInput {
+  name: string
+  sortOrder: number
+}
+
 export interface StoreSKUOverrideDTO {
   storeId: string
   skuId: string
@@ -867,6 +902,7 @@ export interface CatalogSKUDTO {
   code: string
   name: string
   barcode?: string
+  quantityValue?: number | null
   priceAmount: number
   costAmount?: number | null
   isDefault: boolean
@@ -880,6 +916,7 @@ export interface CatalogSKUInput {
   code: string
   name: string
   barcode?: string
+  quantityValue?: number | null
   priceAmount: number
   costAmount?: number | null
   isDefault: boolean
@@ -894,6 +931,8 @@ export interface CatalogProductDTO {
   description: string
   imageUrl: string
   productType: string
+  unitName: string
+  unitId?: string
   sortOrder: number
   status: number
 }
@@ -916,6 +955,8 @@ export interface CatalogProductInput {
   description: string
   imageUrl?: string
   productType?: string
+  unitName: string
+  unitId?: string
   sortOrder: number
 }
 
@@ -1029,12 +1070,28 @@ export interface CatalogComboGroupDTO {
   options?: CatalogComboOptionDTO[]
 }
 
+export interface CatalogComboItemDTO {
+  id: string
+  comboId: string
+  skuId: string
+  quantity: number
+  sortOrder: number
+  skuCode?: string
+  skuName?: string
+  productId?: string
+  productCode?: string
+  productName?: string
+  unitName?: string
+}
+
 export interface CatalogComboDTO {
   id: string
   productId: string
   code: string
   name: string
+  priceAmount: number
   status: number
+  items?: CatalogComboItemDTO[]
   groups?: CatalogComboGroupDTO[]
 }
 
@@ -1049,6 +1106,52 @@ export interface CatalogComboInput {
   productId?: string
   code: string
   name: string
+  priceAmount?: number | null
+}
+
+export interface CatalogComboItemInput {
+  skuId: string
+  quantity: number
+  sortOrder: number
+}
+
+export interface CatalogComboItemsDTO {
+  items: CatalogComboItemDTO[]
+}
+
+export interface CatalogSKUStockDTO {
+  storeId: string
+  skuId: string
+  trackStock: boolean
+  stockQty: number
+  warnQty?: number | null
+  updatedAt?: string
+}
+
+export interface CatalogSKUStockInput {
+  trackStock: boolean
+  stockQty: number
+  warnQty?: number | null
+  remark?: string
+}
+
+export interface CatalogStockMovementDTO {
+  id: string
+  storeId: string
+  skuId: string
+  movementType: string
+  changeQty: number
+  beforeQty: number
+  afterQty: number
+  remark?: string
+  createdAt?: string
+}
+
+export interface CatalogStockMovementPageDTO {
+  items: CatalogStockMovementDTO[]
+  page: number
+  pageSize: number
+  total: number
 }
 
 export interface CatalogComboGroupInput {

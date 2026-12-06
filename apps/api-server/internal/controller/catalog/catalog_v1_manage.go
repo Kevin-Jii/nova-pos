@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"api-server/api/catalog/v1"
-	catalogService "api-server/internal/service/catalog"
 	"api-server/internal/model"
+	catalogService "api-server/internal/service/catalog"
 )
 
 // listQuery 把关键字、状态、分页和分类 ID 组装成目录列表查询条件。
@@ -55,6 +55,58 @@ func (c *ControllerV1) SetCategoryStatus(ctx context.Context, req *v1.SetCategor
 	return &result, nil
 }
 
+// DeleteCategory 校验已选门店后删除商品分类。
+func (c *ControllerV1) DeleteCategory(ctx context.Context, req *v1.DeleteCategoryReq) (*v1.DeleteCategoryRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.service.DeleteCategory(ctx, actor, actor.StoreID, req.CategoryID); err != nil {
+		return nil, err
+	}
+	return &v1.DeleteCategoryRes{}, nil
+}
+
+// UpdateUnit 校验已选门店后更新商品单位。
+func (c *ControllerV1) UpdateUnit(ctx context.Context, req *v1.UpdateUnitReq) (*v1.UpdateUnitRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateUnit(ctx, actor, actor.StoreID, req.UnitID, catalogService.UpdateUnitInput{Name: req.Name, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateUnitRes(*value)
+	return &result, nil
+}
+
+// SetUnitStatus 校验已选门店后更新商品单位的启用状态。
+func (c *ControllerV1) SetUnitStatus(ctx context.Context, req *v1.SetUnitStatusReq) (*v1.SetUnitStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetUnitStatus(ctx, actor, actor.StoreID, req.UnitID, req.Status)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetUnitStatusRes(*value)
+	return &result, nil
+}
+
+// DeleteUnit 校验已选门店后删除商品单位。
+func (c *ControllerV1) DeleteUnit(ctx context.Context, req *v1.DeleteUnitReq) (*v1.DeleteUnitRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.service.DeleteUnit(ctx, actor, actor.StoreID, req.UnitID); err != nil {
+		return nil, err
+	}
+	return &v1.DeleteUnitRes{}, nil
+}
+
 // ListProducts 校验已选门店后列出商品。
 func (c *ControllerV1) ListProducts(ctx context.Context, req *v1.ListProductsReq) (*v1.ListProductsRes, error) {
 	actor, err := selectedActor(ctx)
@@ -89,7 +141,7 @@ func (c *ControllerV1) UpdateProduct(ctx context.Context, req *v1.UpdateProductR
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.UpdateProduct(ctx, actor, actor.StoreID, req.ProductID, catalogService.UpdateProductInput{CategoryID: req.CategoryID, Code: req.Code, Name: req.Name, Description: req.Description, ImageURL: req.ImageURL, ProductType: req.ProductType, SortOrder: req.SortOrder})
+	value, err := c.service.UpdateProduct(ctx, actor, actor.StoreID, req.ProductID, catalogService.UpdateProductInput{CategoryID: req.CategoryID, Code: req.Code, Name: req.Name, Description: req.Description, ImageURL: req.ImageURL, ProductType: req.ProductType, UnitName: req.UnitName, UnitID: req.UnitID, SortOrder: req.SortOrder})
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +183,7 @@ func (c *ControllerV1) UpdateSKU(ctx context.Context, req *v1.UpdateSKUReq) (*v1
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.UpdateSKU(ctx, actor, actor.StoreID, req.SKUID, catalogService.UpdateSKUInput{Code: req.Code, Name: req.Name, Barcode: req.Barcode, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
+	value, err := c.service.UpdateSKU(ctx, actor, actor.StoreID, req.SKUID, catalogService.UpdateSKUInput{Code: req.Code, Name: req.Name, Barcode: req.Barcode, QuantityValue: req.QuantityValue, PriceAmount: req.PriceAmount, CostAmount: req.CostAmount, IsDefault: req.IsDefault, SortOrder: req.SortOrder})
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +379,7 @@ func (c *ControllerV1) UpdateCombo(ctx context.Context, req *v1.UpdateComboReq) 
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.UpdateCombo(ctx, actor, actor.StoreID, req.ComboID, catalogService.UpdateComboInput{Code: req.Code, Name: req.Name})
+	value, err := c.service.UpdateCombo(ctx, actor, actor.StoreID, req.ComboID, catalogService.UpdateComboInput{Code: req.Code, Name: req.Name, PriceAmount: req.PriceAmount})
 	if err != nil {
 		return nil, err
 	}
@@ -416,6 +468,76 @@ func (c *ControllerV1) RestoreStoreSKUAvailability(ctx context.Context, req *v1.
 		return nil, err
 	}
 	result := v1.RestoreStoreSKUAvailabilityRes(*value)
+	return &result, nil
+}
+
+// UpdateComboItem 校验已选门店后更新套餐的固定打包组成。
+func (c *ControllerV1) UpdateComboItem(ctx context.Context, req *v1.UpdateComboItemReq) (*v1.UpdateComboItemRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.UpdateComboItem(ctx, actor, actor.StoreID, req.ItemID, catalogService.UpdateComboItemInput{SKUID: req.SKUID, Quantity: req.Quantity, SortOrder: req.SortOrder})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.UpdateComboItemRes(*value)
+	return &result, nil
+}
+
+// DeleteComboItem 校验已选门店后删除套餐的固定打包组成。
+func (c *ControllerV1) DeleteComboItem(ctx context.Context, req *v1.DeleteComboItemReq) (*v1.DeleteComboItemRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.DeleteComboItem(ctx, actor, actor.StoreID, req.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.DeleteComboItemRes(*value)
+	return &result, nil
+}
+
+// GetSKUStock 校验已选门店后获取门店 SKU 库存。
+func (c *ControllerV1) GetSKUStock(ctx context.Context, req *v1.GetSKUStockReq) (*v1.GetSKUStockRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.GetSKUStock(ctx, actor, req.StoreID, req.SKUID)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.GetSKUStockRes(*value)
+	return &result, nil
+}
+
+// SetSKUStock 校验已选门店后设置门店 SKU 库存。
+func (c *ControllerV1) SetSKUStock(ctx context.Context, req *v1.SetSKUStockReq) (*v1.SetSKUStockRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetSKUStock(ctx, actor, req.StoreID, req.SKUID, catalogService.SetSKUStockInput{TrackStock: req.TrackStock, StockQty: req.StockQty, WarnQty: req.WarnQty, Remark: req.Remark})
+	if err != nil {
+		return nil, err
+	}
+	result := v1.SetSKUStockRes(*value)
+	return &result, nil
+}
+
+// ListStockMovements 校验已选门店后分页查询门店 SKU 库存流水。
+func (c *ControllerV1) ListStockMovements(ctx context.Context, req *v1.ListStockMovementsReq) (*v1.ListStockMovementsRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ListStockMovements(ctx, actor, req.StoreID, req.SKUID, req.Page, req.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	result := v1.ListStockMovementsRes(value)
 	return &result, nil
 }
 

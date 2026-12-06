@@ -313,7 +313,9 @@ export interface CatalogComboDTO {
     "productId": string;
     "code": string;
     "name": string;
+    "priceAmount": number;
     "status": number;
+    "items"?: CatalogComboItemDTO[] | null;
     "groups"?: CatalogComboGroupDTO[] | null;
 }
 
@@ -338,6 +340,21 @@ export interface CatalogComboInput {
     "productId"?: string;
     "code": string;
     "name": string;
+    "priceAmount"?: number | null;
+}
+
+export interface CatalogComboItemDTO {
+    "id": string;
+    "comboId": string;
+    "skuId": string;
+    "quantity": number;
+    "sortOrder": number;
+    "skuCode"?: string;
+    "skuName"?: string;
+    "productId"?: string;
+    "productCode"?: string;
+    "productName"?: string;
+    "unitName"?: string;
 }
 
 export interface CatalogComboOptionDTO {
@@ -426,6 +443,8 @@ export interface CatalogProductDTO {
     "description": string;
     "imageUrl": string;
     "productType": string;
+    "unitName": string;
+    "unitId"?: string;
     "sortOrder": number;
     "status": number;
 }
@@ -438,6 +457,8 @@ export interface CatalogProductDetailDTO {
     "description": string;
     "imageUrl": string;
     "productType": string;
+    "unitName": string;
+    "unitId"?: string;
     "sortOrder": number;
     "status": number;
     "skus": CatalogSKUDTO[] | null;
@@ -453,6 +474,8 @@ export interface CatalogProductInput {
     "description": string;
     "imageUrl"?: string;
     "productType"?: string;
+    "unitName": string;
+    "unitId"?: string;
     "sortOrder": number;
 }
 
@@ -464,6 +487,8 @@ export interface CatalogProductListItemDTO {
     "description": string;
     "imageUrl": string;
     "productType": string;
+    "unitName": string;
+    "unitId"?: string;
     "sortOrder": number;
     "status": number;
     "skus": CatalogSKUDTO[] | null;
@@ -500,6 +525,7 @@ export interface CatalogSKUDTO {
     "code": string;
     "name": string;
     "barcode"?: string;
+    "quantityValue"?: number | null;
     "priceAmount": number;
     "costAmount"?: number | null;
     "isDefault": boolean;
@@ -513,6 +539,7 @@ export interface CatalogSKUInput {
     "code": string;
     "name": string;
     "barcode"?: string;
+    "quantityValue"?: number | null;
     "priceAmount": number;
     "costAmount"?: number | null;
     "isDefault": boolean;
