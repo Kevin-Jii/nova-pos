@@ -602,6 +602,19 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 		if !validOrderTransition(row.Status, command.ToStatus) {
 			return fail(consts.CodeConflict, "订单状态流转无效")
 		}
+		if command.ToStatus == model.OrderStatusCanceled {
+			// 已收款的订单不能直接取消，否则钱留在账上无处可退；先走退款再取消。
+			var paid struct {
+				Count int `orm:"count"`
+			}
+			e = tx.Ctx(ctx).GetScan(&paid, "SELECT COUNT(*) AS count FROM payment_transactions WHERE tenant_id=? AND store_id=? AND order_id=? AND status='succeeded'", command.TenantID, command.StoreID, command.OrderID)
+			if e != nil {
+				return gerror.Wrap(e, "检查订单收款状态")
+			}
+			if paid.Count > 0 {
+				return fail(consts.CodeConflict, "订单已收款，不能直接取消，请先办理退款")
+			}
+		}
 		query := "UPDATE orders SET status=?"
 		args := []any{command.ToStatus}
 		switch command.ToStatus {
@@ -652,9 +665,9 @@ func validOrderTransition(from, to string) bool {
 	case model.OrderStatusConfirmed:
 		return to == model.OrderStatusPreparing || to == model.OrderStatusCanceled
 	case model.OrderStatusPreparing:
-		return to == model.OrderStatusReady
+		return to == model.OrderStatusReady || to == model.OrderStatusCanceled
 	case model.OrderStatusReady:
-		return to == model.OrderStatusCompleted
+		return to == model.OrderStatusCompleted || to == model.OrderStatusCanceled
 	default:
 		return false
 	}

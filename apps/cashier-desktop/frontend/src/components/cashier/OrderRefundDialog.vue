@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { desktop } from '@/api/desktop'
 import { money } from '@/lib/money'
-import { paymentChannelLabel, refundStatusLabel, refundStatusTone } from '@/lib/orderHistory'
+import { paymentChannelLabel, refundChannelLabel, refundChannelTone, refundStatusLabel, refundStatusTone } from '@/lib/orderHistory'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { CashRefundDTO, CashRefundablePaymentDTO, OrderRefundContextDTO, OrderRefundItemDTO } from '@/types/desktop'
 
@@ -144,7 +144,7 @@ async function decide(refund: CashRefundDTO, approve: boolean) {
 async function complete(refund: CashRefundDTO) {
   if (!cashier.canRequestCashRefund || refund.status !== 'approved') return
   const payment = paymentById.value.get(refund.paymentTransactionId)
-  const isWechat = payment?.channel === 'wechat_jsapi'
+  const isWechat = payment?.channel === 'wechat_jsapi' || payment?.channel === 'wechat_micropay'
   if (!isWechat && !cashier.shift?.id) {
     localError.value = '现金退款需要先开班后再完成。'
     return
@@ -257,7 +257,10 @@ watch(() => props.modelValue, (open) => {
                 <strong class="block">{{ refund.refundNo || refund.id }} · {{ money(refund.requestedAmount) }} · {{ paymentChannelLabel(paymentById.get(refund.paymentTransactionId)?.channel || '') }}</strong>
                 <span class="text-xs text-fg-muted">{{ refund.reason }}</span>
               </div>
-              <DsStatusTag :tone="statusTones[refund.status] || refundStatusTone(refund.status)">{{ refundStatusLabel(refund.status) }}</DsStatusTag>
+              <div class="flex shrink-0 flex-wrap items-center gap-1">
+                <DsStatusTag :tone="statusTones[refund.status] || refundStatusTone(refund.status)">{{ refundStatusLabel(refund.status) }}</DsStatusTag>
+                <DsStatusTag v-if="refund.channelStatus" :tone="refundChannelTone(refund.channelStatus)">{{ refundChannelLabel(refund.channelStatus) }}</DsStatusTag>
+              </div>
             </div>
             <div v-if="refund.status === 'pending' && cashier.canApproveCashRefund" class="flex flex-wrap items-center gap-2">
               <DsButton variant="secondary" :disabled="busy" @click="decide(refund, true)">批准</DsButton>
@@ -271,7 +274,7 @@ watch(() => props.modelValue, (open) => {
             <p v-if="refund.status === 'pending' && !cashier.canApproveCashRefund" class="m-0 text-xs text-fg-muted">等待有审批权限的人处理。</p>
             <div v-if="refund.status === 'approved' && cashier.canRequestCashRefund">
               <DsButton :disabled="busy" @click="complete(refund)">完成退款</DsButton>
-              <p v-if="paymentById.get(refund.paymentTransactionId)?.channel !== 'wechat_jsapi' && !cashier.shift" class="m-0 mt-2 text-xs text-warning">现金退款请先开班后再完成。</p>
+              <p v-if="paymentById.get(refund.paymentTransactionId)?.channel === 'cash' && !cashier.shift" class="m-0 mt-2 text-xs text-warning">现金退款请先开班后再完成。</p>
             </div>
           </div>
         </section>

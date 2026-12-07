@@ -7,8 +7,8 @@ const areas: DiningAreaDTO[] = [
   { id: 'a3', code: 'pack', name: '外带', sortOrder: 3, status: 1 },
 ]
 const tables: DiningTableDTO[] = [
-  { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0 } },
-  { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed' } },
+  { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0, orderTotal: 0, paidAmount: 0, unpaidAmount: 0 } },
+  { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed', orderTotal: 2800, paidAmount: 0, unpaidAmount: 2800 } },
   { id: 't3', areaId: 'a2', code: 'B01', name: '包厢1', capacity: 8, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' },
   { id: 't4', areaId: 'a3', code: '外带-1', name: '外带-1', capacity: 1, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' },
 ]
@@ -173,7 +173,7 @@ export function installFloorPreview() {
       if (!table) return Promise.reject(new Error('未找到桌台'))
       table.occupied = true
       table.floorStatus = 'opened'
-      table.openSession = { id: `s-${tableID}`, tableId: tableID, guestCount: input.guestCount, serviceMode: input.serviceMode, status: 'open', openedAt: new Date().toISOString(), note: input.note || '', cookingOrderCount: 0, readyOrderCount: 0 }
+      table.openSession = { id: `s-${tableID}`, tableId: tableID, guestCount: input.guestCount, serviceMode: input.serviceMode, status: 'open', openedAt: new Date().toISOString(), note: input.note || '', cookingOrderCount: 0, readyOrderCount: 0, orderTotal: 0, paidAmount: 0, unpaidAmount: 0 }
       return ok(table.openSession)
     },
     CloseDiningSession: (sessionID: string) => {
@@ -352,6 +352,19 @@ export function installFloorPreview() {
       const paymentId = rememberPreviewPayment(input.orderId, total)
       return ok({ order: { id: input.orderId, totalAmount: total, status: 'confirmed' }, payment: { id: paymentId, orderId: input.orderId, amount: total, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - total, status: 'succeeded' } })
     },
+    CreateQuickOrder: (input: { amount: number; note: string }) => {
+      const orderId = `quick-${saleSerial++}`
+      previewOrders.set(orderId, { id: orderId, orderNo: `O-${orderId}`, status: 'confirmed', orderType: 'quick_sale', totalAmount: input.amount, items: [] })
+      return ok({ id: orderId, orderNo: `O-${orderId}`, status: 'confirmed', totalAmount: input.amount, createdAt: new Date().toISOString(), idempotent: false })
+    },
+    CreateWechatMicropayPayment: (orderID: string, authCode: string) => {
+      if (!authCode || authCode.length < 10) return Promise.reject(new Error('付款码格式不正确'))
+      const order = previewOrders.get(orderID)
+      const amount = order?.totalAmount ?? 0
+      rememberPreviewPayment(orderID, amount)
+      return ok({ paymentIntentId: `intent-${orderID}`, paymentAttemptId: `attempt-${orderID}`, outTradeNo: `NP${orderID}`, amount, status: 'succeeded', failureReason: '' })
+    },
+    QueryWechatMicropayPayment: (orderID: string) => ok({ paymentIntentId: `intent-${orderID}`, paymentAttemptId: `attempt-${orderID}`, outTradeNo: `NP${orderID}`, amount: previewOrders.get(orderID)?.totalAmount ?? 0, status: 'succeeded', failureReason: '' }),
     CheckoutQuickSale: (input: { orderType?: string; items: PreviewItem[]; shiftId: string; receivedAmount: number }) => {
       if (input.orderType === 'dine_in') return Promise.reject(new Error('堂食必须绑定已开台桌台'))
       if (!input.shiftId) return Promise.reject(new Error('请先开班'))

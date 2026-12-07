@@ -59,6 +59,7 @@ type ListOrdersReq struct {
 	Payment     string `json:"payment" in:"query" v:"length:0,16"`
 	CashierID   string `json:"cashierId" in:"query" v:"length:0,26"`
 	TableID     string `json:"tableId" in:"query" v:"length:0,26"`
+	SessionID   string `json:"sessionId" in:"query" v:"length:0,26"`
 	Source      string `json:"source" in:"query" v:"length:0,32"`
 	Incomplete  bool   `json:"incomplete" in:"query"`
 	Held        string `json:"held" in:"query" v:"in:,true,false,1,0"`

@@ -13,6 +13,8 @@ import type {
   HeldOrderDTO,
   ItemSelection,
   OrderDetailDTO,
+  OrderSummaryDTO,
+  AutoRefundDTO,
   PaidTicket,
   QuickSaleResultDTO,
   SaleChannel,
@@ -70,12 +72,37 @@ export const useCashierStore = defineStore('cashier', () => {
   const recalled = ref<HeldOrderDTO | null>(null)
   const heldOrders = ref<HeldOrderDTO[]>([])
   const placedOrder = ref<OrderDetailDTO | null>(null)
+  const sessionOrders = ref<OrderSummaryDTO[]>([])
   const lastSale = ref<QuickSaleResultDTO | null>(null)
   const paidTickets = ref<PaidTicket[]>([])
   const showCashRefund = ref(false)
   const refundFocusOrderId = ref('')
   const loading = ref(false)
   const error = ref('')
+  const notice = ref('')
+
+  function clearNotice() {
+    notice.value = ''
+  }
+
+  /** 把退菜联动自动退款的结果拼成收银员能看懂的一句话。 */
+  function autoRefundNotice(auto: AutoRefundDTO): string {
+    const amount = `¥${(auto.amount / 100).toFixed(2)}`
+    switch (auto.status) {
+      case 'completed':
+        return auto.channel === 'wechat_jsapi' ? `已自动退款 ${amount}（微信原路退回）。` : `已自动退款 ${amount}（现金，钱箱已记账）。`
+      case 'processing':
+        return `已提交微信退款 ${amount}，处理中，到账状态会自动更新。`
+      case 'pending':
+        return `已生成退款申请 ${amount}，待审批通过后退回。`
+      case 'approved':
+        return `退款 ${amount} 已批准，请到历史订单完成退款。`
+      case 'failed':
+        return auto.message || '自动退款失败，请到历史订单手动退款。'
+      default:
+        return ''
+    }
+  }
 
   const products = computed<SaleProduct[]>(() => {
     if (!snapshot.value) return []
@@ -170,8 +197,10 @@ export const useCashierStore = defineStore('cashier', () => {
       allow('canceled', '取消订单', canCancelOrder.value, 'danger')
     } else if (status === 'preparing') {
       allow('ready', '出餐', canConfirmOrder.value)
+      allow('canceled', '取消订单', canCancelOrder.value, 'danger')
     } else if (status === 'ready') {
       allow('completed', '完成', canCompleteOrder.value)
+      allow('canceled', '取消订单', canCancelOrder.value, 'danger')
     }
     return actions
   })
@@ -376,6 +405,27 @@ export const useCashierStore = defineStore('cashier', () => {
     placedOrder.value = { ...detail, items: detail.items ?? [] }
   }
 
+  /** 加载当前桌台会话的全部订单（含草稿与已结束），供小票区列出并切换处理，避免活动订单看不见、关不了台。 */
+  async function loadSessionOrders() {
+    const sessionId = orderingTable.value?.openSession?.id
+    if (!sessionId) {
+      sessionOrders.value = []
+      return
+    }
+    const page = await run(() => desktop.listOrders({ sessionId, page: 1, pageSize: 20 }))
+    if (page) sessionOrders.value = page.items ?? []
+  }
+
+  /** 切换小票区正在处理的订单。本次加菜未提交时不切换，避免把未提交的菜弄丢。 */
+  async function selectSessionOrder(orderId: string) {
+    if (placedOrder.value?.id === orderId) return
+    if (cart.value.length) {
+      error.value = '本次加菜还没提交，先提交或清空再切换订单。'
+      return
+    }
+    await run(() => loadPlacedOrder(orderId))
+  }
+
   /** 刷新收银台菜单、楼面和班次数据。 */
   async function refreshData() {
     const data = await run(() => desktop.loadCashierData())
@@ -473,6 +523,7 @@ export const useCashierStore = defineStore('cashier', () => {
     lastSale.value = result
     rememberPaid(result)
     cart.value = []
+    await loadSessionOrders()
     return true
   }
 
@@ -501,6 +552,7 @@ export const useCashierStore = defineStore('cashier', () => {
       cart.value = []
       placedOrder.value = null
       recalled.value = null
+      sessionOrders.value = []
     }
     await run(() => loadFloor())
     return true
@@ -546,6 +598,7 @@ export const useCashierStore = defineStore('cashier', () => {
       placedOrder.value = null
       error.value = messageOf(cause)
     }
+    await loadSessionOrders()
   }
 
   /** 离开当前桌台点单并清空本地点单状态。已取回的挂单先挂回。 */
@@ -557,6 +610,7 @@ export const useCashierStore = defineStore('cashier', () => {
     orderingTable.value = null
     cart.value = []
     placedOrder.value = null
+    sessionOrders.value = []
   }
 
   /** 切换堂食楼面、外带柜台或快速收银。当前小票未处理完时不切换。 */
@@ -809,7 +863,7 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
-  /** 按数量和原因退回已下单的菜品。退菜不会把钱退回。 */
+  /** 按数量和原因退回已下单的菜品。订单已付清时，后端会把退菜产生的超额按原渠道自动退回。 */
   async function returnItem(itemId: string, quantity: number, reason: string) {
     const order = placedOrder.value
     const line = order?.items.find((item) => item.id === itemId)
@@ -826,9 +880,12 @@ export const useCashierStore = defineStore('cashier', () => {
       error.value = '退菜数量不能超过剩余数量。'
       return false
     }
-    const detail = await run(() => desktop.returnOrderItem({ orderId: order.id, itemId, quantity, reason: trimmed }))
-    if (!detail) return false
-    applyServerOrder(detail)
+    const result = await run(() => desktop.returnOrderItem({ orderId: order.id, itemId, quantity, reason: trimmed }))
+    if (!result) return false
+    applyServerOrder(result.order)
+    if (result.autoRefund && result.autoRefund.status !== 'none') {
+      notice.value = autoRefundNotice(result.autoRefund)
+    }
     return true
   }
 
@@ -846,10 +903,12 @@ export const useCashierStore = defineStore('cashier', () => {
       recalled.value = null
       placedOrder.value = null
       await run(() => loadFloor())
+      await loadSessionOrders()
       return true
     }
     applyServerOrder(detail)
     if (orderingTable.value) await run(() => loadFloor())
+    await loadSessionOrders()
     return true
   }
 
@@ -984,9 +1043,9 @@ export const useCashierStore = defineStore('cashier', () => {
   watch(quoteFingerprint, () => { void refreshQuote() })
 
   return {
-    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, paidTickets, showCashRefund, refundFocusOrderId, loading, error,
+    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
-    areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
+    areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
     checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

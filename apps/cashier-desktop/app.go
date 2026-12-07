@@ -2,14 +2,19 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // App 收银台桌面应用，保存运行上下文和云端客户端。
 type App struct {
-	ctx   context.Context
-	cloud *CloudClient
+	ctx          context.Context
+	cloud        *CloudClient
+	ordersWindow application.Window
 }
 
 // NewApp 构造收银台桌面应用，并初始化云端客户端，恢复上次持久化的登录会话。
@@ -22,6 +27,48 @@ func NewApp() *App {
 // ServiceStartup 保存应用生命周期上下文，供后续云端请求在应用退出时取消。
 func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
 	a.ctx = ctx
+	return nil
+}
+
+// OpenSessionOrdersWindow 打开本桌订单独立窗口（Wails 多窗口）。窗口已打开时切换到目标会话并聚焦，不重复开窗；
+// 窗口内通过 view=session-orders 渲染独立页面，与主收银窗口共用同一套绑定和云端会话。
+func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseURL string) error {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return fmt.Errorf("缺少就餐会话，无法打开本桌订单窗口")
+	}
+	app := application.Get()
+	if app == nil {
+		return fmt.Errorf("应用尚未就绪")
+	}
+	// baseURL 由前端传当前页面地址：开发模式下新窗口必须同样走 Vite 服务，生产走资源服务，相对路径在开发模式会打开空白页。
+	target := "/?view=session-orders&sessionId=" + url.QueryEscape(sessionID) + "&table=" + url.QueryEscape(tableLabel)
+	if base := strings.TrimSuffix(strings.TrimSpace(baseURL), "/"); strings.HasPrefix(base, "http://") || strings.HasPrefix(base, "https://") || strings.HasPrefix(base, "wails://") {
+		target = base + target
+	}
+	if a.ordersWindow != nil {
+		a.ordersWindow.SetURL(target)
+		a.ordersWindow.Show()
+		a.ordersWindow.Focus()
+		return nil
+	}
+	title := "本桌订单"
+	if label := strings.TrimSpace(tableLabel); label != "" {
+		title += " · " + label
+	}
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            title,
+		Width:            980,
+		Height:           680,
+		MinWidth:         760,
+		MinHeight:        520,
+		BackgroundColour: application.NewRGB(27, 38, 54),
+		URL:              target,
+	})
+	a.ordersWindow = win
+	win.OnWindowEvent(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		a.ordersWindow = nil
+	})
 	return nil
 }
 
@@ -282,7 +329,7 @@ func (a *App) AddOrderItems(in AddOrderItemsInput) (OrderDetailDTO, error) {
 }
 
 // ReturnOrderItem 按幂等键退回订单中的菜品并记录原因。退菜不是退款。
-func (a *App) ReturnOrderItem(in ReturnOrderItemInput) (OrderDetailDTO, error) {
+func (a *App) ReturnOrderItem(in ReturnOrderItemInput) (ReturnOrderItemResultDTO, error) {
 	return a.cloud.ReturnOrderItem(a.ctx, in)
 }
 
@@ -324,6 +371,21 @@ func (a *App) RequestOrderRefund(in RequestOrderRefundInput) (CashRefundResultDT
 // CompleteWechatRefund 按幂等键完成已批准的微信退款（原路退回）。
 func (a *App) CompleteWechatRefund(refundID string) (WechatRefundResultDTO, error) {
 	return a.cloud.CompleteWechatRefund(a.ctx, refundID)
+}
+
+// CreateQuickOrder 创建快速收银金额单（无菜品明细，落单即已确认可支付）。
+func (a *App) CreateQuickOrder(in CreateQuickOrderInput) (QuickOrderDTO, error) {
+	return a.cloud.CreateQuickOrder(a.ctx, in)
+}
+
+// CreateWechatMicropayPayment 扫顾客付款码发起收款（付款码不自动重试，结果未知时查单确认）。
+func (a *App) CreateWechatMicropayPayment(orderID, authCode string) (WechatMicropayResultDTO, error) {
+	return a.cloud.CreateWechatMicropayPayment(a.ctx, orderID, authCode)
+}
+
+// QueryWechatMicropayPayment 查询订单最近一笔付款码收款状态（服务端实时查单推进）。
+func (a *App) QueryWechatMicropayPayment(orderID string) (WechatMicropayResultDTO, error) {
+	return a.cloud.QueryWechatMicropayPayment(a.ctx, orderID)
 }
 
 // TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。

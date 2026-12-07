@@ -31,6 +31,7 @@ const form = reactive({
   wxSubMchid: '',
   certSerialNo: '',
   apiV3Key: '',
+  apiV2Key: '',
   privateKeyPath: '',
   wxPayPublicKeyId: '',
   wxPayPublicKeyPath: '',
@@ -64,6 +65,7 @@ function fillForm(value: TenantPayConfigDTO) {
   form.wxSubMchid = value.wxSubMchid || ''
   form.certSerialNo = value.certSerialNo || ''
   form.apiV3Key = ''
+  form.apiV2Key = ''
   form.privateKeyPath = value.privateKeyPath || ''
   form.wxPayPublicKeyId = value.wxPayPublicKeyId || ''
   form.wxPayPublicKeyPath = value.wxPayPublicKeyPath || ''
@@ -98,6 +100,7 @@ async function save() {
       wxSubMchid: form.wxSubMchid.trim(),
       certSerialNo: form.certSerialNo.trim(),
       apiV3Key: form.apiV3Key.trim(),
+      apiV2Key: form.apiV2Key.trim(),
       privateKeyPath: form.privateKeyPath.trim(),
       wxPayPublicKeyId: form.wxPayPublicKeyId.trim(),
       wxPayPublicKeyPath: form.wxPayPublicKeyPath.trim(),
@@ -168,6 +171,11 @@ onMounted(load)
           <Label for="pay-apiv3">APIv3 密钥</Label>
           <Input id="pay-apiv3" v-model="form.apiV3Key" type="password" :disabled="!canManage" :placeholder="config?.apiV3KeySet ? '已设置，留空表示不修改' : '尚未设置，请输入 32 位 APIv3 密钥'" />
           <p class="m-0 text-xs text-fg-muted">密钥加密保存、不会回显；只有填写时才更新。</p>
+        </div>
+        <div class="grid gap-1.5">
+          <Label for="pay-apiv2">APIv2 密钥（付款码收款用）</Label>
+          <Input id="pay-apiv2" v-model="form.apiV2Key" type="password" :disabled="!canManage" :placeholder="config?.apiV2KeySet ? '已设置，留空表示不修改' : '尚未设置，请输入 32 位 APIv2 密钥'" />
+          <p class="m-0 text-xs text-fg-muted">快速收银扫顾客付款码走微信 v2 接口，用这把密钥签名；需先在商户平台「API 安全」里设置 APIv2 密钥，再把同一个值填到这里。与 APIv3 密钥是两把，不要混填。</p>
         </div>
         <div class="grid gap-1.5">
           <Label for="pay-private-key">商户私钥文件路径</Label>

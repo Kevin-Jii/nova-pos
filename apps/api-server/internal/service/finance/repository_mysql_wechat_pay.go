@@ -126,17 +126,19 @@ func (r *MySQLRepository) CompleteWechatJsapiPrepay(ctx context.Context, tenantI
 
 // SettleWechatPayment 在事务内结算一笔支付成功通知：
 // 锁定 attempt 与 intent → 留存通知报文 → 重复通知直接确认 → 金额等值校验 →
-// 超额校验 → 落 payment_transactions 并把 attempt/intent 推进 succeeded、写系统审计 →
+// 落 payment_transactions 并把 attempt/intent 推进 succeeded、写系统审计 →
 // 订单所属就餐会话的全部订单付清时自动清台（closeDiningSessionIfSettled）。
-// 金额不符与超额不入账，只写异常审计（payment.wechat.anomaly），由人工或退款流程处理。
+// 金额与服务端签发的 attempt/intent 不符才是不入账的异常（payment.wechat.anomaly）；
+// 已付总额超过订单当前总额不拦截：退菜/改价会下调订单总额，顾客按原额付的钱是
+// 真实入账，超出部分写 payment.wechat.settled_overpaid 审计，由退款流程退回顾客。
 func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model.WechatSettleCommand) (string, error) {
 	outcome := model.WechatSettleAttemptNotFound
 	err := dao.PaymentAttempts.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var attempt struct {
-			ID, StoreID, PaymentIntentID, Status string
-			AmountCents                          int64 `orm:"amount_cents"`
+			ID, StoreID, PaymentIntentID, Status, Channel string
+			AmountCents                                     int64 `orm:"amount_cents"`
 		}
-		e := tx.Ctx(ctx).GetScan(&attempt, "SELECT id,store_id,payment_intent_id,status,amount_cents FROM payment_attempts WHERE tenant_id=? AND out_trade_no=? FOR UPDATE", command.TenantID, command.OutTradeNo)
+		e := tx.Ctx(ctx).GetScan(&attempt, "SELECT id,store_id,payment_intent_id,status,channel,amount_cents FROM payment_attempts WHERE tenant_id=? AND out_trade_no=? FOR UPDATE", command.TenantID, command.OutTradeNo)
 		if errors.Is(e, sql.ErrNoRows) || attempt.ID == "" {
 			return nil
 		}
@@ -187,9 +189,8 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 		if e != nil {
 			return gerror.Wrap(e, "汇总订单已付金额")
 		}
-		if aggregate.Paid+command.Amount > orderRow.TotalAmount {
-			return anomaly(model.WechatSettleOverpaid, orderRow.TotalAmount-aggregate.Paid, command.Amount)
-		}
+		// 退菜/改价后订单总额可能低于已付总额：照常入账，超出部分留待退款流程退回。
+		overpaidAmount := aggregate.Paid + command.Amount - orderRow.TotalAmount
 		paidAt := gtime.New(command.PaidAt)
 		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attempt.ID}).Data(do.PaymentAttempts{Status: "succeeded", FinishedAt: paidAt}).Update(); e != nil {
 			return financeWriteError(e, "推进微信支付尝试状态")
@@ -197,10 +198,16 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: intent.ID}).Data(do.PaymentIntents{Status: "succeeded", SucceededAt: paidAt}).Update(); e != nil {
 			return financeWriteError(e, "推进微信支付意图状态")
 		}
+		// 交易流水通道取 attempt 自身通道：JSAPI 与付款码共用结算路径，
+		// 付款码（wechat_micropay）入账必须按自身通道记账，退款才认得出原路。
+		channel := attempt.Channel
+		if channel == "" {
+			channel = "wechat_jsapi"
+		}
 		_, e = tx.Model(dao.PaymentTransactions.Table()).Safe().Ctx(ctx).Data(do.PaymentTransactions{
 			Id: command.TransactionRecordID, TenantId: command.TenantID, StoreId: attempt.StoreID, OrderId: intent.OrderID,
 			PaymentIntentId: intent.ID, PaymentAttemptId: attempt.ID, TransactionNo: "P-" + command.TransactionRecordID,
-			Channel: "wechat_jsapi", Amount: command.Amount, ReceivedAmount: command.Amount, ChangeAmount: 0,
+			Channel: channel, Amount: command.Amount, ReceivedAmount: command.Amount, ChangeAmount: 0,
 			Status: "succeeded", PaidAt: paidAt,
 		}).Insert()
 		if e != nil {
@@ -211,6 +218,14 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 			"amount": command.Amount, "payerOpenid": command.PayerOpenID,
 		}); e != nil {
 			return e
+		}
+		if overpaidAmount > 0 {
+			if e = insertChannelAudit(ctx, tx, command.TenantID, attempt.StoreID, "payment.wechat.settled_overpaid", "payment_transaction", command.TransactionRecordID, requestID, map[string]any{
+				"outTradeNo": command.OutTradeNo, "orderTotalAmount": orderRow.TotalAmount,
+				"paidAmount": aggregate.Paid + command.Amount, "overpaidAmount": overpaidAmount,
+			}); e != nil {
+				return e
+			}
 		}
 		if e = closeDiningSessionIfSettled(ctx, tx, command.TenantID, attempt.StoreID, orderRow.DiningSessionID, paidAt); e != nil {
 			return e
@@ -243,12 +258,12 @@ func insertChannelAudit(ctx context.Context, tx gdb.TX, tenantID, storeID, actio
 // ListPendingWechatAttempts 列出未决（processing）的微信支付尝试，供查单补偿轮询。
 func (r *MySQLRepository) ListPendingWechatAttempts(ctx context.Context, before time.Time, limit int) ([]model.PendingWechatAttempt, error) {
 	var rows []struct {
-		ID, TenantID, StoreID, PaymentIntentID, OutTradeNo string
-		AmountCents                                        int64       `orm:"amount_cents"`
-		StartedAt                                          *gtime.Time `orm:"started_at"`
+		ID, TenantID, StoreID, PaymentIntentID, Channel, OutTradeNo string
+		AmountCents                                                 int64       `orm:"amount_cents"`
+		StartedAt                                                   *gtime.Time `orm:"started_at"`
 	}
 	err := dao.PaymentAttempts.Ctx(ctx).
-		Where("channel", "wechat_jsapi").Where("status", "processing").WhereLT("started_at", before).
+		Where("channel IN (?,?)", "wechat_jsapi", "wechat_micropay").Where("status", "processing").WhereLT("started_at", before).
 		OrderAsc("started_at").Limit(limit).Scan(&rows)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询未决微信支付尝试")
@@ -257,7 +272,7 @@ func (r *MySQLRepository) ListPendingWechatAttempts(ctx context.Context, before 
 	for _, row := range rows {
 		item := model.PendingWechatAttempt{
 			AttemptID: row.ID, TenantID: row.TenantID, StoreID: row.StoreID,
-			IntentID: row.PaymentIntentID, OutTradeNo: row.OutTradeNo, Amount: row.AmountCents,
+			IntentID: row.PaymentIntentID, Channel: row.Channel, OutTradeNo: row.OutTradeNo, Amount: row.AmountCents,
 		}
 		if row.StartedAt != nil {
 			item.StartedAt = row.StartedAt.Time

@@ -35,6 +35,7 @@ type ListOrdersInput struct {
 	Payment     string
 	CashierID   string
 	TableID     string
+	SessionID   string
 	Source      string
 	Incomplete  bool
 	Held        *bool
@@ -51,6 +52,7 @@ type ListOrdersQuery struct {
 	PaymentStatus      string
 	CashierID          string
 	TableID            string
+	SessionID          string
 	Source             string
 	Incomplete         bool
 	Held               *bool
@@ -90,6 +92,7 @@ func (s *Service) normalizeOrderList(ctx context.Context, tenantID, storeID stri
 	in.Payment = strings.TrimSpace(in.Payment)
 	in.CashierID = strings.TrimSpace(in.CashierID)
 	in.TableID = strings.TrimSpace(in.TableID)
+	in.SessionID = strings.TrimSpace(in.SessionID)
 	in.Source = strings.TrimSpace(in.Source)
 	if in.Page == 0 {
 		in.Page = 1
@@ -97,7 +100,7 @@ func (s *Service) normalizeOrderList(ctx context.Context, tenantID, storeID stri
 	if in.PageSize == 0 {
 		in.PageSize = defaultOrderPageSize
 	}
-	if utf8.RuneCountInString(in.OrderNo) > 64 || utf8.RuneCountInString(in.CashierID) > 26 || utf8.RuneCountInString(in.TableID) > 26 || in.Page < 1 || in.PageSize < 1 || in.PageSize > maxOrderPageSize {
+	if utf8.RuneCountInString(in.OrderNo) > 64 || utf8.RuneCountInString(in.CashierID) > 26 || utf8.RuneCountInString(in.TableID) > 26 || utf8.RuneCountInString(in.SessionID) > 26 || in.Page < 1 || in.PageSize < 1 || in.PageSize > maxOrderPageSize {
 		return ListOrdersQuery{}, StoreCalendar{}, false, fail(consts.CodeInvalidRequest, "订单号、收银员、桌台或分页参数无效")
 	}
 	if in.Status != "" && !knownOrderStatus(in.Status) {
@@ -145,7 +148,7 @@ func (s *Service) normalizeOrderList(ctx context.Context, tenantID, storeID stri
 	}
 	query := ListOrdersQuery{
 		OrderNoPrefix: in.OrderNo, CreatedFrom: from, CreatedToExclusive: to,
-		Status: in.Status, PaymentStatus: in.Payment, CashierID: in.CashierID, TableID: in.TableID, Source: in.Source,
+		Status: in.Status, PaymentStatus: in.Payment, CashierID: in.CashierID, TableID: in.TableID, SessionID: in.SessionID, Source: in.Source,
 		Incomplete: in.Incomplete, Held: in.Held, Page: in.Page, PageSize: in.PageSize,
 	}
 	if from != nil && to != nil && !from.Before(*to) {

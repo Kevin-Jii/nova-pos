@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import {
-  AlertTriangle, ArrowRightLeft, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, LayoutDashboard, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
+  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, LayoutDashboard, LogOut, Minus, Plus, RefreshCw, Search, ShieldCheck, WalletCards, Wifi,
 } from '@lucide/vue'
 import { flattenMenus, isPageMenu, menuViewOf } from '@/composables/useMenu'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { usePageTitle } from '@/composables/usePageTitle'
 import ItemConfigDialog from '@/components/cashier/ItemConfigDialog.vue'
+import QuickCollectPanel from '@/components/cashier/QuickCollectPanel.vue'
+import { desktop } from '@/api/desktop'
 import type { HeldOrderDTO, ItemSelection, OrderLineDTO, SaleChannel, SaleProduct } from '@/types/desktop'
 
 const shell = useAppShell()
@@ -28,6 +30,9 @@ function orderTypeLabel(type: string) {
 }
 
 const showTicket = computed(() => Boolean(cashier.orderingTable || cashier.saleChannel !== 'dine_in'))
+/** 快速收银（新定义）：输金额扫付款码收款，整块区域换成收款面板；
+ * 取回的旧快速收银挂单（recalled）仍走原来的选商品流程，不受影响。 */
+const showQuickPanel = computed(() => cashier.saleChannel === 'quick_sale' && !cashier.recalled && !cashier.orderingTable)
 const modeLabel = computed(() => {
   if (cashier.recalled) return `取单 · ${orderTypeLabel(String(cashier.recalled.orderType))}`
   if (cashier.orderingTable?.openSession?.serviceMode === 'takeaway') return '外带'
@@ -112,6 +117,16 @@ function requestStatus(status: string) {
 /** 确认取消当前订单。 */
 async function confirmCancel() {
   if (await cashier.transitionOrder('canceled')) cancelOpen.value = false
+}
+
+/** 在独立桌面窗口中打开本桌订单（Wails 多窗口），查看这桌全部订单的菜品并推进状态。 */
+function openSessionOrdersWindow() {
+  const table = cashier.orderingTable
+  const sessionId = table?.openSession?.id
+  if (!table || !sessionId) return
+  const label = table.name || table.code
+  const baseURL = `${location.origin}${location.pathname}`
+  void desktop.openSessionOrdersWindow(sessionId, label, baseURL).catch((cause) => console.error('打开本桌订单窗口失败', cause))
 }
 
 /** 点餐中时用桌台或就餐方式覆盖顶栏标题。 */
@@ -206,7 +221,14 @@ usePageTitle(orderingTitle)
       <DsButton variant="ghost" class="text-danger" @click="shell.clearError">关闭</DsButton>
     </div>
 
-    <div class="grid min-h-0 flex-1" :class="showTicket ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
+    <div v-if="cashier.notice" class="flex min-h-10 shrink-0 items-center gap-2 border-b border-success/20 bg-success-subtle px-5 text-sm text-success">
+      <CheckCircle2 :size="16" />
+      <span class="flex-1">{{ cashier.notice }}</span>
+      <DsButton variant="ghost" class="text-success" @click="cashier.clearNotice()">关闭</DsButton>
+    </div>
+
+    <QuickCollectPanel v-if="showQuickPanel" />
+    <div v-else class="grid min-h-0 flex-1" :class="showTicket ? 'grid-cols-[minmax(0,1fr)_390px]' : 'grid-cols-1'">
       <CashierFloor v-if="!showTicket" @shift="shell.prepareShift" @held="openHeld" />
       <main v-else class="min-w-0 overflow-auto p-6">
         <div class="flex items-center justify-between gap-4">
@@ -263,7 +285,10 @@ usePageTitle(orderingTitle)
             <h2 class="m-0 text-lg font-semibold text-fg">{{ cashier.recalled ? '取单' : cashier.orderingTable ? `${cashier.orderingTable.code} 收银台` : modeLabel }}</h2>
             <p class="m-0 mt-0.5 text-xs text-fg-muted">{{ modeLabel }}<template v-if="cashier.placedOrder"> · {{ statusLabels[cashier.placedOrder.status] || cashier.placedOrder.status }}</template></p>
           </div>
-          <Badge variant="secondary">{{ (cashier.placedOrder?.items.length ?? 0) + cashier.itemCount }} 件</Badge>
+          <div class="flex shrink-0 items-center gap-2">
+            <DsButton v-if="cashier.orderingTable && cashier.sessionOrders.length" variant="secondary" @click="openSessionOrdersWindow">本桌订单 {{ cashier.sessionOrders.length }}</DsButton>
+            <Badge variant="secondary">{{ (cashier.placedOrder?.items.length ?? 0) + cashier.itemCount }} 件</Badge>
+          </div>
         </div>
         <div class="min-h-0 flex-1 overflow-auto px-5 py-3">
           <p v-if="cashier.recalled && cashier.placedOrder?.status === 'draft'" class="mb-3 text-sm text-fg-secondary">已取单。可以加菜或确认，也可以收款或挂回。退菜要等确认之后。</p>

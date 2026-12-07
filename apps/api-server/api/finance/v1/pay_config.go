@@ -20,6 +20,7 @@ type SaveWechatPayConfigReq struct {
 	WxSubMchID     string `json:"wxSubMchid" v:"length:0,32"`
 	CertSerialNo   string `json:"certSerialNo" v:"length:0,64"`
 	APIV3Key       string `json:"apiV3Key" v:"length:0,64"`
+	APIV2Key       string `json:"apiV2Key" v:"length:0,64#APIv2 密钥长度不能超过64个字符"`
 	PrivateKeyPath string `json:"privateKeyPath" v:"length:0,255"`
 	WxPayPublicKeyID   string `json:"wxPayPublicKeyId" v:"length:0,64#微信支付公钥ID长度不能超过64个字符"`
 	WxPayPublicKeyPath string `json:"wxPayPublicKeyPath" v:"length:0,255#微信支付公钥文件路径长度不能超过255个字符"`

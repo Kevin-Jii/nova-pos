@@ -58,6 +58,7 @@ type PendingWechatAttempt struct {
 	TenantID   string
 	StoreID    string
 	IntentID   string
+	Channel    string // wechat_jsapi / wechat_micropay，查单补偿按通道选查询接口
 	OutTradeNo string
 	Amount     int64 // 应付金额（分）
 	StartedAt  time.Time

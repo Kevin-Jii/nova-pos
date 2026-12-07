@@ -12,6 +12,7 @@ import './design-system/tokens/radius.css'
 import { installThemes } from './design-system/themes'
 import './design-system/index.css'
 import App from './App.vue'
+import SessionOrdersWindow from './views/SessionOrdersWindow.vue'
 import './style.css'
 import { registerMessage } from './design-system/components/Message'
 import { registerLoadingDirective } from './directives/loading'
@@ -25,7 +26,8 @@ async function boot() {
     const { installFloorPreview } = await import('./dev/floorPreview')
     installFloorPreview()
   }
-  const app = createApp(App)
+  const view = new URLSearchParams(location.search).get('view')
+  const app = createApp(view === 'session-orders' ? SessionOrdersWindow : App)
   app.use(createPinia())
   registerPermissionDirectives(app)
   registerLoadingDirective(app)

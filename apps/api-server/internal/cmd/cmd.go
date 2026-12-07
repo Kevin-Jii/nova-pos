@@ -170,6 +170,7 @@ var (
 			// 自动打印触发：订单确认出后厨单、支付入账出前台小票（开关在门店打印设置里）。
 			orders.SetPrintNotifier(printerConfig)
 			finance.SetPrintNotifier(printerConfig)
+			orders.SetReturnRefundNotifier(finance)
 
 			// 端口与接口根路径走 .env（NOVA_SERVER_PORT / NOVA_API_PREFIX / NOVA_API_VERSION）。
 			apiConfig := bootstrap.LoadAPIConfig()

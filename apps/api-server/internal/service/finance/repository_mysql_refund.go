@@ -79,11 +79,12 @@ type orderItemRow struct {
 // 与现金专用上下文的区别：不按渠道过滤支付，并附带每行菜品的已退/可退数量。
 func (r *MySQLRepository) GetOrderRefundContext(ctx context.Context, tenantID, storeID, orderID string) (model.OrderRefundContext, error) {
 	var order struct {
-		ID      string
-		OrderNo string `orm:"order_no"`
-		Status  string
+		ID          string
+		OrderNo     string `orm:"order_no"`
+		Status      string
+		TotalAmount int64 `orm:"total_amount"`
 	}
-	err := g.DB().GetScan(ctx, &order, "SELECT id,order_no,status FROM orders WHERE tenant_id=? AND store_id=? AND id=?", tenantID, storeID, orderID)
+	err := g.DB().GetScan(ctx, &order, "SELECT id,order_no,status,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=?", tenantID, storeID, orderID)
 	if errors.Is(err, sql.ErrNoRows) || order.ID == "" {
 		return model.OrderRefundContext{}, fail(consts.CodeNotFound, "未找到订单")
 	}
@@ -126,7 +127,32 @@ func (r *MySQLRepository) GetOrderRefundContext(ctx context.Context, tenantID, s
 		}
 		reserved[row.PaymentTransactionID] = next
 	}
-	out := model.OrderRefundContext{OrderID: order.ID, OrderNo: order.OrderNo, Status: order.Status, RefundApprovalRequired: store.Required != 0, Payments: make([]model.CashRefundablePayment, 0, len(payments)), Items: make([]model.OrderRefundItem, 0)}
+	// 合并微信退款渠道状态（现金退款无渠道记录，字段留空）。
+	if len(refunds) > 0 {
+		var channels []struct {
+			RefundID   string `orm:"refund_id"`
+			Status     string
+			WxRefundID string `orm:"wx_refund_id"`
+		}
+		if err = g.DB().Ctx(ctx).Raw("SELECT refund_id,status,COALESCE(wx_refund_id,'') wx_refund_id FROM payment_refunds WHERE tenant_id=? AND order_id=?", tenantID, orderID).Scan(&channels); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return model.OrderRefundContext{}, gerror.Wrap(err, "查询微信退款渠道状态")
+		}
+		type refundChannel struct{ Status, WxRefundID string }
+		channelByRefund := make(map[string]refundChannel, len(channels))
+		for _, ch := range channels {
+			channelByRefund[ch.RefundID] = refundChannel{Status: ch.Status, WxRefundID: ch.WxRefundID}
+		}
+		for paymentID, items := range grouped {
+			for i := range items {
+				if ch, ok := channelByRefund[items[i].ID]; ok {
+					items[i].ChannelStatus = ch.Status
+					items[i].WxRefundID = ch.WxRefundID
+				}
+			}
+			grouped[paymentID] = items
+		}
+	}
+	out := model.OrderRefundContext{OrderID: order.ID, OrderNo: order.OrderNo, Status: order.Status, TotalAmount: order.TotalAmount, RefundApprovalRequired: store.Required != 0, Payments: make([]model.CashRefundablePayment, 0, len(payments)), Items: make([]model.OrderRefundItem, 0)}
 	for _, payment := range payments {
 		held := reserved[payment.ID]
 		refundable := payment.Amount - held
@@ -208,7 +234,7 @@ func (r *MySQLRepository) RequestOrderRefund(ctx context.Context, command model.
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款关联支付")
 		}
-		if payment.OrderID != command.OrderID || payment.Status != "succeeded" || (payment.Channel != "cash" && payment.Channel != "wechat_jsapi") {
+		if payment.OrderID != command.OrderID || payment.Status != "succeeded" || (payment.Channel != "cash" && payment.Channel != "wechat_jsapi" && payment.Channel != "wechat_micropay") {
 			return fail(consts.CodeConflict, "支付当前不可退款")
 		}
 		reserved, e := lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID)
@@ -248,6 +274,15 @@ func (r *MySQLRepository) RequestOrderRefund(ctx context.Context, command model.
 					continue
 				}
 				lines = append(lines, model.RefundItemLine{OrderItemID: item.ID, Quantity: remaining, Amount: refundLineAmount(item.TotalAmount, agg.Amount, item.Quantity, agg.Quantity, remaining)})
+			}
+		} else if len(command.Items) == 0 {
+			// 金额模式（退菜联动自动退款）：金额已由服务层按已付超额算定，这里只封顶校验。
+			amount = command.Amount
+			if amount <= 0 {
+				return fail(consts.CodeInvalidRequest, "退款金额无效")
+			}
+			if amount > refundable {
+				return fail(consts.CodeConflict, "退款金额超过该笔支付的可退金额")
 			}
 		} else {
 			seen := make(map[string]bool, len(command.Items))
@@ -355,7 +390,7 @@ func (r *MySQLRepository) PrepareWechatRefund(ctx context.Context, command model
 		if e != nil {
 			return gerror.Wrap(e, "锁定微信退款关联支付")
 		}
-		if payment.OrderID != located.OrderID || payment.Status != "succeeded" || payment.Channel != "wechat_jsapi" {
+		if payment.OrderID != located.OrderID || payment.Status != "succeeded" || (payment.Channel != "wechat_jsapi" && payment.Channel != "wechat_micropay") {
 			return fail(consts.CodeConflict, "该笔支付不是可退款的微信支付")
 		}
 		if _, e = lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID); e != nil {
@@ -494,4 +529,17 @@ func (r *MySQLRepository) ListProcessingWechatRefunds(ctx context.Context, befor
 		out = append(out, model.PendingWechatRefund{RecordID: row.ID, TenantID: row.TenantID, OutRefundNo: row.OutRefundNo})
 	}
 	return out, nil
+}
+
+// FindOpenShiftID 返回操作人在该门店当前开启的班次 ID（退菜联动自动退款完成现金退款用），无开启班次时返回空。
+func (r *MySQLRepository) FindOpenShiftID(ctx context.Context, tenantID, storeID, userID string) (string, error) {
+	var row struct{ ID string }
+	err := g.DB().GetScan(ctx, &row, "SELECT id FROM shifts WHERE tenant_id=? AND store_id=? AND opened_by=? AND status='open' ORDER BY opened_at DESC LIMIT 1", tenantID, storeID, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", gerror.Wrap(err, "查询操作人开启班次")
+	}
+	return row.ID, nil
 }

@@ -6,10 +6,10 @@ import type {
   TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
-  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
+  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ReturnOrderItemResultDTO, ListOrdersInput, OrderPageDTO,
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
   StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
-  TenantPayConfigDTO, SavePayConfigInput,
+  TenantPayConfigDTO, SavePayConfigInput, QuickOrderDTO, CreateQuickOrderInput, WechatMicropayResultDTO,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   OrderRefundContextDTO, RequestOrderRefundInput, WechatRefundResultDTO,
@@ -58,7 +58,7 @@ interface DesktopApp {
   SetOrderHeld(orderID: string, held: boolean): Promise<OrderHeldDTO>
   PayRecalledOrder(input: PayRecalledOrderInput): Promise<QuickSaleResultDTO>
   AddOrderItems(input: { orderId: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<OrderDetailDTO>
-  ReturnOrderItem(input: { orderId: string; itemId: string; quantity: number; reason: string }): Promise<OrderDetailDTO>
+  ReturnOrderItem(input: { orderId: string; itemId: string; quantity: number; reason: string }): Promise<ReturnOrderItemResultDTO>
   GetOrderCashRefund(orderID: string): Promise<OrderCashRefundContextDTO>
   ListCashRefunds(input: ListCashRefundsInput): Promise<CashRefundPageDTO>
   RequestCashRefund(input: RequestCashRefundInput): Promise<CashRefundResultDTO>
@@ -67,6 +67,10 @@ interface DesktopApp {
   GetOrderRefundContext(orderID: string): Promise<OrderRefundContextDTO>
   RequestOrderRefund(input: RequestOrderRefundInput): Promise<CashRefundResultDTO>
   CompleteWechatRefund(refundID: string): Promise<WechatRefundResultDTO>
+  OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string): Promise<void>
+  CreateQuickOrder(input: CreateQuickOrderInput): Promise<QuickOrderDTO>
+  CreateWechatMicropayPayment(orderID: string, authCode: string): Promise<WechatMicropayResultDTO>
+  QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
@@ -258,6 +262,10 @@ export const desktop = {
   getOrderRefundContext: (orderID: string) => app().GetOrderRefundContext(orderID),
   requestOrderRefund: (input: RequestOrderRefundInput) => app().RequestOrderRefund(input),
   completeWechatRefund: (refundID: string) => app().CompleteWechatRefund(refundID),
+  openSessionOrdersWindow: (sessionID: string, tableLabel: string, baseURL: string) => app().OpenSessionOrdersWindow(sessionID, tableLabel, baseURL),
+  createQuickOrder: (input: CreateQuickOrderInput) => app().CreateQuickOrder(input),
+  createWechatMicropayPayment: (orderID: string, authCode: string) => app().CreateWechatMicropayPayment(orderID, authCode),
+  queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),

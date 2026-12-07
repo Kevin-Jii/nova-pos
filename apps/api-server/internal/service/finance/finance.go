@@ -677,6 +677,11 @@ func (s *Service) CompleteCashRefund(ctx context.Context, actor Actor, storeID, 
 	if err := s.authorize(ctx, actor, storeID, PermissionCashRefundCreate); err != nil {
 		return model.CashRefundCompletionResult{}, err
 	}
+	return s.completeCashRefund(ctx, actor, storeID, refundID, in)
+}
+
+// completeCashRefund 是不查权限的内部版（退菜联动自动退款用，触发动作已过退菜权限校验）。
+func (s *Service) completeCashRefund(ctx context.Context, actor Actor, storeID, refundID string, in CompleteCashRefundInput) (model.CashRefundCompletionResult, error) {
 	refundID, in.ShiftID, in.RequestID = strings.TrimSpace(refundID), strings.TrimSpace(in.ShiftID), strings.TrimSpace(in.RequestID)
 	if !validID(refundID) || !validID(in.ShiftID) || !validRequestID(in.RequestID) {
 		return model.CashRefundCompletionResult{}, fail(consts.CodeInvalidRequest, "现金退款完成请求无效")

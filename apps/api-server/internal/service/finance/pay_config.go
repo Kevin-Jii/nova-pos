@@ -35,6 +35,8 @@ type SavePayConfigInput struct {
 	WxSubMchID     string
 	CertSerialNo   string
 	APIV3Key       string
+	// APIV2Key 只写不读（付款码支付签名用），语义同 APIV3Key：为空保留、非空覆盖。
+	APIV2Key       string
 	PrivateKeyPath string
 	WxPayPublicKeyID   string
 	WxPayPublicKeyPath string
@@ -106,6 +108,7 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 	if existing != nil {
 		record.ID = existing.ID
 		record.APIV3KeyEnc = existing.APIV3KeyEnc
+		record.APIV2KeyEnc = existing.APIV2KeyEnc
 		record.CreatedAt = existing.CreatedAt
 	}
 	if key := strings.TrimSpace(input.APIV3Key); key != "" {
@@ -117,6 +120,16 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 			return nil, preserveCode(err, "加密 APIv3 密钥")
 		}
 		record.APIV3KeyEnc = enc
+	}
+	if key := strings.TrimSpace(input.APIV2Key); key != "" {
+		if s.secretBox == nil {
+			return nil, fail(consts.CodeInternal, "未配置支付密钥加密主密钥（NOVA_PAY_SECRET_KEY），无法保存 APIv2 密钥")
+		}
+		enc, err := s.secretBox.Encrypt(key)
+		if err != nil {
+			return nil, preserveCode(err, "加密 APIv2 密钥")
+		}
+		record.APIV2KeyEnc = enc
 	}
 	if record.Status == model.PayConfigStatusEnabled {
 		if missing := missingPayConfigFields(record); len(missing) > 0 {
@@ -181,6 +194,34 @@ func (s *Service) loadEnabledPayConfig(ctx context.Context, tenantID string) (mo
 	key, err := s.secretBox.Decrypt(record.APIV3KeyEnc)
 	if err != nil {
 		return model.PayConfigRecord{}, "", preserveCode(err, "解密 APIv3 密钥")
+	}
+	return *record, key, nil
+}
+
+// loadMicropayConfig 读取已启用的支付配置并解密 APIv2 密钥（付款码支付走微信
+// v2 接口签名，与 APIv3 密钥是两套）。未配置 APIv2 密钥时给出可操作的提示：
+// 需先在商户平台「API 安全」设置 APIv2 密钥，再到支付配置页填入同一个值。
+func (s *Service) loadMicropayConfig(ctx context.Context, tenantID string) (model.PayConfigRecord, string, error) {
+	repo, err := s.payConfigs()
+	if err != nil {
+		return model.PayConfigRecord{}, "", err
+	}
+	record, err := repo.GetPayConfig(ctx, tenantID)
+	if err != nil {
+		return model.PayConfigRecord{}, "", preserveCode(err, "读取支付配置")
+	}
+	if record == nil || record.Status != model.PayConfigStatusEnabled {
+		return model.PayConfigRecord{}, "", fail(consts.CodeInvalidRequest, "租户尚未启用微信支付")
+	}
+	if record.APIV2KeyEnc == "" {
+		return model.PayConfigRecord{}, "", fail(consts.CodeInvalidRequest, "尚未配置 APIv2 密钥：付款码支付需要先在微信商户平台设置 APIv2 密钥，再到支付配置页填入")
+	}
+	if s.secretBox == nil {
+		return model.PayConfigRecord{}, "", fail(consts.CodeInternal, "未配置支付密钥加密主密钥（NOVA_PAY_SECRET_KEY），无法读取 APIv2 密钥")
+	}
+	key, err := s.secretBox.Decrypt(record.APIV2KeyEnc)
+	if err != nil {
+		return model.PayConfigRecord{}, "", preserveCode(err, "解密 APIv2 密钥")
 	}
 	return *record, key, nil
 }

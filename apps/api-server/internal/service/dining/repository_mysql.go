@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"api-server/internal/consts"
@@ -92,6 +93,8 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		Note                                      string
 		CookingOrders                             int    `orm:"cooking_orders"`
 		ReadyOrders                               int    `orm:"ready_orders"`
+		OrderTotal                                int64  `orm:"order_total"`
+		PaidAmount                                int64  `orm:"paid_amount"`
 		ActiveOrderID                             string `orm:"active_order_id"`
 		ActiveOrderTotal                          *int64 `orm:"active_order_total"`
 		ActiveOrderStatus                         string `orm:"active_order_status"`
@@ -99,14 +102,14 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	var rows []row
 	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.qr_status,t.qr_scan_count,t.qr_last_scanned_at,t.created_at,t.updated_at,a.status area_status,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
-		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
+		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,COALESCE(agg.order_total,0) order_total,COALESCE(agg.paid_amount,0) paid_amount,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
 		"FROM dining_tables t " +
 		"JOIN dining_areas a ON a.tenant_id=t.tenant_id AND a.store_id=t.store_id AND a.id=t.area_id " +
 		"LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' " +
-		"LEFT JOIN (SELECT dining_session_id, CAST(SUM(status IN ('draft','confirmed','preparing')) AS SIGNED) cooking_orders, CAST(SUM(status='ready') AS SIGNED) ready_orders FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('draft','confirmed','preparing','ready') GROUP BY dining_session_id) agg ON agg.dining_session_id=s.id " +
-		"LEFT JOIN (SELECT dining_session_id, id, total_amount, status FROM (SELECT dining_session_id, id, total_amount, status, ROW_NUMBER() OVER (PARTITION BY dining_session_id ORDER BY created_at, id) rn FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('confirmed','preparing','ready')) ranked WHERE rn=1) active ON active.dining_session_id=s.id " +
+		"LEFT JOIN (SELECT o.dining_session_id, CAST(SUM(o.status IN ('draft','confirmed','preparing')) AS SIGNED) cooking_orders, CAST(SUM(o.status='ready') AS SIGNED) ready_orders, COALESCE(SUM(o.total_amount),0) order_total, COALESCE(SUM(COALESCE(p.paid,0)),0) paid_amount FROM orders o LEFT JOIN (SELECT order_id, SUM(amount) paid FROM payment_transactions WHERE tenant_id=? AND store_id=? AND status='succeeded' GROUP BY order_id) p ON p.order_id=o.id WHERE o.tenant_id=? AND o.store_id=? AND o.dining_session_id IS NOT NULL AND o.status IN ('draft','confirmed','preparing','ready') GROUP BY o.dining_session_id) agg ON agg.dining_session_id=s.id " +
+		"LEFT JOIN (SELECT dining_session_id, id, total_amount, status FROM (SELECT dining_session_id, id, total_amount, status, ROW_NUMBER() OVER (PARTITION BY dining_session_id ORDER BY created_at, id) rn FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('draft','confirmed','preparing','ready')) ranked WHERE rn=1) active ON active.dining_session_id=s.id " +
 		"WHERE t.tenant_id=? AND t.store_id=?"
-	args := []any{tenantID, storeID, tenantID, storeID, tenantID, storeID}
+	args := []any{tenantID, storeID, tenantID, storeID, tenantID, storeID, tenantID, storeID}
 	if areaID != "" {
 		query += " AND t.area_id=?"
 		args = append(args, areaID)
@@ -124,7 +127,10 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		}
 		if v.SessionID != "" {
 			table.Occupied = true
-			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus}
+			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus, OrderTotal: v.OrderTotal, PaidAmount: v.PaidAmount}
+			if v.OrderTotal > v.PaidAmount {
+				session.UnpaidAmount = v.OrderTotal - v.PaidAmount
+			}
 			if v.ActiveOrderTotal != nil {
 				session.ActiveOrderTotal = *v.ActiveOrderTotal
 			}
@@ -484,14 +490,25 @@ func (r *MySQLRepository) CloseSession(ctx context.Context, tenantID, storeID, s
 		// 释放餐桌前先锁定有效订单，使关闭操作与后续订单状态转换串行执行，并防止新会话与尚有未完成工作的
 		// 旧会话共用餐桌。
 		var activeOrders []struct {
-			ID string `orm:"id"`
+			ID      string `orm:"id"`
+			OrderNo string `orm:"order_no"`
+			Status  string `orm:"status"`
 		}
-		e = tx.Ctx(ctx).GetScan(&activeOrders, "SELECT id FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id=? AND status IN ('draft','confirmed','preparing','ready') FOR UPDATE", tenantID, storeID, sessionID)
+		e = tx.Ctx(ctx).GetScan(&activeOrders, "SELECT id,order_no,status FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id=? AND status IN ('draft','confirmed','preparing','ready') FOR UPDATE", tenantID, storeID, sessionID)
 		if e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return gerror.Wrap(e, "锁定就餐会话进行中的订单")
 		}
 		if len(activeOrders) != 0 {
-			return fail(consts.CodeConflict, "活动订单存在时不能关台")
+			labels := map[string]string{"draft": "草稿", "confirmed": "已确认", "preparing": "制作中", "ready": "待取餐"}
+			parts := make([]string, 0, len(activeOrders))
+			for _, active := range activeOrders {
+				label := labels[active.Status]
+				if label == "" {
+					label = active.Status
+				}
+				parts = append(parts, active.OrderNo+"（"+label+"）")
+			}
+			return fail(consts.CodeConflict, "活动订单存在时不能关台："+strings.Join(parts, "、"))
 		}
 		_, e = tx.Model(dao.DiningSessions.Table()).Safe().Ctx(ctx).Where(do.DiningSessions{TenantId: tenantID, StoreId: storeID, Id: sessionID}).Data(g.Map{"status": model.DiningSessionClosed, "closed_by": nullableID(closedBy), "platform_closed_by": nullableID(platformClosedBy), "closed_at": gtime.New(closedAt)}).Update()
 		if e != nil {

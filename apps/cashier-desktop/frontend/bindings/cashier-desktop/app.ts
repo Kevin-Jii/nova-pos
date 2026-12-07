@@ -253,6 +253,13 @@ export function CreatePrinter($in: $models.CreatePrinterInput): $CancellableProm
 }
 
 /**
+ * CreateQuickOrder 创建快速收银金额单（无菜品明细，落单即已确认可支付）。
+ */
+export function CreateQuickOrder($in: $models.CreateQuickOrderInput): $CancellablePromise<$models.QuickOrderDTO> {
+    return $Call.ByID(2186282836, $in);
+}
+
+/**
  * CreateRestaurant 通过云端客户端创建餐厅租户。
  */
 export function CreateRestaurant($in: $models.CreateRestaurantInput): $CancellablePromise<$models.TenantDTO> {
@@ -271,6 +278,13 @@ export function CreateRestaurantStore(tenantID: string, $in: $models.CreateResta
  */
 export function CreateShiftCashMovement(shiftID: string, $in: $models.CreateShiftCashMovementInput): $CancellablePromise<$models.CashMovementDTO> {
     return $Call.ByID(1714886113, shiftID, $in);
+}
+
+/**
+ * CreateWechatMicropayPayment 扫顾客付款码发起收款（付款码不自动重试，结果未知时查单确认）。
+ */
+export function CreateWechatMicropayPayment(orderID: string, authCode: string): $CancellablePromise<$models.WechatMicropayResultDTO> {
+    return $Call.ByID(2702565813, orderID, authCode);
 }
 
 /**
@@ -792,6 +806,14 @@ export function OpenDiningSession(tableID: string, $in: $models.OpenDiningSessio
 }
 
 /**
+ * OpenSessionOrdersWindow 打开本桌订单独立窗口（Wails 多窗口）。窗口已打开时切换到目标会话并聚焦，不重复开窗；
+ * 窗口内通过 view=session-orders 渲染独立页面，与主收银窗口共用同一套绑定和云端会话。
+ */
+export function OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string): $CancellablePromise<void> {
+    return $Call.ByID(1240837374, sessionID, tableLabel, baseURL);
+}
+
+/**
  * OpenShift 通过云端客户端开启收银班次。
  */
 export function OpenShift($in: $models.OpenShiftInput): $CancellablePromise<$models.ShiftDTO> {
@@ -824,6 +846,13 @@ export function PutStoreSKUOverride(skuID: string, $in: $models.StoreSKUOverride
  */
 export function QueryDictionaries(codes: string[] | null): $CancellablePromise<$models.DictionaryLookupMapDTO> {
     return $Call.ByID(4119093571, codes);
+}
+
+/**
+ * QueryWechatMicropayPayment 查询订单最近一笔付款码收款状态（服务端实时查单推进）。
+ */
+export function QueryWechatMicropayPayment(orderID: string): $CancellablePromise<$models.WechatMicropayResultDTO> {
+    return $Call.ByID(3262268567, orderID);
 }
 
 /**
@@ -913,7 +942,7 @@ export function RestoreStoreSKUAvailability(skuID: string): $CancellablePromise<
 /**
  * ReturnOrderItem 按幂等键退回订单中的菜品并记录原因。退菜不是退款。
  */
-export function ReturnOrderItem($in: $models.ReturnOrderItemInput): $CancellablePromise<$models.OrderDetailDTO> {
+export function ReturnOrderItem($in: $models.ReturnOrderItemInput): $CancellablePromise<$models.ReturnOrderItemResultDTO> {
     return $Call.ByID(477564834, $in);
 }
 

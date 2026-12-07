@@ -85,6 +85,10 @@ type CashRefund struct {
 	RejectedAt           *time.Time `json:"rejectedAt,omitempty"`
 	RejectionReason      string     `json:"rejectionReason,omitempty"`
 	CompletedAt          *time.Time `json:"completedAt,omitempty"`
+	// ChannelStatus 是微信退款的渠道状态（processing/success/closed/abnormal），现金退款为空。
+	ChannelStatus string `json:"channelStatus,omitempty"`
+	// WxRefundID 是微信退款单号，现金退款为空。
+	WxRefundID string `json:"wxRefundId,omitempty"`
 }
 
 type CashRefundTransaction struct {

@@ -22,7 +22,7 @@ func (c *ControllerV1) ListOrders(ctx context.Context, req *v1.ListOrdersReq) (*
 	}
 	result, err := c.service.ListOrders(ctx, actor, req.StoreID, orderService.ListOrdersInput{
 		OrderNo: req.OrderNo, CreatedFrom: req.CreatedFrom, CreatedTo: req.CreatedTo, BusinessDay: req.BusinessDay,
-		Status: req.Status, Payment: req.Payment, CashierID: req.CashierID, TableID: req.TableID, Source: req.Source,
+		Status: req.Status, Payment: req.Payment, CashierID: req.CashierID, TableID: req.TableID, SessionID: req.SessionID, Source: req.Source,
 		Incomplete: req.Incomplete, Held: held, Page: req.Page, PageSize: req.PageSize,
 	})
 	if err != nil {

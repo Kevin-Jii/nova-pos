@@ -27,6 +27,7 @@ export type {
     AdminUserDTO,
     AdminUserPageDTO,
     AuthMenuNode,
+    AutoRefundDTO,
     CashDrawerDTO,
     CashMovementDTO,
     CashRefundCompletionDTO,
@@ -88,6 +89,7 @@ export type {
     CreateDiningTableInput,
     CreatePlatformMenuInput,
     CreatePrinterInput,
+    CreateQuickOrderInput,
     CreateRestaurantInput,
     CreateRestaurantStoreInput,
     CreateShiftCashMovementInput,
@@ -141,6 +143,7 @@ export type {
     PlatformMenuDTO,
     PlatformPermissionOptionDTO,
     PrinterListDTO,
+    QuickOrderDTO,
     QuickSaleInput,
     QuickSaleItem,
     QuickSaleResultDTO,
@@ -153,6 +156,7 @@ export type {
     RequestOrderRefundInput,
     RestaurantStoreDTO,
     ReturnOrderItemInput,
+    ReturnOrderItemResultDTO,
     SaleComboSelection,
     SaleModifierSelection,
     SavePayConfigInput,
@@ -187,5 +191,6 @@ export type {
     UpdateRestaurantInput,
     UpdateStoreSettingsInput,
     UserDTO,
+    WechatMicropayResultDTO,
     WechatRefundResultDTO
 } from "./models.js";

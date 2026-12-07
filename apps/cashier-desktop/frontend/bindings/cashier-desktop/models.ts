@@ -182,6 +182,16 @@ export interface AuthMenuNode {
     "children"?: AuthMenuNode[] | null;
 }
 
+/**
+ * AutoRefundDTO 是退菜联动自动退款的结果（后端在已付订单退菜时按原渠道执行）。
+ */
+export interface AutoRefundDTO {
+    "status": string;
+    "amount": number;
+    "channel"?: string;
+    "message"?: string;
+}
+
 export interface CashDrawerDTO {
     "id": string;
     "storeId": string;
@@ -234,6 +244,8 @@ export interface CashRefundDTO {
     "rejectedAt"?: string | null;
     "rejectionReason"?: string;
     "completedAt"?: string | null;
+    "channelStatus"?: string;
+    "wxRefundId"?: string;
 }
 
 /**
@@ -755,6 +767,14 @@ export interface CreatePrinterInput {
     "copies": number;
 }
 
+/**
+ * CreateQuickOrderInput 是创建快速收银金额单的桥接入参（金额单位为分）。
+ */
+export interface CreateQuickOrderInput {
+    "amount": number;
+    "note": string;
+}
+
 export interface CreateRestaurantInput {
     "name": string;
     "store": CreateRestaurantStoreInput;
@@ -814,6 +834,9 @@ export interface DiningSessionDTO {
     "activeOrderId"?: string;
     "activeOrderTotal"?: number;
     "activeOrderStatus"?: string;
+    "orderTotal": number;
+    "paidAmount": number;
+    "unpaidAmount": number;
 }
 
 export interface DiningTableDTO {
@@ -945,6 +968,7 @@ export interface ListOrdersInput {
     "payment"?: string;
     "cashierId"?: string;
     "tableId"?: string;
+    "sessionId"?: string;
     "source"?: string;
     "incomplete"?: boolean;
     "held"?: string;
@@ -1186,6 +1210,7 @@ export interface OrderSummaryDTO {
     "status": string;
     "held": boolean;
     "paymentStatus": string;
+    "refundStatus"?: string;
     "businessDay"?: string;
     "createdBy"?: string;
     "tableId"?: string;
@@ -1258,6 +1283,18 @@ export interface PrinterListDTO {
     "configured": boolean;
     "printers": StorePrinterDTO[] | null;
     "settings": StorePrintSettingsDTO;
+}
+
+/**
+ * QuickOrderDTO 是快速收银金额单的桌面视图。
+ */
+export interface QuickOrderDTO {
+    "id": string;
+    "orderNo": string;
+    "status": string;
+    "totalAmount": number;
+    "createdAt": string;
+    "idempotent": boolean;
 }
 
 export interface QuickSaleInput {
@@ -1358,13 +1395,21 @@ export interface RestaurantStoreDTO {
 }
 
 /**
- * ReturnOrderItemInput 是退菜请求。原因必填，退菜本身不是现金退款。
+ * ReturnOrderItemInput 是退菜请求。原因必填；订单已付清时后端会联动自动退款。
  */
 export interface ReturnOrderItemInput {
     "orderId": string;
     "itemId": string;
     "quantity": number;
     "reason": string;
+}
+
+/**
+ * ReturnOrderItemResultDTO 是退菜结果：重算后的订单详情 + 联动自动退款结果（未触发时为空）。
+ */
+export interface ReturnOrderItemResultDTO {
+    "order": OrderDetailDTO;
+    "autoRefund"?: AutoRefundDTO | null;
 }
 
 export interface SaleComboSelection {
@@ -1389,6 +1434,7 @@ export interface SavePayConfigInput {
     "wxSubMchid": string;
     "certSerialNo": string;
     "apiV3Key": string;
+    "apiV2Key": string;
     "privateKeyPath": string;
     "wxPayPublicKeyId": string;
     "wxPayPublicKeyPath": string;
@@ -1581,6 +1627,7 @@ export interface TenantPayConfigDTO {
     "wxSubMchid": string;
     "certSerialNo": string;
     "apiV3KeySet": boolean;
+    "apiV2KeySet": boolean;
     "privateKeyPath": string;
     "wxPayPublicKeyId": string;
     "wxPayPublicKeyPath": string;
@@ -1682,6 +1729,19 @@ export interface UserDTO {
     "tenantId": string;
     "username": string;
     "displayName": string;
+}
+
+/**
+ * WechatMicropayResultDTO 是付款码收款的桌面视图：发起与查单共用。
+ * Status 取值 processing / succeeded / failed / closed。
+ */
+export interface WechatMicropayResultDTO {
+    "paymentIntentId": string;
+    "paymentAttemptId": string;
+    "outTradeNo": string;
+    "amount": number;
+    "status": string;
+    "failureReason"?: string;
 }
 
 /**

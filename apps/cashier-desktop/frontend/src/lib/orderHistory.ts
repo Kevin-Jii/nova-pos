@@ -148,6 +148,52 @@ export function refundStatusTone(status: string): StatusTone {
   }
 }
 
+/** 返回列表退款进度派生状态（后端按退款单与微信渠道状态汇总）的中文标签。 */
+export function orderRefundStatusLabel(status: string): string {
+  switch (status) {
+    case 'pending': return '退款待处理'
+    case 'processing': return '退款处理中'
+    case 'abnormal': return '退款异常'
+    case 'failed': return '退款未到账'
+    case 'completed': return '已退款'
+    default: return ''
+  }
+}
+
+/** 返回列表退款进度派生状态的标签颜色。 */
+export function orderRefundStatusTone(status: string): StatusTone {
+  switch (status) {
+    case 'abnormal':
+    case 'failed': return 'danger'
+    case 'processing': return 'info'
+    case 'pending': return 'warning'
+    case 'completed': return 'success'
+    default: return 'neutral'
+  }
+}
+
+/** 返回微信退款渠道状态的中文标签（逐笔退款展示用）。 */
+export function refundChannelLabel(status: string): string {
+  switch (status) {
+    case 'processing': return '微信处理中'
+    case 'success': return '微信已到账'
+    case 'abnormal': return '微信退款异常'
+    case 'closed': return '微信退款未成功'
+    default: return ''
+  }
+}
+
+/** 返回微信退款渠道状态的标签颜色。 */
+export function refundChannelTone(status: string): StatusTone {
+  switch (status) {
+    case 'success': return 'success'
+    case 'processing': return 'info'
+    case 'abnormal':
+    case 'closed': return 'danger'
+    default: return 'neutral'
+  }
+}
+
 /** 返回订单事件的中文标签。 */
 export function orderEventLabel(eventType: string): string {
   return eventLabels[eventType] || '其他事件'
@@ -161,6 +207,7 @@ export function orderTypeLabel(orderType: string): string {
 /** 返回支付渠道的中文标签。 */
 export function paymentChannelLabel(channel: string): string {
   if (channel === 'cash') return '现金'
+  if (channel === 'wechat_jsapi' || channel === 'wechat_micropay') return '微信支付'
   return channel ? '其他渠道' : '—'
 }
 

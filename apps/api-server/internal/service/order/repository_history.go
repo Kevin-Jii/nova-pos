@@ -110,6 +110,7 @@ type historyListRow struct {
 	TableCode      string      `orm:"table_code"`
 	PaidAmount     int64       `orm:"paid_amount"`
 	RefundedAmount int64       `orm:"refunded_amount"`
+	RefundStatus   string      `orm:"refund_status"`
 }
 
 func (row historyListRow) toSummary() model.OrderSummary {
@@ -118,6 +119,7 @@ func (row historyListRow) toSummary() model.OrderSummary {
 		Held: row.Held != 0, CreatedBy: row.CreatedBy, CreatedAt: historyTime(row.CreatedAt),
 		TableID: row.TableID, TableCode: row.TableCode, GuestCount: row.GuestCount,
 		TotalAmount: row.TotalAmount, PaidAmount: row.PaidAmount, RefundedAmount: row.RefundedAmount,
+		RefundStatus: row.RefundStatus,
 	}
 }
 
@@ -151,8 +153,9 @@ func loadOrderRefunds(ctx context.Context, tenantID, storeID, orderID string) ([
 		RejectedBy, RejectionReason                          string
 		RequestedAmount                                      int64
 		RequestedAt, ApprovedAt, RejectedAt, CompletedAt     *gtime.Time
+		ChannelStatus, WxRefundID                            string
 	}
-	err := g.DB().Ctx(ctx).Raw(`SELECT id,tenant_id,store_id,order_id,payment_transaction_id,refund_no,requested_amount,reason,status,COALESCE(requested_by,'') requested_by,requested_at,COALESCE(approved_by,'') approved_by,approved_at,COALESCE(rejected_by,'') rejected_by,rejected_at,rejection_reason,completed_at FROM refunds WHERE tenant_id=? AND store_id=? AND order_id=? ORDER BY requested_at ASC, id ASC`, tenantID, storeID, orderID).Scan(&rows)
+	err := g.DB().Ctx(ctx).Raw(`SELECT r.id,r.tenant_id,r.store_id,r.order_id,r.payment_transaction_id,r.refund_no,r.requested_amount,r.reason,r.status,COALESCE(r.requested_by,'') requested_by,r.requested_at,COALESCE(r.approved_by,'') approved_by,r.approved_at,COALESCE(r.rejected_by,'') rejected_by,r.rejected_at,r.rejection_reason,r.completed_at,COALESCE(pr.status,'') channel_status,COALESCE(pr.wx_refund_id,'') wx_refund_id FROM refunds r LEFT JOIN payment_refunds pr ON pr.tenant_id=r.tenant_id AND pr.refund_id=r.id WHERE r.tenant_id=? AND r.store_id=? AND r.order_id=? ORDER BY r.requested_at ASC, r.id ASC`, tenantID, storeID, orderID).Scan(&rows)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, 0, gerror.Wrap(err, "查询订单退款")
 	}
@@ -165,6 +168,7 @@ func loadOrderRefunds(ctx context.Context, tenantID, storeID, orderID string) ([
 			Reason: row.Reason, Status: row.Status, RequestedBy: row.RequestedBy, RequestedAt: historyTime(row.RequestedAt),
 			ApprovedBy: row.ApprovedBy, ApprovedAt: historyTimePtr(row.ApprovedAt), RejectedBy: row.RejectedBy,
 			RejectedAt: historyTimePtr(row.RejectedAt), RejectionReason: row.RejectionReason, CompletedAt: historyTimePtr(row.CompletedAt),
+			ChannelStatus: row.ChannelStatus, WxRefundID: row.WxRefundID,
 		}
 		out = append(out, item)
 		if row.Status == model.RefundStatusCompleted {

@@ -17,6 +17,7 @@ import (
 	"api-server/internal/service/identity"
 
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -121,11 +122,12 @@ type Port interface {
 }
 
 type Service struct {
-	repository    Repository
-	authorization AuthorizationProvider
-	printNotifier PrintNotifier
-	now           func() time.Time
-	newID         func() string
+	repository           Repository
+	authorization        AuthorizationProvider
+	printNotifier        PrintNotifier
+	returnRefundNotifier ReturnRefundNotifier
+	now                  func() time.Time
+	newID                func() string
 }
 
 // PrintNotifier 是订单自动打印通知（确认后出后厨单）；由打印机服务实现，
@@ -136,6 +138,17 @@ type PrintNotifier interface {
 
 // SetPrintNotifier 注入自动打印通知（cmd 装配时由打印机服务实现）。
 func (s *Service) SetPrintNotifier(notifier PrintNotifier) { s.printNotifier = notifier }
+
+// ReturnRefundNotifier 在退菜成功后联动自动退款（已付订单退菜把超额退回原渠道），
+// 由 finance 服务实现。结果只用于提示，退款失败不回滚退菜本身。
+type ReturnRefundNotifier interface {
+	AutoRefundForItemReturn(ctx context.Context, tenantID, storeID, orderID, actorID, platformActorID string, maxAmount int64, reason, requestID string) (model.AutoRefundResult, error)
+}
+
+// SetReturnRefundNotifier 注入退菜联动退款（cmd 装配时由 finance 服务实现）。
+func (s *Service) SetReturnRefundNotifier(notifier ReturnRefundNotifier) {
+	s.returnRefundNotifier = notifier
+}
 
 var _ Port = (*Service)(nil)
 
@@ -170,7 +183,8 @@ func (s *Service) GetOrder(ctx context.Context, actor Actor, storeID, orderID st
 }
 
 // ReturnOrderItem 校验退菜权限并校验数量与原因后，按原明细成交价退菜。
-// 订单头由仓储按与加菜相同的门店公式重算。退菜只记录菜品退回，不是现金退款。
+// 订单头由仓储按与加菜相同的门店公式重算。订单已付清时，退菜产生的已付超额
+// 由退菜联动自动退款按原渠道退回（见 ReturnRefundNotifier）。
 func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, orderID, itemID string, quantity uint, reason, requestID string) (model.OrderReturnItemResult, error) {
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionReturn); err != nil {
 		return model.OrderReturnItemResult{}, err
@@ -197,6 +211,17 @@ func (s *Service) ReturnOrderItem(ctx context.Context, actor Actor, storeID, ord
 	result, err := s.repository.ReturnOrderItem(ctx, model.OrderReturnItemCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, OrderItemID: itemID, Quantity: quantity, Reason: reason, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: requestID, RequestSHA256: hex.EncodeToString(digest[:]), ReturnedAt: s.now().UTC()})
 	if err != nil {
 		return model.OrderReturnItemResult{}, preserveCode(err, "执行退菜")
+	}
+	// 已付订单退菜联动自动退款：把已付超额按原渠道退回。只在本次真实执行（非幂等
+	// 重放）且退菜金额大于零时触发；失败只记日志并在结果里标注，退菜本身不回滚。
+	if s.returnRefundNotifier != nil && !result.Idempotent && result.ReturnAmount > 0 {
+		auto, aerr := s.returnRefundNotifier.AutoRefundForItemReturn(ctx, actor.TenantID, storeID, orderID, actor.UserID, actor.PlatformAdminID, result.ReturnAmount, reason, requestID)
+		if aerr != nil {
+			g.Log().Warningf(ctx, "退菜联动自动退款失败 order=%s err=%v", orderID, aerr)
+			result.AutoRefund = &model.AutoRefundResult{Status: "failed", Message: "自动退款失败，请到历史订单手动退款"}
+		} else {
+			result.AutoRefund = &auto
+		}
 	}
 	return result, nil
 }

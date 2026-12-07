@@ -36,6 +36,7 @@ type OrderRefundContext struct {
 	OrderID                string                  `json:"orderId"`
 	OrderNo                string                  `json:"orderNo"`
 	Status                 string                  `json:"status"`
+	TotalAmount            int64                   `json:"totalAmount"`
 	RefundApprovalRequired bool                    `json:"refundApprovalRequired"`
 	Payments               []CashRefundablePayment `json:"payments"`
 	Items                  []OrderRefundItem       `json:"items"`
@@ -44,6 +45,9 @@ type OrderRefundContext struct {
 // OrderRefundCommand 是统一退款申请的仓储命令（现金/微信共用 refunds 工作流）。
 // FullRefund 为 true 时金额取该笔支付的全部可退余额，并把全部菜品剩余数量记入明细；
 // 否则金额为所选菜品行按比例计算的合计。Items 是最终落库的明细行（金额已由仓储算定）。
+// 第三种模式：FullRefund 为 false 且 Items 为空时按 Amount 直接退款（退菜联动自动
+// 退款用，金额由服务层按已付超额算定并封顶，仓储只校验不超过该笔支付的可退余额，
+// 不写 refund_items——对应菜品的数量已由退菜本身扣减）。
 type OrderRefundCommand struct {
 	TenantID, StoreID, OrderID, RefundID, PaymentTransactionID string
 	ActorID, PlatformActorID, RequestID, RequestSHA256         string
@@ -77,6 +81,18 @@ type WechatRefundResult struct {
 	WxRefundID    string     `json:"wxRefundId,omitempty"`
 	ChannelStatus string     `json:"channelStatus"`
 	Idempotent    bool       `json:"idempotent"`
+}
+
+// AutoRefundResult 是退菜联动自动退款的结果（系统触发，不走人工退款入口）。
+// Status：none 无需退款（订单未付清或没有超额）/ pending 已生成退款申请待审批 /
+// approved 已批准待手动完成（如现金退款无可用班次）/ processing 微信退款已提交
+// 处理中 / completed 已退回（微信到账或现金完成）/ failed 自动退款失败，
+// 已生成的退款单可在历史订单退款弹窗中继续处理。
+type AutoRefundResult struct {
+	Status  string `json:"status"`
+	Amount  int64  `json:"amount"`
+	Channel string `json:"channel,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 // PendingWechatRefund 是一条待对账的微信退款（查单补偿的扫描结果）。

@@ -3,6 +3,7 @@ package finance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -137,6 +138,11 @@ func (s *Service) CompleteWechatRefund(ctx context.Context, actor Actor, storeID
 	if !validID(refundID) || !validRequestID(requestID) {
 		return model.WechatRefundResult{}, fail(consts.CodeInvalidRequest, "微信退款完成请求无效")
 	}
+	return s.completeWechatRefund(ctx, actor, storeID, refundID, requestID)
+}
+
+// completeWechatRefund 是不查权限的内部版（退菜联动自动退款用，触发动作已过退菜权限校验）。
+func (s *Service) completeWechatRefund(ctx context.Context, actor Actor, storeID, refundID, requestID string) (model.WechatRefundResult, error) {
 	repo, err := s.orderRefunds()
 	if err != nil {
 		return model.WechatRefundResult{}, err
@@ -200,7 +206,15 @@ func (s *Service) callWechatRefundCreate(ctx context.Context, tenantID string, p
 	if err != nil {
 		return "", "", preserveCode(err, "微信退款申请失败")
 	}
-	return derefString(resp.RefundId), mapWechatRefundStatus(derefString(resp.Status)), nil
+	return derefString(resp.RefundId), mapWechatRefundStatus(derefRefundStatus(resp.Status)), nil
+}
+
+// derefRefundStatus 解引用 SDK 的退款状态枚举（*refunddomestic.Status，非 *string）。
+func derefRefundStatus(status *refunddomestic.Status) string {
+	if status == nil {
+		return ""
+	}
+	return string(*status)
 }
 
 // mapWechatRefundStatus 把微信退款状态映射为本地渠道状态。
@@ -215,6 +229,19 @@ func mapWechatRefundStatus(status string) string {
 	default: // PROCESSING 及未知状态按处理中对待，等待回调/查单推进
 		return "processing"
 	}
+}
+
+// wechatRefundNotifyResource 是退款结果通知解密后的资源报文：字段与申请/查询
+// 退款的应答结构 refunddomestic.Refund 不同（带商户号 mchid、状态字段名为
+// refund_status），SDK 未提供通知专用结构，故按微信退款通知文档在此定义。
+type wechatRefundNotifyResource struct {
+	Mchid         string `json:"mchid"`
+	OutTradeNo    string `json:"out_trade_no"`
+	TransactionID string `json:"transaction_id"`
+	OutRefundNo   string `json:"out_refund_no"`
+	RefundID      string `json:"refund_id"`
+	RefundStatus  string `json:"refund_status"`
+	SuccessTime   string `json:"success_time"`
 }
 
 // HandleWechatRefundNotify 处理某租户的微信退款结果通知（原始 HTTP 请求）：
@@ -246,11 +273,11 @@ func (s *Service) HandleWechatRefundNotify(ctx context.Context, tenantID string,
 	if err != nil {
 		return err
 	}
-	refund := &refunddomestic.Refund{}
+	refund := &wechatRefundNotifyResource{}
 	if _, err := handler.ParseNotifyRequest(ctx, request, refund); err != nil {
 		return preserveCode(err, "微信退款通知验签或解密失败")
 	}
-	if derefString(refund.Mchid) != record.WxMchID {
+	if refund.Mchid != record.WxMchID {
 		return fail(consts.CodeInvalidRequest, "退款通知商户号与配置不一致")
 	}
 	repo, err := s.orderRefunds()
@@ -261,7 +288,7 @@ func (s *Service) HandleWechatRefundNotify(ctx context.Context, tenantID string,
 	if err != nil {
 		return preserveCode(err, "编码退款通知报文")
 	}
-	found, err := repo.UpdateWechatRefundChannel(ctx, tenantID, derefString(refund.OutRefundNo), derefString(refund.RefundId), mapWechatRefundStatus(derefString(refund.RefundStatus)), string(digest))
+	found, err := repo.UpdateWechatRefundChannel(ctx, tenantID, refund.OutRefundNo, refund.RefundID, mapWechatRefundStatus(refund.RefundStatus), string(digest))
 	if err != nil {
 		return preserveCode(err, "回写微信退款通知")
 	}
@@ -301,9 +328,160 @@ func (s *Service) RunWechatRefundReconcile(ctx context.Context) error {
 			g.Log().Warningf(ctx, "微信退款查单失败 tenant=%s outRefundNo=%s：%v", pending.TenantID, pending.OutRefundNo, err)
 			continue
 		}
-		if _, err := repo.UpdateWechatRefundChannel(ctx, pending.TenantID, pending.OutRefundNo, derefString(resp.RefundId), mapWechatRefundStatus(derefString(resp.Status)), ""); err != nil {
+		if _, err := repo.UpdateWechatRefundChannel(ctx, pending.TenantID, pending.OutRefundNo, derefString(resp.RefundId), mapWechatRefundStatus(derefRefundStatus(resp.Status)), ""); err != nil {
 			g.Log().Warningf(ctx, "微信退款查单回写失败 tenant=%s outRefundNo=%s：%v", pending.TenantID, pending.OutRefundNo, err)
 		}
 	}
 	return nil
+}
+
+// openShiftFinder 是定位操作人当前开启班次的可选仓储能力（退菜联动自动退款完成现金退款用）。
+type openShiftFinder interface {
+	FindOpenShiftID(context.Context, string, string, string) (string, error)
+}
+
+// AutoRefundForItemReturn 是退菜联动的自动退款（系统触发，不查退款权限——触发动作
+// 本身已通过退菜权限校验）：把各笔支付仍未被退款占用的金额里超过订单当前总额的
+// 部分（封顶为本次退菜金额）按支付时间倒序分配，逐笔建退款单并按渠道完成——
+// 微信原路退回，现金走操作人当班班次记钱箱。门店开启退款审批时只建单待审批。
+// 签名与订单服务的 ReturnRefundNotifier 接口对齐，由 cmd 装配注入。
+func (s *Service) AutoRefundForItemReturn(ctx context.Context, tenantID, storeID, orderID, actorID, platformActorID string, maxAmount int64, reason, requestID string) (model.AutoRefundResult, error) {
+	result := model.AutoRefundResult{Status: "none"}
+	if platformActorID != "" {
+		result.Status = "failed"
+		result.Message = "平台账号退菜不自动退款，请在门店端处理"
+		return result, nil
+	}
+	if maxAmount <= 0 {
+		return result, nil
+	}
+	repo, err := s.orderRefunds()
+	if err != nil {
+		return model.AutoRefundResult{}, err
+	}
+	contextData, err := repo.GetOrderRefundContext(ctx, tenantID, storeID, orderID)
+	if err != nil {
+		return model.AutoRefundResult{}, preserveCode(err, "查询自动退款上下文")
+	}
+	var refundableTotal int64
+	for _, payment := range contextData.Payments {
+		refundableTotal += payment.RefundableAmount
+	}
+	// 未被任何退款占用的钱超过订单现总额的部分，才是退菜产生的可退超额。
+	target := refundableTotal - contextData.TotalAmount
+	if target > maxAmount {
+		target = maxAmount
+	}
+	if target <= 0 {
+		return result, nil
+	}
+	actor := Actor{TenantID: tenantID, UserID: actorID, PlatformAdminID: platformActorID}
+	refundReason := "退菜自动退款"
+	if trimmed := strings.TrimSpace(reason); trimmed != "" {
+		refundReason += "：" + trimmed
+	}
+	if utf8.RuneCountInString(refundReason) > 500 {
+		refundReason = string([]rune(refundReason)[:500])
+	}
+	result.Amount = target
+	remaining := target
+	// 上下文按支付时间正序返回，倒序分配：最近的一笔支付先退。
+	for i := len(contextData.Payments) - 1; i >= 0 && remaining > 0; i-- {
+		payment := contextData.Payments[i]
+		alloc := payment.RefundableAmount
+		if alloc > remaining {
+			alloc = remaining
+		}
+		if alloc <= 0 {
+			continue
+		}
+		seq := len(contextData.Payments) - 1 - i
+		step := s.autoRefundOne(ctx, repo, actor, storeID, orderID, payment, alloc, refundReason, fmt.Sprintf("%s:ar%d", requestID, seq), fmt.Sprintf("%s:ac%d", requestID, seq))
+		remaining -= alloc
+		result.Channel = payment.Channel
+		result.Status = mergeAutoRefundStatus(result.Status, step)
+		if step == "failed" {
+			result.Message = "自动退款未全部完成，已生成的退款单请到历史订单退款弹窗继续处理"
+			break
+		}
+	}
+	g.Log().Infof(ctx, "退菜联动自动退款 order=%s status=%s amount=%d", orderID, result.Status, result.Amount)
+	return result, nil
+}
+
+// autoRefundOne 为单笔支付创建一笔金额模式退款并按渠道尝试完成，返回该笔的自动退款状态。
+func (s *Service) autoRefundOne(ctx context.Context, repo OrderRefundRepository, actor Actor, storeID, orderID string, payment model.CashRefundablePayment, amount int64, reason, createRequestID, completeRequestID string) string {
+	digest, err := hashCanonical(struct {
+		TenantID, StoreID, OrderID, PaymentTransactionID string
+		Amount                                           int64
+		Reason                                           string
+		ActorID, PlatformActorID                         string
+	}{actor.TenantID, storeID, orderID, payment.PaymentTransactionID, amount, reason, actor.UserID, actor.PlatformAdminID})
+	if err != nil {
+		g.Log().Warningf(ctx, "退菜自动退款计算摘要失败 order=%s err=%v", orderID, err)
+		return "failed"
+	}
+	created, err := repo.RequestOrderRefund(ctx, model.OrderRefundCommand{
+		TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, PaymentTransactionID: payment.PaymentTransactionID,
+		RefundID: s.newID(), ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID,
+		RequestID: createRequestID, RequestSHA256: digest, Amount: amount, Reason: reason,
+		At: s.now().UTC(),
+	})
+	if err != nil {
+		g.Log().Warningf(ctx, "退菜自动退款建单失败 order=%s err=%v", orderID, err)
+		return "failed"
+	}
+	refund := created.Refund
+	switch refund.Status {
+	case model.RefundStatusPending:
+		return "pending"
+	case model.RefundStatusCompleted:
+		// 幂等重放返回已完成的历史退款。
+		return "completed"
+	case model.RefundStatusApproved:
+		// 继续按渠道完成。
+	default:
+		return "failed"
+	}
+	switch payment.Channel {
+	case "wechat_jsapi", "wechat_micropay":
+		wxResult, err := s.completeWechatRefund(ctx, actor, storeID, refund.ID, completeRequestID)
+		if err != nil {
+			g.Log().Warningf(ctx, "退菜自动退款微信提交失败 refund=%s err=%v", refund.ID, err)
+			return "failed"
+		}
+		if wxResult.ChannelStatus == "success" {
+			return "completed"
+		}
+		return "processing"
+	case "cash":
+		finder, ok := s.repository.(openShiftFinder)
+		if !ok {
+			return "approved"
+		}
+		shiftID, err := finder.FindOpenShiftID(ctx, actor.TenantID, storeID, actor.UserID)
+		if err != nil {
+			g.Log().Warningf(ctx, "退菜自动退款查询班次失败 order=%s err=%v", orderID, err)
+			return "approved"
+		}
+		if shiftID == "" {
+			return "approved"
+		}
+		if _, err := s.completeCashRefund(ctx, actor, storeID, refund.ID, CompleteCashRefundInput{ShiftID: shiftID, RequestID: completeRequestID}); err != nil {
+			g.Log().Warningf(ctx, "退菜自动退款现金完成失败 refund=%s err=%v", refund.ID, err)
+			return "failed"
+		}
+		return "completed"
+	default:
+		return "approved"
+	}
+}
+
+// mergeAutoRefundStatus 合并多笔分配的自动退款状态：失败 > 待审批 > 待完成 > 处理中 > 已完成。
+func mergeAutoRefundStatus(current, next string) string {
+	precedence := map[string]int{"none": 0, "completed": 1, "processing": 2, "approved": 3, "pending": 4, "failed": 5}
+	if precedence[next] > precedence[current] {
+		return next
+	}
+	return current
 }

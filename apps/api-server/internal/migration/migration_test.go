@@ -388,7 +388,7 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql", "sql/00024_departments.sql", "sql/00025_dictionaries.sql", "sql/00026_store_pricing_rules.sql", "sql/00027_order_history_source.sql", "sql/00028_order_history_menu.sql", "sql/00029_catalog_units_combo_items_stock.sql", "sql/00030_catalog_unit_master_data.sql", "sql/00031_catalog_stock_default_refill.sql", "sql/00032_sku_unit.sql", "sql/00033_dining_table_qr_management.sql", "sql/00034_wechat_pay.sql", "sql/00035_pay_config_permission.sql", "sql/00036_wechat_actor_checks.sql", "sql/00037_store_printers.sql", "sql/00038_printer_permission_delegates.sql", "sql/00039_printer_menu_audience_fix.sql", "sql/00040_pay_config_menu.sql", "sql/00041_dining_guest_session_actor.sql", "sql/00042_order_guest_actor.sql", "sql/00043_pay_config_public_key.sql", "sql/00044_order_refunds.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql", "sql/00024_departments.sql", "sql/00025_dictionaries.sql", "sql/00026_store_pricing_rules.sql", "sql/00027_order_history_source.sql", "sql/00028_order_history_menu.sql", "sql/00029_catalog_units_combo_items_stock.sql", "sql/00030_catalog_unit_master_data.sql", "sql/00031_catalog_stock_default_refill.sql", "sql/00032_sku_unit.sql", "sql/00033_dining_table_qr_management.sql", "sql/00034_wechat_pay.sql", "sql/00035_pay_config_permission.sql", "sql/00036_wechat_actor_checks.sql", "sql/00037_store_printers.sql", "sql/00038_printer_permission_delegates.sql", "sql/00039_printer_menu_audience_fix.sql", "sql/00040_pay_config_menu.sql", "sql/00041_dining_guest_session_actor.sql", "sql/00042_order_guest_actor.sql", "sql/00043_pay_config_public_key.sql", "sql/00044_order_refunds.sql", "sql/00045_quick_collect_micropay.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", entries, want)
 	}
@@ -869,6 +869,21 @@ func TestOrderRefundsMigration(t *testing.T) {
 	} {
 		if !strings.Contains(sqlText, required) {
 			t.Errorf("订单退款迁移缺少：%q", required)
+		}
+	}
+}
+
+func TestQuickCollectMicropayMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00045_quick_collect_micropay.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"menu_publication_id CHAR(26) NULL", "wx_api_v2_key_enc", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("快速收银迁移缺少：%q", required)
 		}
 	}
 }

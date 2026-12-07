@@ -5,8 +5,7 @@ import { useCashierStore } from '../stores/cashier'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DsButton, DsStatusTag } from '@/design-system/components'
+import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { DiningTableDTO } from '../types/desktop'
 
 const emit = defineEmits<{ shift: []; held: [] }>()
@@ -14,19 +13,21 @@ const cashier = useCashierStore()
 const now = ref(Date.now())
 const areaId = ref('all')
 const openTarget = ref<DiningTableDTO | null>(null)
-const serviceMode = ref<'dine_in' | 'takeaway'>('dine_in')
 const guests = ref('2')
 const note = ref('')
 const formError = ref('')
 let timer = 0
 
 const activeAreas = computed(() => cashier.areas.filter((area) => area.status === 1))
+/** 开台服务方式由区域决定：打包区开台即外带，其余区域都是堂食，不再让收银员选择。 */
+const openMode = computed<'dine_in' | 'takeaway'>(() => (openTarget.value && areaKind(openTarget.value.areaId) === 'pack' ? 'takeaway' : 'dine_in'))
 const visibleTables = computed(() => cashier.tables.filter((table) => areaId.value === 'all' || table.areaId === areaId.value))
 const stats = computed(() => ({
   idle: cashier.tables.filter((table) => table.floorStatus === 'idle').length,
   opened: cashier.tables.filter((table) => table.floorStatus === 'opened').length,
   dining: cashier.tables.filter((table) => table.floorStatus === 'dining').length,
   checkout: cashier.tables.filter((table) => table.floorStatus === 'checkout').length,
+  paid: cashier.tables.filter((table) => table.floorStatus === 'paid').length,
 }))
 
 onMounted(() => { timer = window.setInterval(() => { now.value = Date.now() }, 1000) })
@@ -52,11 +53,11 @@ function areaKind(id: string) {
 }
 /** 返回状态对应的中文标签。 */
 function statusLabel(status: string) {
-  return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', disabled: '已停用' }[status] || status
+  return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', paid: '已结账', disabled: '已停用' }[status] || status
 }
 /** 返回状态标签的颜色。 */
 function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
-  const tones: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = { idle: 'success', opened: 'info', dining: 'warning', checkout: 'danger', disabled: 'neutral' }
+  const tones: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = { idle: 'success', opened: 'info', dining: 'warning', checkout: 'danger', paid: 'success', disabled: 'neutral' }
   return tones[status] ?? 'neutral'
 }
 /** 返回状态图标块的配色：空闲绿、已开台蓝、用餐中黄、待结账红、停用灰。 */
@@ -66,6 +67,7 @@ function statusIconClass(status: string) {
     opened: 'bg-primary-subtle text-primary',
     dining: 'bg-warning-subtle text-warning',
     checkout: 'bg-danger-subtle text-danger',
+    paid: 'bg-success-subtle text-success',
     disabled: 'bg-surface-secondary text-fg-muted',
   }[status] || 'bg-surface-secondary text-fg-muted'
 }
@@ -76,6 +78,7 @@ function statusDotClass(status: string) {
     opened: 'bg-primary',
     dining: 'bg-warning',
     checkout: 'bg-danger',
+    paid: 'bg-success',
     disabled: 'bg-fg-placeholder',
   }[status] || 'bg-fg-placeholder'
 }
@@ -84,6 +87,7 @@ function cardClass(status: string) {
   if (status === 'disabled') return 'cursor-not-allowed border-border opacity-50'
   if (status === 'dining') return 'cursor-pointer border-warning/40 hover:border-warning'
   if (status === 'checkout') return 'cursor-pointer border-danger/40 hover:border-danger'
+  if (status === 'paid') return 'cursor-pointer border-success/40 hover:border-success'
   if (status === 'opened') return 'cursor-pointer border-primary/40 hover:border-primary'
   return 'cursor-pointer border-border hover:border-primary/60'
 }
@@ -122,12 +126,14 @@ function parseGuests(value: string) {
 function askOpen(table: DiningTableDTO) {
   if (table.floorStatus !== 'idle' || !cashier.canOpenTable) return
   openTarget.value = table
-  serviceMode.value = 'dine_in'
   guests.value = '2'
   note.value = ''
   formError.value = ''
 }
-/** 提交桌台开台。 */
+/** 刚开台成功的桌台与时间戳：关弹窗的那次点击若穿透到卡片，不能顺势进点餐页。 */
+const justOpened = ref<{ id: string; at: number } | null>(null)
+
+/** 提交桌台开台。开台只开台，停留在楼面；点餐由再次点击卡片进入。 */
 async function submitOpen() {
   if (!openTarget.value) return
   const count = parseGuests(guests.value)
@@ -136,8 +142,12 @@ async function submitOpen() {
     return
   }
   formError.value = ''
-  const ok = await cashier.openTable(openTarget.value.id, serviceMode.value, count, note.value)
-  if (ok) openTarget.value = null
+  const targetId = openTarget.value.id
+  const ok = await cashier.openTable(targetId, openMode.value, count, note.value)
+  if (ok) {
+    justOpened.value = { id: targetId, at: Date.now() }
+    openTarget.value = null
+  }
 }
 /** 判断开台会话是否还有未完成订单。 */
 function hasActiveOrder(table: DiningTableDTO) {
@@ -149,9 +159,10 @@ async function submitClose(table: DiningTableDTO) {
   if (!table.openSession || hasActiveOrder(table)) return
   await cashier.closeTable(table.openSession.id)
 }
-/** 进入指定桌台点单。 */
+/** 进入指定桌台点单。刚开台 1 秒内的卡片点击视为关弹窗的穿透点击，忽略。 */
 function enterTable(table: DiningTableDTO) {
   if (cashier.loading || table.floorStatus === 'disabled') return
+  if (justOpened.value && justOpened.value.id === table.id && Date.now() - justOpened.value.at < 1000) return
   if (table.floorStatus === 'idle') {
     askOpen(table)
     return
@@ -174,7 +185,7 @@ function enterTable(table: DiningTableDTO) {
       </div>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <div class="flex items-center gap-4 rounded-full border border-border bg-surface px-4 py-2 shadow-card">
-          <span v-for="item in [{ key: 'idle', label: '空闲', count: stats.idle }, { key: 'opened', label: '已开台', count: stats.opened }, { key: 'dining', label: '用餐中', count: stats.dining }, { key: 'checkout', label: '待结账', count: stats.checkout }]" :key="item.key" class="inline-flex items-center gap-1.5 text-sm text-fg-secondary">
+          <span v-for="item in [{ key: 'idle', label: '空闲', count: stats.idle }, { key: 'opened', label: '已开台', count: stats.opened }, { key: 'dining', label: '用餐中', count: stats.dining }, { key: 'checkout', label: '待结账', count: stats.checkout }, { key: 'paid', label: '已结账', count: stats.paid }]" :key="item.key" class="inline-flex items-center gap-1.5 text-sm text-fg-secondary">
             <span class="h-2 w-2 rounded-full" :class="statusDotClass(item.key)" />{{ item.label }}<b class="tabular-nums text-fg">{{ item.count }}</b>
           </span>
         </div>
@@ -209,7 +220,8 @@ function enterTable(table: DiningTableDTO) {
             </span>
             <span class="inline-flex items-center gap-1"><Users :size="14" />{{ table.openSession.guestCount }} 人</span>
             <b class="inline-flex items-center gap-1 text-sm tabular-nums text-fg"><Clock3 :size="14" />{{ elapsed(table.openSession.openedAt) }}</b>
-            <strong v-if="table.openSession.activeOrderTotal" class="ml-auto text-sm tabular-nums text-fg">未结 {{ money(table.openSession.activeOrderTotal) }}</strong>
+            <strong v-if="table.openSession.unpaidAmount" class="ml-auto text-sm tabular-nums text-danger">未结 {{ money(table.openSession.unpaidAmount) }}</strong>
+            <strong v-else-if="table.openSession.orderTotal" class="ml-auto text-sm tabular-nums text-success">已结清</strong>
           </div>
           <p v-else class="m-0 inline-flex items-center gap-1 text-xs font-medium text-primary">点击开台<ArrowRight :size="14" /></p>
           <div v-if="table.openSession" class="mt-3 flex items-center gap-2">
@@ -232,37 +244,30 @@ function enterTable(table: DiningTableDTO) {
       <span class="text-sm">请到后台的桌台里新建区域和桌台。每张桌会带上一张桌码。</span>
     </div>
 
-    <Dialog :open="Boolean(openTarget)" @update:open="(v: boolean) => { if (!v) openTarget = null }">
-      <DialogContent class="sm:max-w-md">
-        <form class="grid gap-4" @submit.prevent="submitOpen">
-          <DialogHeader>
-            <DialogTitle>开台 · {{ openTarget?.code }} {{ openTarget?.name }}</DialogTitle>
-            <DialogDescription>选择堂食或外带。确认后开始计算用餐时间，然后再去点单。</DialogDescription>
-          </DialogHeader>
-          <div class="flex gap-2">
-            <DsButton type="button" class="flex-1" :variant="serviceMode === 'dine_in' ? 'primary' : 'secondary'" @click="serviceMode = 'dine_in'">
-              <UtensilsCrossed :size="16" />堂食
-            </DsButton>
-            <DsButton type="button" class="flex-1" :variant="serviceMode === 'takeaway' ? 'primary' : 'secondary'" @click="serviceMode = 'takeaway'">
-              <ShoppingBag :size="16" />外带
-            </DsButton>
-          </div>
-          <div class="grid gap-2">
-            <Label for="floor-guests">就餐人数</Label>
-            <Input id="floor-guests" v-model="guests" inputmode="numeric" required />
-          </div>
-          <div class="grid gap-2">
-            <Label for="floor-note">备注</Label>
-            <Input id="floor-note" v-model="note" maxlength="500" placeholder="可选" />
-          </div>
-          <Alert v-if="formError" variant="destructive">
-            <AlertDescription>{{ formError }}</AlertDescription>
-          </Alert>
-          <DialogFooter>
-            <DsButton type="submit" :disabled="cashier.loading" block>确认开台</DsButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DsDialog
+      :model-value="Boolean(openTarget)"
+      :title="openTarget ? `开台 · ${openTarget.name || openTarget.code}` : '开台'"
+      confirm-text="确认开台"
+      :confirm-loading="cashier.loading"
+      form="floor-open-form"
+      @update:model-value="(v: boolean) => { if (!v) openTarget = null }"
+    >
+      <form id="floor-open-form" class="grid gap-4" @submit.prevent="submitOpen">
+        <p class="m-0 text-sm text-fg-secondary">
+          {{ openMode === 'takeaway' ? '打包区按外带开台。' : '堂食开台。' }}确认后开始计算用餐时间，然后再去点单。
+        </p>
+        <div class="grid gap-2">
+          <Label for="floor-guests">就餐人数</Label>
+          <Input id="floor-guests" v-model="guests" inputmode="numeric" required />
+        </div>
+        <div class="grid gap-2">
+          <Label for="floor-note">备注</Label>
+          <Input id="floor-note" v-model="note" maxlength="500" placeholder="可选" />
+        </div>
+        <Alert v-if="formError" variant="destructive">
+          <AlertDescription>{{ formError }}</AlertDescription>
+        </Alert>
+      </form>
+    </DsDialog>
   </main>
 </template>

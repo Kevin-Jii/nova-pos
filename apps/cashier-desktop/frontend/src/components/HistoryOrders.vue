@@ -23,6 +23,10 @@ import {
   paymentChannelLabel,
   paymentStatusLabel,
   paymentStatusTone,
+  orderRefundStatusLabel,
+  orderRefundStatusTone,
+  refundChannelLabel,
+  refundChannelTone,
   refundStatusLabel,
   refundStatusTone,
   type OrderHistoryPreset,
@@ -36,7 +40,7 @@ const props = defineProps<{
   isPlatform?: boolean
 }>()
 
-const pageSize = 20
+const pageSize = 10
 const preset = ref<OrderHistoryPreset>('today')
 const dateFrom = ref('')
 const dateTo = ref('')
@@ -203,7 +207,7 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
 </script>
 
 <template>
-  <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
+  <section class="flex h-full min-h-0 flex-col gap-5 overflow-hidden bg-background p-6 text-fg">
     <div class="flex flex-wrap items-end gap-3">
       <div class="grid gap-2">
         <Label>日期</Label>
@@ -266,14 +270,15 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
     <Alert v-else-if="!storeReady"><AlertTriangle :size="16" /><AlertDescription>请先选择门店后再查看历史订单。</AlertDescription></Alert>
     <Alert v-else-if="error" variant="destructive"><AlertTriangle :size="16" /><AlertDescription>{{ error }}</AlertDescription></Alert>
 
-    <div v-if="!isPlatform && storeReady" class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]">
+    <div v-if="!isPlatform && storeReady" class="grid min-h-0 flex-1 items-stretch gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]">
       <DsDataTable
+        fill
         :columns="columns"
         :rows="page.items"
         :loading="loading"
         loading-title="正在载入订单…"
         :row-class="rowClass"
-        :show-pagination="page.total > (page.pageSize || pageSize)"
+        show-pagination
         :empty-title="error ? '订单没有加载出来' : range.pending ? '请选择日期' : '没有符合条件的订单'"
         empty-description=""
         @row-click="(row) => openDetail(row.id)"
@@ -303,6 +308,7 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
           <div class="flex flex-wrap items-center justify-end gap-2">
             <span class="tabular-nums">{{ money(row.totalAmount) }}</span>
             <DsStatusTag :tone="paymentStatusTone(row.paymentStatus)">{{ paymentStatusLabel(row.paymentStatus) }}</DsStatusTag>
+            <DsStatusTag v-if="row.refundStatus && row.refundStatus !== 'completed'" :tone="orderRefundStatusTone(row.refundStatus)">{{ orderRefundStatusLabel(row.refundStatus) }}</DsStatusTag>
           </div>
         </template>
         <template #pagination>
@@ -312,13 +318,12 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
             :total="page.total"
             :disabled="loading"
             item-label="笔订单"
-            hide-when-single-page
             @update:page="load"
           />
         </template>
       </DsDataTable>
 
-      <div class="overflow-hidden rounded-ds-lg border border-border bg-surface shadow-card">
+      <div class="min-h-0 overflow-y-auto rounded-ds-lg border border-border bg-surface shadow-card">
         <div v-if="detailLoading && !detail" class="flex items-center justify-center gap-2 px-4 py-16 text-sm text-fg-muted">
           <LoaderCircle class="animate-spin motion-reduce:animate-none" :size="16" />正在载入订单详情…
         </div>
@@ -404,6 +409,7 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
                   <span class="flex flex-wrap items-center gap-2">
                     {{ refund.refundNo || '退款' }}
                     <DsStatusTag :tone="refundStatusTone(refund.status)">{{ refundStatusLabel(refund.status) }}</DsStatusTag>
+                    <DsStatusTag v-if="refund.channelStatus" :tone="refundChannelTone(refund.channelStatus)">{{ refundChannelLabel(refund.channelStatus) }}</DsStatusTag>
                   </span>
                   <span class="shrink-0 tabular-nums">{{ money(refund.requestedAmount) }}</span>
                 </div>

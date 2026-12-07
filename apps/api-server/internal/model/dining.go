@@ -13,6 +13,7 @@ const (
 	DiningFloorOpened           = "opened"
 	DiningFloorDining           = "dining"
 	DiningFloorCheckout         = "checkout"
+	DiningFloorPaid             = "paid"
 	DiningFloorDisabled         = "disabled"
 )
 
@@ -86,6 +87,11 @@ type DiningSession struct {
 	ActiveOrderID     string     `json:"activeOrderId,omitempty"`
 	ActiveOrderTotal  int64      `json:"activeOrderTotal,omitempty"`
 	ActiveOrderStatus string     `json:"activeOrderStatus,omitempty"`
+	// OrderTotal/PaidAmount 是该会话未结束订单（draft/confirmed/preparing/ready）的
+	// 应付合计与已成功收款合计，UnpaidAmount 为待收差额，供楼面区分已结账/未结账。
+	OrderTotal   int64 `json:"orderTotal"`
+	PaidAmount   int64 `json:"paidAmount"`
+	UnpaidAmount int64 `json:"unpaidAmount"`
 	OpenedBy          string     `json:"openedBy,omitempty"`
 	PlatformOpenedBy  string     `json:"platformOpenedBy,omitempty"`
 	OpenedAt          time.Time  `json:"openedAt"`

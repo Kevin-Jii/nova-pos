@@ -44,7 +44,11 @@ func (s *Service) RunWechatPayReconcile(ctx context.Context) error {
 }
 
 // reconcileWechatAttempt 对一笔未决尝试查单并按微信侧状态推进本地状态。
+// 付款码（wechat_micropay）走 v2 查单，其余（JSAPI）走 APIv3 查单。
 func (s *Service) reconcileWechatAttempt(ctx context.Context, repo WechatPayRepository, pending model.PendingWechatAttempt) error {
+	if pending.Channel == wechatMicropayChannel {
+		return s.reconcileMicropayAttempt(ctx, repo, pending)
+	}
 	client, record, err := s.wechatClient(ctx, pending.TenantID)
 	if err != nil {
 		return err
@@ -76,6 +80,31 @@ func (s *Service) reconcileWechatAttempt(ctx context.Context, repo WechatPayRepo
 		return repo.CloseWechatAttempt(ctx, pending.TenantID, pending.AttemptID, "微信侧订单已关闭（"+derefString(transaction.TradeState)+")")
 	default:
 		// USERPAYING（用户支付中）等中间状态：保持未决，下一轮再查。
+		return nil
+	}
+}
+
+// reconcileMicropayAttempt 付款码查单补偿：v2 查单确认成功走同一结算入账；
+// 微信侧已关闭/撤销/失败的同步关单；仍在支付中且超过 30 分钟的本地关单
+// （付款码 1 分钟即过期，长时间 USERPAYING 实际已作废）。
+func (s *Service) reconcileMicropayAttempt(ctx context.Context, repo WechatPayRepository, pending model.PendingWechatAttempt) error {
+	record, apiV2Key, err := s.loadMicropayConfig(ctx, pending.TenantID)
+	if err != nil {
+		return err
+	}
+	result, err := newWechatV2Client(record, apiV2Key).orderQuery(ctx, pending.OutTradeNo)
+	if err != nil {
+		return err
+	}
+	switch result["trade_state"] {
+	case "SUCCESS":
+		return s.settleMicropayResult(ctx, pending.TenantID, pending.OutTradeNo, result)
+	case "CLOSED", "REVOKED", "PAYERROR":
+		return repo.CloseWechatAttempt(ctx, pending.TenantID, pending.AttemptID, "微信侧订单已关闭（"+result["trade_state"]+")")
+	default:
+		if s.now().Sub(pending.StartedAt) >= wechatReconcilePayWindow {
+			return repo.CloseWechatAttempt(ctx, pending.TenantID, pending.AttemptID, "付款码收款超时未完成，系统关单")
+		}
 		return nil
 	}
 }

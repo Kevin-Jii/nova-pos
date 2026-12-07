@@ -350,6 +350,8 @@ export interface CashRefundDTO {
   requestedAt?: string
   rejectionReason?: string
   completedAt?: string
+  channelStatus?: string
+  wxRefundId?: string
 }
 
 export interface CashRefundablePaymentDTO {
@@ -371,6 +373,18 @@ export interface OrderRefundItemDTO {
   refundedQuantity: number
   refundedAmount: number
   refundableQuantity: number
+}
+
+export interface AutoRefundDTO {
+  status: string
+  amount: number
+  channel?: string
+  message?: string
+}
+
+export interface ReturnOrderItemResultDTO {
+  order: OrderDetailDTO
+  autoRefund?: AutoRefundDTO
 }
 
 export interface OrderRefundContextDTO {
@@ -662,6 +676,9 @@ export interface DiningSessionDTO {
   activeOrderId?: string
   activeOrderTotal?: number
   activeOrderStatus?: string
+  orderTotal: number
+  paidAmount: number
+  unpaidAmount: number
 }
 export interface DiningTableDTO {
   id: string
@@ -814,6 +831,7 @@ export interface OrderSummaryDTO {
   status: string
   held: boolean
   paymentStatus: string
+  refundStatus?: string
   businessDay?: string
   createdBy?: string
   tableId?: string
@@ -839,6 +857,7 @@ export interface ListOrdersInput {
   payment?: string
   cashierId?: string
   tableId?: string
+  sessionId?: string
   source?: string
   incomplete?: boolean
   held?: string
@@ -1334,6 +1353,7 @@ export interface TenantPayConfigDTO {
   wxSubMchid: string
   certSerialNo: string
   apiV3KeySet: boolean // APIv3 密钥只显示是否已设置，不回显
+  apiV2KeySet: boolean // APIv2 密钥（付款码支付签名用）同样只显示是否已设置
   privateKeyPath: string
   wxPayPublicKeyId: string // 微信支付公钥ID（公钥验签模式，与公钥文件路径成对）
   wxPayPublicKeyPath: string
@@ -1344,6 +1364,31 @@ export interface TenantPayConfigDTO {
   updatedAt?: string
 }
 
+// QuickOrderDTO 是快速收银金额单（无菜品明细，金额即总额）。
+export interface QuickOrderDTO {
+  id: string
+  orderNo: string
+  status: string
+  totalAmount: number // 分
+  createdAt?: string
+  idempotent: boolean
+}
+
+export interface CreateQuickOrderInput {
+  amount: number // 分
+  note: string
+}
+
+// WechatMicropayResultDTO 是付款码收款结果：status 为 processing / succeeded / failed / closed。
+export interface WechatMicropayResultDTO {
+  paymentIntentId: string
+  paymentAttemptId: string
+  outTradeNo: string
+  amount: number // 分
+  status: string
+  failureReason?: string
+}
+
 export interface SavePayConfigInput {
   mode: string
   wxAppid: string
@@ -1351,6 +1396,7 @@ export interface SavePayConfigInput {
   wxSubMchid: string
   certSerialNo: string
   apiV3Key: string // 空 = 保留已保存的密钥
+  apiV2Key: string // 空 = 保留已保存的密钥（付款码支付签名用）
   privateKeyPath: string
   wxPayPublicKeyId: string
   wxPayPublicKeyPath: string

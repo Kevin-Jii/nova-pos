@@ -154,6 +154,7 @@ type CloudClient struct {
 	pendingRefundRequest                        *pendingMutation
 	pendingRefundDecision                       *pendingMutation
 	pendingRefundComplete                       *pendingMutation
+	pendingQuickOrder                           *pendingMutation
 	httpClient                                  *http.Client
 }
 
@@ -233,6 +234,7 @@ func (c *CloudClient) Configure(base string) error {
 		c.pendingRefundRequest = nil
 		c.pendingRefundDecision = nil
 		c.pendingRefundComplete = nil
+		c.pendingQuickOrder = nil
 	}
 	c.baseURL = next
 	c.mu.Unlock()
@@ -274,6 +276,7 @@ func (c *CloudClient) ClearSession() {
 	c.pendingRefundRequest = nil
 	c.pendingRefundDecision = nil
 	c.pendingRefundComplete = nil
+	c.pendingQuickOrder = nil
 	c.mu.Unlock()
 	c.clearPersistedSession()
 }
@@ -1010,6 +1013,7 @@ type ListOrdersInput struct {
 	Payment     string `json:"payment,omitempty"`
 	CashierID   string `json:"cashierId,omitempty"`
 	TableID     string `json:"tableId,omitempty"`
+	SessionID   string `json:"sessionId,omitempty"`
 	Source      string `json:"source,omitempty"`
 	Incomplete  bool   `json:"incomplete,omitempty"`
 	Held        string `json:"held,omitempty"`
@@ -1026,6 +1030,7 @@ type OrderSummaryDTO struct {
 	Status         string    `json:"status"`
 	Held           bool      `json:"held"`
 	PaymentStatus  string    `json:"paymentStatus"`
+	RefundStatus   string    `json:"refundStatus,omitempty"`
 	BusinessDay    string    `json:"businessDay,omitempty"`
 	CreatedBy      string    `json:"createdBy,omitempty"`
 	TableID        string    `json:"tableId,omitempty"`
@@ -1085,6 +1090,8 @@ type CashRefundDTO struct {
 	RejectedAt           *time.Time `json:"rejectedAt,omitempty"`
 	RejectionReason      string     `json:"rejectionReason,omitempty"`
 	CompletedAt          *time.Time `json:"completedAt,omitempty"`
+	ChannelStatus        string     `json:"channelStatus,omitempty"`
+	WxRefundID           string     `json:"wxRefundId,omitempty"`
 }
 
 // CashRefundablePaymentDTO 是一笔已成功支付（现金或微信）的可退余额。可退金额由服务端计算。
@@ -1259,7 +1266,21 @@ type AddOrderItemsInput struct {
 	Items   []QuickSaleItem `json:"items"`
 }
 
-// ReturnOrderItemInput 是退菜请求。原因必填，退菜本身不是现金退款。
+// AutoRefundDTO 是退菜联动自动退款的结果（后端在已付订单退菜时按原渠道执行）。
+type AutoRefundDTO struct {
+	Status  string `json:"status"`
+	Amount  int64  `json:"amount"`
+	Channel string `json:"channel,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// ReturnOrderItemResultDTO 是退菜结果：重算后的订单详情 + 联动自动退款结果（未触发时为空）。
+type ReturnOrderItemResultDTO struct {
+	Order      OrderDetailDTO `json:"order"`
+	AutoRefund *AutoRefundDTO `json:"autoRefund,omitempty"`
+}
+
+// ReturnOrderItemInput 是退菜请求。原因必填；订单已付清时后端会联动自动退款。
 type ReturnOrderItemInput struct {
 	OrderID  string `json:"orderId"`
 	ItemID   string `json:"itemId"`
@@ -2788,6 +2809,9 @@ type DiningSessionDTO struct {
 	ActiveOrderID     string `json:"activeOrderId,omitempty"`
 	ActiveOrderTotal  int64  `json:"activeOrderTotal,omitempty"`
 	ActiveOrderStatus string `json:"activeOrderStatus,omitempty"`
+	OrderTotal        int64  `json:"orderTotal"`
+	PaidAmount        int64  `json:"paidAmount"`
+	UnpaidAmount      int64  `json:"unpaidAmount"`
 }
 type DiningTableDTO struct {
 	ID              string            `json:"id"`
@@ -3147,6 +3171,7 @@ func (c *CloudClient) ListOrders(ctx context.Context, in ListOrdersInput) (Order
 	setQuery("payment", in.Payment)
 	setQuery("cashierId", in.CashierID)
 	setQuery("tableId", in.TableID)
+	setQuery("sessionId", in.SessionID)
 	setQuery("source", in.Source)
 	if in.Incomplete {
 		query.Set("incomplete", "true")
@@ -3786,10 +3811,11 @@ func (c *CloudClient) AddOrderItems(ctx context.Context, in AddOrderItemsInput) 
 	return c.GetOrder(ctx, in.OrderID)
 }
 
-// ReturnOrderItem 按幂等键退回指定数量并记录原因，然后读取服务端重算后的订单。退菜不是现金退款。
-func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInput) (OrderDetailDTO, error) {
+// ReturnOrderItem 按幂等键退回指定数量并记录原因，然后读取服务端重算后的订单。
+// 已付订单退菜时后端联动自动退款，结果在 AutoRefund 中带回供界面提示。
+func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInput) (ReturnOrderItemResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
-		return OrderDetailDTO{}, err
+		return ReturnOrderItemResultDTO{}, err
 	}
 	c.checkoutMu.Lock()
 	defer c.checkoutMu.Unlock()
@@ -3797,23 +3823,30 @@ func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInp
 	store := c.storeID
 	c.mu.RUnlock()
 	if store == "" {
-		return OrderDetailDTO{}, fmt.Errorf("请先选择门店")
+		return ReturnOrderItemResultDTO{}, fmt.Errorf("请先选择门店")
 	}
 	in.OrderID = strings.TrimSpace(in.OrderID)
 	in.ItemID = strings.TrimSpace(in.ItemID)
 	in.Reason = strings.TrimSpace(in.Reason)
 	if in.OrderID == "" || in.ItemID == "" || in.Quantity == 0 || in.Reason == "" {
-		return OrderDetailDTO{}, fmt.Errorf("请选择菜品、数量和退菜原因")
+		return ReturnOrderItemResultDTO{}, fmt.Errorf("请选择菜品、数量和退菜原因")
 	}
 	fingerprint, err := saleFingerprint(in)
 	if err != nil {
-		return OrderDetailDTO{}, err
+		return ReturnOrderItemResultDTO{}, err
 	}
 	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items/" + url.PathEscape(in.ItemID) + "/returns"
-	if err = c.postIdempotent(ctx, &c.pendingReturn, fingerprint, "上一笔退菜尚未确认，请重试同一笔后再开始新的退菜", path, map[string]any{"quantity": in.Quantity, "reason": in.Reason}, nil); err != nil {
-		return OrderDetailDTO{}, err
+	var raw struct {
+		AutoRefund *AutoRefundDTO `json:"autoRefund,omitempty"`
 	}
-	return c.GetOrder(ctx, in.OrderID)
+	if err = c.postIdempotent(ctx, &c.pendingReturn, fingerprint, "上一笔退菜尚未确认，请重试同一笔后再开始新的退菜", path, map[string]any{"quantity": in.Quantity, "reason": in.Reason}, &raw); err != nil {
+		return ReturnOrderItemResultDTO{}, err
+	}
+	detail, err := c.GetOrder(ctx, in.OrderID)
+	if err != nil {
+		return ReturnOrderItemResultDTO{}, err
+	}
+	return ReturnOrderItemResultDTO{Order: detail, AutoRefund: raw.AutoRefund}, nil
 }
 
 // selectedStoreID 返回已选门店。平台会话和未选门店不能做现金退款。
@@ -4030,6 +4063,109 @@ func (c *CloudClient) CompleteWechatRefund(ctx context.Context, refundID string)
 	var out WechatRefundResultDTO
 	if err = c.postIdempotent(ctx, &c.pendingRefundComplete, fingerprint, "上一笔退款完成尚未确认，请重试同一笔后再完成其他退款", path, map[string]any{}, &out); err != nil {
 		return WechatRefundResultDTO{}, err
+	}
+	return out, nil
+}
+
+// QuickOrderDTO 是快速收银金额单的桌面视图。
+type QuickOrderDTO struct {
+	ID          string    `json:"id"`
+	OrderNo     string    `json:"orderNo"`
+	Status      string    `json:"status"`
+	TotalAmount int64     `json:"totalAmount"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Idempotent  bool      `json:"idempotent"`
+}
+
+// CreateQuickOrderInput 是创建快速收银金额单的桥接入参（金额单位为分）。
+type CreateQuickOrderInput struct {
+	Amount int64  `json:"amount"`
+	Note   string `json:"note"`
+}
+
+// CreateQuickOrder 向云端创建快速收银金额单：无菜品明细，落单即已确认可支付。
+func (c *CloudClient) CreateQuickOrder(ctx context.Context, in CreateQuickOrderInput) (QuickOrderDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return QuickOrderDTO{}, err
+	}
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return QuickOrderDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	if in.Amount <= 0 {
+		return QuickOrderDTO{}, fmt.Errorf("请输入收款金额")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return QuickOrderDTO{}, err
+	}
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/quick-orders"
+	var out QuickOrderDTO
+	if err = c.postIdempotent(ctx, &c.pendingQuickOrder, fingerprint, "上一笔快速收款尚未确认，请重试同一笔后再开始新的收款", path, in, &out); err != nil {
+		return QuickOrderDTO{}, err
+	}
+	return out, nil
+}
+
+// WechatMicropayResultDTO 是付款码收款的桌面视图：发起与查单共用。
+// Status 取值 processing / succeeded / failed / closed。
+type WechatMicropayResultDTO struct {
+	PaymentIntentID  string `json:"paymentIntentId"`
+	PaymentAttemptID string `json:"paymentAttemptId"`
+	OutTradeNo       string `json:"outTradeNo"`
+	Amount           int64  `json:"amount"`
+	Status           string `json:"status"`
+	FailureReason    string `json:"failureReason,omitempty"`
+}
+
+// CreateWechatMicropayPayment 向云端提交付款码收款。付款码是一次性凭证，
+// 本方法不做自动重试：网络结果未知时服务端尝试保持处理中，用查单接口确认，
+// 避免同一付款码被重复提交。
+func (c *CloudClient) CreateWechatMicropayPayment(ctx context.Context, orderID, authCode string) (WechatMicropayResultDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return WechatMicropayResultDTO{}, err
+	}
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return WechatMicropayResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	orderID = strings.TrimSpace(orderID)
+	authCode = strings.TrimSpace(authCode)
+	if orderID == "" {
+		return WechatMicropayResultDTO{}, fmt.Errorf("请选择订单")
+	}
+	if authCode == "" {
+		return WechatMicropayResultDTO{}, fmt.Errorf("请扫描顾客付款码")
+	}
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/payments/wechat-micropay"
+	var out WechatMicropayResultDTO
+	if err = c.request(ctx, http.MethodPost, path, map[string]string{"authCode": authCode}, "", &out); err != nil {
+		return WechatMicropayResultDTO{}, err
+	}
+	return out, nil
+}
+
+// QueryWechatMicropayPayment 向云端查询订单最近一笔付款码收款状态（服务端实时查单推进）。
+func (c *CloudClient) QueryWechatMicropayPayment(ctx context.Context, orderID string) (WechatMicropayResultDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return WechatMicropayResultDTO{}, err
+	}
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return WechatMicropayResultDTO{}, err
+	}
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return WechatMicropayResultDTO{}, fmt.Errorf("请选择订单")
+	}
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/payments/wechat-micropay"
+	var out WechatMicropayResultDTO
+	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return WechatMicropayResultDTO{}, err
 	}
 	return out, nil
 }
@@ -4377,6 +4513,7 @@ type TenantPayConfigDTO struct {
 	WxSubMchID         string `json:"wxSubMchid"`
 	CertSerialNo       string `json:"certSerialNo"`
 	APIV3KeySet        bool   `json:"apiV3KeySet"`
+	APIV2KeySet        bool   `json:"apiV2KeySet"`
 	PrivateKeyPath     string `json:"privateKeyPath"`
 	WxPayPublicKeyID   string `json:"wxPayPublicKeyId"`
 	WxPayPublicKeyPath string `json:"wxPayPublicKeyPath"`
@@ -4393,6 +4530,7 @@ type SavePayConfigInput struct {
 	WxSubMchID         string `json:"wxSubMchid"`
 	CertSerialNo       string `json:"certSerialNo"`
 	APIV3Key           string `json:"apiV3Key"`
+	APIV2Key           string `json:"apiV2Key"`
 	PrivateKeyPath     string `json:"privateKeyPath"`
 	WxPayPublicKeyID   string `json:"wxPayPublicKeyId"`
 	WxPayPublicKeyPath string `json:"wxPayPublicKeyPath"`

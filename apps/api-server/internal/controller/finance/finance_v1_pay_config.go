@@ -34,6 +34,7 @@ func (c *ControllerV1) SaveWechatPayConfig(ctx context.Context, req *v1.SaveWech
 		WxSubMchID:     req.WxSubMchID,
 		CertSerialNo:   req.CertSerialNo,
 		APIV3Key:       req.APIV3Key,
+		APIV2Key:       req.APIV2Key,
 		PrivateKeyPath: req.PrivateKeyPath,
 		WxPayPublicKeyID:   req.WxPayPublicKeyID,
 		WxPayPublicKeyPath: req.WxPayPublicKeyPath,

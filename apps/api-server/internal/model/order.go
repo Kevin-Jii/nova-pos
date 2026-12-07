@@ -249,6 +249,8 @@ type OrderReturnItemResult struct {
 	ReturnAmount       int64  `json:"returnAmount"`
 	ItemStatus         string `json:"itemStatus"`
 	Idempotent         bool   `json:"idempotent"`
+	// AutoRefund 是退菜联动自动退款的结果（已付订单退菜时由订单服务触发 finance 执行），未触发时为空。
+	AutoRefund *AutoRefundResult `json:"autoRefund,omitempty"`
 }
 
 // OrderDetail 是订单只读详情。Items 仍是扣除退菜后需要结账的商品行。
@@ -333,6 +335,8 @@ type OrderSummary struct {
 	Status         string    `json:"status"`
 	Held           bool      `json:"held"`
 	PaymentStatus  string    `json:"paymentStatus"`
+	// RefundStatus 是列表展示用的退款进度派生状态（pending/processing/abnormal/failed/completed），无退款为空。
+	RefundStatus string `json:"refundStatus,omitempty"`
 	BusinessDay    string    `json:"businessDay,omitempty"`
 	CreatedBy      string    `json:"createdBy,omitempty"`
 	TableID        string    `json:"tableId,omitempty"`

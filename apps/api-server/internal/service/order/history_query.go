@@ -57,6 +57,10 @@ func buildOrderListQuery(tenantID, storeID string, query ListOrdersQuery) (count
 		where += " AND s.table_id=?"
 		args = append(args, query.TableID)
 	}
+	if query.SessionID != "" {
+		where += " AND o.dining_session_id=?"
+		args = append(args, query.SessionID)
+	}
 	if query.Source != "" {
 		where += " AND o.source=?"
 		args = append(args, query.Source)
@@ -70,7 +74,14 @@ func buildOrderListQuery(tenantID, storeID string, query ListOrdersQuery) (count
 	}
 	countSQL = "SELECT COUNT(*) total " + where
 	countArgs = append([]any(nil), args...)
-	listSQL = "SELECT o.id,o.order_no,o.order_type,o.source,o.status,o.held,o.guest_count,o.total_amount,IFNULL(o.created_by,'') created_by,o.created_at,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,IFNULL(pay.paid_amount,0) paid_amount,IFNULL(ref.refunded_amount,0) refunded_amount " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?"
+	refundStatusSQL := "(SELECT CASE" +
+		" WHEN EXISTS(SELECT 1 FROM payment_refunds pr WHERE pr.tenant_id=o.tenant_id AND pr.store_id=o.store_id AND pr.order_id=o.id AND pr.status='abnormal') THEN 'abnormal'" +
+		" WHEN EXISTS(SELECT 1 FROM payment_refunds pr WHERE pr.tenant_id=o.tenant_id AND pr.store_id=o.store_id AND pr.order_id=o.id AND pr.status='processing') THEN 'processing'" +
+		" WHEN EXISTS(SELECT 1 FROM payment_refunds pr WHERE pr.tenant_id=o.tenant_id AND pr.store_id=o.store_id AND pr.order_id=o.id AND pr.status='closed') THEN 'failed'" +
+		" WHEN EXISTS(SELECT 1 FROM refunds rr WHERE rr.tenant_id=o.tenant_id AND rr.store_id=o.store_id AND rr.order_id=o.id AND rr.status IN ('pending','approved')) THEN 'pending'" +
+		" WHEN EXISTS(SELECT 1 FROM refunds rr WHERE rr.tenant_id=o.tenant_id AND rr.store_id=o.store_id AND rr.order_id=o.id AND rr.status='completed') THEN 'completed'" +
+		" ELSE '' END)"
+	listSQL = "SELECT o.id,o.order_no,o.order_type,o.source,o.status,o.held,o.guest_count,o.total_amount,IFNULL(o.created_by,'') created_by,o.created_at,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,IFNULL(pay.paid_amount,0) paid_amount,IFNULL(ref.refunded_amount,0) refunded_amount," + refundStatusSQL + " refund_status " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?"
 	listArgs = append(append([]any(nil), args...), query.PageSize, (query.Page-1)*query.PageSize)
 	return countSQL, listSQL, countArgs, listArgs
 }

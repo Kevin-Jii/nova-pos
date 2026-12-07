@@ -19,7 +19,7 @@ type RequestOrderRefundReq struct {
 	IdempotencyKey       string                      `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
 	PaymentTransactionID string                      `json:"paymentTransactionId" v:"required|length:1,26"`
 	FullRefund           bool                        `json:"fullRefund"`
-	Items                []model.RefundItemSelection `json:"items" v:"length:0,200"`
+	Items                []model.RefundItemSelection `json:"items"`
 	Reason               string                      `json:"reason" v:"required|length:1,500"`
 }
 type RequestOrderRefundRes model.CashRefundResult
