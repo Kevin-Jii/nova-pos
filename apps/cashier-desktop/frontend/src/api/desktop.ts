@@ -8,9 +8,11 @@ import type {
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
-  PrinterListDTO, StorePrinterDTO, StorePrintSettingsDTO, CreatePrinterInput, UpdatePrinterInput,
+  StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
+  TenantPayConfigDTO, SavePayConfigInput,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
+  OrderRefundContextDTO, RequestOrderRefundInput, WechatRefundResultDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
   CatalogSKUDTO, CatalogSKUInput, CatalogSpecGroupPageDTO, CatalogSpecGroupDTO, CatalogSpecGroupInput, CatalogSpecValueDTO, CatalogSpecValueInput,
   CatalogModifierGroupPageDTO, CatalogModifierGroupDTO, CatalogModifierGroupInput, CatalogModifierDTO, CatalogModifierInput,
@@ -62,6 +64,9 @@ interface DesktopApp {
   RequestCashRefund(input: RequestCashRefundInput): Promise<CashRefundResultDTO>
   DecideCashRefund(input: DecideCashRefundInput): Promise<CashRefundResultDTO>
   CompleteCashRefund(input: CompleteCashRefundInput): Promise<CashRefundCompletionDTO>
+  GetOrderRefundContext(orderID: string): Promise<OrderRefundContextDTO>
+  RequestOrderRefund(input: RequestOrderRefundInput): Promise<CashRefundResultDTO>
+  CompleteWechatRefund(refundID: string): Promise<WechatRefundResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
@@ -75,7 +80,15 @@ interface DesktopApp {
   SetDiningTableStatus(tableID: string, status: number): Promise<DiningTableDTO>
   SetTableQRStatus(tableID: string, status: number): Promise<DiningTableDTO>
   ResetTableQR(tableID: string): Promise<DiningTableDTO>
-  GetTableMiniCode(tableID: string): Promise<TableMiniCodeDTO>
+  GetTableMiniCode(tableID: string, version: string): Promise<TableMiniCodeDTO>
+  ListPrinters(): Promise<PrinterListDTO>
+  CreatePrinter(input: CreatePrinterInput): Promise<StorePrinterDTO>
+  UpdatePrinter(printerID: string, input: UpdatePrinterInput): Promise<StorePrinterDTO>
+  DeletePrinter(printerID: string): Promise<void>
+  TestPrint(printerID: string): Promise<void>
+  UpdatePrintSettings(input: StorePrintSettingsDTO): Promise<StorePrintSettingsDTO>
+  GetWechatPayConfig(): Promise<TenantPayConfigDTO>
+  SaveWechatPayConfig(input: SavePayConfigInput): Promise<TenantPayConfigDTO>
   SaveTableQRBatch(items: TableQRBatchItem[]): Promise<TableQRBatchResult>
   OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
@@ -202,12 +215,6 @@ interface DesktopApp {
   PublishMenu(): Promise<MenuPublicationDTO>
   ListMenuPublications(page: number, pageSize: number): Promise<MenuPublicationPageDTO>
   GetPublishedMenuVersion(version: number): Promise<MenuPublicationDTO>
-  ListPrinters(): Promise<PrinterListDTO>
-  CreatePrinter(input: CreatePrinterInput): Promise<StorePrinterDTO>
-  UpdatePrinter(printerID: string, input: UpdatePrinterInput): Promise<StorePrinterDTO>
-  DeletePrinter(printerID: string): Promise<void>
-  TestPrint(printerID: string): Promise<void>
-  UpdatePrintSettings(input: StorePrintSettingsDTO): Promise<StorePrintSettingsDTO>
 }
 
 
@@ -248,6 +255,9 @@ export const desktop = {
   requestCashRefund: (input: RequestCashRefundInput) => app().RequestCashRefund(input),
   decideCashRefund: (input: DecideCashRefundInput) => app().DecideCashRefund(input),
   completeCashRefund: (input: CompleteCashRefundInput) => app().CompleteCashRefund(input),
+  getOrderRefundContext: (orderID: string) => app().GetOrderRefundContext(orderID),
+  requestOrderRefund: (input: RequestOrderRefundInput) => app().RequestOrderRefund(input),
+  completeWechatRefund: (refundID: string) => app().CompleteWechatRefund(refundID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),
@@ -259,7 +269,15 @@ export const desktop = {
   createDiningTable: (input: CreateDiningTableInput) => app().CreateDiningTable(input),
   updateDiningTable: (tableID: string, input: UpdateDiningTableInput) => app().UpdateDiningTable(tableID, input),
   setDiningTableStatus: (tableID: string, status: number) => app().SetDiningTableStatus(tableID, status),
-  getTableMiniCode: (tableID: string) => app().GetTableMiniCode(tableID),
+  getTableMiniCode: (tableID: string, version?: string) => app().GetTableMiniCode(tableID, version ?? ''),
+  listPrinters: () => app().ListPrinters(),
+  createPrinter: (input: CreatePrinterInput) => app().CreatePrinter(input),
+  updatePrinter: (printerID: string, input: UpdatePrinterInput) => app().UpdatePrinter(printerID, input),
+  deletePrinter: (printerID: string) => app().DeletePrinter(printerID),
+  testPrint: (printerID: string) => app().TestPrint(printerID),
+  updatePrintSettings: (input: StorePrintSettingsDTO) => app().UpdatePrintSettings(input),
+  getWechatPayConfig: () => app().GetWechatPayConfig(),
+  saveWechatPayConfig: (input: SavePayConfigInput) => app().SaveWechatPayConfig(input),
   setTableQRStatus: (tableID: string, status: number) => app().SetTableQRStatus(tableID, status),
   resetTableQR: (tableID: string) => app().ResetTableQR(tableID),
   saveTableQRBatch: (items: TableQRBatchItem[]) => app().SaveTableQRBatch(items),
@@ -386,12 +404,6 @@ export const desktop = {
   publishMenu: () => app().PublishMenu(),
   listMenuPublications: (page: number, pageSize: number) => app().ListMenuPublications(page, pageSize),
   getPublishedMenuVersion: (version: number) => app().GetPublishedMenuVersion(version),
-  listPrinters: () => app().ListPrinters(),
-  createPrinter: (input: CreatePrinterInput) => app().CreatePrinter(input),
-  updatePrinter: (printerID: string, input: UpdatePrinterInput) => app().UpdatePrinter(printerID, input),
-  deletePrinter: (printerID: string) => app().DeletePrinter(printerID),
-  testPrint: (printerID: string) => app().TestPrint(printerID),
-  updatePrintSettings: (input: StorePrintSettingsDTO) => app().UpdatePrintSettings(input),
 }
 
 

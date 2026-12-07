@@ -354,10 +354,53 @@ export interface CashRefundDTO {
 
 export interface CashRefundablePaymentDTO {
   paymentTransactionId: string
+  channel: string
   amount: number
   reservedAmount: number
   refundableAmount: number
   refunds: CashRefundDTO[]
+}
+
+export interface OrderRefundItemDTO {
+  id: string
+  productName: string
+  skuName: string
+  status: string
+  quantity: number
+  totalAmount: number
+  refundedQuantity: number
+  refundedAmount: number
+  refundableQuantity: number
+}
+
+export interface OrderRefundContextDTO {
+  orderId: string
+  orderNo: string
+  status: string
+  refundApprovalRequired: boolean
+  payments: CashRefundablePaymentDTO[]
+  items: OrderRefundItemDTO[]
+}
+
+export interface RefundItemSelectionInput {
+  orderItemId: string
+  quantity: number
+}
+
+export interface RequestOrderRefundInput {
+  orderId: string
+  paymentTransactionId: string
+  fullRefund: boolean
+  items: RefundItemSelectionInput[]
+  reason: string
+}
+
+export interface WechatRefundResultDTO {
+  refund: CashRefundDTO
+  outRefundNo: string
+  wxRefundId?: string
+  channelStatus: string
+  idempotent: boolean
 }
 
 export interface OrderCashRefundContextDTO {
@@ -1144,6 +1187,8 @@ export interface CatalogSKUStockDTO {
   trackStock: boolean
   stockQty: number
   warnQty?: number | null
+  defaultQty?: number | null
+  autoRefill: boolean
   updatedAt?: string
 }
 
@@ -1152,6 +1197,8 @@ export interface CatalogSKUStockInput {
   stockQty: number
   warnQty?: number | null
   remark?: string
+  defaultQty?: number | null
+  autoRefill?: boolean
 }
 
 export interface CatalogStockMovementDTO {
@@ -1276,4 +1323,37 @@ export interface UpdatePrinterInput {
   purpose?: string
   copies?: number
   status?: number
+}
+
+export interface TenantPayConfigDTO {
+  id: string
+  tenantId: string
+  mode: string // direct 直连商户 / service_provider 服务商
+  wxAppid: string
+  wxMchid: string
+  wxSubMchid: string
+  certSerialNo: string
+  apiV3KeySet: boolean // APIv3 密钥只显示是否已设置，不回显
+  privateKeyPath: string
+  wxPayPublicKeyId: string // 微信支付公钥ID（公钥验签模式，与公钥文件路径成对）
+  wxPayPublicKeyPath: string
+  notifyBaseUrl: string
+  status: string // enabled 启用 / disabled 停用
+  configured: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface SavePayConfigInput {
+  mode: string
+  wxAppid: string
+  wxMchid: string
+  wxSubMchid: string
+  certSerialNo: string
+  apiV3Key: string // 空 = 保留已保存的密钥
+  privateKeyPath: string
+  wxPayPublicKeyId: string
+  wxPayPublicKeyPath: string
+  notifyBaseUrl: string
+  status: string
 }

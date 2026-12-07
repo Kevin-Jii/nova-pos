@@ -39,6 +39,22 @@ func (c *PublicControllerV1) CreateWechatJsapiPayment(ctx context.Context, req *
 	return &response, nil
 }
 
+// WechatRefundNotifyHandler 返回微信退款结果通知的原始 HTTP 处理器，与支付通知同理：
+// 需要 SDK 验签解密、应答为微信约定的 {code:SUCCESS/FAIL} 结构，不走统一响应信封。
+// 同样必须是包级函数，避免公开组 Bind 的规范化处理器校验误判。
+func WechatRefundNotifyHandler(service *financeService.Service) ghttp.HandlerFunc {
+	return func(r *ghttp.Request) {
+		tenantID := r.GetRouter("tenantId").String()
+		if err := service.HandleWechatRefundNotify(r.Context(), tenantID, r.Request); err != nil {
+			g.Log().Warningf(r.Context(), "处理微信退款通知失败 tenant=%s err=%v", tenantID, err)
+			r.Response.WriteStatus(http.StatusInternalServerError)
+			r.Response.WriteJson(g.Map{"code": "FAIL", "message": "通知处理失败"})
+			return
+		}
+		r.Response.WriteJson(g.Map{"code": "SUCCESS", "message": "成功"})
+	}
+}
+
 // WechatNotifyHandler 返回微信支付结果通知的原始 HTTP 处理器：通知报文需要
 // SDK 验签解密、应答必须是微信约定的 {code:SUCCESS/FAIL} 结构，不走统一响应信封。
 // 处理失败回 500 + FAIL 让微信重试；业务侧已确认（含重复通知与异常审计）回 SUCCESS。

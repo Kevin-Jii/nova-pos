@@ -46,6 +46,12 @@ type IFinanceV1 interface {
 	DecideCashRefund(context.Context, *v1.DecideCashRefundReq) (*v1.DecideCashRefundRes, error)
 	// CompleteCashRefund 在指定班次上完成现金退款。
 	CompleteCashRefund(context.Context, *v1.CompleteCashRefundReq) (*v1.CompleteCashRefundRes, error)
+	// GetOrderRefund 查询订单退款上下文（全部渠道可退余额与菜品可退数量）。
+	GetOrderRefund(context.Context, *v1.GetOrderRefundReq) (*v1.GetOrderRefundRes, error)
+	// RequestOrderRefund 按幂等键发起统一退款申请（整单或按菜品）。
+	RequestOrderRefund(context.Context, *v1.RequestOrderRefundReq) (*v1.RequestOrderRefundRes, error)
+	// CompleteWechatRefund 完成已批准的微信退款（调微信退款接口）。
+	CompleteWechatRefund(context.Context, *v1.CompleteWechatRefundReq) (*v1.CompleteWechatRefundRes, error)
 	// ListAuditEvents 分页查询收银相关审计事件。
 	ListAuditEvents(context.Context, *v1.ListAuditEventsReq) (*v1.ListAuditEventsRes, error)
 	// GetWechatPayConfig 查询当前租户的微信支付配置（密钥不回显）。

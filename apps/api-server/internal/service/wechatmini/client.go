@@ -68,14 +68,30 @@ func NewClient(config Config) (*Client, error) {
 	}, nil
 }
 
-// GetUnlimitedQRCode 生成 scene 对应的不限量小程序码图片（同一 scene 进程内缓存，
-// 桌码 token 不变则码图不变）。返回图片字节与内容类型。
+// GetUnlimitedQRCode 生成 scene 对应的不限量小程序码图片（使用配置的默认版本）。
 func (c *Client) GetUnlimitedQRCode(ctx context.Context, scene string) ([]byte, string, error) {
+	return c.GetUnlimitedQRCodeVersion(ctx, scene, "")
+}
+
+// GetUnlimitedQRCodeVersion 按指定版本生成 scene 对应的不限量小程序码图片：
+// envVersion 为空时用配置默认版本，取值 release（正式版）/ trial（体验版）/ develop（开发版）。
+// 开发期联调可单独取体验版码，不必改服务端全局版本配置。同一 scene+版本进程内缓存，
+// 桌码 token 不变则码图不变。返回图片字节与内容类型。
+func (c *Client) GetUnlimitedQRCodeVersion(ctx context.Context, scene, envVersion string) ([]byte, string, error) {
 	scene = strings.TrimSpace(scene)
 	if scene == "" || len(scene) > 32 {
 		return nil, "", fmt.Errorf("小程序码 scene 必须为 1–32 个字符")
 	}
-	cacheKey := scene + "|" + c.config.LaunchPage + "|" + c.config.EnvVersion
+	envVersion = strings.TrimSpace(envVersion)
+	if envVersion == "" {
+		envVersion = c.config.EnvVersion
+	}
+	switch envVersion {
+	case "release", "trial", "develop":
+	default:
+		return nil, "", fmt.Errorf("小程序码版本不合法：%s", envVersion)
+	}
+	cacheKey := scene + "|" + c.config.LaunchPage + "|" + envVersion
 	c.mu.Lock()
 	if cached, ok := c.codeCache[cacheKey]; ok {
 		c.mu.Unlock()
@@ -83,7 +99,7 @@ func (c *Client) GetUnlimitedQRCode(ctx context.Context, scene string) ([]byte, 
 	}
 	c.mu.Unlock()
 
-	image, contentType, err := c.requestQRCode(ctx, scene, false)
+	image, contentType, err := c.requestQRCode(ctx, scene, envVersion, false)
 	if err != nil {
 		return nil, "", err
 	}
@@ -94,7 +110,7 @@ func (c *Client) GetUnlimitedQRCode(ctx context.Context, scene string) ([]byte, 
 }
 
 // requestQRCode 调 getwxacodeunlimit 生成小程序码；access_token 失效时刷新后重试一次。
-func (c *Client) requestQRCode(ctx context.Context, scene string, retried bool) ([]byte, string, error) {
+func (c *Client) requestQRCode(ctx context.Context, scene, envVersion string, retried bool) ([]byte, string, error) {
 	token, err := c.token(ctx)
 	if err != nil {
 		return nil, "", err
@@ -103,7 +119,7 @@ func (c *Client) requestQRCode(ctx context.Context, scene string, retried bool) 
 		"scene":       scene,
 		"page":        c.config.LaunchPage,
 		"check_path":  false,
-		"env_version": c.config.EnvVersion,
+		"env_version": envVersion,
 		"width":       defaultCodeWidth,
 	})
 	if err != nil {
@@ -135,7 +151,7 @@ func (c *Client) requestQRCode(ctx context.Context, scene string, retried bool) 
 	if json.Unmarshal(body, &apiErr) == nil && apiErr.ErrCode != 0 {
 		if (apiErr.ErrCode == 40001 || apiErr.ErrCode == 42001) && !retried {
 			c.invalidateToken()
-			return c.requestQRCode(ctx, scene, true)
+			return c.requestQRCode(ctx, scene, envVersion, true)
 		}
 		return nil, "", fmt.Errorf("微信小程序码生成失败（%d）：%s", apiErr.ErrCode, apiErr.ErrMsg)
 	}

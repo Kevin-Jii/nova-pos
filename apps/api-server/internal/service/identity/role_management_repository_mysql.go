@@ -30,7 +30,8 @@ type managedRoleRow struct {
 
 // ListManagedRoleDetails 按关键字和状态分页查询租户角色及其权限摘要。
 func (r *MySQLRepository) ListManagedRoleDetails(ctx context.Context, tenantID string, in ListManagedRolesInput) (out model.ManagedRolePage, err error) {
-	where, args := " WHERE r.tenant_id=?", []any{tenantID}
+	// 内置超级管理员（super_admin）默认拥有全部权限、不在角色页维护，列表中不返回。
+	where, args := " WHERE r.tenant_id=? AND NOT (r.built_in=1 AND r.code=?)", []any{tenantID, builtInSuperAdminCode}
 	if in.Keyword != "" {
 		where += " AND (r.code LIKE ? OR r.name LIKE ?)"
 		keyword := "%" + escapeLike(in.Keyword) + "%"

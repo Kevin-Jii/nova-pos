@@ -25,6 +25,10 @@ type TenantPayConfig struct {
 	CertSerialNo   string    `json:"certSerialNo"`
 	APIV3KeySet    bool      `json:"apiV3KeySet"`
 	PrivateKeyPath string    `json:"privateKeyPath"`
+	// WxPayPublicKeyID 与 WxPayPublicKeyPath 是微信支付公钥验签模式的成对配置：
+	// 两者都填时客户端用公钥验签，都空时走平台证书自动下载模式。
+	WxPayPublicKeyID   string `json:"wxPayPublicKeyId"`
+	WxPayPublicKeyPath string `json:"wxPayPublicKeyPath"`
 	NotifyBaseURL  string    `json:"notifyBaseUrl"`
 	Status         string    `json:"status"`
 	Configured     bool      `json:"configured"`
@@ -44,6 +48,8 @@ type PayConfigRecord struct {
 	CertSerialNo   string
 	APIV3KeyEnc    string
 	PrivateKeyPath string
+	WxPayPublicKeyID   string
+	WxPayPublicKeyPath string
 	NotifyBaseURL  string
 	Status         string
 	CreatedAt      time.Time
@@ -62,6 +68,8 @@ func (r PayConfigRecord) View() TenantPayConfig {
 		CertSerialNo:   r.CertSerialNo,
 		APIV3KeySet:    r.APIV3KeyEnc != "",
 		PrivateKeyPath: r.PrivateKeyPath,
+		WxPayPublicKeyID:   r.WxPayPublicKeyID,
+		WxPayPublicKeyPath: r.WxPayPublicKeyPath,
 		NotifyBaseURL:  r.NotifyBaseURL,
 		Status:         r.Status,
 		Configured:     r.ID != "",

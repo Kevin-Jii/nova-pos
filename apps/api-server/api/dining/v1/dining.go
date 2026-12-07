@@ -107,6 +107,9 @@ type GetTableMiniCodeReq struct {
 	g.Meta  `path:"/stores/{storeId}/dining/tables/{tableId}/mini-code" tags:"堂食管理" method:"get" summary:"生成桌台小程序码" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	TableID string `json:"tableId" in:"path" v:"required|length:1,26"`
+	// Version 指定小程序码版本：release（正式版）/ trial（体验版）/ develop（开发版），
+	// 为空时用服务端配置的默认版本；开发期联调传 trial 单独生成体验版桌码。
+	Version string `json:"version" in:"query" v:"in:release,trial,develop#小程序码版本不合法"`
 }
 type GetTableMiniCodeRes model.TableMiniCode
 

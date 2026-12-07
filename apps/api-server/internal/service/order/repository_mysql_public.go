@@ -24,11 +24,14 @@ func (r *MySQLRepository) LoadLatestPublication(ctx context.Context, tenantID, s
 	var row entity.StoreMenuPublications
 	c := dao.StoreMenuPublications.Columns()
 	err := dao.StoreMenuPublications.Ctx(ctx).Where(do.StoreMenuPublications{TenantId: tenantID, StoreId: storeID}).OrderDesc(c.Version).Limit(1).Scan(&row)
-	if errors.Is(err, sql.ErrNoRows) || row.Id == "" {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询最新菜单发布记录")
+	}
+	if row.Id == "" {
+		return nil, nil
 	}
 	out := &model.MenuPublication{ID: row.Id, TenantID: row.TenantId, StoreID: row.StoreId, Version: row.Version, IdempotencyKey: row.IdempotencyKey, Snapshot: []byte(row.Snapshot), SnapshotSHA256: row.SnapshotSha256, PublishedBy: row.PublishedBy}
 	if row.PublishedAt != nil {
@@ -47,11 +50,14 @@ func (r *MySQLRepository) EnsureGuestDiningSession(ctx context.Context, session 
 			Status uint8
 		}
 		e := tx.Ctx(ctx).GetScan(&table, "SELECT id,status FROM dining_tables WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", session.TenantID, session.StoreID, session.TableID)
-		if errors.Is(e, sql.ErrNoRows) || table.ID == "" {
+		if errors.Is(e, sql.ErrNoRows) {
 			return fail(consts.CodeNotFound, "未找到餐桌")
 		}
 		if e != nil {
 			return gerror.Wrap(e, "锁定餐桌")
+		}
+		if table.ID == "" {
+			return fail(consts.CodeNotFound, "未找到餐桌")
 		}
 		if table.Status != model.DiningStatusActive {
 			return fail(consts.CodeConflict, "餐桌已停用")

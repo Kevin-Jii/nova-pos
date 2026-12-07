@@ -20,6 +20,7 @@ export const VIEW_PAGE_TITLES: Record<string, string> = {
   catalog: '商品',
   settings: '门店设置',
   printers: '打印机配置',
+  'pay-config': '支付配置',
 }
 
 /** 返回指定视图的默认页面标题，优先使用页面标题配置，其次使用菜单名。 */

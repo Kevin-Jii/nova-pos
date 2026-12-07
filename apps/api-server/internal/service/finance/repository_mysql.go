@@ -91,18 +91,18 @@ func (r *MySQLRepository) CreateDrawer(ctx context.Context, value *model.CashDra
 		return fail(consts.CodeForbidden, "平台资金写入仓储尚未启用")
 	}
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		var storeID string
-		if err := tx.Ctx(ctx).GetScan(&storeID, "SELECT id FROM stores WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.StoreID); err != nil || storeID == "" {
-			if storeID == "" || errors.Is(err, sql.ErrNoRows) {
-				return fail(consts.CodeNotFound, "未找到门店")
-			}
+		storeIDValue, err := tx.Ctx(ctx).GetValue("SELECT id FROM stores WHERE tenant_id=? AND id=? FOR UPDATE", value.TenantID, value.StoreID)
+		if err != nil {
 			return gerror.Wrap(err, "锁定门店")
 		}
-		var existing int
-		if err := tx.Ctx(ctx).GetScan(&existing, "SELECT COUNT(*) FROM cash_drawers WHERE tenant_id=? AND store_id=? AND is_default=1", value.TenantID, value.StoreID); err != nil {
+		if storeIDValue.String() == "" {
+			return fail(consts.CodeNotFound, "未找到门店")
+		}
+		countValue, err := tx.Ctx(ctx).GetValue("SELECT COUNT(*) FROM cash_drawers WHERE tenant_id=? AND store_id=? AND is_default=1", value.TenantID, value.StoreID)
+		if err != nil {
 			return gerror.Wrap(err, "查询默认钱箱")
 		}
-		if existing == 0 {
+		if countValue.Int() == 0 {
 			value.IsDefault = true
 		}
 		var codes []string
@@ -705,7 +705,7 @@ func (r *MySQLRepository) GetOrderCashRefundContext(ctx context.Context, tenantI
 		if items == nil {
 			items = make([]model.CashRefund, 0)
 		}
-		out.Payments = append(out.Payments, model.CashRefundablePayment{PaymentTransactionID: payment.ID, Amount: payment.Amount, ReservedAmount: held, RefundableAmount: refundable, Refunds: items})
+		out.Payments = append(out.Payments, model.CashRefundablePayment{PaymentTransactionID: payment.ID, Channel: "cash", Amount: payment.Amount, ReservedAmount: held, RefundableAmount: refundable, Refunds: items})
 	}
 	return out, nil
 }

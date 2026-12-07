@@ -8,6 +8,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { AlertTriangle, LoaderCircle, ReceiptText, RefreshCw } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { desktop } from '../api/desktop'
+import OrderRefundDialog from './cashier/OrderRefundDialog.vue'
 import { usePermission } from '../composables/usePermission'
 import { money } from '../lib/money'
 import {
@@ -45,6 +46,7 @@ const sourceFilter = ref('')
 const calendar = ref<StoreCalendar>({ timezone: DEFAULT_STORE_TIMEZONE, cutoff: DEFAULT_BUSINESS_DAY_CUTOFF })
 const page = ref<OrderPageDTO>({ items: [], page: 1, pageSize, total: 0 })
 const detail = ref<OrderDetailDTO | null>(null)
+const refundOpen = ref(false)
 const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
@@ -338,7 +340,10 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
                   <template v-if="detail.guestCount"> · {{ detail.guestCount }} 人</template>
                 </p>
               </div>
-              <p class="m-0 text-lg font-semibold tabular-nums text-fg">{{ money(detail.totalAmount) }}</p>
+              <div class="flex items-center gap-3">
+                <p class="m-0 text-lg font-semibold tabular-nums text-fg">{{ money(detail.totalAmount) }}</p>
+                <DsButton v-if="can('refund.cash.create') || can('refund.approve')" variant="secondary" @click="refundOpen = true">退款</DsButton>
+              </div>
             </div>
             <div class="mt-3 flex flex-wrap gap-1">
               <DsStatusTag :tone="orderStatusTone(detail.status)">{{ orderStatusLabel(detail.status) }}</DsStatusTag>
@@ -420,5 +425,6 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
         </template>
       </div>
     </div>
+    <OrderRefundDialog v-model="refundOpen" :order-id="detail?.id ?? ''" @changed="detail && openDetail(detail.id)" />
   </section>
 </template>

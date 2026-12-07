@@ -5,17 +5,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // persistedSession 是写入本地配置目录的会话快照，用于应用重启后恢复登录。
 type persistedSession struct {
-	BaseURL      string  `json:"baseURL"`
-	AccessToken  string  `json:"accessToken"`
-	RefreshToken string  `json:"refreshToken"`
-	StoreID      string  `json:"storeId"`
-	TenantID     string  `json:"tenantId"`
-	Kind         string  `json:"kind"`
-	User         UserDTO `json:"user"`
+	BaseURL      string    `json:"baseURL"`
+	AccessToken  string    `json:"accessToken"`
+	RefreshToken string    `json:"refreshToken"`
+	AccessExpiry time.Time `json:"accessExpiry"`
+	StoreID      string    `json:"storeId"`
+	TenantID     string    `json:"tenantId"`
+	Kind         string    `json:"kind"`
+	User         UserDTO   `json:"user"`
 }
 
 var sessionConfigDir = os.UserConfigDir
@@ -36,6 +38,7 @@ func (c *CloudClient) persistSession() {
 		BaseURL:      c.baseURL,
 		AccessToken:  c.accessToken,
 		RefreshToken: c.refreshToken,
+		AccessExpiry: c.accessExpiry,
 		StoreID:      c.storeID,
 		TenantID:     c.tenantID,
 		Kind:         string(c.kind),
@@ -98,6 +101,7 @@ func (c *CloudClient) RestoreSession() {
 	}
 	c.accessToken = saved.AccessToken
 	c.refreshToken = saved.RefreshToken
+	c.accessExpiry = saved.AccessExpiry
 	c.storeID = saved.StoreID
 	c.tenantID = saved.TenantID
 	c.kind = sessionKind(saved.Kind)

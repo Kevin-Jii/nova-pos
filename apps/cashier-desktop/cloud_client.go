@@ -142,6 +142,7 @@ type CloudClient struct {
 	refreshMu                                   sync.Mutex
 	baseURL, accessToken, refreshToken, storeID string
 	tenantID                                    string
+	accessExpiry                                time.Time
 	kind                                        sessionKind
 	user                                        UserDTO
 	pendingCheckout                             *pendingCheckout
@@ -220,6 +221,7 @@ func (c *CloudClient) Configure(base string) error {
 	changed := c.baseURL != next
 	if changed {
 		c.accessToken, c.refreshToken, c.storeID, c.tenantID = "", "", "", ""
+		c.accessExpiry = time.Time{}
 		c.kind = sessionKindNone
 		c.user = UserDTO{}
 		c.pendingCheckout = nil
@@ -240,11 +242,12 @@ func (c *CloudClient) Configure(base string) error {
 	return nil
 }
 
-// setTokens 保存当前访问令牌和刷新令牌，并同步持久化会话。
-func (c *CloudClient) setTokens(access, refresh string) {
+// setTokens 保存当前访问令牌、刷新令牌和访问令牌过期时间，并同步持久化会话。
+func (c *CloudClient) setTokens(access, refresh string, expiry time.Time) {
 	c.mu.Lock()
 	c.accessToken = access
 	c.refreshToken = refresh
+	c.accessExpiry = expiry
 	c.mu.Unlock()
 	c.persistSession()
 }
@@ -257,6 +260,7 @@ func (c *CloudClient) ClearSession() {
 	c.mu.Lock()
 	c.accessToken = ""
 	c.refreshToken = ""
+	c.accessExpiry = time.Time{}
 	c.storeID = ""
 	c.tenantID = ""
 	c.kind = sessionKindNone
@@ -285,8 +289,8 @@ func stripQuery(path string) string {
 // isPublicAuthPath 判断路径是否为无需已登录即可访问的登录或刷新接口。
 func isPublicAuthPath(path string) bool {
 	switch stripQuery(path) {
-	case apiBasePath+"/auth/login", apiBasePath+"/auth/refresh",
-		apiBasePath+"/platform/auth/login", apiBasePath+"/platform/auth/refresh":
+	case apiBasePath + "/auth/login", apiBasePath + "/auth/refresh",
+		apiBasePath + "/platform/auth/login", apiBasePath + "/platform/auth/refresh":
 		return true
 	default:
 		return false
@@ -363,13 +367,13 @@ func (c *CloudClient) adminUsersPath(userID string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/users"
+		path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/users"
 		if userID != "" {
 			path += "/" + url.PathEscape(userID)
 		}
 		return path, nil
 	}
-	path := apiBasePath+"/admin/users"
+	path := apiBasePath + "/admin/users"
 	if userID != "" {
 		path += "/" + url.PathEscape(userID)
 	}
@@ -391,7 +395,7 @@ func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/roles"
+		path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/roles"
 		if roleID != "" {
 			path += "/" + url.PathEscape(roleID)
 		}
@@ -400,7 +404,7 @@ func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 		}
 		return path, nil
 	}
-	path := apiBasePath+"/admin/roles"
+	path := apiBasePath + "/admin/roles"
 	if roleID != "" {
 		path += "/" + url.PathEscape(roleID)
 	}
@@ -417,7 +421,7 @@ func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string,
 		if err != nil {
 			return "", err
 		}
-		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/departments"
+		path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/departments"
 		if departmentID != "" {
 			path += "/" + url.PathEscape(departmentID)
 		}
@@ -426,7 +430,7 @@ func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string,
 		}
 		return path, nil
 	}
-	path := apiBasePath+"/admin/departments"
+	path := apiBasePath + "/admin/departments"
 	if departmentID != "" {
 		path += "/" + url.PathEscape(departmentID)
 	}
@@ -443,7 +447,7 @@ func (c *CloudClient) adminDictionaryTypesPath(typeID, suffix string) (string, e
 		if err != nil {
 			return "", err
 		}
-		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-types"
+		path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-types"
 		if typeID != "" {
 			path += "/" + url.PathEscape(typeID)
 		}
@@ -452,7 +456,7 @@ func (c *CloudClient) adminDictionaryTypesPath(typeID, suffix string) (string, e
 		}
 		return path, nil
 	}
-	path := apiBasePath+"/admin/dictionary-types"
+	path := apiBasePath + "/admin/dictionary-types"
 	if typeID != "" {
 		path += "/" + url.PathEscape(typeID)
 	}
@@ -469,7 +473,7 @@ func (c *CloudClient) adminDictionaryItemsPath(itemID, suffix string) (string, e
 		if err != nil {
 			return "", err
 		}
-		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-items"
+		path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-items"
 		if itemID != "" {
 			path += "/" + url.PathEscape(itemID)
 		}
@@ -478,7 +482,7 @@ func (c *CloudClient) adminDictionaryItemsPath(itemID, suffix string) (string, e
 		}
 		return path, nil
 	}
-	path := apiBasePath+"/admin/dictionary-items"
+	path := apiBasePath + "/admin/dictionary-items"
 	if itemID != "" {
 		path += "/" + url.PathEscape(itemID)
 	}
@@ -495,13 +499,13 @@ func (c *CloudClient) dictionariesLookupPath(suffix string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/dictionaries"
+		path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/dictionaries"
 		if suffix != "" {
 			path += "/" + suffix
 		}
 		return path, nil
 	}
-	path := apiBasePath+"/dictionaries"
+	path := apiBasePath + "/dictionaries"
 	if suffix != "" {
 		path += "/" + suffix
 	}
@@ -515,9 +519,9 @@ func (c *CloudClient) adminPermissionTreePath() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/role-options/permissions", nil
+		return apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/role-options/permissions", nil
 	}
-	return apiBasePath+"/admin/role-options/permissions", nil
+	return apiBasePath + "/admin/role-options/permissions", nil
 }
 
 // request 向云端发送 HTTP 请求并解析统一响应；访问令牌过期（401）时用刷新令牌换新后重试一次。
@@ -532,6 +536,9 @@ func (c *CloudClient) request(ctx context.Context, method, path string, body any
 	}
 	if err := c.authorizeRequestPath(path); err != nil {
 		return err
+	}
+	if !isPublicAuthPath(path) {
+		c.refreshIfExpiringSoon(ctx)
 	}
 	for attempt := 0; ; attempt++ {
 		err, status, usedToken := c.doRequest(ctx, method, path, bodyBytes, idempotency, out)
@@ -593,6 +600,21 @@ func (c *CloudClient) doRequest(ctx context.Context, method, path string, bodyBy
 	return nil, resp.StatusCode, accessToken
 }
 
+// refreshIfExpiringSoon 在访问令牌已过期或将在 60 秒内过期时提前刷新，让请求不必先撞一次 401。
+// 过期时间未知（零值，如选店后或旧版会话文件恢复）时不处理，仍由 401 后的被动刷新兜底；刷新失败也不拦截，请求照常发出。
+func (c *CloudClient) refreshIfExpiringSoon(ctx context.Context) {
+	c.mu.RLock()
+	access, refresh, expiry := c.accessToken, c.refreshToken, c.accessExpiry
+	c.mu.RUnlock()
+	if access == "" || refresh == "" || expiry.IsZero() {
+		return
+	}
+	if time.Until(expiry) > 60*time.Second {
+		return
+	}
+	c.refreshAccessToken(ctx, access)
+}
+
 // refreshAccessToken 用刷新令牌换取新的令牌对。staleToken 是刚才收到 401 的请求所用的访问令牌，
 // 若其他协程已经刷新过则直接复用新令牌；刷新成功或已刷新返回 true。
 func (c *CloudClient) refreshAccessToken(ctx context.Context, staleToken string) bool {
@@ -607,9 +629,9 @@ func (c *CloudClient) refreshAccessToken(ctx context.Context, staleToken string)
 	if refresh == "" {
 		return false
 	}
-	path := apiBasePath+"/auth/refresh"
+	path := apiBasePath + "/auth/refresh"
 	if kind == sessionKindPlatform {
-		path = apiBasePath+"/platform/auth/refresh"
+		path = apiBasePath + "/platform/auth/refresh"
 	}
 	var result struct {
 		Tokens TokenPairDTO `json:"tokens"`
@@ -624,7 +646,7 @@ func (c *CloudClient) refreshAccessToken(ctx context.Context, staleToken string)
 	if newRefresh == "" {
 		newRefresh = refresh
 	}
-	c.setTokens(result.Tokens.AccessToken, newRefresh)
+	c.setTokens(result.Tokens.AccessToken, newRefresh, result.Tokens.AccessExpiry)
 	return true
 }
 
@@ -1065,9 +1087,10 @@ type CashRefundDTO struct {
 	CompletedAt          *time.Time `json:"completedAt,omitempty"`
 }
 
-// CashRefundablePaymentDTO 是一笔已成功现金支付的可退余额。可退金额由服务端计算。
+// CashRefundablePaymentDTO 是一笔已成功支付（现金或微信）的可退余额。可退金额由服务端计算。
 type CashRefundablePaymentDTO struct {
 	PaymentTransactionID string          `json:"paymentTransactionId"`
+	Channel              string          `json:"channel"`
 	Amount               int64           `json:"amount"`
 	ReservedAmount       int64           `json:"reservedAmount"`
 	RefundableAmount     int64           `json:"refundableAmount"`
@@ -1081,6 +1104,53 @@ type OrderCashRefundContextDTO struct {
 	Status                 string                     `json:"status"`
 	RefundApprovalRequired bool                       `json:"refundApprovalRequired"`
 	Payments               []CashRefundablePaymentDTO `json:"payments"`
+}
+
+// OrderRefundItemDTO 是订单菜品行在退款视角下的可退情况（已退数量由服务端汇总）。
+type OrderRefundItemDTO struct {
+	ID               string `json:"id"`
+	ProductName      string `json:"productName"`
+	SKUName          string `json:"skuName"`
+	Status           string `json:"status"`
+	Quantity         uint   `json:"quantity"`
+	TotalAmount      int64  `json:"totalAmount"`
+	RefundedQuantity uint   `json:"refundedQuantity"`
+	RefundedAmount   int64  `json:"refundedAmount"`
+	RefundableQty    uint   `json:"refundableQuantity"`
+}
+
+// OrderRefundContextDTO 是从历史订单发起退款时的只读结果：全部渠道支付与菜品可退数量。
+type OrderRefundContextDTO struct {
+	OrderID                string                     `json:"orderId"`
+	OrderNo                string                     `json:"orderNo"`
+	Status                 string                     `json:"status"`
+	RefundApprovalRequired bool                       `json:"refundApprovalRequired"`
+	Payments               []CashRefundablePaymentDTO `json:"payments"`
+	Items                  []OrderRefundItemDTO       `json:"items"`
+}
+
+// RefundItemSelectionInput 是部分退款选中的一行菜品（只带行与数量，金额由服务端计算）。
+type RefundItemSelectionInput struct {
+	OrderItemID string `json:"orderItemId"`
+	Quantity    uint   `json:"quantity"`
+}
+
+// RequestOrderRefundInput 发起统一退款申请：整单或按菜品部分退款，不提交客户端计算的金额。
+type RequestOrderRefundInput struct {
+	OrderID              string                     `json:"orderId"`
+	PaymentTransactionID string                     `json:"paymentTransactionId"`
+	FullRefund           bool                       `json:"fullRefund"`
+	Items                []RefundItemSelectionInput `json:"items"`
+	Reason               string                     `json:"reason"`
+}
+
+// WechatRefundResultDTO 是完成微信退款的结果：退款单与微信侧渠道状态。
+type WechatRefundResultDTO struct {
+	Refund        CashRefundDTO `json:"refund"`
+	OutRefundNo   string        `json:"outRefundNo"`
+	WxRefundID    string        `json:"wxRefundId,omitempty"`
+	ChannelStatus string        `json:"channelStatus"`
+	Idempotent    bool          `json:"idempotent"`
 }
 
 // CashRefundPageDTO 是现金退款分页。
@@ -1270,7 +1340,7 @@ func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, err
 	}
 	err := c.request(ctx, http.MethodPost, apiBasePath+"/auth/login", in, "", &tenantResult)
 	if err == nil {
-		c.setTokens(tenantResult.Tokens.AccessToken, tenantResult.Tokens.RefreshToken)
+		c.setTokens(tenantResult.Tokens.AccessToken, tenantResult.Tokens.RefreshToken, tenantResult.Tokens.AccessExpiry)
 		c.mu.Lock()
 		c.user = tenantResult.User
 		c.kind = sessionKindTenant
@@ -1287,7 +1357,7 @@ func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, err
 	if platformErr := c.request(ctx, http.MethodPost, apiBasePath+"/platform/auth/login", in, "", &platformResult); platformErr != nil {
 		return SessionDTO{}, err
 	}
-	c.setTokens(platformResult.Tokens.AccessToken, platformResult.Tokens.RefreshToken)
+	c.setTokens(platformResult.Tokens.AccessToken, platformResult.Tokens.RefreshToken, platformResult.Tokens.AccessExpiry)
 	c.mu.Lock()
 	c.user = platformResult.Admin
 	c.kind = sessionKindPlatform
@@ -1365,9 +1435,9 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 
 // GetMyMenus 向云端发起查询当前用户可见菜单的请求。
 func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
-	path := apiBasePath+"/me/menus"
+	path := apiBasePath + "/me/menus"
 	if c.currentKind() == sessionKindPlatform {
-		path = apiBasePath+"/platform/me/menus"
+		path = apiBasePath + "/platform/me/menus"
 	}
 	var result myMenusDTO
 	if err := c.request(ctx, http.MethodGet, path, nil, "", &result); err != nil {
@@ -1499,6 +1569,7 @@ func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionD
 	c.mu.Lock()
 	c.accessToken = result.AccessToken
 	c.storeID = result.StoreID
+	c.accessExpiry = time.Time{} // 选店接口不返回过期时间，清空后由 401 被动刷新兜底
 	c.mu.Unlock()
 	c.persistSession()
 	session := c.GetSession()
@@ -1522,9 +1593,9 @@ func (c *CloudClient) GetSession() SessionDTO {
 
 // Logout 向云端发起退出登录并撤销云端会话的请求。
 func (c *CloudClient) Logout(ctx context.Context) error {
-	path := apiBasePath+"/auth/logout"
+	path := apiBasePath + "/auth/logout"
 	if c.currentKind() == sessionKindPlatform {
-		path = apiBasePath+"/platform/auth/logout"
+		path = apiBasePath + "/platform/auth/logout"
 	}
 	defer c.ClearSession()
 	if c.token() != "" {
@@ -1620,7 +1691,7 @@ func (c *CloudClient) requirePlatformSession() error {
 
 // restaurantStoresPath 返回指定租户下餐厅门店相关接口的路径。
 func restaurantStoresPath(tenantID, storeID string) string {
-	path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/stores"
+	path := apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/stores"
 	if storeID != "" {
 		path += "/" + url.PathEscape(storeID)
 	}
@@ -2244,13 +2315,13 @@ func (c *CloudClient) ReplaceAdminUserStores(ctx context.Context, userID string,
 
 // ListAdminRoleOptions 向云端发起列出可供分配的角色选项的请求。
 func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO, error) {
-	path := apiBasePath+"/admin/user-options/roles"
+	path := apiBasePath + "/admin/user-options/roles"
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
 		if err != nil {
 			return nil, err
 		}
-		path = apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/roles"
+		path = apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/roles"
 	}
 	var out struct {
 		Items []AdminRoleDTO `json:"items"`
@@ -2264,13 +2335,13 @@ func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO,
 
 // ListAdminStoreOptions 向云端发起列出可供分配的门店选项的请求。
 func (c *CloudClient) ListAdminStoreOptions(ctx context.Context) ([]AdminStoreDTO, error) {
-	path := apiBasePath+"/admin/user-options/stores"
+	path := apiBasePath + "/admin/user-options/stores"
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
 		if err != nil {
 			return nil, err
 		}
-		path = apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/stores"
+		path = apiBasePath + "/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/stores"
 	}
 	var out struct {
 		Items []AdminStoreDTO `json:"items"`
@@ -2719,20 +2790,20 @@ type DiningSessionDTO struct {
 	ActiveOrderStatus string `json:"activeOrderStatus,omitempty"`
 }
 type DiningTableDTO struct {
-	ID          string            `json:"id"`
-	AreaID      string            `json:"areaId"`
-	Code        string            `json:"code"`
-	Name        string            `json:"name"`
-	Capacity    uint              `json:"capacity"`
-	SortOrder   int               `json:"sortOrder"`
-	Status      uint8             `json:"status"`
-	QrToken     string            `json:"qrToken,omitempty"`
-	QrStatus    uint8             `json:"qrStatus"`
-	QrScanCount int64             `json:"qrScanCount"`
-	QrLastScannedAt string        `json:"qrLastScannedAt,omitempty"`
-	Occupied    bool              `json:"occupied"`
-	FloorStatus string            `json:"floorStatus"`
-	OpenSession *DiningSessionDTO `json:"openSession"`
+	ID              string            `json:"id"`
+	AreaID          string            `json:"areaId"`
+	Code            string            `json:"code"`
+	Name            string            `json:"name"`
+	Capacity        uint              `json:"capacity"`
+	SortOrder       int               `json:"sortOrder"`
+	Status          uint8             `json:"status"`
+	QrToken         string            `json:"qrToken,omitempty"`
+	QrStatus        uint8             `json:"qrStatus"`
+	QrScanCount     int64             `json:"qrScanCount"`
+	QrLastScannedAt string            `json:"qrLastScannedAt,omitempty"`
+	Occupied        bool              `json:"occupied"`
+	FloorStatus     string            `json:"floorStatus"`
+	OpenSession     *DiningSessionDTO `json:"openSession"`
 }
 type DiningAreaListDTO struct {
 	Items []DiningAreaDTO `json:"items"`
@@ -2797,7 +2868,7 @@ func (c *CloudClient) diningBase() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return apiBasePath+"/stores/" + url.PathEscape(store) + "/dining", nil
+	return apiBasePath + "/stores/" + url.PathEscape(store) + "/dining", nil
 }
 
 // ListDiningAreas 向云端发起列出就餐区域的请求。
@@ -2971,7 +3042,8 @@ type TableMiniCodeDTO struct {
 }
 
 // GetTableMiniCode 向云端获取桌台的小程序码图片（微信服务端接口生成）。
-func (c *CloudClient) GetTableMiniCode(ctx context.Context, tableID string) (TableMiniCodeDTO, error) {
+// version 指定小程序码版本（release / trial / develop），为空时用服务端配置的默认版本。
+func (c *CloudClient) GetTableMiniCode(ctx context.Context, tableID, version string) (TableMiniCodeDTO, error) {
 	base, err := c.diningBase()
 	if err != nil {
 		return TableMiniCodeDTO{}, err
@@ -2980,8 +3052,14 @@ func (c *CloudClient) GetTableMiniCode(ctx context.Context, tableID string) (Tab
 	if tableID == "" {
 		return TableMiniCodeDTO{}, fmt.Errorf("请选择要生成桌码的桌台")
 	}
+	path := base + "/tables/" + url.PathEscape(tableID) + "/mini-code"
+	if version = strings.TrimSpace(version); version != "" {
+		query := url.Values{}
+		query.Set("version", version)
+		path += "?" + query.Encode()
+	}
 	var out TableMiniCodeDTO
-	err = c.request(ctx, http.MethodGet, base+"/tables/"+url.PathEscape(tableID)+"/mini-code", nil, "", &out)
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
 	return out, err
 }
 
@@ -3164,7 +3242,7 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	}
 	c.mu.Unlock()
 
-	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/checkout"
+	orderPath := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/checkout"
 	body := map[string]any{"orderType": in.OrderType, "sessionId": in.SessionID, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items, "activeOrderId": in.ActiveOrderID, "shiftId": in.ShiftID, "receivedAmount": in.ReceivedAmount, "pay": in.Pay}
 	var result QuickSaleResultDTO
 	for attempt := 0; attempt < 3; attempt++ {
@@ -3393,7 +3471,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	}
 	c.mu.Unlock()
 
-	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders"
+	orderPath := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders"
 	if pending.order.ID == "" {
 		var created OrderCreateDTO
 		body := map[string]any{"orderType": orderType, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
@@ -3513,7 +3591,7 @@ func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldO
 	}
 	c.mu.Unlock()
 
-	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders"
+	orderPath := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders"
 	if !pending.created {
 		var created struct {
 			Order struct {
@@ -3639,7 +3717,7 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 		c.pendingRecallPay = pending
 	}
 	c.mu.Unlock()
-	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
+	orderPath := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
 	switch detail.Status {
 	case "draft":
 		if !pending.confirmed {
@@ -3701,7 +3779,7 @@ func (c *CloudClient) AddOrderItems(ctx context.Context, in AddOrderItemsInput) 
 	if err != nil {
 		return OrderDetailDTO{}, err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items"
 	if err = c.postIdempotent(ctx, &c.pendingAdd, fingerprint, "上一笔加菜尚未确认，请重试同一笔后再开始新的加菜", path, map[string]any{"items": in.Items}, nil); err != nil {
 		return OrderDetailDTO{}, err
 	}
@@ -3731,7 +3809,7 @@ func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInp
 	if err != nil {
 		return OrderDetailDTO{}, err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items/" + url.PathEscape(in.ItemID) + "/returns"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items/" + url.PathEscape(in.ItemID) + "/returns"
 	if err = c.postIdempotent(ctx, &c.pendingReturn, fingerprint, "上一笔退菜尚未确认，请重试同一笔后再开始新的退菜", path, map[string]any{"quantity": in.Quantity, "reason": in.Reason}, nil); err != nil {
 		return OrderDetailDTO{}, err
 	}
@@ -3763,7 +3841,7 @@ func (c *CloudClient) GetOrderCashRefund(ctx context.Context, orderID string) (O
 		return OrderCashRefundContextDTO{}, fmt.Errorf("请选择订单")
 	}
 	var out OrderCashRefundContextDTO
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/cash-refunds"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/cash-refunds"
 	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
 		return OrderCashRefundContextDTO{}, err
 	}
@@ -3789,7 +3867,7 @@ func (c *CloudClient) ListCashRefunds(ctx context.Context, in ListCashRefundsInp
 	if in.PageSize > 0 {
 		query.Set("pageSize", strconv.Itoa(in.PageSize))
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/refunds"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/refunds"
 	if encoded := query.Encode(); encoded != "" {
 		path += "?" + encoded
 	}
@@ -3821,7 +3899,7 @@ func (c *CloudClient) RequestCashRefund(ctx context.Context, in RequestCashRefun
 	if err != nil {
 		return CashRefundResultDTO{}, err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/refunds/cash"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/refunds/cash"
 	var out CashRefundResultDTO
 	body := map[string]any{"paymentTransactionId": in.PaymentTransactionID, "amount": in.Amount, "reason": in.Reason}
 	if err = c.postIdempotent(ctx, &c.pendingRefundRequest, fingerprint, "上一笔退款申请尚未确认，请重试同一笔后再开始新的申请", path, body, &out); err != nil {
@@ -3847,7 +3925,7 @@ func (c *CloudClient) DecideCashRefund(ctx context.Context, in DecideCashRefundI
 	if err != nil {
 		return CashRefundResultDTO{}, err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/decision"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/decision"
 	var out CashRefundResultDTO
 	body := map[string]any{"approve": in.Approve, "rejectionReason": in.RejectionReason}
 	if err = c.postIdempotent(ctx, &c.pendingRefundDecision, fingerprint, "上一笔退款审批尚未确认，请重试同一笔后再开始新的审批", path, body, &out); err != nil {
@@ -3873,10 +3951,85 @@ func (c *CloudClient) CompleteCashRefund(ctx context.Context, in CompleteCashRef
 	if err != nil {
 		return CashRefundCompletionDTO{}, err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/complete"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/complete"
 	var out CashRefundCompletionDTO
 	if err = c.postIdempotent(ctx, &c.pendingRefundComplete, fingerprint, "上一笔退款完成尚未确认，请重试同一笔后再完成其他退款", path, map[string]any{"shiftId": in.ShiftID}, &out); err != nil {
 		return CashRefundCompletionDTO{}, err
+	}
+	return out, nil
+}
+
+// GetOrderRefundContext 读取一张订单的退款上下文：全部渠道已成功支付的可退余额与菜品可退数量。
+func (c *CloudClient) GetOrderRefundContext(ctx context.Context, orderID string) (OrderRefundContextDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return OrderRefundContextDTO{}, err
+	}
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return OrderRefundContextDTO{}, fmt.Errorf("请选择订单")
+	}
+	var out OrderRefundContextDTO
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/refund-context"
+	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return OrderRefundContextDTO{}, err
+	}
+	if out.Payments == nil {
+		out.Payments = []CashRefundablePaymentDTO{}
+	}
+	if out.Items == nil {
+		out.Items = []OrderRefundItemDTO{}
+	}
+	return out, nil
+}
+
+// RequestOrderRefund 按幂等键发起统一退款申请（整单或按菜品）。只提交选择，不提交客户端计算的金额。
+func (c *CloudClient) RequestOrderRefund(ctx context.Context, in RequestOrderRefundInput) (CashRefundResultDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	in.OrderID = strings.TrimSpace(in.OrderID)
+	in.PaymentTransactionID = strings.TrimSpace(in.PaymentTransactionID)
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.OrderID == "" || in.PaymentTransactionID == "" || in.Reason == "" || (!in.FullRefund && len(in.Items) == 0) {
+		return CashRefundResultDTO{}, fmt.Errorf("请选择订单、支付、退款菜品和原因")
+	}
+	fingerprint, err := saleFingerprint(in)
+	if err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/refunds"
+	var out CashRefundResultDTO
+	body := map[string]any{"paymentTransactionId": in.PaymentTransactionID, "fullRefund": in.FullRefund, "items": in.Items, "reason": in.Reason}
+	if err = c.postIdempotent(ctx, &c.pendingRefundRequest, fingerprint, "上一笔退款申请尚未确认，请重试同一笔后再开始新的申请", path, body, &out); err != nil {
+		return CashRefundResultDTO{}, err
+	}
+	return out, nil
+}
+
+// CompleteWechatRefund 按幂等键完成已批准的微信退款，服务端调微信退款接口原路退回。
+func (c *CloudClient) CompleteWechatRefund(ctx context.Context, refundID string) (WechatRefundResultDTO, error) {
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return WechatRefundResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	refundID = strings.TrimSpace(refundID)
+	if refundID == "" {
+		return WechatRefundResultDTO{}, fmt.Errorf("请选择已批准的退款")
+	}
+	fingerprint, err := saleFingerprint(struct{ RefundID string }{refundID})
+	if err != nil {
+		return WechatRefundResultDTO{}, err
+	}
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(refundID) + "/complete-wechat"
+	var out WechatRefundResultDTO
+	if err = c.postIdempotent(ctx, &c.pendingRefundComplete, fingerprint, "上一笔退款完成尚未确认，请重试同一笔后再完成其他退款", path, map[string]any{}, &out); err != nil {
+		return WechatRefundResultDTO{}, err
 	}
 	return out, nil
 }
@@ -3902,7 +4055,7 @@ func (c *CloudClient) TransitionOrder(ctx context.Context, orderID, status strin
 	if orderID == "" {
 		return OrderDetailDTO{}, fmt.Errorf("请选择订单")
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID)
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID)
 	var transition TransitionDTO
 	if err := c.request(ctx, http.MethodPatch, path+"/status", map[string]string{"status": status}, "", &transition); err != nil {
 		var apiErr *APIError
@@ -3948,7 +4101,7 @@ func (c *CloudClient) storeSettingsPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return apiBasePath+"/stores/" + url.PathEscape(store) + "/settings", nil
+	return apiBasePath + "/stores/" + url.PathEscape(store) + "/settings", nil
 }
 
 // cashDrawerPath 返回当前门店钱箱接口的路径。
@@ -3957,7 +4110,7 @@ func (c *CloudClient) cashDrawerPath(drawerID, suffix string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/cash-drawers"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/cash-drawers"
 	if drawerID != "" {
 		path += "/" + url.PathEscape(drawerID)
 	}
@@ -4125,7 +4278,7 @@ func (c *CloudClient) printerPath(printerID, suffix string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/printers"
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/printers"
 	if printerID != "" {
 		path += "/" + url.PathEscape(printerID)
 	}
@@ -4212,4 +4365,71 @@ func (c *CloudClient) UpdatePrintSettings(ctx context.Context, in StorePrintSett
 		return StorePrintSettingsDTO{}, err
 	}
 	return out.Settings, nil
+}
+
+// TenantPayConfigDTO 是租户微信支付配置的桌面视图（APIv3 密钥只显示是否已设置，不回显）。
+type TenantPayConfigDTO struct {
+	ID                 string `json:"id"`
+	TenantID           string `json:"tenantId"`
+	Mode               string `json:"mode"`
+	WxAppID            string `json:"wxAppid"`
+	WxMchID            string `json:"wxMchid"`
+	WxSubMchID         string `json:"wxSubMchid"`
+	CertSerialNo       string `json:"certSerialNo"`
+	APIV3KeySet        bool   `json:"apiV3KeySet"`
+	PrivateKeyPath     string `json:"privateKeyPath"`
+	WxPayPublicKeyID   string `json:"wxPayPublicKeyId"`
+	WxPayPublicKeyPath string `json:"wxPayPublicKeyPath"`
+	NotifyBaseURL      string `json:"notifyBaseUrl"`
+	Status             string `json:"status"`
+	Configured         bool   `json:"configured"`
+}
+
+// SavePayConfigInput 是保存租户微信支付配置的桥接入参（APIV3Key 为空表示保留已保存的密钥）。
+type SavePayConfigInput struct {
+	Mode               string `json:"mode"`
+	WxAppID            string `json:"wxAppid"`
+	WxMchID            string `json:"wxMchid"`
+	WxSubMchID         string `json:"wxSubMchid"`
+	CertSerialNo       string `json:"certSerialNo"`
+	APIV3Key           string `json:"apiV3Key"`
+	PrivateKeyPath     string `json:"privateKeyPath"`
+	WxPayPublicKeyID   string `json:"wxPayPublicKeyId"`
+	WxPayPublicKeyPath string `json:"wxPayPublicKeyPath"`
+	NotifyBaseURL      string `json:"notifyBaseUrl"`
+	Status             string `json:"status"`
+}
+
+// payConfigPath 返回当前门店支付配置接口的路径。
+func (c *CloudClient) payConfigPath() (string, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return "", err
+	}
+	store, err := c.requireTenantStore()
+	if err != nil {
+		return "", err
+	}
+	return apiBasePath + "/stores/" + url.PathEscape(store) + "/pay-config/wechat", nil
+}
+
+// GetWechatPayConfig 向云端获取当前租户的微信支付配置。
+func (c *CloudClient) GetWechatPayConfig(ctx context.Context) (TenantPayConfigDTO, error) {
+	path, err := c.payConfigPath()
+	if err != nil {
+		return TenantPayConfigDTO{}, err
+	}
+	var out TenantPayConfigDTO
+	err = c.request(ctx, http.MethodGet, path, nil, "", &out)
+	return out, err
+}
+
+// SaveWechatPayConfig 向云端保存当前租户的微信支付配置。
+func (c *CloudClient) SaveWechatPayConfig(ctx context.Context, in SavePayConfigInput) (TenantPayConfigDTO, error) {
+	path, err := c.payConfigPath()
+	if err != nil {
+		return TenantPayConfigDTO{}, err
+	}
+	var out TenantPayConfigDTO
+	err = c.request(ctx, http.MethodPut, path, in, "", &out)
+	return out, err
 }

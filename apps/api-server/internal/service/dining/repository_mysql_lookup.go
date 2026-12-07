@@ -26,20 +26,24 @@ func (r *MySQLRepository) FindTableByToken(ctx context.Context, token string) (*
 		StoreStatus                 uint8  `orm:"store_status"`
 		TenantStatus                uint8  `orm:"tenant_status"`
 	}
-	err := g.DB().GetScan(ctx, &row, "SELECT t.id,t.tenant_id,t.store_id,t.name,t.status,t.qr_status,s.name store_name,s.status store_status,tn.status tenant_status FROM dining_tables t JOIN stores s ON s.tenant_id=t.tenant_id AND s.id=t.store_id JOIN tenants tn ON tn.id=t.tenant_id WHERE t.qr_token=<redacted>", token)
-	if errors.Is(err, sql.ErrNoRows) || row.ID == "" {
+	err := g.DB().GetScan(ctx, &row, "SELECT t.id,t.tenant_id,t.store_id,t.name,t.status,t.qr_status,s.name store_name,s.status store_status,tn.status tenant_status FROM dining_tables t JOIN stores s ON s.tenant_id=t.tenant_id AND s.id=t.store_id JOIN tenants tn ON tn.id=t.tenant_id WHERE t.qr_token=?", token)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, gerror.Wrap(err, "校验桌码")
 	}
+	if row.ID == "" {
+		return nil, nil
+	}
 	if row.TenantStatus != model.DiningStatusActive || row.StoreStatus != model.DiningStatusActive || row.Status != model.DiningStatusActive || row.QrStatus != model.DiningStatusActive {
 		return nil, nil
 	}
-	var version uint64
-	if err := g.DB().GetScan(ctx, &version, "SELECT COALESCE(MAX(version),0) FROM store_menu_publications WHERE tenant_id=? AND store_id=?", row.TenantID, row.StoreID); err != nil {
+	versionValue, err := g.DB().GetValue(ctx, "SELECT COALESCE(MAX(version),0) FROM store_menu_publications WHERE tenant_id=? AND store_id=?", row.TenantID, row.StoreID)
+	if err != nil {
 		return nil, gerror.Wrap(err, "读取已发布菜单版本")
 	}
+	version := versionValue.Uint64()
 	menuVersion := ""
 	if version > 0 {
 		menuVersion = strconv.FormatUint(version, 10)

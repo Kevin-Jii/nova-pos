@@ -97,6 +97,25 @@ func (s *Service) CreatePublicOrder(ctx context.Context, tenantID, storeID, tabl
 	if err != nil {
 		return nil, err
 	}
+	// 顾客提交即确认：扫码订单落单后直接流转到已确认，顾客才能紧接着发起支付
+	// （支付只接受 confirmed/preparing/ready）；收银台订单仍由收银员手动确认。
+	// 按当前状态判定，幂等重放时已确认的订单不会重复流转。
+	detail, err := s.repository.GetOrder(ctx, tenantID, storeID, result.Order.ID)
+	if err != nil {
+		return nil, preserveCode(err, "读取顾客订单")
+	}
+	if detail != nil && detail.Status == model.OrderStatusDraft {
+		if _, err := s.repository.TransitionOrder(ctx, model.OrderTransitionCommand{
+			TenantID: tenantID, StoreID: storeID, OrderID: result.Order.ID,
+			ToStatus: model.OrderStatusConfirmed, RequestID: requestID,
+			ChangedAt: s.now().UTC(),
+		}); err != nil {
+			return nil, preserveCode(err, "确认顾客订单")
+		}
+		if s.printNotifier != nil {
+			s.printNotifier.NotifyOrderConfirmed(ctx, tenantID, storeID, result.Order.ID)
+		}
+	}
 	// 来源标记失败不回滚订单：订单已落库且幂等，标记只是运营区分字段。
 	_ = repo.MarkOrderSource(ctx, tenantID, storeID, result.Order.ID)
 	return publicOrderFromCreate(result.Order, tableID), nil

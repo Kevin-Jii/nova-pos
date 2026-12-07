@@ -116,6 +116,9 @@ func (s *Service) settleQueriedTransaction(ctx context.Context, repo WechatPayRe
 	if outcome == model.WechatSettleAmountMismatch || outcome == model.WechatSettleOverpaid {
 		g.Log().Warningf(ctx, "微信支付查单结算异常 tenant=%s outTradeNo=%s outcome=%s（已写异常审计，待人工处理）", pending.TenantID, pending.OutTradeNo, outcome)
 	}
+	if outcome == model.WechatSettleSettled && s.printNotifier != nil {
+		s.printNotifier.NotifyWechatOrderPaid(ctx, pending.TenantID, pending.OutTradeNo)
+	}
 	return nil
 }
 
@@ -129,6 +132,9 @@ func StartWechatPayReconcileJob(ctx context.Context, service *Service) {
 		run := func() {
 			if err := service.RunWechatPayReconcile(ctx); err != nil {
 				g.Log().Warningf(ctx, "微信支付查单补偿失败：%v", err)
+			}
+			if err := service.RunWechatRefundReconcile(ctx); err != nil {
+				g.Log().Warningf(ctx, "微信退款查单补偿失败：%v", err)
 			}
 		}
 		run()

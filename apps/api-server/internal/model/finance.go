@@ -131,9 +131,10 @@ type CashRefundCompletionResult struct {
 	Idempotent  bool                  `json:"idempotent"`
 }
 
-// CashRefundablePayment 是一笔已成功的现金支付，以及服务端算出的已占用和仍可退金额。金额单位为分。
+// CashRefundablePayment 是一笔已成功的支付（现金或微信），以及服务端算出的已占用和仍可退金额。金额单位为分。
 type CashRefundablePayment struct {
 	PaymentTransactionID string       `json:"paymentTransactionId"`
+	Channel              string       `json:"channel"`
 	Amount               int64        `json:"amount"`
 	ReservedAmount       int64        `json:"reservedAmount"`
 	RefundableAmount     int64        `json:"refundableAmount"`

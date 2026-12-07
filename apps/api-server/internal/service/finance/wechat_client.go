@@ -27,6 +27,7 @@ type wechatClientEntry struct {
 func payConfigFingerprint(record model.PayConfigRecord) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{
 		record.WxAppID, record.WxMchID, record.CertSerialNo, record.APIV3KeyEnc, record.PrivateKeyPath,
+		record.WxPayPublicKeyID, record.WxPayPublicKeyPath,
 	}, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
@@ -61,7 +62,16 @@ func (s *Service) clientForRecord(ctx context.Context, record model.PayConfigRec
 	if err != nil {
 		return nil, preserveCode(err, "加载商户私钥文件")
 	}
-	client, err := core.NewClient(ctx, option.WithWechatPayAutoAuthCipher(record.WxMchID, record.CertSerialNo, privateKey, apiV3Key))
+	var client *core.Client
+	if usePublicKeyMode(record) {
+		publicKey, err := utils.LoadPublicKeyWithPath(record.WxPayPublicKeyPath)
+		if err != nil {
+			return nil, preserveCode(err, "加载微信支付公钥文件")
+		}
+		client, err = core.NewClient(ctx, option.WithWechatPayPublicKeyAuthCipher(record.WxMchID, record.CertSerialNo, privateKey, record.WxPayPublicKeyID, publicKey))
+	} else {
+		client, err = core.NewClient(ctx, option.WithWechatPayAutoAuthCipher(record.WxMchID, record.CertSerialNo, privateKey, apiV3Key))
+	}
 	if err != nil {
 		return nil, preserveCode(err, "初始化微信支付客户端")
 	}
@@ -69,10 +79,29 @@ func (s *Service) clientForRecord(ctx context.Context, record model.PayConfigRec
 	return client, nil
 }
 
+// usePublicKeyMode 判断租户是否配置了微信支付公钥验签（公钥ID与公钥文件
+// 路径成对填写，保存时已校验成对性）。新商户在商户平台没有可下载的平台
+// 证书，只能用公钥模式；两者都未配置时走平台证书自动下载模式。
+func usePublicKeyMode(record model.PayConfigRecord) bool {
+	return record.WxPayPublicKeyID != "" && record.WxPayPublicKeyPath != ""
+}
+
 // wechatNotifyHandler 构建指定租户配置的支付通知处理器（验签 + 解密）。
-// 先确保客户端已构建：自动验签模式在建客户端时把平台证书下载器注册到 SDK 单例，
-// 通知验签用的证书访问器依赖该注册。
+// 公钥模式直接用配置的公钥验签；平台证书模式先确保客户端已构建（自动验签
+// 模式在建客户端时把平台证书下载器注册到 SDK 单例，通知验签用的证书访问器
+// 依赖该注册）。
 func (s *Service) wechatNotifyHandler(ctx context.Context, record model.PayConfigRecord, apiV3Key string) (*notify.Handler, error) {
+	if usePublicKeyMode(record) {
+		publicKey, err := utils.LoadPublicKeyWithPath(record.WxPayPublicKeyPath)
+		if err != nil {
+			return nil, preserveCode(err, "加载微信支付公钥文件")
+		}
+		handler, err := notify.NewRSANotifyHandler(apiV3Key, verifiers.NewSHA256WithRSAPubkeyVerifier(record.WxPayPublicKeyID, *publicKey))
+		if err != nil {
+			return nil, preserveCode(err, "初始化微信通知处理器")
+		}
+		return handler, nil
+	}
 	if _, err := s.clientForRecord(ctx, record, apiV3Key); err != nil {
 		return nil, err
 	}

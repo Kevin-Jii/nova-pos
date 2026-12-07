@@ -123,9 +123,19 @@ type Port interface {
 type Service struct {
 	repository    Repository
 	authorization AuthorizationProvider
+	printNotifier PrintNotifier
 	now           func() time.Time
 	newID         func() string
 }
+
+// PrintNotifier 是订单自动打印通知（确认后出后厨单）；由打印机服务实现，
+// 未注入时订单流程不打印。通知内部异步吞错，调用方无需处理打印失败。
+type PrintNotifier interface {
+	NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, orderID string)
+}
+
+// SetPrintNotifier 注入自动打印通知（cmd 装配时由打印机服务实现）。
+func (s *Service) SetPrintNotifier(notifier PrintNotifier) { s.printNotifier = notifier }
 
 var _ Port = (*Service)(nil)
 
@@ -303,6 +313,9 @@ func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, ord
 	result, err := s.repository.TransitionOrder(ctx, model.OrderTransitionCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ToStatus: toStatus, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: ulid.Make().String(), ChangedAt: s.now().UTC()})
 	if err != nil {
 		return model.OrderTransitionResult{}, preserveCode(err, "流转订单状态")
+	}
+	if toStatus == model.OrderStatusConfirmed && s.printNotifier != nil {
+		s.printNotifier.NotifyOrderConfirmed(ctx, actor.TenantID, storeID, orderID)
 	}
 	return result, nil
 }

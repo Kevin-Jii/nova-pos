@@ -98,7 +98,7 @@ func (c *ControllerV1) GetTableMiniCode(ctx context.Context, req *v1.GetTableMin
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.GetTableMiniCode(ctx, actor, req.StoreID, req.TableID)
+	value, err := c.service.GetTableMiniCode(ctx, actor, req.StoreID, req.TableID, req.Version)
 	if err != nil {
 		return nil, err
 	}

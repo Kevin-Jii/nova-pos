@@ -80,8 +80,8 @@ type Port interface {
 	OpenSession(context.Context, Actor, string, string, OpenSessionInput) (*model.DiningSession, error)
 	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, Actor, string, string) (*model.DiningSession, error)
-	// GetTableMiniCode 校验读权限后调微信服务端接口生成桌台小程序码图片。
-	GetTableMiniCode(context.Context, Actor, string, string) (*model.TableMiniCode, error)
+	// GetTableMiniCode 校验读权限后调微信服务端接口生成桌台小程序码图片（末参为版本，可空）。
+	GetTableMiniCode(context.Context, Actor, string, string, string) (*model.TableMiniCode, error)
 	// SetTableQRStatus 校验管理权限后启用或停用桌码（与桌台启停独立），并写审计。
 	SetTableQRStatus(context.Context, Actor, string, string, uint8, string) (*model.DiningTable, error)
 	// ResetTableQR 校验管理权限后轮换桌码 token，旧码立即失效，并写审计。

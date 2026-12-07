@@ -84,6 +84,9 @@ function floorTone(status: string) {
   return 'neutral'
 }
 const codeTokens = ref<Record<string, string>>({})
+const trialCodes = ref<Record<string, string>>({})
+const trialTokens = ref<Record<string, string>>({})
+const trialLoading = ref<Record<string, boolean>>({})
 /** 拉取或刷新桌台的小程序码展示：码图由后端调微信服务端接口生成，token 未变的桌台不重复请求。 */
 async function paintCodes(items: DiningTableDTO[]) {
   const next: Record<string, string> = { ...codes.value }
@@ -107,6 +110,17 @@ async function paintCodes(items: DiningTableDTO[]) {
       if (firstError === null) firstError = cause
     }
   }))
+  // 桌码重置后 token 变化，已生成的体验版桌码同步作废，避免继续展示旧码。
+  for (const table of items) {
+    if (trialCodes.value[table.id] && trialTokens.value[table.id] !== table.qrToken) {
+      const nextTrial = { ...trialCodes.value }
+      delete nextTrial[table.id]
+      trialCodes.value = nextTrial
+      const nextTrialTokens = { ...trialTokens.value }
+      delete nextTrialTokens[table.id]
+      trialTokens.value = nextTrialTokens
+    }
+  }
   codes.value = next
   codeTokens.value = nextTokens
   if (firstError !== null && succeeded === 0 && items.some((table) => table.qrToken)) {
@@ -314,6 +328,44 @@ async function download(table: DiningTableDTO) {
   }
 }
 
+/** 生成某桌台的体验版桌码：开发期扫码联调用，扫码打开小程序体验版（需体验成员权限）。 */
+async function loadTrialCode(table: DiningTableDTO) {
+  if (!table.qrToken || trialLoading.value[table.id]) return
+  trialLoading.value = { ...trialLoading.value, [table.id]: true }
+  try {
+    const code = await desktop.getTableMiniCode(table.id, 'trial')
+    trialCodes.value = { ...trialCodes.value, [table.id]: `data:${code.contentType};base64,${code.imageBase64}` }
+    trialTokens.value = { ...trialTokens.value, [table.id]: table.qrToken }
+  } catch (cause) {
+    error.value = `体验版桌码生成失败：${messageOf(cause)}`
+  } finally {
+    const next = { ...trialLoading.value }
+    delete next[table.id]
+    trialLoading.value = next
+  }
+}
+/** 保存已生成的体验版桌码图片。 */
+async function downloadTrial(table: DiningTableDTO) {
+  const href = trialCodes.value[table.id]
+  if (!href || qrSave.value) return
+  const name = table.name || table.code
+  qrSave.value = { name, percent: 0, label: '正在准备体验版桌码' }
+  error.value = ''
+  try {
+    const saved = await desktop.saveTableQR(`${name}-体验版桌码.png`, await toPngDataURL(href))
+    if (!saved) {
+      qrSave.value = null
+      return
+    }
+    qrSave.value = { name, percent: 100, label: '保存完成' }
+    await new Promise((resolve) => window.setTimeout(resolve, 360))
+    notice.value = `${name} 的体验版桌码已保存成功，文件在 ${saved}`
+    qrSave.value = null
+  } catch (cause) {
+    qrSave.value = null
+    error.value = messageOf(cause)
+  }
+}
 /** 返回桌码扫码统计的展示文案。 */
 function scanText(table: DiningTableDTO) {
   const base = `已扫 ${table.qrScanCount ?? 0} 次`
@@ -462,6 +514,14 @@ onUnmounted(() => stopQRProgress?.())
               <div v-if="canManage && codes[row.id]" class="flex items-center gap-1">
                 <DsButton variant="ghost" class="h-7 px-2 text-xs" :disabled="saving" @click="toggleQR(row)">{{ row.qrStatus === 1 ? '停用桌码' : '启用桌码' }}</DsButton>
                 <DsButton variant="ghost" class="h-7 px-2 text-xs" :disabled="saving" @click="qrResetTarget = row"><RotateCcw :size="12" />重置桌码</DsButton>
+              </div>
+              <div v-if="codes[row.id]" class="flex items-center gap-2">
+                <template v-if="trialCodes[row.id]">
+                  <img :src="trialCodes[row.id]" :alt="`${row.code} 体验版桌码`" class="h-8 w-8 rounded-ds-sm border border-solid border-border bg-white object-contain" />
+                  <DsStatusTag tone="warning">体验版</DsStatusTag>
+                  <DsButton variant="ghost" class="h-7 px-2 text-xs" :disabled="Boolean(qrSave)" @click="downloadTrial(row)">下载体验版</DsButton>
+                </template>
+                <DsButton v-else variant="ghost" class="h-7 px-2 text-xs" :disabled="trialLoading[row.id]" @click="loadTrialCode(row)">{{ trialLoading[row.id] ? '生成中…' : '体验版桌码' }}</DsButton>
               </div>
             </div>
           </template>

@@ -46,12 +46,26 @@ func payConfigFromEntity(row entity.TenantPayConfigs) model.PayConfigRecord {
 func (r *MySQLRepository) GetPayConfig(ctx context.Context, tenantID string) (*model.PayConfigRecord, error) {
 	var row entity.TenantPayConfigs
 	if err := dao.TenantPayConfigs.Ctx(ctx).Where(do.TenantPayConfigs{TenantId: tenantID}).Scan(&row); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, gerror.Wrap(err, "查询租户支付配置")
 	}
 	if row.Id == "" {
 		return nil, nil
 	}
 	record := payConfigFromEntity(row)
+	// 公钥验签两列是 00043 新增、生成代码（entity/do）尚未包含，先用结构化
+	// 扫描补读；用户跑 gf gen dao 后应并入 payConfigFromEntity 并删除此处。
+	var publicKey struct {
+		WxPayPublicKeyID   string `orm:"wx_pay_public_key_id"`
+		WxPayPublicKeyPath string `orm:"wx_pay_public_key_path"`
+	}
+	if err := g.DB().GetScan(ctx, &publicKey, "SELECT wx_pay_public_key_id, wx_pay_public_key_path FROM tenant_pay_configs WHERE tenant_id=?", tenantID); err != nil {
+		return nil, gerror.Wrap(err, "读取微信支付公钥配置")
+	}
+	record.WxPayPublicKeyID = publicKey.WxPayPublicKeyID
+	record.WxPayPublicKeyPath = publicKey.WxPayPublicKeyPath
 	return &record, nil
 }
 
@@ -87,11 +101,17 @@ func (r *MySQLRepository) SavePayConfig(ctx context.Context, storeID, actorID, p
 		} else if _, err := tx.Model(dao.TenantPayConfigs.Table()).Safe().Ctx(ctx).Where(do.TenantPayConfigs{TenantId: record.TenantID}).Data(data).Update(); err != nil {
 			return financeWriteError(err, "更新支付配置")
 		}
+		// 公钥验签两列同 GetPayConfig 的说明：生成代码未包含前用结构化写入补齐。
+		if _, err := tx.Ctx(ctx).Exec("UPDATE tenant_pay_configs SET wx_pay_public_key_id=?, wx_pay_public_key_path=? WHERE tenant_id=?", record.WxPayPublicKeyID, record.WxPayPublicKeyPath, record.TenantID); err != nil {
+			return financeWriteError(err, "写入微信支付公钥配置")
+		}
 		var current entity.TenantPayConfigs
 		if err := tx.Model(dao.TenantPayConfigs.Table()).Safe().Ctx(ctx).Where(do.TenantPayConfigs{TenantId: record.TenantID}).Scan(&current); err != nil {
 			return gerror.Wrap(err, "回读支付配置")
 		}
 		currentRecord := payConfigFromEntity(current)
+		currentRecord.WxPayPublicKeyID = record.WxPayPublicKeyID
+		currentRecord.WxPayPublicKeyPath = record.WxPayPublicKeyPath
 		saved = &currentRecord
 		var beforeAny any
 		if before.Id != "" {

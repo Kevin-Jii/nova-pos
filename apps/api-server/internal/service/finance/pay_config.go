@@ -36,6 +36,8 @@ type SavePayConfigInput struct {
 	CertSerialNo   string
 	APIV3Key       string
 	PrivateKeyPath string
+	WxPayPublicKeyID   string
+	WxPayPublicKeyPath string
 	NotifyBaseURL  string
 	Status         string
 	RequestID      string
@@ -82,6 +84,8 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 		WxSubMchID:     strings.TrimSpace(input.WxSubMchID),
 		CertSerialNo:   strings.TrimSpace(input.CertSerialNo),
 		PrivateKeyPath: strings.TrimSpace(input.PrivateKeyPath),
+		WxPayPublicKeyID:   strings.TrimSpace(input.WxPayPublicKeyID),
+		WxPayPublicKeyPath: strings.TrimSpace(input.WxPayPublicKeyPath),
 		NotifyBaseURL:  strings.TrimRight(strings.TrimSpace(input.NotifyBaseURL), "/"),
 		Status:         strings.TrimSpace(input.Status),
 	}
@@ -89,6 +93,11 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 	// 服务层只做默认值归一化与启用前完整性等业务校验。
 	if record.Mode == "" {
 		record.Mode = model.PayConfigModeDirect
+	}
+	// 微信支付公钥验签的公钥ID与公钥文件路径必须成对填写：只填其一时客户端
+	// 无法确定验签模式，按参数错误拒绝（业务校验，不在接口层标签内）。
+	if (record.WxPayPublicKeyID == "") != (record.WxPayPublicKeyPath == "") {
+		return nil, fail(consts.CodeInvalidRequest, "微信支付公钥ID与公钥文件路径需同时填写")
 	}
 	existing, err := repo.GetPayConfig(ctx, actor.TenantID)
 	if err != nil {

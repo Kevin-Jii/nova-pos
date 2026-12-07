@@ -1,0 +1,18 @@
+# /etc/systemd/system/nova-pos-api.service
+[Unit]
+Description=Nova POS API Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+# 项目的绝对路径
+WorkingDirectory=/opt/nova-pos
+# 执行文件的绝对路径
+ExecStart=/opt/nova-pos/api-server
+EnvironmentFile=/opt/nova-pos/.env
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

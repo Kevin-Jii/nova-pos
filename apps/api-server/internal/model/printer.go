@@ -25,7 +25,7 @@ type StorePrinter struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
-// StorePrintSettings 是门店级打印开关（随订单流程在接单/结账时消费，本期只维护配置）。
+// StorePrintSettings 是门店级打印开关：订单确认与支付入账的自动打印触发按此开关出单。
 type StorePrintSettings struct {
 	AutoPrintKitchen bool `json:"autoPrintKitchen"` // 新订单接单后自动打印后厨单
 	AutoPrintReceipt bool `json:"autoPrintReceipt"` // 结账成功后自动打印前台小票

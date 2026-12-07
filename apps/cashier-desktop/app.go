@@ -311,6 +311,21 @@ func (a *App) CompleteCashRefund(in CompleteCashRefundInput) (CashRefundCompleti
 	return a.cloud.CompleteCashRefund(a.ctx, in)
 }
 
+// GetOrderRefundContext 读取一张订单的退款上下文：全部渠道支付可退余额与菜品可退数量。
+func (a *App) GetOrderRefundContext(orderID string) (OrderRefundContextDTO, error) {
+	return a.cloud.GetOrderRefundContext(a.ctx, orderID)
+}
+
+// RequestOrderRefund 按幂等键发起统一退款申请（整单或按菜品部分退款）。
+func (a *App) RequestOrderRefund(in RequestOrderRefundInput) (CashRefundResultDTO, error) {
+	return a.cloud.RequestOrderRefund(a.ctx, in)
+}
+
+// CompleteWechatRefund 按幂等键完成已批准的微信退款（原路退回）。
+func (a *App) CompleteWechatRefund(refundID string) (WechatRefundResultDTO, error) {
+	return a.cloud.CompleteWechatRefund(a.ctx, refundID)
+}
+
 // TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
 func (a *App) TransitionOrder(orderID, status string) (OrderDetailDTO, error) {
 	return a.cloud.TransitionOrder(a.ctx, orderID, status)
@@ -369,9 +384,9 @@ func (a *App) ResetTableQR(tableID string) (DiningTableDTO, error) {
 	return a.cloud.ResetTableQR(a.ctx, tableID)
 }
 
-// GetTableMiniCode 通过云端客户端获取桌台的小程序码图片。
-func (a *App) GetTableMiniCode(tableID string) (TableMiniCodeDTO, error) {
-	return a.cloud.GetTableMiniCode(a.ctx, tableID)
+// GetTableMiniCode 通过云端客户端获取桌台的小程序码图片（version 为空时用服务端默认版本）。
+func (a *App) GetTableMiniCode(tableID, version string) (TableMiniCodeDTO, error) {
+	return a.cloud.GetTableMiniCode(a.ctx, tableID, version)
 }
 
 // OpenDiningSession 通过云端客户端开启桌台就餐会话。
@@ -895,4 +910,14 @@ func (a *App) TestPrint(printerID string) error { return a.cloud.TestPrint(a.ctx
 // UpdatePrintSettings 通过云端客户端保存门店打印设置。
 func (a *App) UpdatePrintSettings(in StorePrintSettingsDTO) (StorePrintSettingsDTO, error) {
 	return a.cloud.UpdatePrintSettings(a.ctx, in)
+}
+
+// GetWechatPayConfig 通过云端客户端获取当前租户的微信支付配置（密钥不回显）。
+func (a *App) GetWechatPayConfig() (TenantPayConfigDTO, error) {
+	return a.cloud.GetWechatPayConfig(a.ctx)
+}
+
+// SaveWechatPayConfig 通过云端客户端保存当前租户的微信支付配置。
+func (a *App) SaveWechatPayConfig(in SavePayConfigInput) (TenantPayConfigDTO, error) {
+	return a.cloud.SaveWechatPayConfig(a.ctx, in)
 }

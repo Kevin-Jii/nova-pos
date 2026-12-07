@@ -85,6 +85,13 @@ export function CompleteCashRefund($in: $models.CompleteCashRefundInput): $Cance
 }
 
 /**
+ * CompleteWechatRefund 按幂等键完成已批准的微信退款（原路退回）。
+ */
+export function CompleteWechatRefund(refundID: string): $CancellablePromise<$models.WechatRefundResultDTO> {
+    return $Call.ByID(4131278506, refundID);
+}
+
+/**
  * Configure 通过云端客户端设置云端 API 的基础地址。
  */
 export function Configure(baseURL: string): $CancellablePromise<void> {
@@ -449,6 +456,13 @@ export function GetOrderCashRefund(orderID: string): $CancellablePromise<$models
 }
 
 /**
+ * GetOrderRefundContext 读取一张订单的退款上下文：全部渠道支付可退余额与菜品可退数量。
+ */
+export function GetOrderRefundContext(orderID: string): $CancellablePromise<$models.OrderRefundContextDTO> {
+    return $Call.ByID(1314504570, orderID);
+}
+
+/**
  * GetPermissions 通过云端客户端查询当前用户权限。
  */
 export function GetPermissions(): $CancellablePromise<string[] | null> {
@@ -484,10 +498,17 @@ export function GetStoreSettings(): $CancellablePromise<$models.StoreSettingsDTO
 }
 
 /**
- * GetTableMiniCode 通过云端客户端获取桌台的小程序码图片。
+ * GetTableMiniCode 通过云端客户端获取桌台的小程序码图片（version 为空时用服务端默认版本）。
  */
-export function GetTableMiniCode(tableID: string): $CancellablePromise<$models.TableMiniCodeDTO> {
-    return $Call.ByID(2477653067, tableID);
+export function GetTableMiniCode(tableID: string, version: string): $CancellablePromise<$models.TableMiniCodeDTO> {
+    return $Call.ByID(2477653067, tableID, version);
+}
+
+/**
+ * GetWechatPayConfig 通过云端客户端获取当前租户的微信支付配置（密钥不回显）。
+ */
+export function GetWechatPayConfig(): $CancellablePromise<$models.TenantPayConfigDTO> {
+    return $Call.ByID(1088314071);
 }
 
 /**
@@ -862,6 +883,13 @@ export function RequestCashRefund($in: $models.RequestCashRefundInput): $Cancell
 }
 
 /**
+ * RequestOrderRefund 按幂等键发起统一退款申请（整单或按菜品部分退款）。
+ */
+export function RequestOrderRefund($in: $models.RequestOrderRefundInput): $CancellablePromise<$models.CashRefundResultDTO> {
+    return $Call.ByID(1794928840, $in);
+}
+
+/**
  * ResetAdminUserPassword 通过云端客户端重置用户密码。
  */
 export function ResetAdminUserPassword(userID: string, password: string): $CancellablePromise<void> {
@@ -908,6 +936,13 @@ export function SaveTableQR(filename: string, dataURL: string): $CancellableProm
  */
 export function SaveTableQRBatch(items: $models.TableQRBatchItem[] | null): $CancellablePromise<$models.TableQRBatchResult> {
     return $Call.ByID(2475671721, items);
+}
+
+/**
+ * SaveWechatPayConfig 通过云端客户端保存当前租户的微信支付配置。
+ */
+export function SaveWechatPayConfig($in: $models.SavePayConfigInput): $CancellablePromise<$models.TenantPayConfigDTO> {
+    return $Call.ByID(1161122142, $in);
 }
 
 /**

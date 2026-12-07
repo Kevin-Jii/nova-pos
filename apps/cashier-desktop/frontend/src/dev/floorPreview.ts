@@ -7,10 +7,10 @@ const areas: DiningAreaDTO[] = [
   { id: 'a3', code: 'pack', name: '外带', sortOrder: 3, status: 1 },
 ]
 const tables: DiningTableDTO[] = [
-  { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0 } },
-  { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed' } },
-  { id: 't3', areaId: 'a2', code: 'B01', name: '包厢1', capacity: 8, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
-  { id: 't4', areaId: 'a3', code: '外带-1', name: '外带-1', capacity: 1, sortOrder: 1, status: 1, occupied: false, floorStatus: 'idle' },
+  { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0 } },
+  { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed' } },
+  { id: 't3', areaId: 'a2', code: 'B01', name: '包厢1', capacity: 8, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' },
+  { id: 't4', areaId: 'a3', code: '外带-1', name: '外带-1', capacity: 1, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' },
 ]
 
 /** 楼面预览辅助：直接返回成功结果。 */
@@ -217,7 +217,7 @@ export function installFloorPreview() {
       return ok({ ...area })
     },
     CreateDiningTable: (input: { areaId: string; code: string; name: string; capacity: number; sortOrder?: number }) => {
-      const table: DiningTableDTO = { id: `t-${input.code}`, areaId: input.areaId, code: input.code, name: input.name, capacity: input.capacity, sortOrder: input.sortOrder ?? 9, status: 1, occupied: false, floorStatus: 'idle' }
+      const table: DiningTableDTO = { id: `t-${input.code}`, areaId: input.areaId, code: input.code, name: input.name, capacity: input.capacity, sortOrder: input.sortOrder ?? 9, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' }
       tables.push(table)
       return ok(table)
     },

@@ -388,7 +388,7 @@ func TestEmbeddedMigrationSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql", "sql/00024_departments.sql", "sql/00025_dictionaries.sql", "sql/00026_store_pricing_rules.sql", "sql/00027_order_history_source.sql", "sql/00028_order_history_menu.sql", "sql/00029_catalog_units_combo_items_stock.sql", "sql/00030_catalog_unit_master_data.sql", "sql/00031_catalog_stock_default_refill.sql", "sql/00032_sku_unit.sql", "sql/00033_dining_table_qr_management.sql", "sql/00034_wechat_pay.sql", "sql/00035_pay_config_permission.sql", "sql/00036_wechat_actor_checks.sql", "sql/00037_store_printers.sql", "sql/00038_printer_permission_delegates.sql", "sql/00039_printer_menu_audience_fix.sql"}
+	want := []string{"sql/00001_identity.sql", "sql/00002_auth_sessions.sql", "sql/00003_catalog.sql", "sql/00004_dining_ordering.sql", "sql/00005_cash_finance.sql", "sql/00006_user_management.sql", "sql/00007_login_username_lookup.sql", "sql/00008_platform_admin_identity.sql", "sql/00009_catalog_platform_publisher.sql", "sql/00010_dining_platform_actor.sql", "sql/00011_order_platform_actor.sql", "sql/00012_finance_platform_actor.sql", "sql/00013_role_management.sql", "sql/00014_cashier_role.sql", "sql/00015_store_admin_role.sql", "sql/00016_store_settings.sql", "sql/00017_default_cash_drawer.sql", "sql/00018_shift_cash_manage.sql", "sql/00019_dining_service_mode.sql", "sql/00020_dining_table_qr.sql", "sql/00021_catalog_manage_grants.sql", "sql/00022_desktop_menu_seeds.sql", "sql/00023_menu_audience_and_catalog.sql", "sql/00024_departments.sql", "sql/00025_dictionaries.sql", "sql/00026_store_pricing_rules.sql", "sql/00027_order_history_source.sql", "sql/00028_order_history_menu.sql", "sql/00029_catalog_units_combo_items_stock.sql", "sql/00030_catalog_unit_master_data.sql", "sql/00031_catalog_stock_default_refill.sql", "sql/00032_sku_unit.sql", "sql/00033_dining_table_qr_management.sql", "sql/00034_wechat_pay.sql", "sql/00035_pay_config_permission.sql", "sql/00036_wechat_actor_checks.sql", "sql/00037_store_printers.sql", "sql/00038_printer_permission_delegates.sql", "sql/00039_printer_menu_audience_fix.sql", "sql/00040_pay_config_menu.sql", "sql/00041_dining_guest_session_actor.sql", "sql/00042_order_guest_actor.sql", "sql/00043_pay_config_public_key.sql", "sql/00044_order_refunds.sql"}
 	if strings.Join(entries, ",") != strings.Join(want, ",") {
 		t.Fatalf("测试未通过：参数1=%v，参数2=%v", entries, want)
 	}
@@ -804,6 +804,42 @@ func TestWechatActorChecksMigration(t *testing.T) {
 	}
 }
 
+func TestDiningGuestSessionActorMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00041_dining_guest_session_actor.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"chk_dining_sessions_open_actor", "chk_dining_sessions_close_fields",
+		"opened_by IS NULL AND platform_opened_by IS NULL",
+		"closed_by IS NULL AND platform_closed_by IS NULL",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("顾客会话 actor 约束迁移缺少：%q", required)
+		}
+	}
+}
+
+func TestOrderGuestActorMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00042_order_guest_actor.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"chk_orders_create_actor", "chk_order_items_create_actor", "chk_order_events_actor",
+		"created_by IS NULL AND platform_created_by IS NULL",
+		"actor_user_id IS NULL AND platform_actor_id IS NULL",
+		"-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("顾客订单 actor 约束迁移缺少：%q", required)
+		}
+	}
+}
+
 func TestStorePrintersMigration(t *testing.T) {
 	content, err := fs.ReadFile(Files, "sql/00037_store_printers.sql")
 	if err != nil {
@@ -817,6 +853,53 @@ func TestStorePrintersMigration(t *testing.T) {
 	} {
 		if !strings.Contains(sqlText, required) {
 			t.Errorf("门店打印机迁移缺少：%q", required)
+		}
+	}
+}
+
+func TestOrderRefundsMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00044_order_refunds.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"CREATE TABLE refund_items (", "CREATE TABLE payment_refunds (",
+		"uk_payment_refunds_out_refund_no", "'processing'", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("订单退款迁移缺少：%q", required)
+		}
+	}
+}
+
+func TestPayConfigPublicKeyMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00043_pay_config_public_key.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"tenant_pay_configs", "wx_pay_public_key_id", "wx_pay_public_key_path", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("支付配置公钥迁移缺少：%q", required)
+		}
+	}
+}
+
+func TestPayConfigMenuMigration(t *testing.T) {
+	content, err := fs.ReadFile(Files, "sql/00040_pay_config_menu.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlText := string(content)
+	for _, required := range []string{
+		"01JMENU0000000000000000120", "menu.pay_config", "支付配置", "'pay-config'", "'wallet'",
+		"payment.config.manage", "'tenant'", "role_menus", "-- +goose Down",
+	} {
+		if !strings.Contains(sqlText, required) {
+			t.Errorf("支付配置菜单迁移缺少：%q", required)
 		}
 	}
 }

@@ -2,7 +2,7 @@
 import {
   Armchair, Building, Clock3, KeyRound, LayoutGrid, Network, Package, PanelLeft,
   Store, Users, Utensils, UtensilsCrossed, Warehouse, ClipboardList, ScrollText,
-  Settings, Layers, ShoppingCart, Printer,
+  Settings, Layers, ShoppingCart, Printer, Wallet,
 } from '@lucide/vue'
 import { computed } from 'vue'
 
@@ -29,6 +29,7 @@ const icons: Record<string, typeof LayoutGrid> = {
   'shopping-cart': ShoppingCart,
   'layout-grid': LayoutGrid,
   printer: Printer,
+  wallet: Wallet,
   network: Network,
   sitemap: Network,
 }

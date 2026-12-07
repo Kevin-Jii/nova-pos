@@ -195,6 +195,7 @@ type Repository interface {
 type Service struct {
 	repository    Repository
 	authorization AuthorizationProvider
+	printNotifier PrintNotifier
 	secretBox     *SecretBox
 	apiBasePath   string
 	wechatMu      sync.Mutex
@@ -202,6 +203,16 @@ type Service struct {
 	now           func() time.Time
 	newID         func() string
 }
+
+// PrintNotifier 是支付自动打印通知（入账后出前台小票）；由打印机服务实现，
+// 未注入时不打印。通知内部异步吞错，调用方无需处理打印失败。
+type PrintNotifier interface {
+	NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string)
+	NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeNo string)
+}
+
+// SetPrintNotifier 注入自动打印通知（cmd 装配时由打印机服务实现）。
+func (s *Service) SetPrintNotifier(notifier PrintNotifier) { s.printNotifier = notifier }
 
 // SetSecretBox 注入支付配置加密器；未注入时无法保存租户的 APIv3 密钥。
 func (s *Service) SetSecretBox(box *SecretBox) { s.secretBox = box }
@@ -530,6 +541,9 @@ func (s *Service) CreateCashPayment(ctx context.Context, actor Actor, storeID st
 	result, err := s.repository.CreateCashPayment(ctx, command)
 	if err != nil {
 		return model.CashPaymentResult{}, preserveCode(err, "创建现金支付")
+	}
+	if !result.Idempotent && s.printNotifier != nil {
+		s.printNotifier.NotifyOrderPaid(ctx, actor.TenantID, storeID, in.OrderID)
 	}
 	return result, nil
 }

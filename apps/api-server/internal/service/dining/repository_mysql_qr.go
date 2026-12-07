@@ -147,12 +147,12 @@ func (r *MySQLRepository) ResolveTableByToken(ctx context.Context, token string,
 		if _, e = tx.Ctx(ctx).Exec("UPDATE dining_tables SET qr_scan_count=qr_scan_count+1, qr_last_scanned_at=? WHERE tenant_id=? AND store_id=? AND id=?", at, row.TenantID, row.StoreID, row.ID); e != nil {
 			return diningWriteError(e, "记录扫码统计")
 		}
-		var version uint64
-		if e = tx.Ctx(ctx).GetScan(&version, "SELECT COALESCE(MAX(version),0) FROM store_menu_publications WHERE tenant_id=? AND store_id=?", row.TenantID, row.StoreID); e != nil {
+		versionValue, e := tx.Ctx(ctx).GetValue("SELECT COALESCE(MAX(version),0) FROM store_menu_publications WHERE tenant_id=? AND store_id=?", row.TenantID, row.StoreID)
+		if e != nil {
 			return gerror.Wrap(e, "读取已发布菜单版本")
 		}
 		menuVersion := ""
-		if version > 0 {
+		if version := versionValue.Uint64(); version > 0 {
 			menuVersion = strconv.FormatUint(version, 10)
 		}
 		out = &model.ResolvedTableContext{

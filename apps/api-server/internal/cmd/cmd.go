@@ -167,6 +167,9 @@ var (
 			if printerConfig, err = printerService.NewService(printerService.NewMySQLRepository(), printerGateway, authorizationService); err != nil {
 				return err
 			}
+			// 自动打印触发：订单确认出后厨单、支付入账出前台小票（开关在门店打印设置里）。
+			orders.SetPrintNotifier(printerConfig)
+			finance.SetPrintNotifier(printerConfig)
 
 			// 端口与接口根路径走 .env（NOVA_SERVER_PORT / NOVA_API_PREFIX / NOVA_API_VERSION）。
 			apiConfig := bootstrap.LoadAPIConfig()
@@ -201,6 +204,8 @@ var (
 
 			// 微信支付结果通知：需要原始报文验签与微信约定的应答结构，不走统一响应信封，单独绑定。
 			s.BindHandler(apiConfig.BasePath()+"/pay/wechat/notify/:tenantId", financeController.WechatNotifyHandler(finance))
+			// 微信退款结果通知：同支付通知，单独绑定。
+			s.BindHandler(apiConfig.BasePath()+"/pay/wechat/refund-notify/:tenantId", financeController.WechatRefundNotifyHandler(finance))
 
 			// 微信消息推送（小程序/公众号）：原始报文验签解密，不走统一响应信封，单独绑定；
 			// 哪个应用的 Token/EncodingAESKey 配置齐全就注册哪个，配置格式错误直接阻止启动。

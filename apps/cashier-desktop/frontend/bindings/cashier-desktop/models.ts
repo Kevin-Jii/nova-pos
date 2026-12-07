@@ -265,10 +265,11 @@ export interface CashRefundTransactionDTO {
 }
 
 /**
- * CashRefundablePaymentDTO 是一笔已成功现金支付的可退余额。可退金额由服务端计算。
+ * CashRefundablePaymentDTO 是一笔已成功支付（现金或微信）的可退余额。可退金额由服务端计算。
  */
 export interface CashRefundablePaymentDTO {
     "paymentTransactionId": string;
+    "channel": string;
     "amount": number;
     "reservedAmount": number;
     "refundableAmount": number;
@@ -1138,6 +1139,33 @@ export interface OrderPaymentViewDTO {
 }
 
 /**
+ * OrderRefundContextDTO 是从历史订单发起退款时的只读结果：全部渠道支付与菜品可退数量。
+ */
+export interface OrderRefundContextDTO {
+    "orderId": string;
+    "orderNo": string;
+    "status": string;
+    "refundApprovalRequired": boolean;
+    "payments": CashRefundablePaymentDTO[] | null;
+    "items": OrderRefundItemDTO[] | null;
+}
+
+/**
+ * OrderRefundItemDTO 是订单菜品行在退款视角下的可退情况（已退数量由服务端汇总）。
+ */
+export interface OrderRefundItemDTO {
+    "id": string;
+    "productName": string;
+    "skuName": string;
+    "status": string;
+    "quantity": number;
+    "totalAmount": number;
+    "refundedQuantity": number;
+    "refundedAmount": number;
+    "refundableQuantity": number;
+}
+
+/**
  * OrderRefundSummaryDTO 是一张订单的退款汇总。金额单位为分。退菜记录不在这里。
  */
 export interface OrderRefundSummaryDTO {
@@ -1287,6 +1315,14 @@ export interface QuoteOrderInput {
     "items": QuickSaleItem[] | null;
 }
 
+/**
+ * RefundItemSelectionInput 是部分退款选中的一行菜品（只带行与数量，金额由服务端计算）。
+ */
+export interface RefundItemSelectionInput {
+    "orderItemId": string;
+    "quantity": number;
+}
+
 export interface ReorderDiningAreasInput {
     "areaIds": string[] | null;
 }
@@ -1298,6 +1334,17 @@ export interface RequestCashRefundInput {
     "orderId": string;
     "paymentTransactionId": string;
     "amount": number;
+    "reason": string;
+}
+
+/**
+ * RequestOrderRefundInput 发起统一退款申请：整单或按菜品部分退款，不提交客户端计算的金额。
+ */
+export interface RequestOrderRefundInput {
+    "orderId": string;
+    "paymentTransactionId": string;
+    "fullRefund": boolean;
+    "items": RefundItemSelectionInput[] | null;
     "reason": string;
 }
 
@@ -1330,6 +1377,23 @@ export interface SaleModifierSelection {
     "groupId": string;
     "modifierId": string;
     "quantity": number;
+}
+
+/**
+ * SavePayConfigInput 是保存租户微信支付配置的桥接入参（APIV3Key 为空表示保留已保存的密钥）。
+ */
+export interface SavePayConfigInput {
+    "mode": string;
+    "wxAppid": string;
+    "wxMchid": string;
+    "wxSubMchid": string;
+    "certSerialNo": string;
+    "apiV3Key": string;
+    "privateKeyPath": string;
+    "wxPayPublicKeyId": string;
+    "wxPayPublicKeyPath": string;
+    "notifyBaseUrl": string;
+    "status": string;
 }
 
 export interface SessionDTO {
@@ -1505,6 +1569,26 @@ export interface TenantPageDTO {
     "total": number;
 }
 
+/**
+ * TenantPayConfigDTO 是租户微信支付配置的桌面视图（APIv3 密钥只显示是否已设置，不回显）。
+ */
+export interface TenantPayConfigDTO {
+    "id": string;
+    "tenantId": string;
+    "mode": string;
+    "wxAppid": string;
+    "wxMchid": string;
+    "wxSubMchid": string;
+    "certSerialNo": string;
+    "apiV3KeySet": boolean;
+    "privateKeyPath": string;
+    "wxPayPublicKeyId": string;
+    "wxPayPublicKeyPath": string;
+    "notifyBaseUrl": string;
+    "status": string;
+    "configured": boolean;
+}
+
 export interface UpdateAdminDepartmentInput {
     "name": string;
     "parentId": string;
@@ -1598,6 +1682,17 @@ export interface UserDTO {
     "tenantId": string;
     "username": string;
     "displayName": string;
+}
+
+/**
+ * WechatRefundResultDTO 是完成微信退款的结果：退款单与微信侧渠道状态。
+ */
+export interface WechatRefundResultDTO {
+    "refund": CashRefundDTO;
+    "outRefundNo": string;
+    "wxRefundId"?: string;
+    "channelStatus": string;
+    "idempotent": boolean;
 }
 
 export interface tableQRSaveProgress {

@@ -96,6 +96,9 @@ func (s *Service) HandleWechatPayNotify(ctx context.Context, tenantID string, re
 	if err != nil {
 		return preserveCode(err, "结算微信支付通知")
 	}
+	if outcome == model.WechatSettleSettled && s.printNotifier != nil {
+		s.printNotifier.NotifyWechatOrderPaid(ctx, tenantID, derefString(transaction.OutTradeNo))
+	}
 	if outcome == model.WechatSettleAttemptNotFound {
 		// 找不到支付尝试多半是配置或环境错位，让微信重试并等待人工排查。
 		return fail(consts.CodeNotFound, "支付通知对应的支付尝试不存在")

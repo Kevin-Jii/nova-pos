@@ -1,8 +1,5 @@
 package admin
 
-// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
-const apiBase = "/nova/pos/v1"
-
 import (
 	"bytes"
 	"context"
@@ -22,6 +19,9 @@ import (
 	"github.com/gogf/gf/v2/net/gtcp"
 	"github.com/gogf/gf/v2/util/guid"
 )
+
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
 
 const (
 	adminHTTPActorTenant = "tenant-from-access-token"
