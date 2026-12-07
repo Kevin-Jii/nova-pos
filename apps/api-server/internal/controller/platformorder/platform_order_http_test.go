@@ -1,5 +1,8 @@
 package platformorder
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -189,7 +192,7 @@ func TestPlatformOrderRoutesUseOnlyTrustedPlatformActor(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Middleware(appMiddleware.PlatformAuthenticator(platformOrderAuth{}), appMiddleware.TargetTenant(platformOrderTenantResolver{tenant: &model.ManagedTenant{ID: testTenantID, Status: 1}}))
 		group.Bind(NewV1(port, management))
 	})
@@ -197,7 +200,7 @@ func TestPlatformOrderRoutesUseOnlyTrustedPlatformActor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Shutdown()
-	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) + "/api/v1/platform/tenants/" + testTenantID + "/stores/" + testStoreID + "/orders"
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) +apiBase+"/platform/tenants/" + testTenantID + "/stores/" + testStoreID + "/orders"
 	create := `{"orderType":"takeaway","publicationId":"publication-1","guestCount":1,"items":[{"skuId":"sku-1","quantity":1}]}`
 	calls := []struct{ method, url, key, body string }{
 		{http.MethodPost, base, "create-1", create},

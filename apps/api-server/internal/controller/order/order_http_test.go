@@ -1,5 +1,8 @@
 package order
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -173,7 +176,7 @@ func TestOrderHTTPCreateAuthenticationHeaderAndMapping(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(orderHTTPAuthenticator{}))
 			protected.Bind(NewV1(service, nil))
@@ -317,7 +320,7 @@ func TestOrderHistoryHTTPFiltersAndStoreIsolation(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(orderHTTPAuthenticator{}))
 			protected.Bind(NewV1(service, nil))
@@ -370,7 +373,7 @@ func TestOrderHistoryHTTPFiltersAndStoreIsolation(t *testing.T) {
 // orderHTTPGet 测试辅助：发起已登录的 GET 请求并解析信封。
 func orderHTTPGet(t *testing.T, base, storeID, suffix, token string) (int, orderHTTPEnvelope) {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodGet, base+"/api/v1/stores/"+storeID+"/"+suffix, nil)
+	request, err := http.NewRequest(http.MethodGet, base+apiBase+"/stores/"+storeID+"/"+suffix, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +397,7 @@ func orderHTTPGet(t *testing.T, base, storeID, suffix, token string) (int, order
 // orderHTTPReturnItem 测试辅助：发起退菜 HTTP 请求，可选带幂等键。
 func orderHTTPReturnItem(t *testing.T, base, storeID, orderID, itemID, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/items/"+itemID+"/returns", bytes.NewBufferString(body))
+	request, err := http.NewRequest(http.MethodPost, base+apiBase+"/stores/"+storeID+"/orders/"+orderID+"/items/"+itemID+"/returns", bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +425,7 @@ func orderHTTPReturnItem(t *testing.T, base, storeID, orderID, itemID, token, ke
 // orderHTTPAddItems 测试辅助：发起加菜 HTTP 请求，可选带幂等键。
 func orderHTTPAddItems(t *testing.T, base, storeID, orderID, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/items", bytes.NewBufferString(body))
+	request, err := http.NewRequest(http.MethodPost, base+apiBase+"/stores/"+storeID+"/orders/"+orderID+"/items", bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,7 +465,7 @@ func orderHTTPPatch(t *testing.T, base, storeID, orderID, token string, body []b
 // orderHTTPPatchAt 测试辅助：对订单指定动作路径发起 PATCH 请求并解析响应。
 func orderHTTPPatchAt(t *testing.T, base, storeID, orderID, action, token string, body []byte) (int, orderHTTPEnvelope) {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodPatch, base+"/api/v1/stores/"+storeID+"/orders/"+orderID+"/"+action, bytes.NewReader(body))
+	request, err := http.NewRequest(http.MethodPatch, base+apiBase+"/stores/"+storeID+"/orders/"+orderID+"/"+action, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +498,7 @@ func orderHTTPCall(t *testing.T, base, token, key, body string) (int, orderHTTPE
 // orderHTTPCallAt 测试辅助：向指定门店发起创建订单请求，可选带幂等键。
 func orderHTTPCallAt(t *testing.T, base, storeID, token, key, body string) (int, orderHTTPEnvelope) {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodPost, base+"/api/v1/stores/"+storeID+"/orders", bytes.NewBufferString(body))
+	request, err := http.NewRequest(http.MethodPost, base+apiBase+"/stores/"+storeID+"/orders", bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatal(err)
 	}

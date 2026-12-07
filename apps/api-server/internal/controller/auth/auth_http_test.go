@@ -1,5 +1,8 @@
 package auth
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -161,7 +164,7 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 	server.SetAccessLogEnabled(false)
 	server.SetErrorLogEnabled(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Bind(NewPublicV1(authentication))
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(authentication))
@@ -174,18 +177,18 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 	defer server.Shutdown()
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", server.GetListenedPort())
 
-	invalid := postJSON(t, baseURL+"/api/v1/auth/login", "", `{}`)
+	invalid := postJSON(t, baseURL+apiBase+"/auth/login", "", `{}`)
 	if invalid.StatusCode != http.StatusBadRequest || invalid.Envelope.Code != 10001 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", invalid.StatusCode, invalid.Envelope)
 	}
-	wrongPassword := postJSON(t, baseURL+"/api/v1/auth/login", "", `{
+	wrongPassword := postJSON(t, baseURL+apiBase+"/auth/login", "", `{
 		"username":"cashier","password":"wrong-password"
 	}`)
 	if wrongPassword.StatusCode != http.StatusUnauthorized || wrongPassword.Envelope.Code != 10007 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", wrongPassword.StatusCode, wrongPassword.Envelope)
 	}
 
-	login := postJSON(t, baseURL+"/api/v1/auth/login", "", `{
+	login := postJSON(t, baseURL+apiBase+"/auth/login", "", `{
 		"username":"cashier","password":"correct-horse-battery","deviceId":"pos-1"
 	}`)
 	if login.StatusCode != http.StatusOK || login.Envelope.Code != 0 {
@@ -196,7 +199,7 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	refresh := postJSON(t, baseURL+"/api/v1/auth/refresh", "", fmt.Sprintf(
+	refresh := postJSON(t, baseURL+apiBase+"/auth/refresh", "", fmt.Sprintf(
 		`{"refreshToken":%q,"storeId":"client-controlled"}`, first.Tokens.RefreshToken,
 	))
 	if refresh.StatusCode != http.StatusOK || refresh.Envelope.Code != 0 {
@@ -211,29 +214,29 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%v", claims, err)
 	}
 
-	me := getJSON(t, baseURL+"/api/v1/me", second.Tokens.AccessToken)
+	me := getJSON(t, baseURL+apiBase+"/me", second.Tokens.AccessToken)
 	if me.StatusCode != http.StatusOK || me.Envelope.Code != 0 || !bytes.Contains(me.Envelope.Data, []byte(`"dataScope":"assigned_stores"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v，参数3=%s", me.StatusCode, me.Envelope, me.Envelope.Data)
 	}
-	stores := getJSON(t, baseURL+"/api/v1/me/stores", second.Tokens.AccessToken)
+	stores := getJSON(t, baseURL+apiBase+"/me/stores", second.Tokens.AccessToken)
 	if stores.StatusCode != http.StatusOK || !bytes.Contains(stores.Envelope.Data, []byte(`"storeId":"store-1"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", stores.StatusCode, stores.Envelope.Data)
 	}
-	permissions := getJSON(t, baseURL+"/api/v1/me/permissions", second.Tokens.AccessToken)
+	permissions := getJSON(t, baseURL+apiBase+"/me/permissions", second.Tokens.AccessToken)
 	if permissions.StatusCode != http.StatusOK || !bytes.Contains(permissions.Envelope.Data, []byte(`"order.read"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", permissions.StatusCode, permissions.Envelope.Data)
 	}
-	menus := getJSON(t, baseURL+"/api/v1/me/menus", second.Tokens.AccessToken)
+	menus := getJSON(t, baseURL+apiBase+"/me/menus", second.Tokens.AccessToken)
 	if menus.StatusCode != http.StatusOK || !bytes.Contains(menus.Envelope.Data, []byte(`"code":"workbench"`)) ||
 		!bytes.Contains(menus.Envelope.Data, []byte(`"code":"orders"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", menus.StatusCode, menus.Envelope.Data)
 	}
 
-	forbiddenStore := postJSON(t, baseURL+"/api/v1/auth/select-store", second.Tokens.AccessToken, `{"storeId":"foreign-store"}`)
+	forbiddenStore := postJSON(t, baseURL+apiBase+"/auth/select-store", second.Tokens.AccessToken, `{"storeId":"foreign-store"}`)
 	if forbiddenStore.StatusCode != http.StatusForbidden || forbiddenStore.Envelope.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", forbiddenStore.StatusCode, forbiddenStore.Envelope)
 	}
-	selectedStore := postJSON(t, baseURL+"/api/v1/auth/select-store", second.Tokens.AccessToken, `{"storeId":"store-1"}`)
+	selectedStore := postJSON(t, baseURL+apiBase+"/auth/select-store", second.Tokens.AccessToken, `{"storeId":"store-1"}`)
 	if selectedStore.StatusCode != http.StatusOK || selectedStore.Envelope.Code != 0 || bytes.Contains(selectedStore.Envelope.Data, []byte("refreshToken")) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", selectedStore.StatusCode, selectedStore.Envelope.Data)
 	}
@@ -248,20 +251,20 @@ func TestAuthHTTPLoginRefreshLogout(t *testing.T) {
 	if err != nil || selected.StoreID != "store-1" || selectedClaims.StoreID != "store-1" || selectedClaims.SessionID != claims.SessionID {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%#v，参数3=%v", selectedClaims, selected, err)
 	}
-	selectedMe := getJSON(t, baseURL+"/api/v1/me", selected.AccessToken)
+	selectedMe := getJSON(t, baseURL+apiBase+"/me", selected.AccessToken)
 	if selectedMe.StatusCode != http.StatusOK || !bytes.Contains(selectedMe.Envelope.Data, []byte(`"storeId":"store-1"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", selectedMe.StatusCode, selectedMe.Envelope.Data)
 	}
 
-	withoutBearer := postJSON(t, baseURL+"/api/v1/auth/logout", "", `{}`)
+	withoutBearer := postJSON(t, baseURL+apiBase+"/auth/logout", "", `{}`)
 	if withoutBearer.StatusCode != http.StatusUnauthorized || withoutBearer.Envelope.Code != 10002 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", withoutBearer.StatusCode, withoutBearer.Envelope)
 	}
-	logout := postJSON(t, baseURL+"/api/v1/auth/logout", second.Tokens.AccessToken, `{}`)
+	logout := postJSON(t, baseURL+apiBase+"/auth/logout", second.Tokens.AccessToken, `{}`)
 	if logout.StatusCode != http.StatusOK || logout.Envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", logout.StatusCode, logout.Envelope)
 	}
-	reuse := postJSON(t, baseURL+"/api/v1/auth/logout", second.Tokens.AccessToken, `{}`)
+	reuse := postJSON(t, baseURL+apiBase+"/auth/logout", second.Tokens.AccessToken, `{}`)
 	if reuse.StatusCode != http.StatusUnauthorized || reuse.Envelope.Code != 10008 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", reuse.StatusCode, reuse.Envelope)
 	}

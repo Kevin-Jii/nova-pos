@@ -196,6 +196,7 @@ type Service struct {
 	repository    Repository
 	authorization AuthorizationProvider
 	secretBox     *SecretBox
+	apiBasePath   string
 	wechatMu      sync.Mutex
 	wechatClients map[string]wechatClientEntry
 	now           func() time.Time
@@ -204,6 +205,10 @@ type Service struct {
 
 // SetSecretBox 注入支付配置加密器；未注入时无法保存租户的 APIv3 密钥。
 func (s *Service) SetSecretBox(box *SecretBox) { s.secretBox = box }
+
+// SetAPIBasePath 注入接口根路径（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION，
+// 由 cmd 启动时按 bootstrap.LoadAPIConfig 的结果设置），用于拼接微信支付回调地址。
+func (s *Service) SetAPIBasePath(path string) { s.apiBasePath = path }
 
 var _ Port = (*Service)(nil)
 

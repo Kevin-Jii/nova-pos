@@ -7,7 +7,7 @@ import (
 )
 
 type CreateOrderReq struct {
-	g.Meta         `path:"/api/v1/stores/{storeId}/orders" tags:"订单管理" method:"post" summary:"创建订单" security:"Bearer"`
+	g.Meta         `path:"/stores/{storeId}/orders" tags:"订单管理" method:"post" summary:"创建订单" security:"Bearer"`
 	StoreID        string            `json:"storeId" in:"path" v:"required|length:1,26"`
 	IdempotencyKey string            `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
 	OrderType      string            `json:"orderType" v:"required|in:dine_in,takeaway,quick_sale"`
@@ -41,7 +41,7 @@ type ComboSelection struct {
 type CreateOrderRes model.OrderCreateResult
 
 type GetOrderReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}" tags:"订单管理" method:"get" summary:"查看订单" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/orders/{orderId}" tags:"订单管理" method:"get" summary:"查看订单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderID string `json:"orderId" in:"path" v:"required|length:1,26"`
 }
@@ -49,7 +49,7 @@ type GetOrderReq struct {
 type GetOrderRes model.OrderDetail
 
 type ListOrdersReq struct {
-	g.Meta      `path:"/api/v1/stores/{storeId}/orders" tags:"订单管理" method:"get" summary:"分页查询历史订单" security:"Bearer"`
+	g.Meta      `path:"/stores/{storeId}/orders" tags:"订单管理" method:"get" summary:"分页查询历史订单" security:"Bearer"`
 	StoreID     string `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderNo     string `json:"orderNo" in:"query" v:"length:0,64"`
 	CreatedFrom string `json:"createdFrom" in:"query" v:"length:0,40"`
@@ -69,14 +69,14 @@ type ListOrdersReq struct {
 type ListOrdersRes model.OrderPage
 
 type ListHeldOrdersReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/orders/held" tags:"订单管理" method:"get" summary:"查询当前挂单" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/orders/held" tags:"订单管理" method:"get" summary:"查询当前挂单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 }
 
 type ListHeldOrdersRes model.HeldOrderList
 
 type SetOrderHeldReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}/held" tags:"订单管理" method:"patch" summary:"挂起或恢复草稿订单" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/orders/{orderId}/held" tags:"订单管理" method:"patch" summary:"挂起或恢复草稿订单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderID string `json:"orderId" in:"path" v:"required|length:1,26"`
 	Held    *bool  `json:"held" v:"required"`
@@ -85,7 +85,7 @@ type SetOrderHeldReq struct {
 type SetOrderHeldRes model.OrderHeldResult
 
 type TransitionOrderReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/orders/{orderId}/status" tags:"订单管理" method:"patch" summary:"变更订单状态" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/orders/{orderId}/status" tags:"订单管理" method:"patch" summary:"变更订单状态" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderID string `json:"orderId" in:"path" v:"required|length:1,26"`
 	Status  string `json:"status" v:"required|in:confirmed,preparing,ready,completed,canceled"`
@@ -94,7 +94,7 @@ type TransitionOrderReq struct {
 type TransitionOrderRes model.OrderTransitionResult
 
 type AddOrderItemsReq struct {
-	g.Meta         `path:"/api/v1/stores/{storeId}/orders/{orderId}/items" tags:"订单管理" method:"post" summary:"向订单添加商品" security:"Bearer"`
+	g.Meta         `path:"/stores/{storeId}/orders/{orderId}/items" tags:"订单管理" method:"post" summary:"向订单添加商品" security:"Bearer"`
 	StoreID        string            `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderID        string            `json:"orderId" in:"path" v:"required|length:1,26"`
 	IdempotencyKey string            `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
@@ -104,7 +104,7 @@ type AddOrderItemsReq struct {
 type AddOrderItemsRes model.OrderAddItemsResult
 
 type ReturnOrderItemReq struct {
-	g.Meta         `path:"/api/v1/stores/{storeId}/orders/{orderId}/items/{itemId}/returns" tags:"订单管理" method:"post" summary:"退回订单商品数量" security:"Bearer"`
+	g.Meta         `path:"/stores/{storeId}/orders/{orderId}/items/{itemId}/returns" tags:"订单管理" method:"post" summary:"退回订单商品数量" security:"Bearer"`
 	StoreID        string `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderID        string `json:"orderId" in:"path" v:"required|length:1,26"`
 	ItemID         string `json:"itemId" in:"path" v:"required|length:1,26"`
@@ -116,7 +116,7 @@ type ReturnOrderItemReq struct {
 type ReturnOrderItemRes model.OrderReturnItemResult
 
 type CheckoutTableReq struct {
-	g.Meta         `path:"/api/v1/stores/{storeId}/orders/checkout" tags:"订单管理" method:"post" summary:"桌台一次下单并结账" security:"Bearer"`
+	g.Meta         `path:"/stores/{storeId}/orders/checkout" tags:"订单管理" method:"post" summary:"桌台一次下单并结账" security:"Bearer"`
 	StoreID        string            `json:"storeId" in:"path" v:"required|length:1,26"`
 	IdempotencyKey string            `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
 	OrderType      string            `json:"orderType" v:"required|in:dine_in,takeaway"`
@@ -134,7 +134,7 @@ type CheckoutTableReq struct {
 type CheckoutTableRes model.TableCheckoutResult
 
 type QuoteOrderReq struct {
-	g.Meta        `path:"/api/v1/stores/{storeId}/orders/quote" tags:"订单管理" method:"post" summary:"按已发布菜单试算成交价" security:"Bearer"`
+	g.Meta        `path:"/stores/{storeId}/orders/quote" tags:"订单管理" method:"post" summary:"按已发布菜单试算成交价" security:"Bearer"`
 	StoreID       string            `json:"storeId" in:"path" v:"required|length:1,26"`
 	OrderType     string            `json:"orderType" v:"length:0,32"`
 	PublicationID string            `json:"publicationId" v:"length:0,26"`

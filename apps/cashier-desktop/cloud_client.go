@@ -20,7 +20,11 @@ import (
 	"time"
 )
 
-const defaultAPIBaseURL = "http://127.0.0.1:8000"
+const defaultAPIBaseURL = "http://127.0.0.1:12048"
+
+// apiBasePath 是后端接口根路径（服务端 .env 的 NOVA_API_PREFIX + NOVA_API_VERSION），
+// 所有请求路径都以它开头拼接相对路径，服务端改前缀/版本时只改这一处。
+const apiBasePath = "/nova/pos/v1"
 
 type sessionKind string
 
@@ -281,8 +285,8 @@ func stripQuery(path string) string {
 // isPublicAuthPath 判断路径是否为无需已登录即可访问的登录或刷新接口。
 func isPublicAuthPath(path string) bool {
 	switch stripQuery(path) {
-	case "/api/v1/auth/login", "/api/v1/auth/refresh",
-		"/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh":
+	case apiBasePath+"/auth/login", apiBasePath+"/auth/refresh",
+		apiBasePath+"/platform/auth/login", apiBasePath+"/platform/auth/refresh":
 		return true
 	default:
 		return false
@@ -291,7 +295,7 @@ func isPublicAuthPath(path string) bool {
 
 // isPlatformAPIPath 判断路径是否属于平台管理接口。
 func isPlatformAPIPath(path string) bool {
-	return strings.HasPrefix(stripQuery(path), "/api/v1/platform/")
+	return strings.HasPrefix(stripQuery(path), apiBasePath+"/platform/")
 }
 
 // isUnauthorizedAPIError 判断错误是否为 HTTP 401 未授权。
@@ -359,13 +363,13 @@ func (c *CloudClient) adminUsersPath(userID string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/users"
+		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/users"
 		if userID != "" {
 			path += "/" + url.PathEscape(userID)
 		}
 		return path, nil
 	}
-	path := "/api/v1/admin/users"
+	path := apiBasePath+"/admin/users"
 	if userID != "" {
 		path += "/" + url.PathEscape(userID)
 	}
@@ -387,7 +391,7 @@ func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/roles"
+		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/roles"
 		if roleID != "" {
 			path += "/" + url.PathEscape(roleID)
 		}
@@ -396,7 +400,7 @@ func (c *CloudClient) adminRolesPath(roleID, suffix string) (string, error) {
 		}
 		return path, nil
 	}
-	path := "/api/v1/admin/roles"
+	path := apiBasePath+"/admin/roles"
 	if roleID != "" {
 		path += "/" + url.PathEscape(roleID)
 	}
@@ -413,7 +417,7 @@ func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string,
 		if err != nil {
 			return "", err
 		}
-		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/departments"
+		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/departments"
 		if departmentID != "" {
 			path += "/" + url.PathEscape(departmentID)
 		}
@@ -422,7 +426,7 @@ func (c *CloudClient) adminDepartmentsPath(departmentID, suffix string) (string,
 		}
 		return path, nil
 	}
-	path := "/api/v1/admin/departments"
+	path := apiBasePath+"/admin/departments"
 	if departmentID != "" {
 		path += "/" + url.PathEscape(departmentID)
 	}
@@ -439,7 +443,7 @@ func (c *CloudClient) adminDictionaryTypesPath(typeID, suffix string) (string, e
 		if err != nil {
 			return "", err
 		}
-		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-types"
+		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-types"
 		if typeID != "" {
 			path += "/" + url.PathEscape(typeID)
 		}
@@ -448,7 +452,7 @@ func (c *CloudClient) adminDictionaryTypesPath(typeID, suffix string) (string, e
 		}
 		return path, nil
 	}
-	path := "/api/v1/admin/dictionary-types"
+	path := apiBasePath+"/admin/dictionary-types"
 	if typeID != "" {
 		path += "/" + url.PathEscape(typeID)
 	}
@@ -465,7 +469,7 @@ func (c *CloudClient) adminDictionaryItemsPath(itemID, suffix string) (string, e
 		if err != nil {
 			return "", err
 		}
-		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-items"
+		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/dictionary-items"
 		if itemID != "" {
 			path += "/" + url.PathEscape(itemID)
 		}
@@ -474,7 +478,7 @@ func (c *CloudClient) adminDictionaryItemsPath(itemID, suffix string) (string, e
 		}
 		return path, nil
 	}
-	path := "/api/v1/admin/dictionary-items"
+	path := apiBasePath+"/admin/dictionary-items"
 	if itemID != "" {
 		path += "/" + url.PathEscape(itemID)
 	}
@@ -491,13 +495,13 @@ func (c *CloudClient) dictionariesLookupPath(suffix string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/dictionaries"
+		path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/dictionaries"
 		if suffix != "" {
 			path += "/" + suffix
 		}
 		return path, nil
 	}
-	path := "/api/v1/dictionaries"
+	path := apiBasePath+"/dictionaries"
 	if suffix != "" {
 		path += "/" + suffix
 	}
@@ -511,9 +515,9 @@ func (c *CloudClient) adminPermissionTreePath() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/role-options/permissions", nil
+		return apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/role-options/permissions", nil
 	}
-	return "/api/v1/admin/role-options/permissions", nil
+	return apiBasePath+"/admin/role-options/permissions", nil
 }
 
 // request 向云端发送 HTTP 请求并解析统一响应；访问令牌过期（401）时用刷新令牌换新后重试一次。
@@ -603,9 +607,9 @@ func (c *CloudClient) refreshAccessToken(ctx context.Context, staleToken string)
 	if refresh == "" {
 		return false
 	}
-	path := "/api/v1/auth/refresh"
+	path := apiBasePath+"/auth/refresh"
 	if kind == sessionKindPlatform {
-		path = "/api/v1/platform/auth/refresh"
+		path = apiBasePath+"/platform/auth/refresh"
 	}
 	var result struct {
 		Tokens TokenPairDTO `json:"tokens"`
@@ -1264,7 +1268,7 @@ func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, err
 		User   UserDTO      `json:"user"`
 		Tokens TokenPairDTO `json:"tokens"`
 	}
-	err := c.request(ctx, http.MethodPost, "/api/v1/auth/login", in, "", &tenantResult)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/auth/login", in, "", &tenantResult)
 	if err == nil {
 		c.setTokens(tenantResult.Tokens.AccessToken, tenantResult.Tokens.RefreshToken)
 		c.mu.Lock()
@@ -1280,7 +1284,7 @@ func (c *CloudClient) Login(ctx context.Context, in LoginInput) (SessionDTO, err
 		Admin  UserDTO      `json:"admin"`
 		Tokens TokenPairDTO `json:"tokens"`
 	}
-	if platformErr := c.request(ctx, http.MethodPost, "/api/v1/platform/auth/login", in, "", &platformResult); platformErr != nil {
+	if platformErr := c.request(ctx, http.MethodPost, apiBasePath+"/platform/auth/login", in, "", &platformResult); platformErr != nil {
 		return SessionDTO{}, err
 	}
 	c.setTokens(platformResult.Tokens.AccessToken, platformResult.Tokens.RefreshToken)
@@ -1324,7 +1328,7 @@ func (c *CloudClient) GetMe(ctx context.Context) (MeDTO, error) {
 			Username    string `json:"username"`
 			DisplayName string `json:"displayName"`
 		}
-		if err := c.request(ctx, http.MethodGet, "/api/v1/platform/me", nil, "", &admin); err != nil {
+		if err := c.request(ctx, http.MethodGet, apiBasePath+"/platform/me", nil, "", &admin); err != nil {
 			return MeDTO{}, err
 		}
 		return MeDTO{
@@ -1336,7 +1340,7 @@ func (c *CloudClient) GetMe(ctx context.Context) (MeDTO, error) {
 		}, nil
 	}
 	var result MeDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/me", nil, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/me", nil, "", &result); err != nil {
 		return MeDTO{}, err
 	}
 	return result, nil
@@ -1350,7 +1354,7 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 		return grants, nil
 	}
 	var result PermissionsDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/me/permissions", nil, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/me/permissions", nil, "", &result); err != nil {
 		return nil, err
 	}
 	if result.Permissions == nil {
@@ -1361,9 +1365,9 @@ func (c *CloudClient) GetPermissions(ctx context.Context) ([]string, error) {
 
 // GetMyMenus 向云端发起查询当前用户可见菜单的请求。
 func (c *CloudClient) GetMyMenus(ctx context.Context) ([]AuthMenuNode, error) {
-	path := "/api/v1/me/menus"
+	path := apiBasePath+"/me/menus"
 	if c.currentKind() == sessionKindPlatform {
-		path = "/api/v1/platform/me/menus"
+		path = apiBasePath+"/platform/me/menus"
 	}
 	var result myMenusDTO
 	if err := c.request(ctx, http.MethodGet, path, nil, "", &result); err != nil {
@@ -1391,7 +1395,7 @@ func (c *CloudClient) ListPlatformMenus(ctx context.Context) ([]PlatformMenuDTO,
 	var result struct {
 		Items []PlatformMenuDTO `json:"items"`
 	}
-	if err := c.request(ctx, http.MethodGet, "/api/v1/platform/menus", nil, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/platform/menus", nil, "", &result); err != nil {
 		return nil, err
 	}
 	if result.Items == nil {
@@ -1408,7 +1412,7 @@ func (c *CloudClient) ListPlatformMenuPermissionOptions(ctx context.Context) ([]
 	var result struct {
 		Items []PlatformPermissionOptionDTO `json:"items"`
 	}
-	if err := c.request(ctx, http.MethodGet, "/api/v1/platform/menu-options/permissions", nil, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/platform/menu-options/permissions", nil, "", &result); err != nil {
 		return nil, err
 	}
 	if result.Items == nil {
@@ -1423,7 +1427,7 @@ func (c *CloudClient) CreatePlatformMenu(ctx context.Context, in CreatePlatformM
 		return PlatformMenuDTO{}, err
 	}
 	var out PlatformMenuDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/platform/menus", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/platform/menus", in, "", &out)
 	return out, err
 }
 
@@ -1433,7 +1437,7 @@ func (c *CloudClient) UpdatePlatformMenu(ctx context.Context, menuID string, in 
 		return PlatformMenuDTO{}, err
 	}
 	var out PlatformMenuDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/platform/menus/"+url.PathEscape(menuID), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/platform/menus/"+url.PathEscape(menuID), in, "", &out)
 	return out, err
 }
 
@@ -1445,7 +1449,7 @@ func (c *CloudClient) DeletePlatformMenu(ctx context.Context, menuID string) err
 	var out struct {
 		Deleted bool `json:"deleted"`
 	}
-	return c.request(ctx, http.MethodDelete, "/api/v1/platform/menus/"+url.PathEscape(menuID), nil, "", &out)
+	return c.request(ctx, http.MethodDelete, apiBasePath+"/platform/menus/"+url.PathEscape(menuID), nil, "", &out)
 }
 
 // ListStores 向云端发起列出当前账号可访问的门店的请求。
@@ -1456,7 +1460,7 @@ func (c *CloudClient) ListStores(ctx context.Context) ([]StoreDTO, error) {
 	var result struct {
 		Stores []StoreDTO `json:"stores"`
 	}
-	if err := c.request(ctx, http.MethodGet, "/api/v1/me/stores", nil, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/me/stores", nil, "", &result); err != nil {
 		return nil, err
 	}
 	if result.Stores == nil {
@@ -1471,7 +1475,7 @@ func (c *CloudClient) GetMyCurrentShift(ctx context.Context) (ShiftDTO, error) {
 		return ShiftDTO{}, err
 	}
 	var current ShiftDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/me/shifts/current", nil, "", &current); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/me/shifts/current", nil, "", &current); err != nil {
 		if isNotFoundAPIError(err) {
 			return ShiftDTO{}, nil
 		}
@@ -1489,7 +1493,7 @@ func (c *CloudClient) SelectStore(ctx context.Context, storeID string) (SessionD
 		AccessToken string `json:"accessToken"`
 		StoreID     string `json:"storeId"`
 	}
-	if err := c.request(ctx, http.MethodPost, "/api/v1/auth/select-store", map[string]string{"storeId": storeID}, "", &result); err != nil {
+	if err := c.request(ctx, http.MethodPost, apiBasePath+"/auth/select-store", map[string]string{"storeId": storeID}, "", &result); err != nil {
 		return SessionDTO{}, err
 	}
 	c.mu.Lock()
@@ -1518,9 +1522,9 @@ func (c *CloudClient) GetSession() SessionDTO {
 
 // Logout 向云端发起退出登录并撤销云端会话的请求。
 func (c *CloudClient) Logout(ctx context.Context) error {
-	path := "/api/v1/auth/logout"
+	path := apiBasePath+"/auth/logout"
 	if c.currentKind() == sessionKindPlatform {
-		path = "/api/v1/platform/auth/logout"
+		path = apiBasePath+"/platform/auth/logout"
 	}
 	defer c.ClearSession()
 	if c.token() != "" {
@@ -1552,7 +1556,7 @@ func (c *CloudClient) ListTenants(ctx context.Context, in ListTenantsInput) (Ten
 		query.Set("status", fmt.Sprint(in.Status))
 	}
 	var out TenantPageDTO
-	err := c.request(ctx, http.MethodGet, "/api/v1/platform/tenants?"+query.Encode(), nil, "", &out)
+	err := c.request(ctx, http.MethodGet, apiBasePath+"/platform/tenants?"+query.Encode(), nil, "", &out)
 	if out.Items == nil {
 		out.Items = []TenantDTO{}
 	}
@@ -1573,7 +1577,7 @@ func (c *CloudClient) SelectTenant(ctx context.Context, tenantID string) (Sessio
 		return c.GetSession(), nil
 	}
 	var tenant TenantDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/platform/tenants/"+url.PathEscape(tenantID), nil, "", &tenant); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/platform/tenants/"+url.PathEscape(tenantID), nil, "", &tenant); err != nil {
 		return SessionDTO{}, err
 	}
 	if tenant.Status != 1 {
@@ -1616,7 +1620,7 @@ func (c *CloudClient) requirePlatformSession() error {
 
 // restaurantStoresPath 返回指定租户下餐厅门店相关接口的路径。
 func restaurantStoresPath(tenantID, storeID string) string {
-	path := "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/stores"
+	path := apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/stores"
 	if storeID != "" {
 		path += "/" + url.PathEscape(storeID)
 	}
@@ -1629,7 +1633,7 @@ func (c *CloudClient) CreateRestaurant(ctx context.Context, in CreateRestaurantI
 		return TenantDTO{}, err
 	}
 	var out TenantDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/platform/tenants", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/platform/tenants", in, "", &out)
 	return out, err
 }
 
@@ -1643,7 +1647,7 @@ func (c *CloudClient) UpdateRestaurant(ctx context.Context, tenantID string, in 
 		return TenantDTO{}, fmt.Errorf("缺少餐厅 ID")
 	}
 	var out TenantDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/platform/tenants/"+url.PathEscape(tenantID), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/platform/tenants/"+url.PathEscape(tenantID), in, "", &out)
 	return out, err
 }
 
@@ -1657,7 +1661,7 @@ func (c *CloudClient) SetRestaurantStatus(ctx context.Context, tenantID string, 
 		return TenantDTO{}, fmt.Errorf("缺少餐厅 ID")
 	}
 	var out TenantDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/platform/tenants/"+url.PathEscape(tenantID)+"/status", map[string]uint{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/platform/tenants/"+url.PathEscape(tenantID)+"/status", map[string]uint{"status": status}, "", &out)
 	return out, err
 }
 
@@ -1739,7 +1743,7 @@ func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, erro
 		return out, err
 	}
 	var permissions PermissionsDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/me/permissions", nil, "", &permissions); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/me/permissions", nil, "", &permissions); err != nil {
 		return out, err
 	}
 	out.Permissions = permissions.Permissions
@@ -1756,7 +1760,7 @@ func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, erro
 	if len(missing) > 0 {
 		return out, fmt.Errorf("收银工作台缺少以下权限：%s", strings.Join(missing, ", "))
 	}
-	if err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/menu/published/latest", nil, "", &out.Menu); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/menu/published/latest", nil, "", &out.Menu); err != nil {
 		if !isNotFoundAPIError(err) {
 			return out, err
 		}
@@ -1765,7 +1769,7 @@ func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, erro
 	var drawers struct {
 		Items []CashDrawerDTO `json:"items"`
 	}
-	if err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/cash-drawers", nil, "", &drawers); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/cash-drawers", nil, "", &drawers); err != nil {
 		return out, err
 	}
 	if drawers.Items == nil {
@@ -1773,7 +1777,7 @@ func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, erro
 	}
 	out.CashDrawers = drawers.Items
 	var current ShiftDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/current", nil, "", &current); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts/current", nil, "", &current); err != nil {
 		if !isNotFoundAPIError(err) {
 			return out, err
 		}
@@ -2240,13 +2244,13 @@ func (c *CloudClient) ReplaceAdminUserStores(ctx context.Context, userID string,
 
 // ListAdminRoleOptions 向云端发起列出可供分配的角色选项的请求。
 func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO, error) {
-	path := "/api/v1/admin/user-options/roles"
+	path := apiBasePath+"/admin/user-options/roles"
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
 		if err != nil {
 			return nil, err
 		}
-		path = "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/roles"
+		path = apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/roles"
 	}
 	var out struct {
 		Items []AdminRoleDTO `json:"items"`
@@ -2260,13 +2264,13 @@ func (c *CloudClient) ListAdminRoleOptions(ctx context.Context) ([]AdminRoleDTO,
 
 // ListAdminStoreOptions 向云端发起列出可供分配的门店选项的请求。
 func (c *CloudClient) ListAdminStoreOptions(ctx context.Context) ([]AdminStoreDTO, error) {
-	path := "/api/v1/admin/user-options/stores"
+	path := apiBasePath+"/admin/user-options/stores"
 	if c.currentKind() == sessionKindPlatform {
 		tenantID, err := c.requirePlatformTenant()
 		if err != nil {
 			return nil, err
 		}
-		path = "/api/v1/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/stores"
+		path = apiBasePath+"/platform/tenants/" + url.PathEscape(tenantID) + "/user-options/stores"
 	}
 	var out struct {
 		Items []AdminStoreDTO `json:"items"`
@@ -2534,7 +2538,7 @@ func (c *CloudClient) OpenShift(ctx context.Context, in OpenShiftInput) (ShiftDT
 		return ShiftDTO{}, fmt.Errorf("请先选择门店")
 	}
 	var out ShiftDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts", in, "", &out)
 	return out, err
 }
 
@@ -2579,7 +2583,7 @@ func (c *CloudClient) ListShifts(ctx context.Context, in ListShiftsInput) (Shift
 	query.Set("page", strconv.Itoa(in.Page))
 	query.Set("pageSize", strconv.Itoa(in.PageSize))
 	var out ShiftPageDTO
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts?"+query.Encode(), nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts?"+query.Encode(), nil, "", &out)
 	if err != nil {
 		return ShiftPageDTO{}, err
 	}
@@ -2603,7 +2607,7 @@ func (c *CloudClient) GetShift(ctx context.Context, shiftID string) (ShiftDetail
 		return ShiftDetailDTO{}, fmt.Errorf("请选择要查看的班次")
 	}
 	var out ShiftDetailDTO
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID), nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID), nil, "", &out)
 	if err != nil {
 		return ShiftDetailDTO{}, err
 	}
@@ -2627,7 +2631,7 @@ func (c *CloudClient) CreateShiftCashMovement(ctx context.Context, shiftID strin
 		return CashMovementDTO{}, fmt.Errorf("请选择要登记的班次")
 	}
 	var out CashMovementDTO
-	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/movements", in, "", &out)
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/movements", in, "", &out)
 	return out, err
 }
 
@@ -2645,7 +2649,7 @@ func (c *CloudClient) CloseShift(ctx context.Context, shiftID string, in CloseSh
 		return ShiftDTO{}, fmt.Errorf("请选择要关闭的班次")
 	}
 	var out ShiftDTO
-	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/close", in, "", &out)
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/close", in, "", &out)
 	return out, err
 }
 
@@ -2665,7 +2669,7 @@ func (c *CloudClient) ListHandoverCandidates(ctx context.Context, shiftID string
 	var out struct {
 		Items []HandoverCandidateDTO `json:"items"`
 	}
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/handover-candidates", nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/handover-candidates", nil, "", &out)
 	if err != nil {
 		return nil, err
 	}
@@ -2689,7 +2693,7 @@ func (c *CloudClient) HandoverShift(ctx context.Context, shiftID string, in Hand
 		return HandoverShiftResultDTO{}, fmt.Errorf("请选择要交接的班次")
 	}
 	var out HandoverShiftResultDTO
-	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/handover", in, "", &out)
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/shifts/"+url.PathEscape(shiftID)+"/handover", in, "", &out)
 	return out, err
 }
 
@@ -2793,7 +2797,7 @@ func (c *CloudClient) diningBase() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "/api/v1/stores/" + url.PathEscape(store) + "/dining", nil
+	return apiBasePath+"/stores/" + url.PathEscape(store) + "/dining", nil
 }
 
 // ListDiningAreas 向云端发起列出就餐区域的请求。
@@ -3027,7 +3031,7 @@ func (c *CloudClient) GetOrder(ctx context.Context, orderID string) (OrderDetail
 		return OrderDetailDTO{}, fmt.Errorf("请选择订单")
 	}
 	var out OrderDetailDTO
-	err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID), nil, "", &out)
+	err := c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID), nil, "", &out)
 	normalizeOrderDetail(&out)
 	return out, err
 }
@@ -3076,7 +3080,7 @@ func (c *CloudClient) ListOrders(ctx context.Context, in ListOrdersInput) (Order
 	query.Set("page", strconv.Itoa(in.Page))
 	query.Set("pageSize", strconv.Itoa(in.PageSize))
 	var out OrderPageDTO
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders?"+query.Encode(), nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/orders?"+query.Encode(), nil, "", &out)
 	if err != nil {
 		return OrderPageDTO{}, err
 	}
@@ -3160,7 +3164,7 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	}
 	c.mu.Unlock()
 
-	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders/checkout"
+	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/checkout"
 	body := map[string]any{"orderType": in.OrderType, "sessionId": in.SessionID, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items, "activeOrderId": in.ActiveOrderID, "shiftId": in.ShiftID, "receivedAmount": in.ReceivedAmount, "pay": in.Pay}
 	var result QuickSaleResultDTO
 	for attempt := 0; attempt < 3; attempt++ {
@@ -3283,7 +3287,7 @@ func (c *CloudClient) QuoteOrder(ctx context.Context, in QuoteOrderInput) (Quote
 		return QuoteOrderDTO{}, fmt.Errorf("请先添加商品")
 	}
 	var out QuoteOrderDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/orders/quote", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/orders/quote", in, "", &out)
 	if err != nil {
 		return QuoteOrderDTO{}, err
 	}
@@ -3389,7 +3393,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	}
 	c.mu.Unlock()
 
-	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders"
+	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders"
 	if pending.order.ID == "" {
 		var created OrderCreateDTO
 		body := map[string]any{"orderType": orderType, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
@@ -3445,7 +3449,7 @@ func (c *CloudClient) ListHeldOrders(ctx context.Context) (HeldOrderListDTO, err
 		return HeldOrderListDTO{}, fmt.Errorf("请先选择门店")
 	}
 	var out HeldOrderListDTO
-	err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/orders/held", nil, "", &out)
+	err := c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/orders/held", nil, "", &out)
 	if out.Items == nil {
 		out.Items = []HeldOrderDTO{}
 	}
@@ -3509,7 +3513,7 @@ func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldO
 	}
 	c.mu.Unlock()
 
-	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders"
+	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders"
 	if !pending.created {
 		var created struct {
 			Order struct {
@@ -3573,7 +3577,7 @@ func (c *CloudClient) SetOrderHeld(ctx context.Context, orderID string, held boo
 		return OrderHeldDTO{}, fmt.Errorf("请选择订单")
 	}
 	var out OrderHeldDTO
-	err := c.request(ctx, http.MethodPatch, "/api/v1/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID)+"/held", map[string]any{"held": held}, "", &out)
+	err := c.request(ctx, http.MethodPatch, apiBasePath+"/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID)+"/held", map[string]any{"held": held}, "", &out)
 	if err != nil {
 		if heldStateAlreadyApplied(err) {
 			return OrderHeldDTO{OrderID: orderID, Held: held}, nil
@@ -3635,7 +3639,7 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 		c.pendingRecallPay = pending
 	}
 	c.mu.Unlock()
-	orderPath := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
+	orderPath := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
 	switch detail.Status {
 	case "draft":
 		if !pending.confirmed {
@@ -3697,7 +3701,7 @@ func (c *CloudClient) AddOrderItems(ctx context.Context, in AddOrderItemsInput) 
 	if err != nil {
 		return OrderDetailDTO{}, err
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items"
 	if err = c.postIdempotent(ctx, &c.pendingAdd, fingerprint, "上一笔加菜尚未确认，请重试同一笔后再开始新的加菜", path, map[string]any{"items": in.Items}, nil); err != nil {
 		return OrderDetailDTO{}, err
 	}
@@ -3727,7 +3731,7 @@ func (c *CloudClient) ReturnOrderItem(ctx context.Context, in ReturnOrderItemInp
 	if err != nil {
 		return OrderDetailDTO{}, err
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items/" + url.PathEscape(in.ItemID) + "/returns"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/items/" + url.PathEscape(in.ItemID) + "/returns"
 	if err = c.postIdempotent(ctx, &c.pendingReturn, fingerprint, "上一笔退菜尚未确认，请重试同一笔后再开始新的退菜", path, map[string]any{"quantity": in.Quantity, "reason": in.Reason}, nil); err != nil {
 		return OrderDetailDTO{}, err
 	}
@@ -3759,7 +3763,7 @@ func (c *CloudClient) GetOrderCashRefund(ctx context.Context, orderID string) (O
 		return OrderCashRefundContextDTO{}, fmt.Errorf("请选择订单")
 	}
 	var out OrderCashRefundContextDTO
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/cash-refunds"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/cash-refunds"
 	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
 		return OrderCashRefundContextDTO{}, err
 	}
@@ -3785,7 +3789,7 @@ func (c *CloudClient) ListCashRefunds(ctx context.Context, in ListCashRefundsInp
 	if in.PageSize > 0 {
 		query.Set("pageSize", strconv.Itoa(in.PageSize))
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/refunds"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/refunds"
 	if encoded := query.Encode(); encoded != "" {
 		path += "?" + encoded
 	}
@@ -3817,7 +3821,7 @@ func (c *CloudClient) RequestCashRefund(ctx context.Context, in RequestCashRefun
 	if err != nil {
 		return CashRefundResultDTO{}, err
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/refunds/cash"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/refunds/cash"
 	var out CashRefundResultDTO
 	body := map[string]any{"paymentTransactionId": in.PaymentTransactionID, "amount": in.Amount, "reason": in.Reason}
 	if err = c.postIdempotent(ctx, &c.pendingRefundRequest, fingerprint, "上一笔退款申请尚未确认，请重试同一笔后再开始新的申请", path, body, &out); err != nil {
@@ -3843,7 +3847,7 @@ func (c *CloudClient) DecideCashRefund(ctx context.Context, in DecideCashRefundI
 	if err != nil {
 		return CashRefundResultDTO{}, err
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/decision"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/decision"
 	var out CashRefundResultDTO
 	body := map[string]any{"approve": in.Approve, "rejectionReason": in.RejectionReason}
 	if err = c.postIdempotent(ctx, &c.pendingRefundDecision, fingerprint, "上一笔退款审批尚未确认，请重试同一笔后再开始新的审批", path, body, &out); err != nil {
@@ -3869,7 +3873,7 @@ func (c *CloudClient) CompleteCashRefund(ctx context.Context, in CompleteCashRef
 	if err != nil {
 		return CashRefundCompletionDTO{}, err
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/complete"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/refunds/" + url.PathEscape(in.RefundID) + "/complete"
 	var out CashRefundCompletionDTO
 	if err = c.postIdempotent(ctx, &c.pendingRefundComplete, fingerprint, "上一笔退款完成尚未确认，请重试同一笔后再完成其他退款", path, map[string]any{"shiftId": in.ShiftID}, &out); err != nil {
 		return CashRefundCompletionDTO{}, err
@@ -3898,7 +3902,7 @@ func (c *CloudClient) TransitionOrder(ctx context.Context, orderID, status strin
 	if orderID == "" {
 		return OrderDetailDTO{}, fmt.Errorf("请选择订单")
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID)
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID)
 	var transition TransitionDTO
 	if err := c.request(ctx, http.MethodPatch, path+"/status", map[string]string{"status": status}, "", &transition); err != nil {
 		var apiErr *APIError
@@ -3944,7 +3948,7 @@ func (c *CloudClient) storeSettingsPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "/api/v1/stores/" + url.PathEscape(store) + "/settings", nil
+	return apiBasePath+"/stores/" + url.PathEscape(store) + "/settings", nil
 }
 
 // cashDrawerPath 返回当前门店钱箱接口的路径。
@@ -3953,7 +3957,7 @@ func (c *CloudClient) cashDrawerPath(drawerID, suffix string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := "/api/v1/stores/" + url.PathEscape(store) + "/cash-drawers"
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/cash-drawers"
 	if drawerID != "" {
 		path += "/" + url.PathEscape(drawerID)
 	}
@@ -3996,7 +4000,7 @@ func (c *CloudClient) SetStoreStatus(ctx context.Context, status uint) (StoreSet
 		return StoreSettingsDTO{}, err
 	}
 	var out StoreSettingsDTO
-	if err = c.request(ctx, http.MethodPut, "/api/v1/stores/"+url.PathEscape(store)+"/status", map[string]uint{"status": status}, "", &out); err != nil {
+	if err = c.request(ctx, http.MethodPut, apiBasePath+"/stores/"+url.PathEscape(store)+"/status", map[string]uint{"status": status}, "", &out); err != nil {
 		return StoreSettingsDTO{}, err
 	}
 	return out, nil
@@ -4070,4 +4074,142 @@ func (c *CloudClient) SetDefaultCashDrawer(ctx context.Context, drawerID string)
 		return CashDrawerDTO{}, err
 	}
 	return out, nil
+}
+
+// StorePrinterDTO 是门店云打印机的前端数据。
+type StorePrinterDTO struct {
+	ID           string `json:"id"`
+	SN           string `json:"sn"`
+	Name         string `json:"name"`
+	Purpose      string `json:"purpose"`
+	Copies       int    `json:"copies"`
+	Status       uint   `json:"status"`
+	OnlineStatus int    `json:"onlineStatus"`
+}
+
+// StorePrintSettingsDTO 是门店打印开关。
+type StorePrintSettingsDTO struct {
+	AutoPrintKitchen bool `json:"autoPrintKitchen"`
+	AutoPrintReceipt bool `json:"autoPrintReceipt"`
+}
+
+// PrinterListDTO 是打印机配置页的一次性数据（列表 + 设置 + 芯烨云配置状态）。
+type PrinterListDTO struct {
+	Configured bool                  `json:"configured"`
+	Printers   []StorePrinterDTO     `json:"printers"`
+	Settings   StorePrintSettingsDTO `json:"settings"`
+}
+
+// CreatePrinterInput 是添加打印机的桥接入参。
+type CreatePrinterInput struct {
+	SN      string `json:"sn"`
+	Name    string `json:"name"`
+	Purpose string `json:"purpose"`
+	Copies  int    `json:"copies"`
+}
+
+// UpdatePrinterInput 是编辑打印机的桥接入参（nil 表示不改）。
+type UpdatePrinterInput struct {
+	Name    *string `json:"name,omitempty"`
+	Purpose *string `json:"purpose,omitempty"`
+	Copies  *int    `json:"copies,omitempty"`
+	Status  *uint   `json:"status,omitempty"`
+}
+
+// printerPath 返回当前门店打印机接口的路径。
+func (c *CloudClient) printerPath(printerID, suffix string) (string, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return "", err
+	}
+	store, err := c.requireTenantStore()
+	if err != nil {
+		return "", err
+	}
+	path := apiBasePath+"/stores/" + url.PathEscape(store) + "/printers"
+	if printerID != "" {
+		path += "/" + url.PathEscape(printerID)
+	}
+	return path + suffix, nil
+}
+
+// ListPrinters 向云端发起列出门店打印机配置的请求。
+func (c *CloudClient) ListPrinters(ctx context.Context) (PrinterListDTO, error) {
+	path, err := c.printerPath("", "")
+	if err != nil {
+		return PrinterListDTO{}, err
+	}
+	var out PrinterListDTO
+	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return PrinterListDTO{}, err
+	}
+	if out.Printers == nil {
+		out.Printers = []StorePrinterDTO{}
+	}
+	return out, nil
+}
+
+// CreatePrinter 向云端发起添加打印机的请求。
+func (c *CloudClient) CreatePrinter(ctx context.Context, in CreatePrinterInput) (StorePrinterDTO, error) {
+	path, err := c.printerPath("", "")
+	if err != nil {
+		return StorePrinterDTO{}, err
+	}
+	var out struct {
+		Printer StorePrinterDTO `json:"printer"`
+	}
+	if err = c.request(ctx, http.MethodPost, path, in, "", &out); err != nil {
+		return StorePrinterDTO{}, err
+	}
+	return out.Printer, nil
+}
+
+// UpdatePrinter 向云端发起编辑打印机的请求。
+func (c *CloudClient) UpdatePrinter(ctx context.Context, printerID string, in UpdatePrinterInput) (StorePrinterDTO, error) {
+	path, err := c.printerPath(printerID, "")
+	if err != nil {
+		return StorePrinterDTO{}, err
+	}
+	var out struct {
+		Printer StorePrinterDTO `json:"printer"`
+	}
+	if err = c.request(ctx, http.MethodPut, path, in, "", &out); err != nil {
+		return StorePrinterDTO{}, err
+	}
+	return out.Printer, nil
+}
+
+// DeletePrinter 向云端发起删除打印机的请求。
+func (c *CloudClient) DeletePrinter(ctx context.Context, printerID string) error {
+	path, err := c.printerPath(printerID, "")
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, "", nil)
+}
+
+// TestPrint 向云端发起测试打印的请求。
+func (c *CloudClient) TestPrint(ctx context.Context, printerID string) error {
+	path, err := c.printerPath(printerID, "/test-print")
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodPost, path, nil, "", nil)
+}
+
+// UpdatePrintSettings 向云端发起保存门店打印设置的请求。
+func (c *CloudClient) UpdatePrintSettings(ctx context.Context, in StorePrintSettingsDTO) (StorePrintSettingsDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return StorePrintSettingsDTO{}, err
+	}
+	store, err := c.requireTenantStore()
+	if err != nil {
+		return StorePrintSettingsDTO{}, err
+	}
+	var out struct {
+		Settings StorePrintSettingsDTO `json:"settings"`
+	}
+	if err = c.request(ctx, http.MethodPut, apiBasePath+"/stores/"+url.PathEscape(store)+"/print-settings", in, "", &out); err != nil {
+		return StorePrintSettingsDTO{}, err
+	}
+	return out.Settings, nil
 }

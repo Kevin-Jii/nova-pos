@@ -7,7 +7,7 @@ import (
 )
 
 type LoginReq struct {
-	g.Meta   `path:"/api/v1/platform/auth/login" tags:"平台身份认证" method:"post" summary:"平台管理员登录"`
+	g.Meta   `path:"/platform/auth/login" tags:"平台身份认证" method:"post" summary:"平台管理员登录"`
 	Username string `json:"username" v:"required|length:1,64"`
 	Password string `json:"password" v:"required|length:1,128"`
 	DeviceID string `json:"deviceId" v:"length:0,128"`
@@ -19,7 +19,7 @@ type LoginRes struct {
 }
 
 type RefreshReq struct {
-	g.Meta       `path:"/api/v1/platform/auth/refresh" tags:"平台身份认证" method:"post" summary:"刷新平台访问令牌"`
+	g.Meta       `path:"/platform/auth/refresh" tags:"平台身份认证" method:"post" summary:"刷新平台访问令牌"`
 	RefreshToken string `json:"refreshToken" v:"required|length:1,256"`
 }
 
@@ -28,7 +28,7 @@ type RefreshRes struct {
 }
 
 type LogoutReq struct {
-	g.Meta `path:"/api/v1/platform/auth/logout" tags:"平台身份认证" method:"post" summary:"注销平台会话" security:"PlatformBearer"`
+	g.Meta `path:"/platform/auth/logout" tags:"平台身份认证" method:"post" summary:"注销平台会话" security:"PlatformBearer"`
 }
 
 type LogoutRes struct {
@@ -36,7 +36,7 @@ type LogoutRes struct {
 }
 
 type MeReq struct {
-	g.Meta `path:"/api/v1/platform/me" tags:"平台当前账号" method:"get" summary:"获取当前平台管理员" security:"PlatformBearer"`
+	g.Meta `path:"/platform/me" tags:"平台当前账号" method:"get" summary:"获取当前平台管理员" security:"PlatformBearer"`
 }
 
 type MeRes Admin

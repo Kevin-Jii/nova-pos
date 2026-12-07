@@ -239,6 +239,13 @@ export function CreatePlatformMenu($in: $models.CreatePlatformMenuInput): $Cance
 }
 
 /**
+ * CreatePrinter 通过云端客户端添加打印机。
+ */
+export function CreatePrinter($in: $models.CreatePrinterInput): $CancellablePromise<$models.StorePrinterDTO> {
+    return $Call.ByID(1768421087, $in);
+}
+
+/**
  * CreateRestaurant 通过云端客户端创建餐厅租户。
  */
 export function CreateRestaurant($in: $models.CreateRestaurantInput): $CancellablePromise<$models.TenantDTO> {
@@ -320,6 +327,13 @@ export function DeleteCatalogUnit(unitID: string): $CancellablePromise<$models.C
  */
 export function DeletePlatformMenu(menuID: string): $CancellablePromise<void> {
     return $Call.ByID(3891104014, menuID);
+}
+
+/**
+ * DeletePrinter 通过云端客户端删除打印机。
+ */
+export function DeletePrinter(printerID: string): $CancellablePromise<void> {
+    return $Call.ByID(4005916550, printerID);
 }
 
 /**
@@ -677,6 +691,13 @@ export function ListPlatformMenuPermissionOptions(): $CancellablePromise<$models
  */
 export function ListPlatformMenus(): $CancellablePromise<$models.PlatformMenuDTO[] | null> {
     return $Call.ByID(3284986886);
+}
+
+/**
+ * ListPrinters 通过云端客户端列出门店打印机配置。
+ */
+export function ListPrinters(): $CancellablePromise<$models.PrinterListDTO> {
+    return $Call.ByID(2184033088);
 }
 
 /**
@@ -1086,6 +1107,13 @@ export function SubmitTableOrder($in: $models.TableSaleInput): $CancellablePromi
 }
 
 /**
+ * TestPrint 通过云端客户端发送测试小票。
+ */
+export function TestPrint(printerID: string): $CancellablePromise<void> {
+    return $Call.ByID(3301605152, printerID);
+}
+
+/**
  * TransitionOrder 把订单流转到确认、制作、出餐、完成或取消，并返回服务端订单。
  */
 export function TransitionOrder(orderID: string, status: string): $CancellablePromise<$models.OrderDetailDTO> {
@@ -1237,6 +1265,20 @@ export function UpdateDiningTable(tableID: string, $in: $models.UpdateDiningTabl
  */
 export function UpdatePlatformMenu(menuID: string, $in: $models.UpdatePlatformMenuInput): $CancellablePromise<$models.PlatformMenuDTO> {
     return $Call.ByID(4271374608, menuID, $in);
+}
+
+/**
+ * UpdatePrintSettings 通过云端客户端保存门店打印设置。
+ */
+export function UpdatePrintSettings($in: $models.StorePrintSettingsDTO): $CancellablePromise<$models.StorePrintSettingsDTO> {
+    return $Call.ByID(3138132294, $in);
+}
+
+/**
+ * UpdatePrinter 通过云端客户端编辑打印机。
+ */
+export function UpdatePrinter(printerID: string, $in: $models.UpdatePrinterInput): $CancellablePromise<$models.StorePrinterDTO> {
+    return $Call.ByID(1952264600, printerID, $in);
 }
 
 /**

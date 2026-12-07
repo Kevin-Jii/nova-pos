@@ -6,13 +6,13 @@ import (
 )
 
 type GetWechatPayConfigReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/pay-config/wechat" tags:"支付配置" method:"get" summary:"查询租户微信支付配置" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/pay-config/wechat" tags:"支付配置" method:"get" summary:"查询租户微信支付配置" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 }
 type GetWechatPayConfigRes model.TenantPayConfig
 
 type SaveWechatPayConfigReq struct {
-	g.Meta         `path:"/api/v1/stores/{storeId}/pay-config/wechat" tags:"支付配置" method:"put" summary:"保存租户微信支付配置" security:"Bearer"`
+	g.Meta         `path:"/stores/{storeId}/pay-config/wechat" tags:"支付配置" method:"put" summary:"保存租户微信支付配置" security:"Bearer"`
 	StoreID        string `json:"storeId" in:"path" v:"required|length:1,26"`
 	Mode           string `json:"mode" v:"required|in:direct,service_provider"`
 	WxAppID        string `json:"wxAppid" v:"length:0,32"`

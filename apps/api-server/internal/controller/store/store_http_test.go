@@ -1,5 +1,8 @@
 package store
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -122,7 +125,7 @@ func TestStoreSettingsHTTPRequiresSelectedStoreAndPermissions(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(storeAuthn{}))
 			protected.Bind(NewV1(svc))
@@ -133,24 +136,24 @@ func TestStoreSettingsHTTPRequiresSelectedStoreAndPermissions(t *testing.T) {
 	}
 	defer server.Shutdown()
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
-	if status, out := storeCall(t, "GET", base+"/api/v1/stores/store-1/settings", "", "", ""); status != 401 || out.Code != 10002 {
+	if status, out := storeCall(t, "GET", base+apiBase+"/stores/store-1/settings", "", "", ""); status != 401 || out.Code != 10002 {
 		t.Fatalf("未登录：%d %#v", status, out)
 	}
-	if status, out := storeCall(t, "GET", base+"/api/v1/stores/store-1/settings", "unselected", "", ""); status != 403 || out.Code != 10003 {
+	if status, out := storeCall(t, "GET", base+apiBase+"/stores/store-1/settings", "unselected", "", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("未选门店：%d %#v", status, out)
 	}
-	if status, out := storeCall(t, "GET", base+"/api/v1/stores/store-2/settings", "selected", "", ""); status != 403 || out.Code != 10003 {
+	if status, out := storeCall(t, "GET", base+apiBase+"/stores/store-2/settings", "selected", "", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("跨门店：%d %#v", status, out)
 	}
-	status, out := storeCall(t, "GET", base+"/api/v1/stores/store-1/settings", "selected", "", "")
+	status, out := storeCall(t, "GET", base+apiBase+"/stores/store-1/settings", "selected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("查询失败：%d %#v", status, out)
 	}
-	status, out = storeCall(t, "PUT", base+"/api/v1/stores/store-1/settings", "selected", "req-store-1", `{"name":"旗舰店","timezone":"Asia/Shanghai","businessDayCutoff":"05:30","businessHoursStart":"09:00","businessHoursEnd":"23:00","serviceChargeRateBasisPoints":1000,"packagingFeeAmount":200,"roundingMode":"round_down_to_yuan","refundApprovalRequired":false}`)
+	status, out = storeCall(t, "PUT", base+apiBase+"/stores/store-1/settings", "selected", "req-store-1", `{"name":"旗舰店","timezone":"Asia/Shanghai","businessDayCutoff":"05:30","businessHoursStart":"09:00","businessHoursEnd":"23:00","serviceChargeRateBasisPoints":1000,"packagingFeeAmount":200,"roundingMode":"round_down_to_yuan","refundApprovalRequired":false}`)
 	if status != 200 || out.Code != 0 || repo.store.Name != "旗舰店" || repo.store.BusinessDayCutoff != "05:30:00" || repo.store.ServiceChargeRateBasisPoints != 1000 || repo.store.PackagingFeeAmount != 200 || repo.store.RoundingMode != model.StoreRoundingModeRoundDownToYuan || repo.store.RefundApprovalRequired {
 		t.Fatalf("更新失败：%d %#v store=%+v", status, out, repo.store)
 	}
-	status, out = storeCall(t, "PUT", base+"/api/v1/stores/store-1/status", "selected", "req-status-1", `{"status":2}`)
+	status, out = storeCall(t, "PUT", base+apiBase+"/stores/store-1/status", "selected", "req-status-1", `{"status":2}`)
 	if status != 200 || out.Code != 0 || repo.store.Status != 2 {
 		t.Fatalf("停用失败：%d %#v store=%+v", status, out, repo.store)
 	}

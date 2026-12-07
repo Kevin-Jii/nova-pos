@@ -7,7 +7,7 @@ import (
 )
 
 type LoginReq struct {
-	g.Meta   `path:"/api/v1/auth/login" tags:"身份认证" method:"post" summary:"登录"`
+	g.Meta   `path:"/auth/login" tags:"身份认证" method:"post" summary:"登录"`
 	Username string `json:"username" v:"required|length:1,64"`
 	Password string `json:"password" v:"required|length:1,128"`
 	DeviceID string `json:"deviceId" v:"length:0,128"`
@@ -19,7 +19,7 @@ type LoginRes struct {
 }
 
 type RefreshReq struct {
-	g.Meta       `path:"/api/v1/auth/refresh" tags:"身份认证" method:"post" summary:"刷新访问令牌"`
+	g.Meta       `path:"/auth/refresh" tags:"身份认证" method:"post" summary:"刷新访问令牌"`
 	RefreshToken string `json:"refreshToken" v:"required|length:1,256"`
 }
 
@@ -28,7 +28,7 @@ type RefreshRes struct {
 }
 
 type LogoutReq struct {
-	g.Meta `path:"/api/v1/auth/logout" tags:"身份认证" method:"post" summary:"注销当前会话" security:"Bearer"`
+	g.Meta `path:"/auth/logout" tags:"身份认证" method:"post" summary:"注销当前会话" security:"Bearer"`
 }
 
 type LogoutRes struct {
@@ -36,7 +36,7 @@ type LogoutRes struct {
 }
 
 type MeReq struct {
-	g.Meta `path:"/api/v1/me" tags:"当前用户" method:"get" summary:"获取当前用户" security:"Bearer"`
+	g.Meta `path:"/me" tags:"当前用户" method:"get" summary:"获取当前用户" security:"Bearer"`
 }
 
 type MeRes struct {
@@ -49,7 +49,7 @@ type MeRes struct {
 }
 
 type MyStoresReq struct {
-	g.Meta `path:"/api/v1/me/stores" tags:"当前用户" method:"get" summary:"查询可访问门店" security:"Bearer"`
+	g.Meta `path:"/me/stores" tags:"当前用户" method:"get" summary:"查询可访问门店" security:"Bearer"`
 }
 
 type MyStoresRes struct {
@@ -57,7 +57,7 @@ type MyStoresRes struct {
 }
 
 type MyPermissionsReq struct {
-	g.Meta `path:"/api/v1/me/permissions" tags:"当前用户" method:"get" summary:"查询当前用户权限" security:"Bearer"`
+	g.Meta `path:"/me/permissions" tags:"当前用户" method:"get" summary:"查询当前用户权限" security:"Bearer"`
 }
 
 type MyPermissionsRes struct {
@@ -65,7 +65,7 @@ type MyPermissionsRes struct {
 }
 
 type MyMenusReq struct {
-	g.Meta `path:"/api/v1/me/menus" tags:"当前用户" method:"get" summary:"获取授权菜单树" security:"Bearer"`
+	g.Meta `path:"/me/menus" tags:"当前用户" method:"get" summary:"获取授权菜单树" security:"Bearer"`
 }
 
 type MyMenusRes struct {
@@ -73,7 +73,7 @@ type MyMenusRes struct {
 }
 
 type SelectStoreReq struct {
-	g.Meta  `path:"/api/v1/auth/select-store" tags:"身份认证" method:"post" summary:"选择已授权门店" security:"Bearer"`
+	g.Meta  `path:"/auth/select-store" tags:"身份认证" method:"post" summary:"选择已授权门店" security:"Bearer"`
 	StoreID string `json:"storeId" v:"required|length:1,64"`
 }
 

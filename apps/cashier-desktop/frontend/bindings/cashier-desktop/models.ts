@@ -744,6 +744,16 @@ export interface CreatePlatformMenuInput {
     "audience": string;
 }
 
+/**
+ * CreatePrinterInput 是添加打印机的桥接入参。
+ */
+export interface CreatePrinterInput {
+    "sn": string;
+    "name": string;
+    "purpose": string;
+    "copies": number;
+}
+
 export interface CreateRestaurantInput {
     "name": string;
     "store": CreateRestaurantStoreInput;
@@ -1213,6 +1223,15 @@ export interface PlatformPermissionOptionDTO {
     "description": string;
 }
 
+/**
+ * PrinterListDTO 是打印机配置页的一次性数据（列表 + 设置 + 芯烨云配置状态）。
+ */
+export interface PrinterListDTO {
+    "configured": boolean;
+    "printers": StorePrinterDTO[] | null;
+    "settings": StorePrintSettingsDTO;
+}
+
 export interface QuickSaleInput {
     "orderType"?: string;
     "publicationId": string;
@@ -1386,6 +1405,27 @@ export interface StoreDTO {
     "name": string;
 }
 
+/**
+ * StorePrintSettingsDTO 是门店打印开关。
+ */
+export interface StorePrintSettingsDTO {
+    "autoPrintKitchen": boolean;
+    "autoPrintReceipt": boolean;
+}
+
+/**
+ * StorePrinterDTO 是门店云打印机的前端数据。
+ */
+export interface StorePrinterDTO {
+    "id": string;
+    "sn": string;
+    "name": string;
+    "purpose": string;
+    "copies": number;
+    "status": number;
+    "onlineStatus": number;
+}
+
 export interface StoreSKUOverrideDTO {
     "storeId": string;
     "skuId": string;
@@ -1525,6 +1565,16 @@ export interface UpdatePlatformMenuInput {
     "visible": boolean;
     "permissionCode"?: string;
     "audience": string;
+}
+
+/**
+ * UpdatePrinterInput 是编辑打印机的桥接入参（nil 表示不改）。
+ */
+export interface UpdatePrinterInput {
+    "name"?: string | null;
+    "purpose"?: string | null;
+    "copies"?: number | null;
+    "status"?: number | null;
 }
 
 export interface UpdateRestaurantInput {

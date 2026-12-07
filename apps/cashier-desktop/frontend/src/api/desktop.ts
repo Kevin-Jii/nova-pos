@@ -8,6 +8,7 @@ import type {
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
+  PrinterListDTO, StorePrinterDTO, StorePrintSettingsDTO, CreatePrinterInput, UpdatePrinterInput,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -201,6 +202,12 @@ interface DesktopApp {
   PublishMenu(): Promise<MenuPublicationDTO>
   ListMenuPublications(page: number, pageSize: number): Promise<MenuPublicationPageDTO>
   GetPublishedMenuVersion(version: number): Promise<MenuPublicationDTO>
+  ListPrinters(): Promise<PrinterListDTO>
+  CreatePrinter(input: CreatePrinterInput): Promise<StorePrinterDTO>
+  UpdatePrinter(printerID: string, input: UpdatePrinterInput): Promise<StorePrinterDTO>
+  DeletePrinter(printerID: string): Promise<void>
+  TestPrint(printerID: string): Promise<void>
+  UpdatePrintSettings(input: StorePrintSettingsDTO): Promise<StorePrintSettingsDTO>
 }
 
 
@@ -379,6 +386,12 @@ export const desktop = {
   publishMenu: () => app().PublishMenu(),
   listMenuPublications: (page: number, pageSize: number) => app().ListMenuPublications(page, pageSize),
   getPublishedMenuVersion: (version: number) => app().GetPublishedMenuVersion(version),
+  listPrinters: () => app().ListPrinters(),
+  createPrinter: (input: CreatePrinterInput) => app().CreatePrinter(input),
+  updatePrinter: (printerID: string, input: UpdatePrinterInput) => app().UpdatePrinter(printerID, input),
+  deletePrinter: (printerID: string) => app().DeletePrinter(printerID),
+  testPrint: (printerID: string) => app().TestPrint(printerID),
+  updatePrintSettings: (input: StorePrintSettingsDTO) => app().UpdatePrintSettings(input),
 }
 
 

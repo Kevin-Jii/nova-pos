@@ -3,7 +3,7 @@ package v1
 import "github.com/gogf/gf/v2/frame/g"
 
 type HealthReq struct {
-	g.Meta `path:"/api/v1/health" tags:"系统" method:"get" summary:"服务健康状态"`
+	g.Meta `path:"/health" tags:"系统" method:"get" summary:"服务健康状态"`
 }
 
 type HealthRes struct {

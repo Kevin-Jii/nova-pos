@@ -52,11 +52,9 @@ type CreateWechatJsapiPaymentInput struct {
 // （幂等 + 服务端计算应付金额），再调微信预下单，最后回填 prepay_id 并完成幂等记录。
 // 微信调用失败时 attempt 置失败、幂等占用释放，同一幂等键可重试。
 func (s *Service) CreateWechatJsapiPayment(ctx context.Context, in CreateWechatJsapiPaymentInput) (model.WechatJsapiPaymentResult, error) {
+	// 入参合法性由接口层 CreateWechatJsapiPaymentReq 的 v 标签校验，服务层只做归一化。
 	in.TenantID, in.StoreID, in.OrderID = strings.TrimSpace(in.TenantID), strings.TrimSpace(in.StoreID), strings.TrimSpace(in.OrderID)
 	in.OpenID, in.RequestID = strings.TrimSpace(in.OpenID), strings.TrimSpace(in.RequestID)
-	if !validID(in.TenantID) || !validID(in.StoreID) || !validID(in.OrderID) || in.OpenID == "" || len(in.OpenID) > 128 || !validRequestID(in.RequestID) {
-		return model.WechatJsapiPaymentResult{}, fail(consts.CodeInvalidRequest, "tenantId、storeId、orderId、openid 或幂等键无效")
-	}
 	repo, err := s.wechatPayments()
 	if err != nil {
 		return model.WechatJsapiPaymentResult{}, err
@@ -103,7 +101,7 @@ func (s *Service) callWechatJsapiPrepay(ctx context.Context, tenantID, openID st
 	if err != nil {
 		return model.WechatJsapiPaymentResult{}, "", err
 	}
-	notifyURL := record.NotifyBaseURL + "/api/v1/pay/wechat/notify/" + tenantID
+	notifyURL := record.NotifyBaseURL + s.apiBasePath + "/pay/wechat/notify/" + tenantID
 	expire := s.now().Add(30 * time.Minute)
 	svc := jsapi.JsapiApiService{Client: client}
 	resp, _, err := svc.PrepayWithRequestPayment(ctx, jsapi.PrepayRequest{

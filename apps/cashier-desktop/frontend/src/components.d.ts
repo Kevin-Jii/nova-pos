@@ -12,6 +12,7 @@ declare module 'vue' {
     AdminDictionaries: typeof import('./components/AdminDictionaries.vue')['default']
     AdminLayout: typeof import('./components/shell/AdminLayout.vue')['default']
     AdminMenus: typeof import('./components/AdminMenus.vue')['default']
+    AdminPrinters: typeof import('./components/AdminPrinters.vue')['default']
     AdminRestaurants: typeof import('./components/AdminRestaurants.vue')['default']
     AdminRoles: typeof import('./components/AdminRoles.vue')['default']
     AdminShifts: typeof import('./components/AdminShifts.vue')['default']

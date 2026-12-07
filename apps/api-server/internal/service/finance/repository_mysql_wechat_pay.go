@@ -126,7 +126,8 @@ func (r *MySQLRepository) CompleteWechatJsapiPrepay(ctx context.Context, tenantI
 
 // SettleWechatPayment 在事务内结算一笔支付成功通知：
 // 锁定 attempt 与 intent → 留存通知报文 → 重复通知直接确认 → 金额等值校验 →
-// 超额校验 → 落 payment_transactions 并把 attempt/intent 推进 succeeded、写系统审计。
+// 超额校验 → 落 payment_transactions 并把 attempt/intent 推进 succeeded、写系统审计 →
+// 订单所属就餐会话的全部订单付清时自动清台（closeDiningSessionIfSettled）。
 // 金额不符与超额不入账，只写异常审计（payment.wechat.anomaly），由人工或退款流程处理。
 func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model.WechatSettleCommand) (string, error) {
 	outcome := model.WechatSettleAttemptNotFound
@@ -172,9 +173,10 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 			return anomaly(model.WechatSettleAmountMismatch, intent.RequestedAmount, command.Amount)
 		}
 		var orderRow struct {
-			TotalAmount int64 `orm:"total_amount"`
+			TotalAmount     int64  `orm:"total_amount"`
+			DiningSessionID string `orm:"dining_session_id"`
 		}
-		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT total_amount FROM orders WHERE tenant_id=? AND id=? FOR UPDATE", command.TenantID, intent.OrderID)
+		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT total_amount,IFNULL(dining_session_id,'') dining_session_id FROM orders WHERE tenant_id=? AND id=? FOR UPDATE", command.TenantID, intent.OrderID)
 		if e != nil {
 			return gerror.Wrap(e, "锁定结算订单")
 		}
@@ -208,6 +210,9 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 			"outTradeNo": command.OutTradeNo, "wechatTransactionId": command.WechatTransactionID,
 			"amount": command.Amount, "payerOpenid": command.PayerOpenID,
 		}); e != nil {
+			return e
+		}
+		if e = closeDiningSessionIfSettled(ctx, tx, command.TenantID, attempt.StoreID, orderRow.DiningSessionID, paidAt); e != nil {
 			return e
 		}
 		outcome = model.WechatSettleSettled
@@ -297,4 +302,43 @@ func (r *MySQLRepository) FailWechatJsapiPayment(ctx context.Context, tenantID, 
 		}
 		return nil
 	})
+}
+
+// closeDiningSessionIfSettled 在一笔微信支付结算落账后检查订单所属就餐会话：
+// 会话内全部未结束订单（排除已取消/已完成）均已付清时，在同一事务内自动清台
+// （关闭会话）。扫码点餐的规则是未付款时同会话可继续加菜下单、付清即清台；
+// 订单未挂会话、会话不存在或已关闭时跳过。关闭人留空表示系统自动清台——
+// audit_events 的无 actor 审计仅放行支付渠道动作，此处不另写审计，会话行本身即记录。
+func closeDiningSessionIfSettled(ctx context.Context, tx gdb.TX, tenantID, storeID, sessionID string, closedAt *gtime.Time) error {
+	if sessionID == "" {
+		return nil
+	}
+	var session struct {
+		ID     string
+		Status string
+	}
+	e := tx.Ctx(ctx).GetScan(&session, "SELECT id,status FROM dining_sessions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", tenantID, storeID, sessionID)
+	if errors.Is(e, sql.ErrNoRows) || session.ID == "" {
+		return nil
+	}
+	if e != nil {
+		return gerror.Wrap(e, "锁定就餐会话")
+	}
+	if session.Status != model.DiningSessionOpen {
+		return nil
+	}
+	var unpaid struct {
+		Count int `orm:"cnt"`
+	}
+	e = tx.Ctx(ctx).GetScan(&unpaid, "SELECT COUNT(*) cnt FROM orders o WHERE o.tenant_id=? AND o.store_id=? AND o.dining_session_id=? AND o.status NOT IN ('canceled','completed') AND o.total_amount > (SELECT COALESCE(SUM(t.amount),0) FROM payment_transactions t WHERE t.tenant_id=o.tenant_id AND t.store_id=o.store_id AND t.order_id=o.id AND t.status='succeeded')", tenantID, storeID, sessionID)
+	if e != nil {
+		return gerror.Wrap(e, "统计会话未结订单")
+	}
+	if unpaid.Count > 0 {
+		return nil
+	}
+	if _, e = tx.Ctx(ctx).Exec("UPDATE dining_sessions SET status=?, closed_at=? WHERE tenant_id=? AND store_id=? AND id=? AND status='open'", model.DiningSessionClosed, closedAt, tenantID, storeID, sessionID); e != nil {
+		return gerror.Wrap(e, "自动清台关闭就餐会话")
+	}
+	return nil
 }

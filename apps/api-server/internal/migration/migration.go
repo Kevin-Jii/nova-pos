@@ -40,7 +40,9 @@ func Run(_ context.Context, db *sql.DB, command string) error {
 	}
 	switch command {
 	case "up":
-		return goose.Up(db, "sql")
+		// 允许补跑乱序迁移：00033（桌码管理）编号小于先落地的 00034–00036（微信支付），
+		// 数据库若已先应用了支付迁移，默认模式会以 missing migrations 拒绝补跑 00033。
+		return goose.Up(db, "sql", goose.WithAllowMissing())
 	case "down":
 		return goose.Down(db, "sql")
 	case "status":

@@ -114,7 +114,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 	server.SetAccessLogEnabled(false)
 	server.SetErrorLogEnabled(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(authenticator))
 			protected.Bind(NewV1(userService, roleService, nil, nil))
@@ -126,7 +126,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 	defer server.Shutdown()
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", server.GetListenedPort())
 
-	unauthenticated := adminHTTPRequest(t, http.MethodGet, baseURL+"/api/v1/admin/roles", "", "", "")
+	unauthenticated := adminHTTPRequest(t, http.MethodGet, baseURL+apiBase+"/admin/roles", "", "", "")
 	if unauthenticated.status != http.StatusUnauthorized || unauthenticated.envelope.Code != consts.CodeUnauthenticated.Code() {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", unauthenticated.status, unauthenticated.envelope)
 	}
@@ -137,7 +137,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 
 	authorization.permissions = nil
 	deniedRequestID := "admin-role-list-denied"
-	denied := adminHTTPRequest(t, http.MethodGet, baseURL+"/api/v1/admin/roles", "valid-admin-token", deniedRequestID, "")
+	denied := adminHTTPRequest(t, http.MethodGet, baseURL+apiBase+"/admin/roles", "valid-admin-token", deniedRequestID, "")
 	if denied.status != http.StatusForbidden || denied.envelope.Code != consts.CodeForbidden.Code() {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", denied.status, denied.envelope)
 	}
@@ -148,7 +148,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 
 	authorization.permissions = []string{identity.PermissionRoleRead}
 	allowedRequestID := "admin-role-list-allowed"
-	allowed := adminHTTPRequest(t, http.MethodGet, baseURL+"/api/v1/admin/roles?page=2&pageSize=10", "valid-admin-token", allowedRequestID, "")
+	allowed := adminHTTPRequest(t, http.MethodGet, baseURL+apiBase+"/admin/roles?page=2&pageSize=10", "valid-admin-token", allowedRequestID, "")
 	if allowed.status != http.StatusOK || allowed.envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", allowed.status, allowed.envelope)
 	}
@@ -158,7 +158,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 	}
 
 	authorization.permissions = []string{identity.PermissionRoleCreate}
-	deniedCreate := adminHTTPRequest(t, http.MethodPost, baseURL+"/api/v1/admin/roles", "valid-admin-token", "admin-role-create-denied", `{"code":"crew","name":"店员","dataScope":"self","permissionIds":["01J00000000000000000000000"]}`)
+	deniedCreate := adminHTTPRequest(t, http.MethodPost, baseURL+apiBase+"/admin/roles", "valid-admin-token", "admin-role-create-denied", `{"code":"crew","name":"店员","dataScope":"self","permissionIds":["01J00000000000000000000000"]}`)
 	if deniedCreate.status != http.StatusForbidden || roleRepository.createCalls != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%d，参数3=%+v", deniedCreate.status, roleRepository.createCalls, deniedCreate.envelope)
 	}
@@ -168,7 +168,7 @@ func TestAdminRoleHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := adminHTTPRequest(t, http.MethodPost, baseURL+"/api/v1/admin/roles", "valid-admin-token", "admin-role-create-allowed", string(body))
+	created := adminHTTPRequest(t, http.MethodPost, baseURL+apiBase+"/admin/roles", "valid-admin-token", "admin-role-create-allowed", string(body))
 	assertAdminHTTPRequestID(t, created, "admin-role-create-allowed")
 	if created.status != http.StatusOK || created.envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", created.status, created.envelope)

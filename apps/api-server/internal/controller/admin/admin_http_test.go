@@ -1,5 +1,8 @@
 package admin
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -200,7 +203,7 @@ func TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 	server.SetAccessLogEnabled(false)
 	server.SetErrorLogEnabled(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(authenticator))
 			protected.Bind(NewV1(service, roleService, nil, nil))
@@ -212,7 +215,7 @@ func TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 	defer server.Shutdown()
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", server.GetListenedPort())
 
-	unauthenticated := adminHTTPRequest(t, http.MethodGet, baseURL+"/api/v1/admin/users", "", "", "")
+	unauthenticated := adminHTTPRequest(t, http.MethodGet, baseURL+apiBase+"/admin/users", "", "", "")
 	if unauthenticated.status != http.StatusUnauthorized || unauthenticated.envelope.Code != consts.CodeUnauthenticated.Code() {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", unauthenticated.status, unauthenticated.envelope)
 	}
@@ -223,7 +226,7 @@ func TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 
 	authorization.permissions = nil
 	deniedRequestID := "admin-list-denied"
-	denied := adminHTTPRequest(t, http.MethodGet, baseURL+"/api/v1/admin/users", "valid-admin-token", deniedRequestID, "")
+	denied := adminHTTPRequest(t, http.MethodGet, baseURL+apiBase+"/admin/users", "valid-admin-token", deniedRequestID, "")
 	if denied.status != http.StatusForbidden || denied.envelope.Code != consts.CodeForbidden.Code() {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", denied.status, denied.envelope)
 	}
@@ -237,7 +240,7 @@ func TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 
 	authorization.permissions = []string{identity.PermissionUserRead}
 	allowedRequestID := "admin-list-allowed"
-	allowed := adminHTTPRequest(t, http.MethodGet, baseURL+"/api/v1/admin/users?page=2&pageSize=10", "valid-admin-token", allowedRequestID, "")
+	allowed := adminHTTPRequest(t, http.MethodGet, baseURL+apiBase+"/admin/users?page=2&pageSize=10", "valid-admin-token", allowedRequestID, "")
 	if allowed.status != http.StatusOK || allowed.envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%+v", allowed.status, allowed.envelope)
 	}
@@ -279,7 +282,7 @@ func TestAdminHTTPMiddlewareClaimsRequestIDAndRepositoryDenial(t *testing.T) {
 			if marshalErr != nil {
 				t.Fatal(marshalErr)
 			}
-			result := adminHTTPRequest(t, http.MethodPost, baseURL+"/api/v1/admin/users", "valid-admin-token", requestID, string(body))
+			result := adminHTTPRequest(t, http.MethodPost, baseURL+apiBase+"/admin/users", "valid-admin-token", requestID, string(body))
 			assertAdminHTTPRequestID(t, result, requestID)
 			if tc.allowed {
 				if result.status != http.StatusOK || result.envelope.Code != 0 {

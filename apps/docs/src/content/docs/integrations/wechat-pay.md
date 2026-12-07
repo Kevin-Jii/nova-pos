@@ -48,9 +48,9 @@ description: 微信支付 APIv3 对接方案：直连商户模式、官方 wecha
 
 | 接口                                                                                             | 说明                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/public/tenants/{tenantId}/stores/{storeId}/orders/{orderId}/payments/wechat-jsapi` | 小程序发起支付（免登录）：只收 `Idempotency-Key` 头与 openid、不接受金额；验订单状态 → 应付金额服务端计算 → 按幂等键复用或新建 intent+attempt → JSAPI 下单 → 返回调起参数（appId / timeStamp / nonceStr / package / signType / paySign）；幂等记录保留 2 小时（与 prepay_id 有效期对齐） |
-| `POST /api/v1/pay/wechat/notify/{tenantId}`                                                      | 支付回调（公开，原始报文绑定，不走统一响应信封；按微信约定回 `{code:SUCCESS/FAIL}`）                                                                                                                                                                                                     |
-| `GET/PUT /api/v1/stores/{storeId}/pay-config/wechat`                                             | 租户端支付配置维护（权限 `payment.config.manage`），密钥只写不读；平台端随「平台资金写入」统一启用后补                                                                                                                                                                                   |
+| `POST /nova/pos/v1/public/tenants/{tenantId}/stores/{storeId}/orders/{orderId}/payments/wechat-jsapi` | 小程序发起支付（免登录）：只收 `Idempotency-Key` 头与 openid、不接受金额；验订单状态 → 应付金额服务端计算 → 按幂等键复用或新建 intent+attempt → JSAPI 下单 → 返回调起参数（appId / timeStamp / nonceStr / package / signType / paySign）；幂等记录保留 2 小时（与 prepay_id 有效期对齐） |
+| `POST /nova/pos/v1/pay/wechat/notify/{tenantId}`                                                      | 支付回调（公开，原始报文绑定，不走统一响应信封；按微信约定回 `{code:SUCCESS/FAIL}`）                                                                                                                                                                                                     |
+| `GET/PUT /nova/pos/v1/stores/{storeId}/pay-config/wechat`                                             | 租户端支付配置维护（权限 `payment.config.manage`），密钥只写不读；平台端随「平台资金写入」统一启用后补                                                                                                                                                                                   |
 | 退款发起与退款回调                                                                               | P2 落地：复用现有退款审批流，执行记录在 `refund_transactions` 上扩展通道字段                                                                                                                                                                                                             |
 
 回调按路径中的 tenantId 定位配置（Nova 是单域名多租户，不用域名定位）；下单时的回调地址由租户配置的 notify_base_url 拼该路径生成。
@@ -73,7 +73,7 @@ description: 微信支付 APIv3 对接方案：直连商户模式、官方 wecha
 
 1. 金额只信服务端（见第 1 节）；
 2. 回调必验签 + 解密，mchid / appid 双校验，金额等值校验；
-3. 私钥文件路径引用 + 0600 权限，APIv3 密钥以 AES-256-GCM 加密存储（主密钥为环境变量 `NOVA_PAY_SECRET_KEY`，base64 编码的 32 字节，不落库、不写日志；未配置主密钥时拒绝保存密钥），配置接口密钥只写不读，配置变更写审计；配置维护接口为 `GET/PUT /api/v1/stores/{storeId}/pay-config/wechat`，权限 `payment.config.manage`（迁移 00035 授予内置门店管理员与超级管理员）；平台端配置接口随「平台资金写入」统一启用后再补，资金仓储当前拒绝平台写入；
+3. 私钥文件路径引用 + 0600 权限，APIv3 密钥以 AES-256-GCM 加密存储（主密钥为环境变量 `NOVA_PAY_SECRET_KEY`，base64 编码的 32 字节，不落库、不写日志；未配置主密钥时拒绝保存密钥），配置接口密钥只写不读，配置变更写审计；配置维护接口为 `GET/PUT /nova/pos/v1/stores/{storeId}/pay-config/wechat`，权限 `payment.config.manage`（迁移 00035 授予内置门店管理员与超级管理员）；平台端配置接口随「平台资金写入」统一启用后再补，资金仓储当前拒绝平台写入；
 4. 回调报文解密后留存于 attempt 的 notify_digest 备争议排查；公开接口限流与请求体大小限制随公开接口统一治理补强（回调已验签，伪造请求无法通过验签与解密）；
 5. 租户隔离：配置、支付单、回调定位全部以 tenant_id 为界，回调路径 tenantId、报文 mchid、配置三方一致才处理。
 

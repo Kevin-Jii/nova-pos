@@ -64,6 +64,7 @@ const { hooks: routeTransitionHooks } = useRouteTransition()
             <HistoryOrders v-else-if="shell.activeView==='orders'" :store-name="cashier.selectedStore ? cashier.selectedStore.name : ''" :store-ready="!shell.isPlatform && Boolean(cashier.selectedStore)" :is-platform="shell.isPlatform"/>
             <AdminTables v-else-if="shell.activeView==='tables'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
             <AdminCatalog v-else-if="shell.activeView==='catalog'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" @catalog-changed="shell.onCatalogChanged"/>
+            <AdminPrinters v-else-if="shell.activeView==='printers'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
             <AdminMenus v-else-if="shell.activeView==='menus' && shell.isPlatform" @menus-changed="shell.onMenusChanged"/>
             <div v-else-if="!shell.isKnownView(shell.activeView)" class="flex min-h-[40vh] flex-col items-center justify-center gap-2 p-8 text-center">
               <strong class="text-base text-fg">该功能即将开放</strong>

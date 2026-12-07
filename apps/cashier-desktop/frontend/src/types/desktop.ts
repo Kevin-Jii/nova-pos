@@ -1242,3 +1242,38 @@ export interface StoreSKUOverrideInput {
 }
 
 export type MenuPublicationDTO = CashierDataDTO['menu']
+
+export interface StorePrinterDTO {
+  id: string
+  sn: string
+  name: string
+  purpose: string // receipt 前台小票 / kitchen 后厨出单 / label 标签
+  copies: number
+  status: number // 1 启用 / 2 停用
+  onlineStatus: number // 0 离线 / 1 在线正常 / 2 在线异常 / -1 未知
+}
+
+export interface StorePrintSettingsDTO {
+  autoPrintKitchen: boolean
+  autoPrintReceipt: boolean
+}
+
+export interface PrinterListDTO {
+  configured: boolean
+  printers: StorePrinterDTO[]
+  settings: StorePrintSettingsDTO
+}
+
+export interface CreatePrinterInput {
+  sn: string
+  name: string
+  purpose: string
+  copies: number
+}
+
+export interface UpdatePrinterInput {
+  name?: string
+  purpose?: string
+  copies?: number
+  status?: number
+}

@@ -40,13 +40,13 @@ description: RustFS 对象存储与芯烨云打印机的配置变量、代码位
 
 | 方法与路径 | 用途 |
 | --- | --- |
-| `GET /api/v1/storage/health` | 连通性检查：列主 bucket 根目录，返回对象数 |
-| `POST /api/v1/storage/presign-upload` | 申请预签名上传 URL，客户端直传 RustFS，响应同时给公开 URL |
-| `DELETE /api/v1/storage/object` | 删除主 bucket 中指定对象 |
+| `GET /nova/pos/v1/storage/health` | 连通性检查：列主 bucket 根目录，返回对象数 |
+| `POST /nova/pos/v1/storage/presign-upload` | 申请预签名上传 URL，客户端直传 RustFS，响应同时给公开 URL |
+| `DELETE /nova/pos/v1/storage/object` | 删除主 bucket 中指定对象 |
 
 ## 2. 芯烨云打印机
 
-芯烨云是全局账号级配置：一组开发者账号（user / userKey）下可管理多台打印机，门店与打印机的绑定、打印规则属于后续小票打印功能（验收点 17），不在本配置范围内。未配置 `XPYUN_USER` 时打印机客户端不初始化，状态接口返回未配置错误。
+芯烨云是全局账号级配置：一组开发者账号（user / userKey）下可管理多台打印机。门店与打印机的绑定在收银端后台「打印机配置」页维护（迁移 00037）：添加打印机时同步在芯烨云账号下绑定（SN 在租户内唯一），删除时同步解绑；页面还提供实时在线状态、测试打印与门店级自动打印开关（新订单自动后厨单 / 结账自动小票，开关的实际打印触发随订单流程落地）。未配置 `XPYUN_USER` 时打印机客户端不初始化：状态接口返回未配置错误，配置页仍可查看/维护本地记录，但绑定与打印类操作不可用。
 
 ### 配置变量
 
@@ -64,6 +64,8 @@ description: RustFS 对象存储与芯烨云打印机的配置变量、代码位
 | SDK（整包移植自 tower-go `pkg/xpyun`） | `apps/api-server/internal/pkg/xpyun/`（Client、model、service、util、formatter） |
 | 启动接线 | `apps/api-server/internal/cmd/cmd.go` |
 | 接口定义与实现 | `apps/api-server/api/printer/`、`apps/api-server/internal/controller/printer/` |
+| 门店打印机配置服务 | `apps/api-server/internal/service/printer/`（表 `store_printers` / `store_print_settings`，迁移 00037） |
+| 收银端维护页面 | `apps/cashier-desktop/frontend/src/components/AdminPrinters.vue`（后台菜单「打印机」，route `printers`） |
 
 SDK 能力：添加/删除/更新打印机、打印小票、打印标签、POS 指令、钱箱控制、清空队列、查询打印订单状态与统计、查询打印机状态、金额语音播报、自定义语音、上传/删除 LOGO、58mm 与 80mm 菜品行格式化（formatter）。
 
@@ -71,11 +73,17 @@ SDK 能力：添加/删除/更新打印机、打印小票、打印标签、POS �
 
 | 方法与路径 | 用途 |
 | --- | --- |
-| `GET /api/v1/printer/status?sn={SN}` | 查询打印机状态：0-离线，1-在线正常，2-在线异常 |
+| `GET /nova/pos/v1/printer/status?sn={SN}` | 查询打印机状态：0-离线，1-在线正常，2-在线异常 |
+| `GET /nova/pos/v1/stores/{storeId}/printers` | 门店打印机列表（含实时在线状态）+ 打印设置，权限 `printer.read` |
+| `POST /nova/pos/v1/stores/{storeId}/printers` | 添加打印机并绑定芯烨云账号，权限 `printer.manage` |
+| `PUT /nova/pos/v1/stores/{storeId}/printers/{printerId}` | 编辑名称/用途/份数/启停（改名同步芯烨云） |
+| `DELETE /nova/pos/v1/stores/{storeId}/printers/{printerId}` | 删除打印机并解绑芯烨云账号 |
+| `POST /nova/pos/v1/stores/{storeId}/printers/{printerId}/test-print` | 发送测试小票 |
+| `PUT /nova/pos/v1/stores/{storeId}/print-settings` | 保存门店自动打印开关 |
 
 ## 3. 验证方法
 
 1. 在 `apps/api-server` 目录执行 `go mod tidy` 补齐 minio-go 依赖，再启动 API，日志应出现 RustFS 初始化成功。
-2. 带登录 token 调用 `GET /api/v1/storage/health`，能返回主 bucket 对象数即说明 Endpoint 与凭据可用。
-3. 调用 `POST /api/v1/storage/presign-upload` 取得上传 URL，用 PUT 直传一个文件后访问返回的 `publicUrl`，能打开即公开域名配置正确。
-4. 配置 `XPYUN_USER / XPYUN_USER_KEY` 后重启，调用 `GET /api/v1/printer/status?sn={一台已添加的打印机 SN}`，返回状态值即通。
+2. 带登录 token 调用 `GET /nova/pos/v1/storage/health`，能返回主 bucket 对象数即说明 Endpoint 与凭据可用。
+3. 调用 `POST /nova/pos/v1/storage/presign-upload` 取得上传 URL，用 PUT 直传一个文件后访问返回的 `publicUrl`，能打开即公开域名配置正确。
+4. 配置 `XPYUN_USER / XPYUN_USER_KEY` 后重启，调用 `GET /nova/pos/v1/printer/status?sn={一台已添加的打印机 SN}`，返回状态值即通。

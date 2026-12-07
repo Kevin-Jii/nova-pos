@@ -7,7 +7,7 @@ import (
 )
 
 type ListTenantRolesReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles" tags:"平台角色权限" method:"get" summary:"查询目标租户角色列表" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles" tags:"平台角色权限" method:"get" summary:"查询目标租户角色列表" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
 	Status   uint   `json:"status" in:"query" v:"in:0,1,2"`
@@ -17,14 +17,14 @@ type ListTenantRolesReq struct {
 type ListTenantRolesRes model.ManagedRolePage
 
 type GetTenantRoleReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}" tags:"平台角色权限" method:"get" summary:"获取目标租户角色详情" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles/{roleId}" tags:"平台角色权限" method:"get" summary:"获取目标租户角色详情" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID   string `json:"roleId" in:"path" v:"required|length:26,26"`
 }
 type GetTenantRoleRes model.ManagedRoleDetail
 
 type CreateTenantRoleReq struct {
-	g.Meta        `path:"/api/v1/platform/tenants/{tenantId}/roles" tags:"平台角色权限" method:"post" summary:"创建目标租户角色" security:"PlatformBearer"`
+	g.Meta        `path:"/platform/tenants/{tenantId}/roles" tags:"平台角色权限" method:"post" summary:"创建目标租户角色" security:"PlatformBearer"`
 	TenantID      string   `json:"tenantId" in:"path" v:"required|length:26,26"`
 	Code          string   `json:"code" v:"required|length:1,64"`
 	Name          string   `json:"name" v:"required|length:1,128"`
@@ -35,7 +35,7 @@ type CreateTenantRoleReq struct {
 type CreateTenantRoleRes model.ManagedRoleDetail
 
 type UpdateTenantRoleReq struct {
-	g.Meta    `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}" tags:"平台角色权限" method:"put" summary:"更新目标租户角色" security:"PlatformBearer"`
+	g.Meta    `path:"/platform/tenants/{tenantId}/roles/{roleId}" tags:"平台角色权限" method:"put" summary:"更新目标租户角色" security:"PlatformBearer"`
 	TenantID  string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID    string `json:"roleId" in:"path" v:"required|length:26,26"`
 	Name      string `json:"name" v:"required|length:1,128"`
@@ -44,7 +44,7 @@ type UpdateTenantRoleReq struct {
 type UpdateTenantRoleRes model.ManagedRoleDetail
 
 type SetTenantRoleStatusReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}/status" tags:"平台角色权限" method:"put" summary:"启用或停用目标租户角色" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles/{roleId}/status" tags:"平台角色权限" method:"put" summary:"启用或停用目标租户角色" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID   string `json:"roleId" in:"path" v:"required|length:26,26"`
 	Status   uint   `json:"status" v:"required|in:1,2"`
@@ -52,7 +52,7 @@ type SetTenantRoleStatusReq struct {
 type SetTenantRoleStatusRes model.ManagedRoleDetail
 
 type ReplaceTenantRoleGrantsReq struct {
-	g.Meta        `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}/permissions" tags:"平台角色权限" method:"put" summary:"更新目标租户角色权限与菜单" security:"PlatformBearer"`
+	g.Meta        `path:"/platform/tenants/{tenantId}/roles/{roleId}/permissions" tags:"平台角色权限" method:"put" summary:"更新目标租户角色权限与菜单" security:"PlatformBearer"`
 	TenantID      string   `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID        string   `json:"roleId" in:"path" v:"required|length:26,26"`
 	PermissionIDs []string `json:"permissionIds"`
@@ -61,7 +61,7 @@ type ReplaceTenantRoleGrantsReq struct {
 type ReplaceTenantRoleGrantsRes model.ManagedRoleDetail
 
 type ListTenantRoleMembersReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}/members" tags:"平台角色权限" method:"get" summary:"查询目标租户角色成员" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles/{roleId}/members" tags:"平台角色权限" method:"get" summary:"查询目标租户角色成员" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID   string `json:"roleId" in:"path" v:"required|length:26,26"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
@@ -71,7 +71,7 @@ type ListTenantRoleMembersReq struct {
 type ListTenantRoleMembersRes model.ManagedRoleMemberPage
 
 type AddTenantRoleMemberReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}/members" tags:"平台角色权限" method:"post" summary:"将员工加入目标租户角色" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles/{roleId}/members" tags:"平台角色权限" method:"post" summary:"将员工加入目标租户角色" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID   string `json:"roleId" in:"path" v:"required|length:26,26"`
 	UserID   string `json:"userId" v:"required|length:26,26"`
@@ -79,7 +79,7 @@ type AddTenantRoleMemberReq struct {
 type AddTenantRoleMemberRes model.ManagedRoleDetail
 
 type RemoveTenantRoleMemberReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}/members/{userId}" tags:"平台角色权限" method:"delete" summary:"将员工移出目标租户角色" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles/{roleId}/members/{userId}" tags:"平台角色权限" method:"delete" summary:"将员工移出目标租户角色" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID   string `json:"roleId" in:"path" v:"required|length:26,26"`
 	UserID   string `json:"userId" in:"path" v:"required|length:26,26"`
@@ -87,7 +87,7 @@ type RemoveTenantRoleMemberReq struct {
 type RemoveTenantRoleMemberRes model.ManagedRoleDetail
 
 type ListTenantRoleMemberCandidatesReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/roles/{roleId}/member-candidates" tags:"平台角色权限" method:"get" summary:"查询可加入目标租户角色的员工" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/roles/{roleId}/member-candidates" tags:"平台角色权限" method:"get" summary:"查询可加入目标租户角色的员工" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 	RoleID   string `json:"roleId" in:"path" v:"required|length:26,26"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
@@ -97,7 +97,7 @@ type ListTenantRoleMemberCandidatesReq struct {
 type ListTenantRoleMemberCandidatesRes model.ManagedRoleMemberPage
 
 type GetTenantPermissionTreeReq struct {
-	g.Meta   `path:"/api/v1/platform/tenants/{tenantId}/role-options/permissions" tags:"平台角色权限" method:"get" summary:"查询目标租户可配置的权限树" security:"PlatformBearer"`
+	g.Meta   `path:"/platform/tenants/{tenantId}/role-options/permissions" tags:"平台角色权限" method:"get" summary:"查询目标租户可配置的权限树" security:"PlatformBearer"`
 	TenantID string `json:"tenantId" in:"path" v:"required|length:26,26"`
 }
 type GetTenantPermissionTreeRes model.PermissionTree

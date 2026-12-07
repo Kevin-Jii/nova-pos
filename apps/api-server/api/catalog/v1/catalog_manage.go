@@ -7,7 +7,7 @@ import (
 )
 
 type ListCategoriesReq struct {
-	g.Meta   `path:"/api/v1/catalog/categories" tags:"商品目录" method:"get" summary:"分页查询商品分类" security:"Bearer"`
+	g.Meta   `path:"/catalog/categories" tags:"商品目录" method:"get" summary:"分页查询商品分类" security:"Bearer"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
 	Status   uint   `json:"status" in:"query" v:"in:0,1,2"`
 	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
@@ -16,7 +16,7 @@ type ListCategoriesReq struct {
 type ListCategoriesRes model.CatalogCategoryPage
 
 type UpdateCategoryReq struct {
-	g.Meta      `path:"/api/v1/catalog/categories/{categoryId}" tags:"商品目录" method:"put" summary:"更新商品分类" security:"Bearer"`
+	g.Meta      `path:"/catalog/categories/{categoryId}" tags:"商品目录" method:"put" summary:"更新商品分类" security:"Bearer"`
 	CategoryID  string `json:"categoryId" in:"path" v:"required|length:1,26"`
 	ParentID    string `json:"parentId" v:"length:0,26"`
 	Code        string `json:"code" v:"required|length:1,64"`
@@ -27,20 +27,20 @@ type UpdateCategoryReq struct {
 type UpdateCategoryRes model.CatalogCategory
 
 type SetCategoryStatusReq struct {
-	g.Meta     `path:"/api/v1/catalog/categories/{categoryId}/status" tags:"商品目录" method:"put" summary:"启用或停用商品分类" security:"Bearer"`
+	g.Meta     `path:"/catalog/categories/{categoryId}/status" tags:"商品目录" method:"put" summary:"启用或停用商品分类" security:"Bearer"`
 	CategoryID string `json:"categoryId" in:"path" v:"required|length:1,26"`
 	Status     uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetCategoryStatusRes model.CatalogCategory
 
 type DeleteCategoryReq struct {
-	g.Meta     `path:"/api/v1/catalog/categories/{categoryId}" tags:"商品目录" method:"delete" summary:"删除商品分类" security:"Bearer"`
+	g.Meta     `path:"/catalog/categories/{categoryId}" tags:"商品目录" method:"delete" summary:"删除商品分类" security:"Bearer"`
 	CategoryID string `json:"categoryId" in:"path" v:"required|length:1,26"`
 }
 type DeleteCategoryRes struct{}
 
 type UpdateUnitReq struct {
-	g.Meta    `path:"/api/v1/catalog/units/{unitId}" tags:"商品目录" method:"put" summary:"更新商品单位" security:"Bearer"`
+	g.Meta    `path:"/catalog/units/{unitId}" tags:"商品目录" method:"put" summary:"更新商品单位" security:"Bearer"`
 	UnitID    string `json:"unitId" in:"path" v:"required|length:1,26"`
 	Name      string `json:"name" v:"required|length:1,32"`
 	SortOrder int    `json:"sortOrder"`
@@ -48,20 +48,20 @@ type UpdateUnitReq struct {
 type UpdateUnitRes model.CatalogUnit
 
 type SetUnitStatusReq struct {
-	g.Meta `path:"/api/v1/catalog/units/{unitId}/status" tags:"商品目录" method:"put" summary:"启用或停用商品单位" security:"Bearer"`
+	g.Meta `path:"/catalog/units/{unitId}/status" tags:"商品目录" method:"put" summary:"启用或停用商品单位" security:"Bearer"`
 	UnitID string `json:"unitId" in:"path" v:"required|length:1,26"`
 	Status uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetUnitStatusRes model.CatalogUnit
 
 type DeleteUnitReq struct {
-	g.Meta `path:"/api/v1/catalog/units/{unitId}" tags:"商品目录" method:"delete" summary:"删除商品单位" security:"Bearer"`
+	g.Meta `path:"/catalog/units/{unitId}" tags:"商品目录" method:"delete" summary:"删除商品单位" security:"Bearer"`
 	UnitID string `json:"unitId" in:"path" v:"required|length:1,26"`
 }
 type DeleteUnitRes struct{}
 
 type ListProductsReq struct {
-	g.Meta     `path:"/api/v1/catalog/products" tags:"商品目录" method:"get" summary:"分页查询商品" security:"Bearer"`
+	g.Meta     `path:"/catalog/products" tags:"商品目录" method:"get" summary:"分页查询商品" security:"Bearer"`
 	CategoryID string `json:"categoryId" in:"query" v:"length:0,26"`
 	Keyword    string `json:"keyword" in:"query" v:"length:0,128"`
 	Status     uint   `json:"status" in:"query" v:"in:0,1,2"`
@@ -71,13 +71,13 @@ type ListProductsReq struct {
 type ListProductsRes model.CatalogProductPage
 
 type GetProductDetailReq struct {
-	g.Meta    `path:"/api/v1/catalog/products/{productId}/detail" tags:"商品目录" method:"get" summary:"获取商品详情" security:"Bearer"`
+	g.Meta    `path:"/catalog/products/{productId}/detail" tags:"商品目录" method:"get" summary:"获取商品详情" security:"Bearer"`
 	ProductID string `json:"productId" in:"path" v:"required|length:1,26"`
 }
 type GetProductDetailRes model.CatalogProductDetail
 
 type UpdateProductReq struct {
-	g.Meta      `path:"/api/v1/catalog/products/{productId}" tags:"商品目录" method:"put" summary:"更新商品" security:"Bearer"`
+	g.Meta      `path:"/catalog/products/{productId}" tags:"商品目录" method:"put" summary:"更新商品" security:"Bearer"`
 	ProductID   string `json:"productId" in:"path" v:"required|length:1,26"`
 	CategoryID  string `json:"categoryId" v:"required|length:1,26"`
 	Code        string `json:"code" v:"length:0,64"`
@@ -92,20 +92,20 @@ type UpdateProductReq struct {
 type UpdateProductRes model.CatalogProduct
 
 type SetProductStatusReq struct {
-	g.Meta    `path:"/api/v1/catalog/products/{productId}/status" tags:"商品目录" method:"put" summary:"启用或停用商品" security:"Bearer"`
+	g.Meta    `path:"/catalog/products/{productId}/status" tags:"商品目录" method:"put" summary:"启用或停用商品" security:"Bearer"`
 	ProductID string `json:"productId" in:"path" v:"required|length:1,26"`
 	Status    uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetProductStatusRes model.CatalogProduct
 
 type DeleteProductReq struct {
-	g.Meta    `path:"/api/v1/catalog/products/{productId}" tags:"商品目录" method:"delete" summary:"删除商品" security:"Bearer"`
+	g.Meta    `path:"/catalog/products/{productId}" tags:"商品目录" method:"delete" summary:"删除商品" security:"Bearer"`
 	ProductID string `json:"productId" in:"path" v:"required|length:1,26"`
 }
 type DeleteProductRes model.CatalogProduct
 
 type UpdateSKUReq struct {
-	g.Meta        `path:"/api/v1/catalog/skus/{skuId}" tags:"商品目录" method:"put" summary:"更新 SKU" security:"Bearer"`
+	g.Meta        `path:"/catalog/skus/{skuId}" tags:"商品目录" method:"put" summary:"更新 SKU" security:"Bearer"`
 	SKUID         string   `json:"skuId" in:"path" v:"required|length:1,26"`
 	Code          string   `json:"code" v:"length:0,64"`
 	Name          string   `json:"name" v:"length:0,128"`
@@ -120,14 +120,14 @@ type UpdateSKUReq struct {
 type UpdateSKURes model.CatalogSKU
 
 type SetSKUStatusReq struct {
-	g.Meta `path:"/api/v1/catalog/skus/{skuId}/status" tags:"商品目录" method:"put" summary:"启用或停用 SKU" security:"Bearer"`
+	g.Meta `path:"/catalog/skus/{skuId}/status" tags:"商品目录" method:"put" summary:"启用或停用 SKU" security:"Bearer"`
 	SKUID  string `json:"skuId" in:"path" v:"required|length:1,26"`
 	Status uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetSKUStatusRes model.CatalogSKU
 
 type ListSpecGroupsReq struct {
-	g.Meta   `path:"/api/v1/catalog/spec-groups" tags:"商品目录" method:"get" summary:"分页查询规格组" security:"Bearer"`
+	g.Meta   `path:"/catalog/spec-groups" tags:"商品目录" method:"get" summary:"分页查询规格组" security:"Bearer"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
 	Status   uint   `json:"status" in:"query" v:"in:0,1,2"`
 	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
@@ -136,7 +136,7 @@ type ListSpecGroupsReq struct {
 type ListSpecGroupsRes model.CatalogSpecGroupPage
 
 type UpdateSpecGroupReq struct {
-	g.Meta        `path:"/api/v1/catalog/spec-groups/{specGroupId}" tags:"商品目录" method:"put" summary:"更新规格组" security:"Bearer"`
+	g.Meta        `path:"/catalog/spec-groups/{specGroupId}" tags:"商品目录" method:"put" summary:"更新规格组" security:"Bearer"`
 	SpecGroupID   string `json:"specGroupId" in:"path" v:"required|length:1,26"`
 	Code          string `json:"code" v:"required|length:1,64"`
 	Name          string `json:"name" v:"required|length:1,128"`
@@ -148,14 +148,14 @@ type UpdateSpecGroupReq struct {
 type UpdateSpecGroupRes model.CatalogSpecGroup
 
 type SetSpecGroupStatusReq struct {
-	g.Meta      `path:"/api/v1/catalog/spec-groups/{specGroupId}/status" tags:"商品目录" method:"put" summary:"启用或停用规格组" security:"Bearer"`
+	g.Meta      `path:"/catalog/spec-groups/{specGroupId}/status" tags:"商品目录" method:"put" summary:"启用或停用规格组" security:"Bearer"`
 	SpecGroupID string `json:"specGroupId" in:"path" v:"required|length:1,26"`
 	Status      uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetSpecGroupStatusRes model.CatalogSpecGroup
 
 type UpdateSpecValueReq struct {
-	g.Meta      `path:"/api/v1/catalog/spec-values/{specValueId}" tags:"商品目录" method:"put" summary:"更新规格值" security:"Bearer"`
+	g.Meta      `path:"/catalog/spec-values/{specValueId}" tags:"商品目录" method:"put" summary:"更新规格值" security:"Bearer"`
 	SpecValueID string `json:"specValueId" in:"path" v:"required|length:1,26"`
 	Code        string `json:"code" v:"required|length:1,64"`
 	Name        string `json:"name" v:"required|length:1,128"`
@@ -164,14 +164,14 @@ type UpdateSpecValueReq struct {
 type UpdateSpecValueRes model.CatalogSpecValue
 
 type SetSpecValueStatusReq struct {
-	g.Meta      `path:"/api/v1/catalog/spec-values/{specValueId}/status" tags:"商品目录" method:"put" summary:"启用或停用规格值" security:"Bearer"`
+	g.Meta      `path:"/catalog/spec-values/{specValueId}/status" tags:"商品目录" method:"put" summary:"启用或停用规格值" security:"Bearer"`
 	SpecValueID string `json:"specValueId" in:"path" v:"required|length:1,26"`
 	Status      uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetSpecValueStatusRes model.CatalogSpecValue
 
 type ListModifierGroupsReq struct {
-	g.Meta   `path:"/api/v1/catalog/modifier-groups" tags:"商品目录" method:"get" summary:"分页查询加料组" security:"Bearer"`
+	g.Meta   `path:"/catalog/modifier-groups" tags:"商品目录" method:"get" summary:"分页查询加料组" security:"Bearer"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
 	Status   uint   `json:"status" in:"query" v:"in:0,1,2"`
 	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
@@ -180,7 +180,7 @@ type ListModifierGroupsReq struct {
 type ListModifierGroupsRes model.CatalogModifierGroupPage
 
 type UpdateModifierGroupReq struct {
-	g.Meta          `path:"/api/v1/catalog/modifier-groups/{modifierGroupId}" tags:"商品目录" method:"put" summary:"更新加料组" security:"Bearer"`
+	g.Meta          `path:"/catalog/modifier-groups/{modifierGroupId}" tags:"商品目录" method:"put" summary:"更新加料组" security:"Bearer"`
 	ModifierGroupID string `json:"modifierGroupId" in:"path" v:"required|length:1,26"`
 	Code            string `json:"code" v:"required|length:1,64"`
 	Name            string `json:"name" v:"required|length:1,128"`
@@ -192,14 +192,14 @@ type UpdateModifierGroupReq struct {
 type UpdateModifierGroupRes model.CatalogModifierGroup
 
 type SetModifierGroupStatusReq struct {
-	g.Meta          `path:"/api/v1/catalog/modifier-groups/{modifierGroupId}/status" tags:"商品目录" method:"put" summary:"启用或停用加料组" security:"Bearer"`
+	g.Meta          `path:"/catalog/modifier-groups/{modifierGroupId}/status" tags:"商品目录" method:"put" summary:"启用或停用加料组" security:"Bearer"`
 	ModifierGroupID string `json:"modifierGroupId" in:"path" v:"required|length:1,26"`
 	Status          uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetModifierGroupStatusRes model.CatalogModifierGroup
 
 type UpdateModifierReq struct {
-	g.Meta      `path:"/api/v1/catalog/modifiers/{modifierId}" tags:"商品目录" method:"put" summary:"更新加料项" security:"Bearer"`
+	g.Meta      `path:"/catalog/modifiers/{modifierId}" tags:"商品目录" method:"put" summary:"更新加料项" security:"Bearer"`
 	ModifierID  string `json:"modifierId" in:"path" v:"required|length:1,26"`
 	Code        string `json:"code" v:"required|length:1,64"`
 	Name        string `json:"name" v:"required|length:1,128"`
@@ -209,14 +209,14 @@ type UpdateModifierReq struct {
 type UpdateModifierRes model.CatalogModifier
 
 type SetModifierStatusReq struct {
-	g.Meta     `path:"/api/v1/catalog/modifiers/{modifierId}/status" tags:"商品目录" method:"put" summary:"启用或停用加料项" security:"Bearer"`
+	g.Meta     `path:"/catalog/modifiers/{modifierId}/status" tags:"商品目录" method:"put" summary:"启用或停用加料项" security:"Bearer"`
 	ModifierID string `json:"modifierId" in:"path" v:"required|length:1,26"`
 	Status     uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetModifierStatusRes model.CatalogModifier
 
 type ListCombosReq struct {
-	g.Meta   `path:"/api/v1/catalog/combos" tags:"商品目录" method:"get" summary:"分页查询套餐" security:"Bearer"`
+	g.Meta   `path:"/catalog/combos" tags:"商品目录" method:"get" summary:"分页查询套餐" security:"Bearer"`
 	Keyword  string `json:"keyword" in:"query" v:"length:0,128"`
 	Status   uint   `json:"status" in:"query" v:"in:0,1,2"`
 	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
@@ -225,13 +225,13 @@ type ListCombosReq struct {
 type ListCombosRes model.CatalogComboPage
 
 type GetComboDetailReq struct {
-	g.Meta  `path:"/api/v1/catalog/combos/{comboId}/detail" tags:"商品目录" method:"get" summary:"获取套餐详情" security:"Bearer"`
+	g.Meta  `path:"/catalog/combos/{comboId}/detail" tags:"商品目录" method:"get" summary:"获取套餐详情" security:"Bearer"`
 	ComboID string `json:"comboId" in:"path" v:"required|length:1,26"`
 }
 type GetComboDetailRes model.CatalogComboDetail
 
 type UpdateComboReq struct {
-	g.Meta      `path:"/api/v1/catalog/combos/{comboId}" tags:"商品目录" method:"put" summary:"更新套餐" security:"Bearer"`
+	g.Meta      `path:"/catalog/combos/{comboId}" tags:"商品目录" method:"put" summary:"更新套餐" security:"Bearer"`
 	ComboID     string `json:"comboId" in:"path" v:"required|length:1,26"`
 	Code        string `json:"code" v:"required|length:1,64"`
 	Name        string `json:"name" v:"required|length:1,128"`
@@ -240,7 +240,7 @@ type UpdateComboReq struct {
 type UpdateComboRes model.CatalogCombo
 
 type UpdateComboItemReq struct {
-	g.Meta    `path:"/api/v1/catalog/combo-items/{itemId}" tags:"商品目录" method:"put" summary:"更新套餐打包组成" security:"Bearer"`
+	g.Meta    `path:"/catalog/combo-items/{itemId}" tags:"商品目录" method:"put" summary:"更新套餐打包组成" security:"Bearer"`
 	ItemID    string `json:"itemId" in:"path" v:"required|length:1,26"`
 	SKUID     string `json:"skuId" v:"required|length:1,26"`
 	Quantity  uint   `json:"quantity" v:"required|min:1|max:9999"`
@@ -249,20 +249,20 @@ type UpdateComboItemReq struct {
 type UpdateComboItemRes model.CatalogComboItem
 
 type DeleteComboItemReq struct {
-	g.Meta `path:"/api/v1/catalog/combo-items/{itemId}" tags:"商品目录" method:"delete" summary:"删除套餐打包组成" security:"Bearer"`
+	g.Meta `path:"/catalog/combo-items/{itemId}" tags:"商品目录" method:"delete" summary:"删除套餐打包组成" security:"Bearer"`
 	ItemID string `json:"itemId" in:"path" v:"required|length:1,26"`
 }
 type DeleteComboItemRes model.CatalogComboItem
 
 type GetSKUStockReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/skus/{skuId}/stock" tags:"门店商品目录" method:"get" summary:"获取门店 SKU 库存" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/skus/{skuId}/stock" tags:"门店商品目录" method:"get" summary:"获取门店 SKU 库存" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	SKUID   string `json:"skuId" in:"path" v:"required|length:1,26"`
 }
 type GetSKUStockRes model.CatalogSKUStock
 
 type SetSKUStockReq struct {
-	g.Meta     `path:"/api/v1/stores/{storeId}/skus/{skuId}/stock" tags:"门店商品目录" method:"put" summary:"设置门店 SKU 库存" security:"Bearer"`
+	g.Meta     `path:"/stores/{storeId}/skus/{skuId}/stock" tags:"门店商品目录" method:"put" summary:"设置门店 SKU 库存" security:"Bearer"`
 	StoreID    string   `json:"storeId" in:"path" v:"required|length:1,26"`
 	SKUID      string   `json:"skuId" in:"path" v:"required|length:1,26"`
 	TrackStock bool     `json:"trackStock"`
@@ -275,7 +275,7 @@ type SetSKUStockReq struct {
 type SetSKUStockRes model.CatalogSKUStock
 
 type ListStockMovementsReq struct {
-	g.Meta   `path:"/api/v1/stores/{storeId}/skus/{skuId}/stock/movements" tags:"门店商品目录" method:"get" summary:"分页查询 SKU 库存流水" security:"Bearer"`
+	g.Meta   `path:"/stores/{storeId}/skus/{skuId}/stock/movements" tags:"门店商品目录" method:"get" summary:"分页查询 SKU 库存流水" security:"Bearer"`
 	StoreID  string `json:"storeId" in:"path" v:"required|length:1,26"`
 	SKUID    string `json:"skuId" in:"path" v:"required|length:1,26"`
 	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
@@ -284,14 +284,14 @@ type ListStockMovementsReq struct {
 type ListStockMovementsRes model.CatalogStockMovementPage
 
 type SetComboStatusReq struct {
-	g.Meta  `path:"/api/v1/catalog/combos/{comboId}/status" tags:"商品目录" method:"put" summary:"启用或停用套餐" security:"Bearer"`
+	g.Meta  `path:"/catalog/combos/{comboId}/status" tags:"商品目录" method:"put" summary:"启用或停用套餐" security:"Bearer"`
 	ComboID string `json:"comboId" in:"path" v:"required|length:1,26"`
 	Status  uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetComboStatusRes model.CatalogCombo
 
 type UpdateComboGroupReq struct {
-	g.Meta       `path:"/api/v1/catalog/combo-groups/{comboGroupId}" tags:"商品目录" method:"put" summary:"更新套餐选项组" security:"Bearer"`
+	g.Meta       `path:"/catalog/combo-groups/{comboGroupId}" tags:"商品目录" method:"put" summary:"更新套餐选项组" security:"Bearer"`
 	ComboGroupID string `json:"comboGroupId" in:"path" v:"required|length:1,26"`
 	Name         string `json:"name" v:"required|length:1,128"`
 	MinSelect    uint   `json:"minSelect" v:"max:65535"`
@@ -301,7 +301,7 @@ type UpdateComboGroupReq struct {
 type UpdateComboGroupRes model.CatalogComboGroup
 
 type UpdateComboOptionReq struct {
-	g.Meta           `path:"/api/v1/catalog/combo-options/{comboOptionId}" tags:"商品目录" method:"put" summary:"更新套餐选项" security:"Bearer"`
+	g.Meta           `path:"/catalog/combo-options/{comboOptionId}" tags:"商品目录" method:"put" summary:"更新套餐选项" security:"Bearer"`
 	ComboOptionID    string `json:"comboOptionId" in:"path" v:"required|length:1,26"`
 	SKUID            string `json:"skuId" v:"required|length:1,26"`
 	PriceDeltaAmount int64  `json:"priceDeltaAmount"`
@@ -311,28 +311,28 @@ type UpdateComboOptionReq struct {
 type UpdateComboOptionRes model.CatalogComboOption
 
 type SetComboOptionStatusReq struct {
-	g.Meta        `path:"/api/v1/catalog/combo-options/{comboOptionId}/status" tags:"商品目录" method:"put" summary:"启用或停用套餐选项" security:"Bearer"`
+	g.Meta        `path:"/catalog/combo-options/{comboOptionId}/status" tags:"商品目录" method:"put" summary:"启用或停用套餐选项" security:"Bearer"`
 	ComboOptionID string `json:"comboOptionId" in:"path" v:"required|length:1,26"`
 	Status        uint8  `json:"status" v:"required|in:1,2"`
 }
 type SetComboOptionStatusRes model.CatalogComboOption
 
 type MarkStoreSKUSoldOutReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/skus/{skuId}/sold-out" tags:"门店商品目录" method:"post" summary:"临时沽清门店 SKU" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/skus/{skuId}/sold-out" tags:"门店商品目录" method:"post" summary:"临时沽清门店 SKU" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	SKUID   string `json:"skuId" in:"path" v:"required|length:1,26"`
 }
 type MarkStoreSKUSoldOutRes model.StoreSKUOverride
 
 type RestoreStoreSKUAvailabilityReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/skus/{skuId}/restore-available" tags:"门店商品目录" method:"post" summary:"恢复门店 SKU 可售" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/skus/{skuId}/restore-available" tags:"门店商品目录" method:"post" summary:"恢复门店 SKU 可售" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	SKUID   string `json:"skuId" in:"path" v:"required|length:1,26"`
 }
 type RestoreStoreSKUAvailabilityRes model.StoreSKUOverride
 
 type ListMenuPublicationsReq struct {
-	g.Meta   `path:"/api/v1/stores/{storeId}/menu/publications" tags:"门店菜单" method:"get" summary:"分页查询门店菜单发布记录" security:"Bearer"`
+	g.Meta   `path:"/stores/{storeId}/menu/publications" tags:"门店菜单" method:"get" summary:"分页查询门店菜单发布记录" security:"Bearer"`
 	StoreID  string `json:"storeId" in:"path" v:"required|length:1,26"`
 	Page     int    `json:"page" in:"query" d:"1" v:"min:1"`
 	PageSize int    `json:"pageSize" in:"query" d:"20" v:"between:1,100"`
@@ -340,7 +340,7 @@ type ListMenuPublicationsReq struct {
 type ListMenuPublicationsRes model.MenuPublicationPage
 
 type GetPublishedMenuVersionReq struct {
-	g.Meta  `path:"/api/v1/stores/{storeId}/menu/publications/{version}" tags:"门店菜单" method:"get" summary:"获取指定版本的已发布菜单" security:"Bearer"`
+	g.Meta  `path:"/stores/{storeId}/menu/publications/{version}" tags:"门店菜单" method:"get" summary:"获取指定版本的已发布菜单" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
 	Version uint64 `json:"version" in:"path" v:"required|min:1"`
 }

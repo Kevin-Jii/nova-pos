@@ -1,5 +1,8 @@
 package catalog
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -339,7 +342,7 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	server.SetAccessLogEnabled(false)
 	server.SetErrorLogEnabled(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(catalogHTTPAuthenticator{}))
 			protected.Bind(NewV1(service))
@@ -351,15 +354,15 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	defer server.Shutdown()
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", server.GetListenedPort())
 
-	withoutBearer := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-1/menu/draft", "", "", "")
+	withoutBearer := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-1/menu/draft", "", "", "")
 	if withoutBearer.status != http.StatusUnauthorized || withoutBearer.envelope.Code != 10002 {
 		t.Fatalf("测试未通过：参数1=%+v", withoutBearer)
 	}
-	unselected := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-1/menu/draft", "unselected", "", "")
+	unselected := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-1/menu/draft", "unselected", "", "")
 	if unselected.status != http.StatusForbidden || unselected.envelope.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%+v", unselected)
 	}
-	createdCategory := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/categories", "selected", "", `{"code":"drink","name":"Drinks","sortOrder":1}`)
+	createdCategory := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/categories", "selected", "", `{"code":"drink","name":"Drinks","sortOrder":1}`)
 	if createdCategory.status != http.StatusOK || createdCategory.envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%+v", createdCategory)
 	}
@@ -367,24 +370,24 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdCategory.envelope.Data, &category); err != nil {
 		t.Fatal(err)
 	}
-	getCategory := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/categories/"+category.ID, "selected", "", "")
+	getCategory := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/categories/"+category.ID, "selected", "", "")
 	if getCategory.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", getCategory)
 	}
 	productBody := fmt.Sprintf(`{"categoryId":%q,"code":"tea","name":"Tea"}`, category.ID)
-	createdProduct := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/products", "selected", "", productBody)
+	createdProduct := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/products", "selected", "", productBody)
 	if createdProduct.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdProduct)
 	}
 	var product model.CatalogProduct
 	_ = json.Unmarshal(createdProduct.envelope.Data, &product)
-	getProduct := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/products/"+product.ID, "selected", "", "")
+	getProduct := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/products/"+product.ID, "selected", "", "")
 	if getProduct.status != http.StatusOK || !bytes.Contains(getProduct.envelope.Data, []byte(`"code":"tea"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getProduct.status, getProduct.envelope.Data)
 	}
 	amount := int64(9_007_199_254_740_991)
 	skuBody := fmt.Sprintf(`{"productId":%q,"code":"tea-large","name":"Large","priceAmount":%d}`, product.ID, amount)
-	createdSKU := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/skus", "selected", "", skuBody)
+	createdSKU := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/skus", "selected", "", skuBody)
 	if createdSKU.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdSKU)
 	}
@@ -393,12 +396,12 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if sku.PriceAmount != amount {
 		t.Fatalf("测试未通过：参数1=%d", sku.PriceAmount)
 	}
-	getSKU := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/skus/"+sku.ID, "selected", "", "")
+	getSKU := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/skus/"+sku.ID, "selected", "", "")
 	if getSKU.status != http.StatusOK || !bytes.Contains(getSKU.envelope.Data, []byte(`"priceAmount":9007199254740991`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getSKU.status, getSKU.envelope.Data)
 	}
 
-	createdSpecGroup := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/spec-groups", "selected", "", `{"code":"size","name":"Size","selectionMode":"single","minSelect":1,"maxSelect":1}`)
+	createdSpecGroup := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/spec-groups", "selected", "", `{"code":"size","name":"Size","selectionMode":"single","minSelect":1,"maxSelect":1}`)
 	if createdSpecGroup.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdSpecGroup)
 	}
@@ -406,11 +409,11 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdSpecGroup.envelope.Data, &specGroup); err != nil {
 		t.Fatal(err)
 	}
-	getSpecGroup := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/spec-groups/"+specGroup.ID, "selected", "", "")
+	getSpecGroup := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/spec-groups/"+specGroup.ID, "selected", "", "")
 	if getSpecGroup.status != http.StatusOK || !bytes.Contains(getSpecGroup.envelope.Data, []byte(`"selectionMode":"single"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getSpecGroup.status, getSpecGroup.envelope.Data)
 	}
-	createdSpecValue := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/spec-values", "selected", "", fmt.Sprintf(`{"specGroupId":%q,"code":"large","name":"Large"}`, specGroup.ID))
+	createdSpecValue := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/spec-values", "selected", "", fmt.Sprintf(`{"specGroupId":%q,"code":"large","name":"Large"}`, specGroup.ID))
 	if createdSpecValue.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdSpecValue)
 	}
@@ -418,20 +421,20 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdSpecValue.envelope.Data, &specValue); err != nil {
 		t.Fatal(err)
 	}
-	getSpecValue := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/spec-values/"+specValue.ID, "selected", "", "")
+	getSpecValue := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/spec-values/"+specValue.ID, "selected", "", "")
 	if getSpecValue.status != http.StatusOK || !bytes.Contains(getSpecValue.envelope.Data, []byte(`"code":"large"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getSpecValue.status, getSpecValue.envelope.Data)
 	}
-	bindProductSpec := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/products/"+product.ID+"/spec-groups", "selected", "", fmt.Sprintf(`{"specGroupId":%q,"sortOrder":1}`, specGroup.ID))
+	bindProductSpec := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/products/"+product.ID+"/spec-groups", "selected", "", fmt.Sprintf(`{"specGroupId":%q,"sortOrder":1}`, specGroup.ID))
 	if bindProductSpec.status != http.StatusOK || !bytes.Contains(bindProductSpec.envelope.Data, []byte(`"productId":"`+product.ID+`"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", bindProductSpec.status, bindProductSpec.envelope.Data)
 	}
-	bindSKUSpec := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/skus/"+sku.ID+"/spec-values", "selected", "", fmt.Sprintf(`{"specValueId":%q}`, specValue.ID))
+	bindSKUSpec := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/skus/"+sku.ID+"/spec-values", "selected", "", fmt.Sprintf(`{"specValueId":%q}`, specValue.ID))
 	if bindSKUSpec.status != http.StatusOK || !bytes.Contains(bindSKUSpec.envelope.Data, []byte(`"specValueId":"`+specValue.ID+`"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", bindSKUSpec.status, bindSKUSpec.envelope.Data)
 	}
 
-	createdModifierGroup := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/modifier-groups", "selected", "", `{"code":"topping","name":"Topping","minSelect":0,"maxSelect":2,"allowRepeat":false}`)
+	createdModifierGroup := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/modifier-groups", "selected", "", `{"code":"topping","name":"Topping","minSelect":0,"maxSelect":2,"allowRepeat":false}`)
 	if createdModifierGroup.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdModifierGroup)
 	}
@@ -439,11 +442,11 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdModifierGroup.envelope.Data, &modifierGroup); err != nil {
 		t.Fatal(err)
 	}
-	getModifierGroup := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/modifier-groups/"+modifierGroup.ID, "selected", "", "")
+	getModifierGroup := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/modifier-groups/"+modifierGroup.ID, "selected", "", "")
 	if getModifierGroup.status != http.StatusOK || !bytes.Contains(getModifierGroup.envelope.Data, []byte(`"maxSelect":2`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getModifierGroup.status, getModifierGroup.envelope.Data)
 	}
-	createdModifier := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/modifiers", "selected", "", fmt.Sprintf(`{"modifierGroupId":%q,"code":"pearl","name":"Pearl","priceAmount":200}`, modifierGroup.ID))
+	createdModifier := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/modifiers", "selected", "", fmt.Sprintf(`{"modifierGroupId":%q,"code":"pearl","name":"Pearl","priceAmount":200}`, modifierGroup.ID))
 	if createdModifier.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdModifier)
 	}
@@ -451,16 +454,16 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdModifier.envelope.Data, &modifier); err != nil {
 		t.Fatal(err)
 	}
-	getModifier := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/modifiers/"+modifier.ID, "selected", "", "")
+	getModifier := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/modifiers/"+modifier.ID, "selected", "", "")
 	if getModifier.status != http.StatusOK || !bytes.Contains(getModifier.envelope.Data, []byte(`"priceAmount":200`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getModifier.status, getModifier.envelope.Data)
 	}
-	bindModifierGroup := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/products/"+product.ID+"/modifier-groups", "selected", "", fmt.Sprintf(`{"modifierGroupId":%q,"minSelect":0,"maxSelect":1}`, modifierGroup.ID))
+	bindModifierGroup := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/products/"+product.ID+"/modifier-groups", "selected", "", fmt.Sprintf(`{"modifierGroupId":%q,"minSelect":0,"maxSelect":1}`, modifierGroup.ID))
 	if bindModifierGroup.status != http.StatusOK || !bytes.Contains(bindModifierGroup.envelope.Data, []byte(`"maxSelect":1`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", bindModifierGroup.status, bindModifierGroup.envelope.Data)
 	}
 
-	createdCombo := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/combos", "selected", "", fmt.Sprintf(`{"productId":%q,"code":"lunch","name":"Lunch Combo"}`, product.ID))
+	createdCombo := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/combos", "selected", "", fmt.Sprintf(`{"productId":%q,"code":"lunch","name":"Lunch Combo"}`, product.ID))
 	if createdCombo.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdCombo)
 	}
@@ -468,11 +471,11 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdCombo.envelope.Data, &combo); err != nil {
 		t.Fatal(err)
 	}
-	getCombo := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/combos/"+combo.ID, "selected", "", "")
+	getCombo := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/combos/"+combo.ID, "selected", "", "")
 	if getCombo.status != http.StatusOK || !bytes.Contains(getCombo.envelope.Data, []byte(`"code":"lunch"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getCombo.status, getCombo.envelope.Data)
 	}
-	createdComboGroup := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/combos/"+combo.ID+"/groups", "selected", "", `{"name":"Main","minSelect":1,"maxSelect":1}`)
+	createdComboGroup := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/combos/"+combo.ID+"/groups", "selected", "", `{"name":"Main","minSelect":1,"maxSelect":1}`)
 	if createdComboGroup.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdComboGroup)
 	}
@@ -480,11 +483,11 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdComboGroup.envelope.Data, &comboGroup); err != nil {
 		t.Fatal(err)
 	}
-	getComboGroup := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/combo-groups/"+comboGroup.ID, "selected", "", "")
+	getComboGroup := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/combo-groups/"+comboGroup.ID, "selected", "", "")
 	if getComboGroup.status != http.StatusOK || !bytes.Contains(getComboGroup.envelope.Data, []byte(`"comboId":"`+combo.ID+`"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getComboGroup.status, getComboGroup.envelope.Data)
 	}
-	createdComboOption := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/combo-groups/"+comboGroup.ID+"/options", "selected", "", fmt.Sprintf(`{"skuId":%q,"priceDeltaAmount":-250,"isDefault":false}`, sku.ID))
+	createdComboOption := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/combo-groups/"+comboGroup.ID+"/options", "selected", "", fmt.Sprintf(`{"skuId":%q,"priceDeltaAmount":-250,"isDefault":false}`, sku.ID))
 	if createdComboOption.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdComboOption)
 	}
@@ -492,12 +495,12 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 	if err = json.Unmarshal(createdComboOption.envelope.Data, &comboOption); err != nil {
 		t.Fatal(err)
 	}
-	getComboOption := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/combo-options/"+comboOption.ID, "selected", "", "")
+	getComboOption := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/combo-options/"+comboOption.ID, "selected", "", "")
 	if getComboOption.status != http.StatusOK || !bytes.Contains(getComboOption.envelope.Data, []byte(`"priceDeltaAmount":-250`)) || !bytes.Contains(getComboOption.envelope.Data, []byte(`"isDefault":false`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getComboOption.status, getComboOption.envelope.Data)
 	}
 
-	overrideURL := baseURL + "/api/v1/stores/store-1/skus/" + sku.ID + "/override"
+	overrideURL := baseURL +apiBase+"/stores/store-1/skus/" + sku.ID + "/override"
 	putInheritedOverride := catalogRequest(t, http.MethodPut, overrideURL, "selected", "", `{}`)
 	if putInheritedOverride.status != http.StatusOK || !bytes.Contains(putInheritedOverride.envelope.Data, []byte(`"priceAmount":null`)) || !bytes.Contains(putInheritedOverride.envelope.Data, []byte(`"isAvailable":null`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", putInheritedOverride.status, putInheritedOverride.envelope.Data)
@@ -515,7 +518,7 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getZeroFalseOverride.status, getZeroFalseOverride.envelope.Data)
 	}
 	writesBeforeMismatch := repository.overrideWrites
-	mismatchedOverride := catalogRequest(t, http.MethodPut, baseURL+"/api/v1/stores/store-2/skus/"+sku.ID+"/override", "selected", "", `{"priceAmount":0,"isAvailable":false}`)
+	mismatchedOverride := catalogRequest(t, http.MethodPut, baseURL+apiBase+"/stores/store-2/skus/"+sku.ID+"/override", "selected", "", `{"priceAmount":0,"isAvailable":false}`)
 	if mismatchedOverride.status != http.StatusForbidden || mismatchedOverride.envelope.Code != 10003 || repository.overrideWrites != writesBeforeMismatch {
 		t.Fatalf("测试未通过：参数1=%+v，参数2=%d，参数3=%d", mismatchedOverride, repository.overrideWrites, writesBeforeMismatch)
 	}
@@ -536,7 +539,7 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 			Combo: &model.DraftMenuCombo{ID: combo.ID, Code: combo.Code, Name: combo.Name, Groups: []model.DraftMenuComboGroup{{ID: comboGroup.ID, Name: comboGroup.Name, MinSelect: 1, MaxSelect: 1, Options: []model.DraftMenuComboOption{{ID: comboOption.ID, SKUID: sku.ID, Code: sku.Code, Name: sku.Name, ProductID: product.ID, ProductCode: product.Code, ProductName: product.Name, Available: true, PriceDeltaAmount: comboOption.PriceDeltaAmount, IsDefault: true}}}}},
 		}},
 	}}}
-	draft := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-1/menu/draft", "selected", "", "")
+	draft := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-1/menu/draft", "selected", "", "")
 	if draft.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", draft.status, draft.envelope.Data)
 	}
@@ -551,15 +554,15 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 		comboDraft.Combo == nil || comboDraft.Combo.Groups[0].Options[0].ID != comboOption.ID {
 		t.Fatalf("测试未通过：参数1=%#v", draftMenu)
 	}
-	wrongStore := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-2/menu/draft", "selected", "", "")
+	wrongStore := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-2/menu/draft", "selected", "", "")
 	if wrongStore.status != http.StatusForbidden {
 		t.Fatalf("测试未通过：参数1=%+v", wrongStore)
 	}
-	missingKey := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/menu/publish", "selected", "", `{}`)
+	missingKey := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/menu/publish", "selected", "", `{}`)
 	if missingKey.status != http.StatusBadRequest || missingKey.envelope.Code != 10001 {
 		t.Fatalf("测试未通过：参数1=%+v", missingKey)
 	}
-	published := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/menu/publish", "selected", "publish-1", `{}`)
+	published := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/menu/publish", "selected", "publish-1", `{}`)
 	if published.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", published.status, published.envelope.Data)
 	}
@@ -575,11 +578,11 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 		snapshot.Categories[0].Products[0].ModifierGroups[0].Modifiers[0].ID != modifier.ID || snapshot.Categories[0].Products[1].Combo.Groups[0].Options[0].ID != comboOption.ID {
 		t.Fatalf("测试未通过：参数1=%#v，参数2=%#v", publication, snapshot)
 	}
-	idempotent := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/menu/publish", "selected", "publish-1", `{}`)
+	idempotent := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/menu/publish", "selected", "publish-1", `{}`)
 	if idempotent.status != http.StatusOK || len(repository.publications) != 1 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%d", idempotent.status, len(repository.publications))
 	}
-	latest := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-1/menu/published/latest", "selected", "", "")
+	latest := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-1/menu/published/latest", "selected", "", "")
 	if latest.status != http.StatusOK || !bytes.Contains(latest.envelope.Data, []byte(`"idempotencyKey":"publish-1"`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", latest.status, latest.envelope.Data)
 	}

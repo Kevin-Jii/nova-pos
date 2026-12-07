@@ -1,5 +1,8 @@
 package finance
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -361,7 +364,7 @@ func financeIdempotentCall(t *testing.T, url, token, idempotencyKey, requestID, 
 
 // financeCashPaymentCall 测试辅助：向指定门店发起现金收款请求。
 func financeCashPaymentCall(t *testing.T, base, storeID, token, idempotencyKey, requestID, body string) (int, financeEnvelope) {
-	return financeIdempotentCall(t, base+"/api/v1/stores/"+storeID+"/orders/order-1/payments/cash", token, idempotencyKey, requestID, body)
+	return financeIdempotentCall(t, base+apiBase+"/stores/"+storeID+"/orders/order-1/payments/cash", token, idempotencyKey, requestID, body)
 }
 
 // TestFinanceHTTPRoutesStoreAndFreshPermissions 验证收银财务接口要求已选门店，并按最新权限判断能否操作。
@@ -376,7 +379,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
 			protected.Bind(NewV1(service))
@@ -424,7 +427,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	}
 	authorization.paymentAllowed = true
 
-	refundBase := base + "/api/v1/stores/store-1"
+	refundBase := base +apiBase+"/stores/store-1"
 	requestURL := refundBase + "/orders/order-1/refunds/cash"
 	refundBody := `{"paymentTransactionId":"payment-1","amount":400,"reason":"customer return"}`
 	if status, out = financeIdempotentCall(t, requestURL, "selected", "", "must-not-be-used", refundBody); status != 400 || out.Code != 10001 {
@@ -492,16 +495,16 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	}
 	authorization.approveAllowed = true
 
-	if status, out := financeCall(t, "GET", base+"/api/v1/stores/store-1/cash-drawers", "", "", ""); status != 401 || out.Code != 10002 {
+	if status, out := financeCall(t, "GET", base+apiBase+"/stores/store-1/cash-drawers", "", "", ""); status != 401 || out.Code != 10002 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	if status, out := financeCall(t, "GET", base+"/api/v1/stores/store-1/cash-drawers", "unselected", "", ""); status != 403 || out.Code != 10003 {
+	if status, out := financeCall(t, "GET", base+apiBase+"/stores/store-1/cash-drawers", "unselected", "", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	if status, out := financeCall(t, "GET", base+"/api/v1/stores/store-2/cash-drawers", "selected", "", ""); status != 403 || out.Code != 10003 {
+	if status, out := financeCall(t, "GET", base+apiBase+"/stores/store-2/cash-drawers", "selected", "", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/cash-drawers", "selected", "drawer-request", `{"name":"Counter"}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/cash-drawers", "selected", "drawer-request", `{"name":"Counter"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
@@ -509,7 +512,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &drawer); err != nil {
 		t.Fatal(err)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts", "selected", "open-request", `{"drawerId":"`+drawer.ID+`","openingFloatAmount":1000}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts", "selected", "open-request", `{"drawerId":"`+drawer.ID+`","openingFloatAmount":1000}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
@@ -517,7 +520,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &shift); err != nil {
 		t.Fatal(err)
 	}
-	status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts/current", "selected", "", "")
+	status, out = financeCall(t, "GET", base+apiBase+"/stores/store-1/shifts/current", "selected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("当前班次应可恢复：参数1=%d，参数2=%#v", status, out)
 	}
@@ -525,7 +528,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &current); err != nil || current.ID != shift.ID || current.Status != model.ShiftStatusOpen {
 		t.Fatalf("当前班次不匹配：%+v %v", current, err)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/"+shift.ID+"/movements", "selected", "payout-request", `{"movementType":"cash_out","amount":80,"reason":"购买零钱"}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/"+shift.ID+"/movements", "selected", "payout-request", `{"movementType":"cash_out","amount":80,"reason":"购买零钱"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("登记支出失败：参数1=%d，参数2=%#v", status, out)
 	}
@@ -533,7 +536,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &movement); err != nil || movement.Amount != -80 || movement.MovementType != model.CashMovementCashOut || movement.RequestID != "payout-request" {
 		t.Fatalf("支出流水不正确：%s %v", out.Data, err)
 	}
-	status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts?status=open&page=1&pageSize=20", "selected", "", "")
+	status, out = financeCall(t, "GET", base+apiBase+"/stores/store-1/shifts?status=open&page=1&pageSize=20", "selected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("班次历史失败：参数1=%d，参数2=%#v", status, out)
 	}
@@ -541,7 +544,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &shiftPage); err != nil || shiftPage.Total != 1 || len(shiftPage.Items) != 1 || shiftPage.Items[0].ID != shift.ID {
 		t.Fatalf("班次历史不匹配：%s %v", out.Data, err)
 	}
-	status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts/"+shift.ID, "selected", "", "")
+	status, out = financeCall(t, "GET", base+apiBase+"/stores/store-1/shifts/"+shift.ID, "selected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("班次明细失败：参数1=%d，参数2=%#v", status, out)
 	}
@@ -549,7 +552,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &detail); err != nil || detail.ID != shift.ID || detail.Summary.OpeningFloatAmount != 1000 {
 		t.Fatalf("班次明细不匹配：%s %v", out.Data, err)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/"+shift.ID+"/close", "selected", "close-request", `{"actualCashAmount":950,"note":"short"}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/"+shift.ID+"/close", "selected", "close-request", `{"actualCashAmount":950,"note":"short"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
@@ -557,7 +560,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &closed); err != nil || closed.VarianceAmount == nil || *closed.VarianceAmount != -50 {
 		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
 	}
-	status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts/current", "selected", "", "")
+	status, out = financeCall(t, "GET", base+apiBase+"/stores/store-1/shifts/current", "selected", "", "")
 	if status != 404 {
 		t.Fatalf("关班后不应再有当前班次：%d %#v", status, out)
 	}
@@ -565,7 +568,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%v", repository.requestIDs)
 	}
 	authorization.allowed = false
-	if status, out = financeCall(t, "GET", base+"/api/v1/stores/store-1/cash-drawers", "selected", "", ""); status != 403 || out.Code != 10003 {
+	if status, out = financeCall(t, "GET", base+apiBase+"/stores/store-1/cash-drawers", "selected", "", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 }
@@ -582,7 +585,7 @@ func TestCashDrawerHTTPUpdateStatusAndDefault(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
 			protected.Bind(NewV1(svc))
@@ -593,7 +596,7 @@ func TestCashDrawerHTTPUpdateStatusAndDefault(t *testing.T) {
 	}
 	defer server.Shutdown()
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
-	status, out := financeCall(t, "POST", base+"/api/v1/stores/store-1/cash-drawers", "selected", "drawer-request", `{"name":"Counter"}`)
+	status, out := financeCall(t, "POST", base+apiBase+"/stores/store-1/cash-drawers", "selected", "drawer-request", `{"name":"Counter"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("创建失败：%d %#v", status, out)
 	}
@@ -601,21 +604,21 @@ func TestCashDrawerHTTPUpdateStatusAndDefault(t *testing.T) {
 	if err = json.Unmarshal(out.Data, &drawer); err != nil {
 		t.Fatal(err)
 	}
-	status, out = financeCall(t, "PUT", base+"/api/v1/stores/store-1/cash-drawers/"+drawer.ID, "selected", "upd-request", `{"name":"前台钱箱","deviceId":"dev-1"}`)
+	status, out = financeCall(t, "PUT", base+apiBase+"/stores/store-1/cash-drawers/"+drawer.ID, "selected", "upd-request", `{"name":"前台钱箱","deviceId":"dev-1"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("更新失败：%d %#v", status, out)
 	}
 	if err = json.Unmarshal(out.Data, &drawer); err != nil || drawer.Name != "前台钱箱" || drawer.DeviceID != "dev-1" {
 		t.Fatalf("更新结果错误：%s %v", out.Data, err)
 	}
-	status, out = financeCall(t, "PUT", base+"/api/v1/stores/store-1/cash-drawers/"+drawer.ID+"/default", "selected", "def-request", `{}`)
+	status, out = financeCall(t, "PUT", base+apiBase+"/stores/store-1/cash-drawers/"+drawer.ID+"/default", "selected", "def-request", `{}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("设置默认失败：%d %#v", status, out)
 	}
 	if err = json.Unmarshal(out.Data, &drawer); err != nil || !drawer.IsDefault {
 		t.Fatalf("默认结果错误：%s %v", out.Data, err)
 	}
-	status, out = financeCall(t, "PUT", base+"/api/v1/stores/store-1/cash-drawers/"+drawer.ID+"/status", "selected", "st-request", `{"status":2}`)
+	status, out = financeCall(t, "PUT", base+apiBase+"/stores/store-1/cash-drawers/"+drawer.ID+"/status", "selected", "st-request", `{"status":2}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("停用失败：%d %#v", status, out)
 	}
@@ -637,7 +640,7 @@ func TestMyCurrentShiftHTTPAllowsUnselectedStore(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
 			protected.Bind(NewV1(service))
@@ -648,10 +651,10 @@ func TestMyCurrentShiftHTTPAllowsUnselectedStore(t *testing.T) {
 	}
 	defer server.Shutdown()
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
-	if status, out := financeCall(t, "GET", base+"/api/v1/me/shifts/current", "", "", ""); status != 401 || out.Code != 10002 {
+	if status, out := financeCall(t, "GET", base+apiBase+"/me/shifts/current", "", "", ""); status != 401 || out.Code != 10002 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	status, out := financeCall(t, "GET", base+"/api/v1/me/shifts/current", "unselected", "", "")
+	status, out := financeCall(t, "GET", base+apiBase+"/me/shifts/current", "unselected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
@@ -660,7 +663,7 @@ func TestMyCurrentShiftHTTPAllowsUnselectedStore(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%s，参数2=%v", out.Data, err)
 	}
 	repository.shifts = map[string]model.Shift{}
-	if status, out := financeCall(t, "GET", base+"/api/v1/me/shifts/current", "unselected", "", ""); status != 404 || out.Code != 10004 {
+	if status, out := financeCall(t, "GET", base+apiBase+"/me/shifts/current", "unselected", "", ""); status != 404 || out.Code != 10004 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 }
@@ -693,7 +696,7 @@ func TestShiftHandoverHTTP(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
 			protected.Bind(NewV1(service))
@@ -705,7 +708,7 @@ func TestShiftHandoverHTTP(t *testing.T) {
 	defer func() { _ = server.Shutdown() }()
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
 
-	status, out := financeCall(t, "GET", base+"/api/v1/stores/store-1/shifts/shift-1/handover-candidates", "selected", "candidates", "")
+	status, out := financeCall(t, "GET", base+apiBase+"/stores/store-1/shifts/shift-1/handover-candidates", "selected", "candidates", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("列出候选人失败：%d %#v", status, out)
 	}
@@ -714,19 +717,19 @@ func TestShiftHandoverHTTP(t *testing.T) {
 		t.Fatalf("候选人应仅包含可接班同事：%s %v", out.Data, err)
 	}
 
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-1", `{"successorUserId":"user-1","actualCashAmount":950}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/shift-1/handover", "selected", "handover-1", `{"successorUserId":"user-1","actualCashAmount":950}`)
 	if status != 400 || out.Message != "不能交班给自己" {
 		t.Fatalf("不能交班给自己：%d %#v", status, out)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-no-perm", `{"successorUserId":"user-3","actualCashAmount":950}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/shift-1/handover", "selected", "handover-no-perm", `{"successorUserId":"user-3","actualCashAmount":950}`)
 	if status != 400 || out.Message != "接班同事不可用或没有本门店开班权限" {
 		t.Fatalf("无开班权限应拒绝：%d %#v", status, out)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-busy", `{"successorUserId":"user-5","actualCashAmount":950}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/shift-1/handover", "selected", "handover-busy", `{"successorUserId":"user-5","actualCashAmount":950}`)
 	if status != 409 || out.Message != "该同事已有未关闭班次" {
 		t.Fatalf("已有开放班次应拒绝：%d %#v", status, out)
 	}
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "unselected", "handover-unselected", `{"successorUserId":"user-2","actualCashAmount":950}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/shift-1/handover", "unselected", "handover-unselected", `{"successorUserId":"user-2","actualCashAmount":950}`)
 	if status != 403 {
 		t.Fatalf("未选择门店应拒绝：%d %#v", status, out)
 	}
@@ -751,12 +754,12 @@ func TestShiftHandoverHTTP(t *testing.T) {
 	}
 	defer func() { _ = deniedServer.Shutdown() }()
 	deniedBase := "http://127.0.0.1:" + strconv.Itoa(deniedServer.GetListenedPort())
-	status, out = financeCall(t, "POST", deniedBase+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-denied", `{"successorUserId":"user-2","actualCashAmount":950}`)
+	status, out = financeCall(t, "POST", deniedBase+apiBase+"/stores/store-1/shifts/shift-1/handover", "selected", "handover-denied", `{"successorUserId":"user-2","actualCashAmount":950}`)
 	if status != 403 {
 		t.Fatalf("缺少关班权限应拒绝：%d %#v", status, out)
 	}
 
-	status, out = financeCall(t, "POST", base+"/api/v1/stores/store-1/shifts/shift-1/handover", "selected", "handover-ok", `{"successorUserId":"user-2","actualCashAmount":950,"note":"短款"}`)
+	status, out = financeCall(t, "POST", base+apiBase+"/stores/store-1/shifts/shift-1/handover", "selected", "handover-ok", `{"successorUserId":"user-2","actualCashAmount":950,"note":"短款"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("交班失败：%d %#v", status, out)
 	}
@@ -787,7 +790,7 @@ func TestCashRefundReadHTTPRoutes(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
 			protected.Bind(NewV1(service))
@@ -797,7 +800,7 @@ func TestCashRefundReadHTTPRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = server.Shutdown() }()
-	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) + "/api/v1/stores/store-1"
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) +apiBase+"/stores/store-1"
 	status, out := financeCall(t, "GET", base+"/orders/order-1/cash-refunds", "selected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("查询可退金额失败：%d %#v", status, out)

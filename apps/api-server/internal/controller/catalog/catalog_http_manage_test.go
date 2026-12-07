@@ -30,7 +30,7 @@ func startCatalogHTTPServer(t *testing.T, repository *catalogHTTPRepository, aut
 	server.SetAccessLogEnabled(false)
 	server.SetErrorLogEnabled(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(group *ghttp.RouterGroup) {
+	server.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(catalogHTTPAuthenticator{}))
 			protected.Bind(NewV1(service))
@@ -48,7 +48,7 @@ func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 	repository := newCatalogHTTPRepository()
 	baseURL := startCatalogHTTPServer(t, repository, catalogHTTPAuthorization{})
 
-	createdCategory := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/categories", "selected", "", `{"code":"drink","name":"饮品","sortOrder":1}`)
+	createdCategory := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/categories", "selected", "", `{"code":"drink","name":"饮品","sortOrder":1}`)
 	if createdCategory.status != http.StatusOK || createdCategory.envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%+v", createdCategory)
 	}
@@ -56,50 +56,50 @@ func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 	if err := json.Unmarshal(createdCategory.envelope.Data, &category); err != nil {
 		t.Fatal(err)
 	}
-	updatedCategory := catalogRequest(t, http.MethodPut, baseURL+"/api/v1/catalog/categories/"+category.ID, "selected", "", `{"code":"drink","name":"饮料","sortOrder":1}`)
+	updatedCategory := catalogRequest(t, http.MethodPut, baseURL+apiBase+"/catalog/categories/"+category.ID, "selected", "", `{"code":"drink","name":"饮料","sortOrder":1}`)
 	if updatedCategory.status != http.StatusOK || !containsData(updatedCategory, `"name":"饮料"`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", updatedCategory.status, updatedCategory.envelope.Data)
 	}
-	listed := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/categories?keyword=饮料&page=1&pageSize=20", "selected", "", "")
+	listed := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/categories?keyword=饮料&page=1&pageSize=20", "selected", "", "")
 	if listed.status != http.StatusOK || !containsData(listed, `"total":1`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", listed.status, listed.envelope.Data)
 	}
 
-	createdProduct := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/products", "selected", "", fmt.Sprintf(`{"categoryId":%q,"code":"tea","name":"茶"}`, category.ID))
+	createdProduct := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/products", "selected", "", fmt.Sprintf(`{"categoryId":%q,"code":"tea","name":"茶"}`, category.ID))
 	if createdProduct.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdProduct)
 	}
 	var product model.CatalogProduct
 	_ = json.Unmarshal(createdProduct.envelope.Data, &product)
-	createdSKU := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/catalog/skus", "selected", "", fmt.Sprintf(`{"productId":%q,"code":"tea-hot","name":"热茶","barcode":"6900001","priceAmount":1200,"costAmount":400}`, product.ID))
+	createdSKU := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/catalog/skus", "selected", "", fmt.Sprintf(`{"productId":%q,"code":"tea-hot","name":"热茶","barcode":"6900001","priceAmount":1200,"costAmount":400}`, product.ID))
 	if createdSKU.status != http.StatusOK {
 		t.Fatalf("测试未通过：参数1=%+v", createdSKU)
 	}
 	var sku model.CatalogSKU
 	_ = json.Unmarshal(createdSKU.envelope.Data, &sku)
-	listedProducts := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/catalog/products?keyword=6900001", "selected", "", "")
+	listedProducts := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/catalog/products?keyword=6900001", "selected", "", "")
 	if listedProducts.status != http.StatusOK || !containsData(listedProducts, `"barcode":"6900001"`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", listedProducts.status, listedProducts.envelope.Data)
 	}
-	updatedSKU := catalogRequest(t, http.MethodPut, baseURL+"/api/v1/catalog/skus/"+sku.ID, "selected", "", `{"code":"tea-hot","name":"热茶大杯","barcode":"6900001","priceAmount":1500,"costAmount":500}`)
+	updatedSKU := catalogRequest(t, http.MethodPut, baseURL+apiBase+"/catalog/skus/"+sku.ID, "selected", "", `{"code":"tea-hot","name":"热茶大杯","barcode":"6900001","priceAmount":1500,"costAmount":500}`)
 	if updatedSKU.status != http.StatusOK || !containsData(updatedSKU, `"priceAmount":1500`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", updatedSKU.status, updatedSKU.envelope.Data)
 	}
 
-	disabled := catalogRequest(t, http.MethodPut, baseURL+"/api/v1/catalog/skus/"+sku.ID+"/status", "selected", "", `{"status":2}`)
+	disabled := catalogRequest(t, http.MethodPut, baseURL+apiBase+"/catalog/skus/"+sku.ID+"/status", "selected", "", `{"status":2}`)
 	if disabled.status != http.StatusOK || !containsData(disabled, `"status":2`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", disabled.status, disabled.envelope.Data)
 	}
-	enabled := catalogRequest(t, http.MethodPut, baseURL+"/api/v1/catalog/skus/"+sku.ID+"/status", "selected", "", `{"status":1}`)
+	enabled := catalogRequest(t, http.MethodPut, baseURL+apiBase+"/catalog/skus/"+sku.ID+"/status", "selected", "", `{"status":1}`)
 	if enabled.status != http.StatusOK || !containsData(enabled, `"status":1`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", enabled.status, enabled.envelope.Data)
 	}
 
-	soldOut := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/skus/"+sku.ID+"/sold-out", "selected", "", `{}`)
+	soldOut := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/skus/"+sku.ID+"/sold-out", "selected", "", `{}`)
 	if soldOut.status != http.StatusOK || !containsData(soldOut, `"isAvailable":false`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", soldOut.status, soldOut.envelope.Data)
 	}
-	restored := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/skus/"+sku.ID+"/restore-available", "selected", "", `{}`)
+	restored := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/skus/"+sku.ID+"/restore-available", "selected", "", `{}`)
 	if restored.status != http.StatusOK || !containsData(restored, `"isAvailable":true`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", restored.status, restored.envelope.Data)
 	}
@@ -110,15 +110,15 @@ func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 			SKUs: []model.DraftMenuSKU{{ID: sku.ID, Code: "tea-hot", Name: "热茶大杯", FinalPriceAmount: 1500, Available: true}},
 		}},
 	}}}
-	published := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/menu/publish", "selected", "publish-manage-1", `{}`)
+	published := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/menu/publish", "selected", "publish-manage-1", `{}`)
 	if published.status != http.StatusOK || published.envelope.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%+v", published)
 	}
-	versions := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-1/menu/publications?page=1&pageSize=20", "selected", "", "")
+	versions := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-1/menu/publications?page=1&pageSize=20", "selected", "", "")
 	if versions.status != http.StatusOK || !containsData(versions, `"version":1`) || !containsData(versions, `"total":1`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", versions.status, versions.envelope.Data)
 	}
-	versioned := catalogRequest(t, http.MethodGet, baseURL+"/api/v1/stores/store-1/menu/publications/1", "selected", "", "")
+	versioned := catalogRequest(t, http.MethodGet, baseURL+apiBase+"/stores/store-1/menu/publications/1", "selected", "", "")
 	if versioned.status != http.StatusOK || !containsData(versioned, `"tea-hot"`) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", versioned.status, versioned.envelope.Data)
 	}
@@ -126,7 +126,7 @@ func TestCatalogHTTPListUpdateDisableSoldOutAndVersions(t *testing.T) {
 	repository.draft.Categories[0].Products = append(repository.draft.Categories[0].Products, model.DraftMenuProduct{
 		ID: "combo-draft", Code: "set", Name: "套餐", ProductType: "combo",
 	})
-	invalid := catalogRequest(t, http.MethodPost, baseURL+"/api/v1/stores/store-1/menu/publish", "selected", "publish-invalid", `{}`)
+	invalid := catalogRequest(t, http.MethodPost, baseURL+apiBase+"/stores/store-1/menu/publish", "selected", "publish-invalid", `{}`)
 	if invalid.status != http.StatusConflict || invalid.envelope.Code != 10005 {
 		t.Fatalf("不完整套餐发布应失败：参数1=%d，参数2=%d，参数3=%s", invalid.status, invalid.envelope.Code, invalid.envelope.Data)
 	}

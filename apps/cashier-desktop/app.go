@@ -872,3 +872,27 @@ func (a *App) ListMenuPublications(page, pageSize int) (MenuPublicationPageDTO, 
 func (a *App) GetPublishedMenuVersion(version uint64) (MenuPublicationDTO, error) {
 	return a.cloud.GetPublishedMenuVersion(a.ctx, version)
 }
+
+// ListPrinters 通过云端客户端列出门店打印机配置。
+func (a *App) ListPrinters() (PrinterListDTO, error) { return a.cloud.ListPrinters(a.ctx) }
+
+// CreatePrinter 通过云端客户端添加打印机。
+func (a *App) CreatePrinter(in CreatePrinterInput) (StorePrinterDTO, error) {
+	return a.cloud.CreatePrinter(a.ctx, in)
+}
+
+// UpdatePrinter 通过云端客户端编辑打印机。
+func (a *App) UpdatePrinter(printerID string, in UpdatePrinterInput) (StorePrinterDTO, error) {
+	return a.cloud.UpdatePrinter(a.ctx, printerID, in)
+}
+
+// DeletePrinter 通过云端客户端删除打印机。
+func (a *App) DeletePrinter(printerID string) error { return a.cloud.DeletePrinter(a.ctx, printerID) }
+
+// TestPrint 通过云端客户端发送测试小票。
+func (a *App) TestPrint(printerID string) error { return a.cloud.TestPrint(a.ctx, printerID) }
+
+// UpdatePrintSettings 通过云端客户端保存门店打印设置。
+func (a *App) UpdatePrintSettings(in StorePrintSettingsDTO) (StorePrintSettingsDTO, error) {
+	return a.cloud.UpdatePrintSettings(a.ctx, in)
+}

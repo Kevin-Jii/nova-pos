@@ -26,14 +26,14 @@ func TestLoginAndSelectStoreReplaceAccessToken(t *testing.T) {
 		seen = append(seen, r.Header.Get("Authorization"))
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/auth/login":
+		case "/nova/pos/v1/auth/login":
 			fmt.Fprint(w, envelope(map[string]any{"user": UserDTO{ID: "u1"}, "tokens": TokenPairDTO{AccessToken: "access-1", RefreshToken: "refresh-1"}}))
-		case "/api/v1/auth/select-store":
+		case "/nova/pos/v1/auth/select-store":
 			if r.Header.Get("Authorization") != "Bearer access-1" {
 				t.Errorf("select auth=%q", r.Header.Get("Authorization"))
 			}
 			fmt.Fprint(w, envelope(map[string]string{"accessToken": "store-access", "storeId": "s1"}))
-		case "/api/v1/me":
+		case "/nova/pos/v1/me":
 			if r.Header.Get("Authorization") != "Bearer store-access" {
 				t.Errorf("me auth=%q", r.Header.Get("Authorization"))
 			}
@@ -54,7 +54,7 @@ func TestLoginAndSelectStoreReplaceAccessToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	var me MeDTO
-	if err := c.request(context.Background(), http.MethodGet, "/api/v1/me", nil, "", &me); err != nil {
+	if err := c.request(context.Background(), http.MethodGet, "/nova/pos/v1/me", nil, "", &me); err != nil {
 		t.Fatal(err)
 	}
 	if me.StoreID != "s1" || !reflect.DeepEqual(seen, []string{"", "Bearer access-1", "Bearer store-access"}) {
@@ -67,7 +67,7 @@ func TestGetMeBeforeStoreSelectionUsesSessionToken(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/me" {
+		if r.Method != http.MethodGet || r.URL.Path != "/nova/pos/v1/me" {
 			t.Errorf("request=%s %s", r.Method, r.URL.Path)
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer account-token" {
@@ -187,9 +187,9 @@ func TestAdminUserMethodsUseSessionTokenAndContract(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		seen = append(seen, r.Method+" "+r.URL.RequestURI())
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/admin/users":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/admin/users":
 			fmt.Fprint(w, envelope(AdminUserPageDTO{Items: []AdminUserDTO{}, Page: 2, PageSize: 12}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/admin/users/"+userID+"/roles":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/admin/users/"+userID+"/roles":
 			var body struct {
 				RoleIDs []string `json:"roleIds"`
 			}
@@ -212,7 +212,7 @@ func TestAdminUserMethodsUseSessionTokenAndContract(t *testing.T) {
 	if _, err := c.ReplaceAdminUserRoles(context.Background(), userID, []string{"role-1"}); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"GET /api/v1/admin/users?keyword=Lin&page=2&pageSize=12&status=1", "PUT /api/v1/admin/users/" + userID + "/roles"}
+	want := []string{"GET /nova/pos/v1/admin/users?keyword=Lin&page=2&pageSize=12&status=1", "PUT /nova/pos/v1/admin/users/" + userID + "/roles"}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("requests=%v", seen)
 	}
@@ -230,9 +230,9 @@ func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		seen = append(seen, r.Method+" "+r.URL.RequestURI())
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/admin/roles":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/admin/roles":
 			fmt.Fprint(w, envelope(AdminRolePageDTO{Items: []AdminRoleDetailDTO{}, Page: 2, PageSize: 12}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/admin/roles/"+roleID+"/permissions":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/admin/roles/"+roleID+"/permissions":
 			var body struct {
 				PermissionIDs []string `json:"permissionIds"`
 				MenuIDs       []string `json:"menuIds"`
@@ -245,7 +245,7 @@ func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 				t.Errorf("menuIds=%v", body.MenuIDs)
 			}
 			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
-		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/admin/roles/"+roleID+"/members/"+userID:
+		case r.Method == http.MethodDelete && r.URL.Path == "/nova/pos/v1/admin/roles/"+roleID+"/members/"+userID:
 			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
 		default:
 			http.NotFound(w, r)
@@ -265,9 +265,9 @@ func TestAdminRoleMethodsUseSessionTokenAndContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"GET /api/v1/admin/roles?keyword=%E6%94%B6%E9%93%B6&page=2&pageSize=12&status=1",
-		"PUT /api/v1/admin/roles/" + roleID + "/permissions",
-		"DELETE /api/v1/admin/roles/" + roleID + "/members/" + userID,
+		"GET /nova/pos/v1/admin/roles?keyword=%E6%94%B6%E9%93%B6&page=2&pageSize=12&status=1",
+		"PUT /nova/pos/v1/admin/roles/" + roleID + "/permissions",
+		"DELETE /nova/pos/v1/admin/roles/" + roleID + "/members/" + userID,
 	}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("requests=%v", seen)
@@ -281,31 +281,31 @@ func TestPlatformAdminRoleMethodsUseTenantScopedRoutes(t *testing.T) {
 	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
 	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" && r.URL.Path != "/api/v1/auth/login" && r.URL.Path != "/api/v1/platform/auth/login" {
+		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" && r.URL.Path != "/nova/pos/v1/auth/login" && r.URL.Path != "/nova/pos/v1/platform/auth/login" {
 			t.Errorf("authorization=%q path=%s", got, r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		seen = append(seen, r.Method+" "+r.URL.RequestURI())
 		switch {
-		case r.URL.Path == "/api/v1/auth/login":
+		case r.URL.Path == "/nova/pos/v1/auth/login":
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
-		case r.URL.Path == "/api/v1/platform/auth/login":
+		case r.URL.Path == "/nova/pos/v1/platform/auth/login":
 			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
-		case r.URL.Path == "/api/v1/platform/tenants" && r.URL.Query().Get("status") == "1":
+		case r.URL.Path == "/nova/pos/v1/platform/tenants" && r.URL.Query().Get("status") == "1":
 			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{
 				{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1},
 				{ID: "01ARZ3NDEKTSV4RRFFQ69G5FB2", Code: "other", Name: "另一家", Status: 1},
 			}, Page: 1, PageSize: 100, Total: 2}))
-		case r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
+		case r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID:
 			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/roles":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/roles":
 			fmt.Fprint(w, envelope(AdminRolePageDTO{Items: []AdminRoleDetailDTO{}, Page: 2, PageSize: 12}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/roles/"+roleID+"/permissions":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/roles/"+roleID+"/permissions":
 			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
-		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/roles/"+roleID+"/members/"+userID:
+		case r.Method == http.MethodDelete && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/roles/"+roleID+"/members/"+userID:
 			fmt.Fprint(w, envelope(AdminRoleDetailDTO{AdminRoleDTO: AdminRoleDTO{ID: roleID}}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/role-options/permissions":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/role-options/permissions":
 			fmt.Fprint(w, envelope(AdminPermissionTreeDTO{Modules: []AdminPermissionModuleDTO{}, Menus: []AdminMenuDTO{}}))
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
@@ -337,14 +337,14 @@ func TestPlatformAdminRoleMethodsUseTenantScopedRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"POST /api/v1/auth/login",
-		"POST /api/v1/platform/auth/login",
-		"GET /api/v1/platform/tenants?page=1&pageSize=100&status=1",
-		"GET /api/v1/platform/tenants/" + tenantID,
-		"GET /api/v1/platform/tenants/" + tenantID + "/roles?keyword=%E6%94%B6%E9%93%B6&page=2&pageSize=12&status=1",
-		"PUT /api/v1/platform/tenants/" + tenantID + "/roles/" + roleID + "/permissions",
-		"DELETE /api/v1/platform/tenants/" + tenantID + "/roles/" + roleID + "/members/" + userID,
-		"GET /api/v1/platform/tenants/" + tenantID + "/role-options/permissions",
+		"POST /nova/pos/v1/auth/login",
+		"POST /nova/pos/v1/platform/auth/login",
+		"GET /nova/pos/v1/platform/tenants?page=1&pageSize=100&status=1",
+		"GET /nova/pos/v1/platform/tenants/" + tenantID,
+		"GET /nova/pos/v1/platform/tenants/" + tenantID + "/roles?keyword=%E6%94%B6%E9%93%B6&page=2&pageSize=12&status=1",
+		"PUT /nova/pos/v1/platform/tenants/" + tenantID + "/roles/" + roleID + "/permissions",
+		"DELETE /nova/pos/v1/platform/tenants/" + tenantID + "/roles/" + roleID + "/members/" + userID,
+		"GET /nova/pos/v1/platform/tenants/" + tenantID + "/role-options/permissions",
 	}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("requests=%v want=%v", seen, want)
@@ -362,12 +362,12 @@ func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 		}
 		methodsPaths = append(methodsPaths, r.Method+" "+r.URL.Path)
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders":
+		case "/nova/pos/v1/stores/s1/orders":
 			orderKey = r.Header.Get("Idempotency-Key")
 			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 525, Status: "draft"}}))
-		case "/api/v1/stores/s1/orders/o1/status":
+		case "/nova/pos/v1/stores/s1/orders/o1/status":
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
-		case "/api/v1/stores/s1/orders/o1/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o1/payments/cash":
 			paymentKey = r.Header.Get("Idempotency-Key")
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -390,7 +390,7 @@ func TestCheckoutQuickSaleSequenceAndIdempotencyHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"POST /api/v1/stores/s1/orders", "PATCH /api/v1/stores/s1/orders/o1/status", "POST /api/v1/stores/s1/orders/o1/payments/cash"}
+	want := []string{"POST /nova/pos/v1/stores/s1/orders", "PATCH /nova/pos/v1/stores/s1/orders/o1/status", "POST /nova/pos/v1/stores/s1/orders/o1/payments/cash"}
 	if !reflect.DeepEqual(methodsPaths, want) {
 		t.Fatalf("sequence=%v", methodsPaths)
 	}
@@ -429,7 +429,7 @@ func TestSubmitTableOrderUsesOneCheckoutRequest(t *testing.T) {
 	if created["orderType"] != "takeaway" || created["sessionId"] != "sess-1" || created["pay"] != true {
 		t.Fatalf("结账请求=%v", created)
 	}
-	if !reflect.DeepEqual(methods, []string{"POST /api/v1/stores/s1/orders/checkout"}) || key == "" || out.IdempotencyKey != key {
+	if !reflect.DeepEqual(methods, []string{"POST /nova/pos/v1/stores/s1/orders/checkout"}) || key == "" || out.IdempotencyKey != key {
 		t.Fatalf("sequence=%v key=%q result=%q", methods, key, out.IdempotencyKey)
 	}
 	if out.Order.Status != "completed" || out.Payment.ChangeAmount != 200 {
@@ -476,13 +476,13 @@ func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders":
+		case "/nova/pos/v1/stores/s1/orders":
 			orderCalls++
 			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 525, Status: "draft"}}))
-		case "/api/v1/stores/s1/orders/o1/status":
+		case "/nova/pos/v1/stores/s1/orders/o1/status":
 			transitionCalls++
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
-		case "/api/v1/stores/s1/orders/o1/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o1/payments/cash":
 			paymentCalls++
 			if firstPaymentKey == "" {
 				firstPaymentKey = r.Header.Get("Idempotency-Key")
@@ -521,7 +521,7 @@ func TestCheckoutRetryReusesPaymentKeyWithoutCreatingAnotherOrder(t *testing.T) 
 func TestQuoteOrderSendsSelectionsWithoutClientTotal(t *testing.T) {
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/stores/s1/orders/quote" || r.Method != http.MethodPost {
+		if r.URL.Path != "/nova/pos/v1/stores/s1/orders/quote" || r.Method != http.MethodPost {
 			t.Errorf("path=%s %s", r.Method, r.URL.Path)
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -554,7 +554,7 @@ func TestCheckoutQuickSalePaysServerTotalIgnoringClientExpected(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders":
+		case "/nova/pos/v1/stores/s1/orders":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			items, _ := body["items"].([]any)
@@ -563,9 +563,9 @@ func TestCheckoutQuickSalePaysServerTotalIgnoringClientExpected(t *testing.T) {
 				t.Errorf("下单明细缺少加料：%v", body)
 			}
 			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 2600, Status: "draft"}}))
-		case "/api/v1/stores/s1/orders/o1/status":
+		case "/nova/pos/v1/stores/s1/orders/o1/status":
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
-		case "/api/v1/stores/s1/orders/o1/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o1/payments/cash":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			paid = int64(body["amount"].(float64))
@@ -596,12 +596,12 @@ func TestCheckoutQuickSaleKeepsOrderWhenTenderIsShort(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders":
+		case "/nova/pos/v1/stores/s1/orders":
 			orderCalls++
 			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 2600, Status: "draft"}}))
-		case "/api/v1/stores/s1/orders/o1/status":
+		case "/nova/pos/v1/stores/s1/orders/o1/status":
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
-		case "/api/v1/stores/s1/orders/o1/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o1/payments/cash":
 			paymentCalls++
 			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 2600, ReceivedAmount: 2600}}))
 		default:
@@ -655,10 +655,10 @@ func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
 		paths = append(paths, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/auth/login":
+		case "/nova/pos/v1/auth/login":
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
-		case "/api/v1/platform/auth/login":
+		case "/nova/pos/v1/platform/auth/login":
 			var body LoginInput
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			if body.Username != "admin" || r.Header.Get("Authorization") != "" {
@@ -668,7 +668,7 @@ func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
 				"admin":  UserDTO{ID: "pa1", Username: "admin", DisplayName: "平台超级管理员"},
 				"tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "platform-refresh"},
 			}))
-		case "/api/v1/platform/tenants":
+		case "/nova/pos/v1/platform/tenants":
 			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{}, Page: 1, PageSize: 100, Total: 0}))
 		default:
 			http.NotFound(w, r)
@@ -684,7 +684,7 @@ func TestLoginFallsBackToPlatformWhenTenantUnauthorized(t *testing.T) {
 	if session.Kind != string(sessionKindPlatform) || !session.Authenticated || session.User.Username != "admin" || session.User.TenantID != "" || session.TenantID != "" {
 		t.Fatalf("session=%+v", session)
 	}
-	if !reflect.DeepEqual(paths, []string{"POST /api/v1/auth/login", "POST /api/v1/platform/auth/login", "GET /api/v1/platform/tenants"}) {
+	if !reflect.DeepEqual(paths, []string{"POST /nova/pos/v1/auth/login", "POST /nova/pos/v1/platform/auth/login", "GET /nova/pos/v1/platform/tenants"}) {
 		t.Fatalf("paths=%v", paths)
 	}
 	got := c.GetSession()
@@ -707,7 +707,7 @@ func TestLoginDoesNotFallBackWhenTenantLoginFailsForOtherReasons(t *testing.T) {
 	if _, err := c.Login(context.Background(), LoginInput{Username: "admin", Password: "secret"}); err == nil {
 		t.Fatal("expected tenant login failure to be returned")
 	}
-	if !reflect.DeepEqual(paths, []string{"/api/v1/auth/login"}) {
+	if !reflect.DeepEqual(paths, []string{"/nova/pos/v1/auth/login"}) {
 		t.Fatalf("paths=%v", paths)
 	}
 }
@@ -726,7 +726,7 @@ func TestLoginSucceedsOnTenantWithoutCallingPlatform(t *testing.T) {
 	if err != nil || session.Kind != string(sessionKindTenant) || session.User.Username != "10001" {
 		t.Fatalf("session=%+v err=%v", session, err)
 	}
-	if !reflect.DeepEqual(paths, []string{"/api/v1/auth/login"}) {
+	if !reflect.DeepEqual(paths, []string{"/nova/pos/v1/auth/login"}) {
 		t.Fatalf("paths=%v", paths)
 	}
 }
@@ -737,33 +737,33 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 	const userID = "01ARZ3NDEKTSV4RRFFQ69G5FB0"
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" && r.URL.Path != "/api/v1/platform/auth/login" && r.URL.Path != "/api/v1/auth/login" {
+		if got := r.Header.Get("Authorization"); got != "Bearer platform-access" && r.URL.Path != "/nova/pos/v1/platform/auth/login" && r.URL.Path != "/nova/pos/v1/auth/login" {
 			t.Errorf("authorization=%q path=%s", got, r.URL.Path)
 		}
 		paths = append(paths, r.Method+" "+r.URL.RequestURI())
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.URL.Path == "/api/v1/auth/login":
+		case r.URL.Path == "/nova/pos/v1/auth/login":
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
-		case r.URL.Path == "/api/v1/platform/auth/login":
+		case r.URL.Path == "/nova/pos/v1/platform/auth/login":
 			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
-		case r.URL.Path == "/api/v1/platform/me":
+		case r.URL.Path == "/nova/pos/v1/platform/me":
 			fmt.Fprint(w, envelope(map[string]string{"id": "pa1", "username": "admin", "displayName": "平台超级管理员"}))
-		case r.URL.Path == "/api/v1/platform/me/menus":
+		case r.URL.Path == "/nova/pos/v1/platform/me/menus":
 			fmt.Fprint(w, envelope(map[string]any{"menus": []AuthMenuNode{
 				{Code: "menu.restaurants", Name: "餐厅", Route: "restaurants", Type: "page"},
 				{Code: "menu.menus", Name: "菜单", Route: "menus", Type: "page"},
 			}}))
-		case r.URL.Path == "/api/v1/platform/tenants":
+		case r.URL.Path == "/nova/pos/v1/platform/tenants":
 			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}}, Page: 1, PageSize: 100, Total: 1}))
-		case r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
+		case r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID:
 			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo", Name: "演示餐厅", Status: 1}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/users":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/users":
 			fmt.Fprint(w, envelope(AdminUserPageDTO{Items: []AdminUserDTO{}, Page: 1, PageSize: 12}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/users":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/users":
 			fmt.Fprint(w, envelope(AdminUserDTO{ID: userID, Username: "10002"}))
-		case r.URL.Path == "/api/v1/platform/auth/logout":
+		case r.URL.Path == "/nova/pos/v1/platform/auth/logout":
 			fmt.Fprint(w, envelope(map[string]bool{"loggedOut": true}))
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
@@ -823,19 +823,19 @@ func TestPlatformSessionUsesPlatformAPIsAndRejectsTenantRoutes(t *testing.T) {
 		t.Fatalf("session not cleared: %+v", c.GetSession())
 	}
 	wantSuffix := []string{
-		"POST /api/v1/auth/login",
-		"POST /api/v1/platform/auth/login",
-		"GET /api/v1/platform/tenants?page=1&pageSize=100&status=1",
-		"GET /api/v1/platform/tenants/" + tenantID,
-		"GET /api/v1/platform/me",
-		"GET /api/v1/platform/me/menus",
-		"GET /api/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
-		"GET /api/v1/platform/tenants?page=1&pageSize=100",
-		"GET /api/v1/platform/tenants/" + tenantID,
-		"GET /api/v1/platform/me",
-		"GET /api/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
-		"POST /api/v1/platform/tenants/" + tenantID + "/users",
-		"POST /api/v1/platform/auth/logout",
+		"POST /nova/pos/v1/auth/login",
+		"POST /nova/pos/v1/platform/auth/login",
+		"GET /nova/pos/v1/platform/tenants?page=1&pageSize=100&status=1",
+		"GET /nova/pos/v1/platform/tenants/" + tenantID,
+		"GET /nova/pos/v1/platform/me",
+		"GET /nova/pos/v1/platform/me/menus",
+		"GET /nova/pos/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
+		"GET /nova/pos/v1/platform/tenants?page=1&pageSize=100",
+		"GET /nova/pos/v1/platform/tenants/" + tenantID,
+		"GET /nova/pos/v1/platform/me",
+		"GET /nova/pos/v1/platform/tenants/" + tenantID + "/users?page=1&pageSize=12",
+		"POST /nova/pos/v1/platform/tenants/" + tenantID + "/users",
+		"POST /nova/pos/v1/platform/auth/logout",
 	}
 	if !reflect.DeepEqual(paths, wantSuffix) {
 		t.Fatalf("paths=%v", paths)
@@ -847,12 +847,12 @@ func TestPlatformLoginDoesNotAutoSelectWhenMultipleTenants(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/auth/login":
+		case "/nova/pos/v1/auth/login":
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"code":10002,"message":"请先登录","data":null,"requestId":"t"}`)
-		case "/api/v1/platform/auth/login":
+		case "/nova/pos/v1/platform/auth/login":
 			fmt.Fprint(w, envelope(map[string]any{"admin": UserDTO{ID: "pa1", Username: "admin"}, "tokens": TokenPairDTO{AccessToken: "platform-access", RefreshToken: "pr"}}))
-		case "/api/v1/platform/tenants":
+		case "/nova/pos/v1/platform/tenants":
 			fmt.Fprint(w, envelope(TenantPageDTO{Items: []TenantDTO{
 				{ID: "t1", Code: "a", Name: "餐厅A", Status: 1},
 				{ID: "t2", Code: "b", Name: "餐厅B", Status: 1},
@@ -900,16 +900,16 @@ func TestLoadCashierDataAllowsMissingPublishedMenu(t *testing.T) {
 		paths = append(paths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/me":
+		case "/nova/pos/v1/me":
 			fmt.Fprint(w, envelope(MeDTO{TenantID: "t1", UserID: "u1", StoreID: "s1", DataScope: "assigned_stores"}))
-		case "/api/v1/me/permissions":
+		case "/nova/pos/v1/me/permissions":
 			fmt.Fprint(w, envelope(PermissionsDTO{Permissions: []string{"catalog.read", "shift.read"}}))
-		case "/api/v1/stores/s1/menu/published/latest":
+		case "/nova/pos/v1/stores/s1/menu/published/latest":
 			w.WriteHeader(http.StatusNotFound)
 			fmt.Fprint(w, `{"code":10004,"message":"资源不存在","data":null,"requestId":"t"}`)
-		case "/api/v1/stores/s1/cash-drawers":
+		case "/nova/pos/v1/stores/s1/cash-drawers":
 			fmt.Fprint(w, envelope(map[string]any{"items": []CashDrawerDTO{}}))
-		case "/api/v1/stores/s1/shifts/current":
+		case "/nova/pos/v1/stores/s1/shifts/current":
 			w.WriteHeader(http.StatusNotFound)
 			fmt.Fprint(w, `{"code":10004,"message":"当前没有开放班次","data":null,"requestId":"t"}`)
 		default:
@@ -938,16 +938,16 @@ func TestLoadCashierDataRestoresCurrentOpenShift(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/me":
+		case "/nova/pos/v1/me":
 			fmt.Fprint(w, envelope(MeDTO{TenantID: "t1", UserID: "u1", StoreID: "s1", DataScope: "assigned_stores"}))
-		case "/api/v1/me/permissions":
+		case "/nova/pos/v1/me/permissions":
 			fmt.Fprint(w, envelope(PermissionsDTO{Permissions: []string{"catalog.read", "shift.read", "shift.open"}}))
-		case "/api/v1/stores/s1/menu/published/latest":
+		case "/nova/pos/v1/stores/s1/menu/published/latest":
 			w.WriteHeader(http.StatusNotFound)
 			fmt.Fprint(w, `{"code":10004,"message":"资源不存在","data":null,"requestId":"t"}`)
-		case "/api/v1/stores/s1/cash-drawers":
+		case "/nova/pos/v1/stores/s1/cash-drawers":
 			fmt.Fprint(w, envelope(map[string]any{"items": []CashDrawerDTO{}}))
-		case "/api/v1/stores/s1/shifts/current":
+		case "/nova/pos/v1/stores/s1/shifts/current":
 			fmt.Fprint(w, envelope(ShiftDTO{ID: "shift-1", StoreID: "s1", DrawerID: "drawer-1", ShiftNo: "S-1", Status: "open", OpeningFloatAmount: 1000}))
 		default:
 			http.NotFound(w, r)
@@ -982,19 +982,19 @@ func TestRestaurantAPIsUseExplicitTenantWithoutSelection(t *testing.T) {
 		paths = append(paths, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/platform/tenants":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/platform/tenants":
 			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo-2", Name: "新餐厅", Status: 1}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID:
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID:
 			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo-2", Name: "旗舰餐厅", Status: 1}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/status":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/status":
 			fmt.Fprint(w, envelope(TenantDTO{ID: tenantID, Code: "demo-2", Name: "旗舰餐厅", Status: 2}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/stores":
 			fmt.Fprint(w, envelope(map[string]any{"items": []RestaurantStoreDTO{{ID: storeID, Code: "main", Name: "默认门店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "04:00:00", Status: 1}}}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/stores":
 			fmt.Fprint(w, envelope(RestaurantStoreDTO{ID: storeID, Code: "branch", Name: "分店", Timezone: "Asia/Shanghai", BusinessDayCutoff: "04:00:00", Status: 1}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores/"+storeID:
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/stores/"+storeID:
 			fmt.Fprint(w, envelope(RestaurantStoreDTO{ID: storeID, Code: "branch", Name: "分店A", Status: 1}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/platform/tenants/"+tenantID+"/stores/"+storeID+"/status":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/platform/tenants/"+tenantID+"/stores/"+storeID+"/status":
 			fmt.Fprint(w, envelope(RestaurantStoreDTO{ID: storeID, Code: "branch", Name: "分店A", Status: 2}))
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
@@ -1037,13 +1037,13 @@ func TestRestaurantAPIsUseExplicitTenantWithoutSelection(t *testing.T) {
 		t.Fatalf("restaurant APIs must not require or change the selected tenant, got %s", c.selectedTenantID())
 	}
 	want := []string{
-		"POST /api/v1/platform/tenants",
-		"PUT /api/v1/platform/tenants/" + tenantID,
-		"PUT /api/v1/platform/tenants/" + tenantID + "/status",
-		"GET /api/v1/platform/tenants/" + tenantID + "/stores",
-		"POST /api/v1/platform/tenants/" + tenantID + "/stores",
-		"PUT /api/v1/platform/tenants/" + tenantID + "/stores/" + storeID,
-		"PUT /api/v1/platform/tenants/" + tenantID + "/stores/" + storeID + "/status",
+		"POST /nova/pos/v1/platform/tenants",
+		"PUT /nova/pos/v1/platform/tenants/" + tenantID,
+		"PUT /nova/pos/v1/platform/tenants/" + tenantID + "/status",
+		"GET /nova/pos/v1/platform/tenants/" + tenantID + "/stores",
+		"POST /nova/pos/v1/platform/tenants/" + tenantID + "/stores",
+		"PUT /nova/pos/v1/platform/tenants/" + tenantID + "/stores/" + storeID,
+		"PUT /nova/pos/v1/platform/tenants/" + tenantID + "/stores/" + storeID + "/status",
 	}
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("paths=%v want=%v", paths, want)
@@ -1073,17 +1073,17 @@ func TestShiftHistoryAndCloseUsesStoreRoutes(t *testing.T) {
 		paths = append(paths, r.Method+" "+r.URL.RequestURI())
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/shifts" && r.URL.Query().Get("status") == "open":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/shifts" && r.URL.Query().Get("status") == "open":
 			fmt.Fprint(w, envelope(ShiftPageDTO{Items: []ShiftDTO{{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "open", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected}}, Page: 1, PageSize: 20, Total: 1}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/shifts/shift-1":
 			fmt.Fprint(w, envelope(ShiftDetailDTO{ShiftDTO: ShiftDTO{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "open", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected}, Summary: ShiftCashSummaryDTO{OpeningFloatAmount: 1000, CashSalesAmount: 0, CashOutAmount: 100, CashDropAmount: 200, ExpectedCashAmount: 700}, Movements: []CashMovementDTO{{ID: "m1", ShiftID: "shift-1", MovementType: "opening_float", Amount: 1000}}}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/movements":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/shifts/shift-1/movements":
 			fmt.Fprint(w, envelope(CashMovementDTO{ID: "m2", ShiftID: "shift-1", MovementType: "cash_out", Amount: -80, Reason: "购买零钱", SequenceNo: 2}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/close":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/shifts/shift-1/close":
 			fmt.Fprint(w, envelope(ShiftDTO{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "closed", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected, ActualCashAmount: &actual, VarianceAmount: &variance}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/handover-candidates":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/shifts/shift-1/handover-candidates":
 			fmt.Fprint(w, envelope(map[string]any{"items": []HandoverCandidateDTO{{ID: "user-2", Username: "cashier.b", DisplayName: "李四"}}}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/shifts/shift-1/handover":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/shifts/shift-1/handover":
 			fmt.Fprint(w, envelope(HandoverShiftResultDTO{
 				ClosedShift: ShiftDTO{ID: "shift-1", StoreID: "s1", ShiftNo: "S-1", Status: "closed", OpeningFloatAmount: 1000, ExpectedCashAmount: &expected, ActualCashAmount: &actual, VarianceAmount: &variance},
 				OpenedShift: ShiftDTO{ID: "shift-2", StoreID: "s1", DrawerID: "drawer-1", ShiftNo: "S-2", Status: "open", OpenedBy: "user-2", OpeningFloatAmount: 680},
@@ -1126,12 +1126,12 @@ func TestShiftHistoryAndCloseUsesStoreRoutes(t *testing.T) {
 		t.Fatalf("handover=%+v err=%v", handed, err)
 	}
 	want := []string{
-		"GET /api/v1/stores/s1/shifts?page=1&pageSize=20&status=open",
-		"GET /api/v1/stores/s1/shifts/shift-1",
-		"POST /api/v1/stores/s1/shifts/shift-1/movements",
-		"POST /api/v1/stores/s1/shifts/shift-1/close",
-		"GET /api/v1/stores/s1/shifts/shift-1/handover-candidates",
-		"POST /api/v1/stores/s1/shifts/shift-1/handover",
+		"GET /nova/pos/v1/stores/s1/shifts?page=1&pageSize=20&status=open",
+		"GET /nova/pos/v1/stores/s1/shifts/shift-1",
+		"POST /nova/pos/v1/stores/s1/shifts/shift-1/movements",
+		"POST /nova/pos/v1/stores/s1/shifts/shift-1/close",
+		"GET /nova/pos/v1/stores/s1/shifts/shift-1/handover-candidates",
+		"POST /nova/pos/v1/stores/s1/shifts/shift-1/handover",
 	}
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("paths=%v want=%v", paths, want)
@@ -1170,9 +1170,9 @@ func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) 
 		paths = append(paths, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/auth/login":
+		case "/nova/pos/v1/auth/login":
 			fmt.Fprint(w, envelope(map[string]any{"user": UserDTO{ID: "u1", Username: "cashier"}, "tokens": TokenPairDTO{AccessToken: "access-1", RefreshToken: "r1"}}))
-		case "/api/v1/me/shifts/current":
+		case "/nova/pos/v1/me/shifts/current":
 			if r.Header.Get("Authorization") != "Bearer access-1" {
 				t.Errorf("missing session token: %s", r.Header.Get("Authorization"))
 			}
@@ -1199,7 +1199,7 @@ func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) 
 		paths = append(paths, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/me/shifts/current":
+		case "/nova/pos/v1/me/shifts/current":
 			fmt.Fprint(w, envelope(ShiftDTO{ID: "shift-1", StoreID: "s2", ShiftNo: "S-1", Status: "open"}))
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.RequestURI())
@@ -1210,7 +1210,7 @@ func TestGetMyCurrentShiftUsesMeRouteAndTreatsMissingShiftAsEmpty(t *testing.T) 
 	if err != nil || current.ID != "shift-1" || current.StoreID != "s2" {
 		t.Fatalf("current=%+v err=%v", current, err)
 	}
-	if !reflect.DeepEqual(paths, []string{"GET /api/v1/me/shifts/current"}) {
+	if !reflect.DeepEqual(paths, []string{"GET /nova/pos/v1/me/shifts/current"}) {
 		t.Fatalf("paths=%v", paths)
 	}
 }
@@ -1244,16 +1244,16 @@ func TestCatalogManageMethodsUseTenantRoutesAndIdempotency(t *testing.T) {
 		keys = append(keys, r.Header.Get("Idempotency-Key"))
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/catalog/products":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/catalog/products":
 			if r.URL.Query().Get("keyword") != "奶茶" || r.URL.Query().Get("page") != "1" {
 				t.Errorf("unexpected query %s", r.URL.RawQuery)
 			}
 			fmt.Fprint(w, envelope(CatalogProductPageDTO{Items: []CatalogProductListItemDTO{}, Page: 1, PageSize: 20, Total: 0}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/skus/sku-1/sold-out":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/skus/sku-1/sold-out":
 			fmt.Fprint(w, envelope(StoreSKUOverrideDTO{StoreID: "s1", SKUID: "sku-1", IsAvailable: boolPtr(false)}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/menu/publish":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/menu/publish":
 			fmt.Fprint(w, envelope(MenuPublicationDTO{ID: "pub-1", StoreID: "s1", Version: 2, SnapshotSHA256: "abc"}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/menu/publications":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/menu/publications":
 			fmt.Fprint(w, envelope(MenuPublicationPageDTO{Items: []MenuPublicationSummaryDTO{{ID: "pub-1", StoreID: "s1", Version: 2, SnapshotSHA256: "abc"}}, Page: 1, PageSize: 20, Total: 1}))
 		default:
 			http.NotFound(w, r)
@@ -1287,10 +1287,10 @@ func TestCatalogManageMethodsUseTenantRoutesAndIdempotency(t *testing.T) {
 		t.Fatalf("publish should send idempotency key, keys=%v", keys)
 	}
 	if !reflect.DeepEqual(paths, []string{
-		"/api/v1/catalog/products",
-		"/api/v1/stores/s1/skus/sku-1/sold-out",
-		"/api/v1/stores/s1/menu/publish",
-		"/api/v1/stores/s1/menu/publications",
+		"/nova/pos/v1/catalog/products",
+		"/nova/pos/v1/stores/s1/skus/sku-1/sold-out",
+		"/nova/pos/v1/stores/s1/menu/publish",
+		"/nova/pos/v1/stores/s1/menu/publications",
 	}) {
 		t.Fatalf("paths=%v", paths)
 	}
@@ -1330,7 +1330,7 @@ func TestHoldAndRecallTicketUsesCreateThenHeld(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		seen = append(seen, r.Method+" "+r.URL.Path)
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/orders":
 			if r.Header.Get("Idempotency-Key") == "" {
 				t.Errorf("创建挂单缺少幂等键")
 			}
@@ -1340,9 +1340,9 @@ func TestHoldAndRecallTicketUsesCreateThenHeld(t *testing.T) {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			fmt.Fprint(w, envelope(map[string]any{"orderId": "o-hold", "held": body["held"]}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/held":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders/held":
 			fmt.Fprint(w, envelope(HeldOrderListDTO{Items: []HeldOrderDTO{{ID: "o-hold", OrderNo: "H-1", OrderType: "takeaway", TotalAmount: 2700, ItemCount: 1}}}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/o-hold":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders/o-hold":
 			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o-hold", OrderNo: "H-1", Status: "draft", TotalAmount: 2700, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 2700}}}))
 		default:
 			http.NotFound(w, r)
@@ -1371,11 +1371,11 @@ func TestHoldAndRecallTicketUsesCreateThenHeld(t *testing.T) {
 		t.Fatalf("取单：%v %+v", err, detail)
 	}
 	want := []string{
-		"POST /api/v1/stores/s1/orders",
-		"PATCH /api/v1/stores/s1/orders/o-hold/held",
-		"GET /api/v1/stores/s1/orders/held",
-		"PATCH /api/v1/stores/s1/orders/o-hold/held",
-		"GET /api/v1/stores/s1/orders/o-hold",
+		"POST /nova/pos/v1/stores/s1/orders",
+		"PATCH /nova/pos/v1/stores/s1/orders/o-hold/held",
+		"GET /nova/pos/v1/stores/s1/orders/held",
+		"PATCH /nova/pos/v1/stores/s1/orders/o-hold/held",
+		"GET /nova/pos/v1/stores/s1/orders/o-hold",
 	}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("sequence=%v", seen)
@@ -1389,11 +1389,11 @@ func TestPayRecalledOrderUsesServerTotal(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders/o-hold":
+		case "/nova/pos/v1/stores/s1/orders/o-hold":
 			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o-hold", OrderNo: "H-1", Status: "draft", TotalAmount: 2700, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 2500}}}))
-		case "/api/v1/stores/s1/orders/o-hold/status":
+		case "/nova/pos/v1/stores/s1/orders/o-hold/status":
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o-hold", FromStatus: "draft", ToStatus: "confirmed"}))
-		case "/api/v1/stores/s1/orders/o-hold/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o-hold/payments/cash":
 			paymentKey = r.Header.Get("Idempotency-Key")
 			_ = json.NewDecoder(r.Body).Decode(&paid)
 			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 2700, ReceivedAmount: 3000, ChangeAmount: 300}}))
@@ -1426,12 +1426,12 @@ func TestCheckoutCounterTakeawaySendsTakeawayOrderType(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders":
+		case "/nova/pos/v1/stores/s1/orders":
 			_ = json.NewDecoder(r.Body).Decode(&created)
 			fmt.Fprint(w, envelope(OrderCreateDTO{Order: OrderDTO{ID: "o1", TotalAmount: 2700, Status: "draft"}}))
-		case "/api/v1/stores/s1/orders/o1/status":
+		case "/nova/pos/v1/stores/s1/orders/o1/status":
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", ToStatus: "confirmed"}))
-		case "/api/v1/stores/s1/orders/o1/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o1/payments/cash":
 			fmt.Fprint(w, envelope(PaymentResultDTO{Payment: PaymentDTO{ID: "p1", Amount: 2700, ReceivedAmount: 2700, ChangeAmount: 0}}))
 		default:
 			http.NotFound(w, r)
@@ -1461,7 +1461,7 @@ func TestAddAndReturnItemsUseIdempotencyAndIgnoreClientTotals(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders/o1/items":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/orders/o1/items":
 			addCalls++
 			addKey = r.Header.Get("Idempotency-Key")
 			_ = json.NewDecoder(r.Body).Decode(&addBody)
@@ -1471,9 +1471,9 @@ func TestAddAndReturnItemsUseIdempotencyAndIgnoreClientTotals(t *testing.T) {
 				return
 			}
 			fmt.Fprint(w, envelope(map[string]any{"orderId": "o1", "totalAmount": 5200}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/o1":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders/o1":
 			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o1", OrderNo: "A-1", Status: "confirmed", TotalAmount: 5200, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 2, Amount: 5200}}}))
-		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/stores/s1/orders/o1/items/") && strings.HasSuffix(r.URL.Path, "/returns"):
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/nova/pos/v1/stores/s1/orders/o1/items/") && strings.HasSuffix(r.URL.Path, "/returns"):
 			returnCalls++
 			returnKey = r.Header.Get("Idempotency-Key")
 			_ = json.NewDecoder(r.Body).Decode(&returnBody)
@@ -1523,12 +1523,12 @@ func TestTransitionOrderReadsServerStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders/o1/status":
+		case "/nova/pos/v1/stores/s1/orders/o1/status":
 			var body map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			got = body["status"]
 			fmt.Fprint(w, envelope(TransitionDTO{OrderID: "o1", FromStatus: "confirmed", ToStatus: got}))
-		case "/api/v1/stores/s1/orders/o1":
+		case "/nova/pos/v1/stores/s1/orders/o1":
 			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o1", OrderNo: "A-1", Status: got, TotalAmount: 1800, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 1800}}}))
 		default:
 			http.NotFound(w, r)
@@ -1559,12 +1559,12 @@ func TestPayRecalledConfirmedOrderSkipsSecondConfirm(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v1/stores/s1/orders/o-open":
+		case "/nova/pos/v1/stores/s1/orders/o-open":
 			fmt.Fprint(w, envelope(OrderDetailDTO{ID: "o-open", OrderNo: "A-9", Status: "preparing", TotalAmount: 1800, Items: []OrderLineDTO{{ID: "line-1", ProductName: "番茄牛腩", Quantity: 1, Amount: 1800}}}))
-		case "/api/v1/stores/s1/orders/o-open/status":
+		case "/nova/pos/v1/stores/s1/orders/o-open/status":
 			statusCalls++
 			http.NotFound(w, r)
-		case "/api/v1/stores/s1/orders/o-open/payments/cash":
+		case "/nova/pos/v1/stores/s1/orders/o-open/payments/cash":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			paid = int64(body["amount"].(float64))
@@ -1596,14 +1596,14 @@ func TestCashRefundUsesIdempotencyAndServerAmounts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/order-1/cash-refunds":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders/order-1/cash-refunds":
 			fmt.Fprint(w, envelope(OrderCashRefundContextDTO{OrderID: "order-1", OrderNo: "A-1", Status: "completed", RefundApprovalRequired: true, Payments: []CashRefundablePaymentDTO{{PaymentTransactionID: "pay-1", Amount: 600, ReservedAmount: 0, RefundableAmount: 600, Refunds: []CashRefundDTO{}}}}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/refunds":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/refunds":
 			if r.URL.Query().Get("status") != "" || r.URL.Query().Get("page") != "1" {
 				t.Errorf("query=%s", r.URL.RawQuery)
 			}
 			fmt.Fprint(w, envelope(CashRefundPageDTO{Items: []CashRefundDTO{{ID: "refund-1", Status: "pending", RequestedAmount: 200}}, Page: 1, PageSize: 20, Total: 1}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/orders/order-1/refunds/cash":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/orders/order-1/refunds/cash":
 			requestKeys = append(requestKeys, r.Header.Get("Idempotency-Key"))
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -1617,12 +1617,12 @@ func TestCashRefundUsesIdempotencyAndServerAmounts(t *testing.T) {
 				return
 			}
 			fmt.Fprint(w, envelope(CashRefundResultDTO{Refund: CashRefundDTO{ID: "refund-1", OrderID: "order-1", Status: "pending", RequestedAmount: 200}}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/refunds/refund-1/decision":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/refunds/refund-1/decision":
 			if r.Header.Get("Idempotency-Key") == "" {
 				t.Error("审批缺少幂等键")
 			}
 			fmt.Fprint(w, envelope(CashRefundResultDTO{Refund: CashRefundDTO{ID: "refund-1", Status: "approved", RequestedAmount: 200}}))
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/stores/s1/refunds/refund-1/complete":
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/refunds/refund-1/complete":
 			if r.Header.Get("Idempotency-Key") == "" {
 				t.Error("完成缺少幂等键")
 			}
@@ -1678,7 +1678,7 @@ func TestListOrdersUsesHistoryQueryAndKeepsReturnsApart(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders":
 			listQuery = r.URL.Query()
 			fmt.Fprint(w, envelope(OrderPageDTO{
 				Items: []OrderSummaryDTO{{
@@ -1688,7 +1688,7 @@ func TestListOrdersUsesHistoryQueryAndKeepsReturnsApart(t *testing.T) {
 				}},
 				Page: 2, PageSize: 20, Total: 21,
 			}))
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/stores/s1/orders/o1":
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders/o1":
 			fmt.Fprint(w, envelope(map[string]any{
 				"id": "o1", "orderNo": "A-1", "orderType": "dine_in", "source": "pos", "status": "completed",
 				"businessDay": "2026-12-03", "tableCode": "A12", "totalAmount": 5200,
@@ -1755,15 +1755,15 @@ func TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables(t *testing.T) {
 		seen = append(seen, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/areas/a1":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/stores/s1/dining/areas/a1":
 			fmt.Fprint(w, envelope(DiningAreaDTO{ID: "a1", Code: "hall", Name: "大厅", SortOrder: 2, Status: 1}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/area-order":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/stores/s1/dining/area-order":
 			fmt.Fprint(w, envelope(DiningAreaListDTO{Items: []DiningAreaDTO{{ID: "a2", SortOrder: 1}, {ID: "a1", SortOrder: 2}}}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/areas/a1/status":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/stores/s1/dining/areas/a1/status":
 			fmt.Fprint(w, envelope(DiningAreaDTO{ID: "a1", Status: 2}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/tables/t1":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/stores/s1/dining/tables/t1":
 			fmt.Fprint(w, envelope(DiningTableDTO{ID: "t1", AreaID: "a1", Code: "A01", Name: "靠窗", Capacity: 4, Status: 1, FloorStatus: "idle"}))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/stores/s1/dining/tables/t1/status":
+		case r.Method == http.MethodPut && r.URL.Path == "/nova/pos/v1/stores/s1/dining/tables/t1/status":
 			fmt.Fprint(w, envelope(DiningTableDTO{ID: "t1", Status: 2, FloorStatus: "disabled"}))
 		default:
 			http.NotFound(w, r)
@@ -1793,11 +1793,11 @@ func TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables(t *testing.T) {
 		t.Fatalf("空排序应在本地拒绝：%v", err)
 	}
 	want := []string{
-		"PUT /api/v1/stores/s1/dining/areas/a1",
-		"PUT /api/v1/stores/s1/dining/area-order",
-		"PUT /api/v1/stores/s1/dining/areas/a1/status",
-		"PUT /api/v1/stores/s1/dining/tables/t1",
-		"PUT /api/v1/stores/s1/dining/tables/t1/status",
+		"PUT /nova/pos/v1/stores/s1/dining/areas/a1",
+		"PUT /nova/pos/v1/stores/s1/dining/area-order",
+		"PUT /nova/pos/v1/stores/s1/dining/areas/a1/status",
+		"PUT /nova/pos/v1/stores/s1/dining/tables/t1",
+		"PUT /nova/pos/v1/stores/s1/dining/tables/t1/status",
 	}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("请求路径=%v", seen)

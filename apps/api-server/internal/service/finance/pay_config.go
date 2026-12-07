@@ -85,14 +85,10 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 		NotifyBaseURL:  strings.TrimRight(strings.TrimSpace(input.NotifyBaseURL), "/"),
 		Status:         strings.TrimSpace(input.Status),
 	}
+	// mode/status 的取值合法性由接口层 SaveWechatPayConfigReq 的 v 标签校验，
+	// 服务层只做默认值归一化与启用前完整性等业务校验。
 	if record.Mode == "" {
 		record.Mode = model.PayConfigModeDirect
-	}
-	if record.Mode != model.PayConfigModeDirect && record.Mode != model.PayConfigModeServiceProvider {
-		return nil, fail(consts.CodeInvalidRequest, "支付模式不合法")
-	}
-	if record.Status != model.PayConfigStatusEnabled && record.Status != model.PayConfigStatusDisabled {
-		return nil, fail(consts.CodeInvalidRequest, "支付配置状态不合法")
 	}
 	existing, err := repo.GetPayConfig(ctx, actor.TenantID)
 	if err != nil {

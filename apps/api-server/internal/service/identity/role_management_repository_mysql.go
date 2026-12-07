@@ -648,6 +648,8 @@ func permissionModuleName(module string) string {
 		return "审计"
 	case "store":
 		return "门店设置"
+	case "printer":
+		return "打印机"
 	default:
 		return module
 	}

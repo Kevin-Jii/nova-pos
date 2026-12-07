@@ -78,21 +78,6 @@ func jsapiInput() CreateWechatJsapiPaymentInput {
 	return CreateWechatJsapiPaymentInput{TenantID: "tenant-1", StoreID: "store-1", OrderID: "order-1", OpenID: "openid-1", RequestID: "req-1"}
 }
 
-// TestCreateWechatJsapiPaymentValidation 验证公开下单的入参校验。
-func TestCreateWechatJsapiPaymentValidation(t *testing.T) {
-	service := newWechatPayService(t, &fakeWechatPayRepository{fakeRepository: &fakeRepository{}})
-	ctx := context.Background()
-	for _, in := range []CreateWechatJsapiPaymentInput{
-		{TenantID: "", StoreID: "store-1", OrderID: "order-1", OpenID: "openid-1", RequestID: "req-1"},
-		{TenantID: "tenant-1", StoreID: "store-1", OrderID: "order-1", OpenID: "", RequestID: "req-1"},
-		{TenantID: "tenant-1", StoreID: "store-1", OrderID: "order-1", OpenID: "openid-1", RequestID: ""},
-	} {
-		if _, err := service.CreateWechatJsapiPayment(ctx, in); gerror.Code(err).Code() != consts.CodeInvalidRequest.Code() {
-			t.Fatalf("入参 %+v 应返回参数错误，实际：%v", in, err)
-		}
-	}
-}
-
 // TestCreateWechatJsapiPaymentReplay 验证幂等重放直接返回已保存的下单结果，不再调微信。
 func TestCreateWechatJsapiPaymentReplay(t *testing.T) {
 	stored := &model.WechatJsapiPaymentResult{PaymentIntentID: "intent-1", PaymentAttemptID: "attempt-1", OutTradeNo: "NPabc", Amount: 8800, PaySign: "sign"}

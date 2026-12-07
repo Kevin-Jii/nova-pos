@@ -343,8 +343,15 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, storeID, request
 	if publication == nil {
 		return model.OrderCreateResult{}, fail(consts.CodeNotFound, "未找到菜单发布记录")
 	}
+	return s.createFromPublication(ctx, actor, storeID, requestID, input, publication)
+}
+
+// createFromPublication 是下单的共用落单链路：解码并校验发布快照 → 按快照定价 →
+// 叠加门店计费规则 → 按幂等键哈希落库。收银台 CreateOrder 与顾客公开下单
+// CreatePublicOrder 只在身份校验、发布与会话来源上不同，落单规则必须一致。
+func (s *Service) createFromPublication(ctx context.Context, actor Actor, storeID, requestID string, input CreateOrderInput, publication *model.MenuPublication) (model.OrderCreateResult, error) {
 	var snapshot model.MenuSnapshot
-	if err = json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
+	if err := json.Unmarshal(publication.Snapshot, &snapshot); err != nil {
 		return model.OrderCreateResult{}, gerror.WrapCode(consts.CodeInternal, err, "解码菜单发布记录")
 	}
 	if snapshot.SchemaVersion != 2 || snapshot.StoreID != storeID || publication.ID != input.PublicationID || publication.StoreID != storeID || publication.TenantID != actor.TenantID {

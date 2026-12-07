@@ -34,10 +34,11 @@ import (
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
+	printerService "api-server/internal/service/printer"
 	storageService "api-server/internal/service/storage"
-	"api-server/internal/service/wechatpush"
 	storeService "api-server/internal/service/store"
 	"api-server/internal/service/wechatmini"
+	"api-server/internal/service/wechatpush"
 )
 
 var (
@@ -64,6 +65,7 @@ var (
 				finance              *financeService.Service
 				orders               *orderService.Service
 				stores               *storeService.Service
+				printerConfig        *printerService.Service
 				rustfsService        *storageService.RustFSService
 				xpyunClient          *xpyun.Client
 			)
@@ -120,6 +122,7 @@ var (
 					return miniErr
 				}
 				dining.SetMiniCodeProvider(miniClient)
+				authController.SetWechatOpenidProvider(miniClient)
 			}
 			if finance, err = financeService.NewService(financeService.NewMySQLRepository(), authorizationService); err != nil {
 				return err
@@ -156,8 +159,20 @@ var (
 			if xpyunConfig := bootstrap.LoadXpyunConfig(); xpyunConfig.User != "" {
 				xpyunClient = xpyun.NewClientWithBaseURL(xpyunConfig.User, xpyunConfig.UserKey, xpyunConfig.BaseURL)
 			}
+			// 打印机配置服务：gateway 为芯烨云客户端（未配置时为 nil，仅本地配置可用）。
+			var printerGateway printerService.Gateway
+			if xpyunClient != nil {
+				printerGateway = xpyunClient
+			}
+			if printerConfig, err = printerService.NewService(printerService.NewMySQLRepository(), printerGateway, authorizationService); err != nil {
+				return err
+			}
 
+			// 端口与接口根路径走 .env（NOVA_SERVER_PORT / NOVA_API_PREFIX / NOVA_API_VERSION）。
+			apiConfig := bootstrap.LoadAPIConfig()
 			s := g.Server()
+			s.SetPort(apiConfig.Port)
+			finance.SetAPIBasePath(apiConfig.BasePath())
 			// SIGINT 和 SIGTERM 由 GoFrame 停掉监听并等待在途请求。10 秒后未完成的请求会被切断。
 			if err = s.SetConfigWithMap(g.Map{"gracefulShutdownTimeout": 10}); err != nil {
 				return err
@@ -170,20 +185,22 @@ var (
 			})
 			// 先注册的中间件在最外层：RequestContext → AccessLog → HandlerResponse → Deadline → Controller。
 			s.Use(appMiddleware.Global()...)
-			s.Group("/", func(group *ghttp.RouterGroup) {
-				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog))
-				group.Group("/", func(protected *ghttp.RouterGroup) {
-					protected.Middleware(appMiddleware.Authenticator(authService))
-					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1(xpyunClient))
-				})
-				group.Group("/", func(platformProtected *ghttp.RouterGroup) {
-					platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
-					platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog, departmentManagement, dictionaryManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
+			s.Group(apiConfig.Prefix, func(apiGroup *ghttp.RouterGroup) {
+				apiGroup.Group("/"+apiConfig.Version, func(group *ghttp.RouterGroup) {
+					group.Bind(system.NewV1(), authController.NewPublicV1(authService), authController.NewPublicWechatV1(), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog), orderController.NewPublicV1(orders, dining))
+					group.Group("/", func(protected *ghttp.RouterGroup) {
+						protected.Middleware(appMiddleware.Authenticator(authService))
+						protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1WithService(xpyunClient, printerConfig))
+					})
+					group.Group("/", func(platformProtected *ghttp.RouterGroup) {
+						platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
+						platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog, departmentManagement, dictionaryManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
+					})
 				})
 			})
 
 			// 微信支付结果通知：需要原始报文验签与微信约定的应答结构，不走统一响应信封，单独绑定。
-			s.BindHandler("/api/v1/pay/wechat/notify/:tenantId", financeController.WechatNotifyHandler(finance))
+			s.BindHandler(apiConfig.BasePath()+"/pay/wechat/notify/:tenantId", financeController.WechatNotifyHandler(finance))
 
 			// 微信消息推送（小程序/公众号）：原始报文验签解密，不走统一响应信封，单独绑定；
 			// 哪个应用的 Token/EncodingAESKey 配置齐全就注册哪个，配置格式错误直接阻止启动。
@@ -194,8 +211,8 @@ var (
 				name string
 				cfg  bootstrap.WechatPushApp
 			}{
-				{path: "/api/v1/wechat/push/miniprogram", name: "miniprogram", cfg: pushConfig.MiniProgram},
-				{path: "/api/v1/wechat/push/official-account", name: "official-account", cfg: pushConfig.OfficialAccount},
+				{path: apiConfig.BasePath() + "/wechat/push/miniprogram", name: "miniprogram", cfg: pushConfig.MiniProgram},
+				{path: apiConfig.BasePath() + "/wechat/push/official-account", name: "official-account", cfg: pushConfig.OfficialAccount},
 			} {
 				if !pushApp.cfg.Configured() {
 					continue

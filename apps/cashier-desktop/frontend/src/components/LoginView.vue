@@ -17,7 +17,7 @@ import { DsButton } from '@/design-system/components'
 const emit = defineEmits<{ completed: [] }>()
 const cashier = useCashierStore()
 const root = ref<HTMLElement | null>(null)
-const baseURL = ref('http://127.0.0.1:8000')
+const baseURL = ref('http://127.0.0.1:12048')
 const username = ref('')
 const password = ref('')
 const passwordVisible = ref(false)
@@ -582,7 +582,7 @@ onUnmounted(() => {
         <CardContent class="flex flex-col gap-4">
           <div class="login-field opacity-0 grid gap-2">
             <Label for="login-base-url">API 地址</Label>
-            <Input id="login-base-url" v-model="baseURL" type="url" required autocomplete="url" placeholder="http://127.0.0.1:8000" />
+            <Input id="login-base-url" v-model="baseURL" type="url" required autocomplete="url" placeholder="http://127.0.0.1:12048" />
           </div>
           <div class="login-field grid gap-2">
             <Label for="login-username">用户名</Label>

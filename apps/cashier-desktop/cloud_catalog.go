@@ -440,7 +440,7 @@ func (c *CloudClient) ListCatalogCategories(ctx context.Context, in CatalogListI
 		return CatalogCategoryPageDTO{}, err
 	}
 	var out CatalogCategoryPageDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/categories?"+c.catalogListQuery(in), nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/categories?"+c.catalogListQuery(in), nil, "", &out); err != nil {
 		return CatalogCategoryPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -455,7 +455,7 @@ func (c *CloudClient) CreateCatalogCategory(ctx context.Context, in CatalogCateg
 		return CatalogCategoryDTO{}, err
 	}
 	var out CatalogCategoryDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/categories", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/categories", in, "", &out)
 	return out, err
 }
 
@@ -465,7 +465,7 @@ func (c *CloudClient) UpdateCatalogCategory(ctx context.Context, categoryID stri
 		return CatalogCategoryDTO{}, err
 	}
 	var out CatalogCategoryDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID)), in, "", &out)
 	return out, err
 }
 
@@ -475,7 +475,7 @@ func (c *CloudClient) SetCatalogCategoryStatus(ctx context.Context, categoryID s
 		return CatalogCategoryDTO{}, err
 	}
 	var out CatalogCategoryDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -485,7 +485,7 @@ func (c *CloudClient) DeleteCatalogCategory(ctx context.Context, categoryID stri
 		return CatalogCategoryDTO{}, err
 	}
 	var out CatalogCategoryDTO
-	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID)), nil, "", &out)
+	err := c.request(ctx, http.MethodDelete, apiBasePath+"/catalog/categories/"+url.PathEscape(strings.TrimSpace(categoryID)), nil, "", &out)
 	return out, err
 }
 
@@ -495,7 +495,7 @@ func (c *CloudClient) ListCatalogUnits(ctx context.Context) (CatalogUnitsDTO, er
 		return CatalogUnitsDTO{}, err
 	}
 	var out CatalogUnitsDTO
-	err := c.request(ctx, http.MethodGet, "/api/v1/catalog/units", nil, "", &out)
+	err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/units", nil, "", &out)
 	return out, err
 }
 
@@ -505,7 +505,7 @@ func (c *CloudClient) CreateCatalogUnit(ctx context.Context, in CatalogUnitInput
 		return CatalogUnitDTO{}, err
 	}
 	var out CatalogUnitDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/units", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/units", in, "", &out)
 	return out, err
 }
 
@@ -515,7 +515,7 @@ func (c *CloudClient) UpdateCatalogUnit(ctx context.Context, unitID string, in C
 		return CatalogUnitDTO{}, err
 	}
 	var out CatalogUnitDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID)), in, "", &out)
 	return out, err
 }
 
@@ -525,7 +525,7 @@ func (c *CloudClient) SetCatalogUnitStatus(ctx context.Context, unitID string, s
 		return CatalogUnitDTO{}, err
 	}
 	var out CatalogUnitDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -535,7 +535,7 @@ func (c *CloudClient) DeleteCatalogUnit(ctx context.Context, unitID string) (Cat
 		return CatalogUnitDTO{}, err
 	}
 	var out CatalogUnitDTO
-	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID)), nil, "", &out)
+	err := c.request(ctx, http.MethodDelete, apiBasePath+"/catalog/units/"+url.PathEscape(strings.TrimSpace(unitID)), nil, "", &out)
 	return out, err
 }
 
@@ -548,7 +548,7 @@ func (c *CloudClient) ListCatalogProducts(ctx context.Context, in CatalogListInp
 		return CatalogProductPageDTO{}, err
 	}
 	var out CatalogProductPageDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/products?"+c.catalogListQuery(in), nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/products?"+c.catalogListQuery(in), nil, "", &out); err != nil {
 		return CatalogProductPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -568,7 +568,7 @@ func (c *CloudClient) GetCatalogProductDetail(ctx context.Context, productID str
 		return CatalogProductDetailDTO{}, err
 	}
 	var out CatalogProductDetailDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/detail", nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/detail", nil, "", &out); err != nil {
 		return CatalogProductDetailDTO{}, err
 	}
 	if out.SKUs == nil {
@@ -583,7 +583,7 @@ func (c *CloudClient) CreateCatalogProduct(ctx context.Context, in CatalogProduc
 		return CatalogProductDTO{}, err
 	}
 	var out CatalogProductDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/products", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/products", in, "", &out)
 	return out, err
 }
 
@@ -593,7 +593,7 @@ func (c *CloudClient) UpdateCatalogProduct(ctx context.Context, productID string
 		return CatalogProductDTO{}, err
 	}
 	var out CatalogProductDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/products/"+url.PathEscape(strings.TrimSpace(productID)), in, "", &out)
 	return out, err
 }
 
@@ -603,7 +603,7 @@ func (c *CloudClient) SetCatalogProductStatus(ctx context.Context, productID str
 		return CatalogProductDTO{}, err
 	}
 	var out CatalogProductDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -613,7 +613,7 @@ func (c *CloudClient) DeleteCatalogProduct(ctx context.Context, productID string
 		return CatalogProductDTO{}, err
 	}
 	var out CatalogProductDTO
-	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID)), nil, "", &out)
+	err := c.request(ctx, http.MethodDelete, apiBasePath+"/catalog/products/"+url.PathEscape(strings.TrimSpace(productID)), nil, "", &out)
 	return out, err
 }
 
@@ -623,7 +623,7 @@ func (c *CloudClient) CreateCatalogSKU(ctx context.Context, in CatalogSKUInput) 
 		return CatalogSKUDTO{}, err
 	}
 	var out CatalogSKUDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/skus", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/skus", in, "", &out)
 	return out, err
 }
 
@@ -633,7 +633,7 @@ func (c *CloudClient) UpdateCatalogSKU(ctx context.Context, skuID string, in Cat
 		return CatalogSKUDTO{}, err
 	}
 	var out CatalogSKUDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID)), in, "", &out)
 	return out, err
 }
 
@@ -643,7 +643,7 @@ func (c *CloudClient) SetCatalogSKUStatus(ctx context.Context, skuID string, sta
 		return CatalogSKUDTO{}, err
 	}
 	var out CatalogSKUDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -653,7 +653,7 @@ func (c *CloudClient) ListCatalogSpecGroups(ctx context.Context, in CatalogListI
 		return CatalogSpecGroupPageDTO{}, err
 	}
 	var out CatalogSpecGroupPageDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/spec-groups?"+c.catalogListQuery(in), nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/spec-groups?"+c.catalogListQuery(in), nil, "", &out); err != nil {
 		return CatalogSpecGroupPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -668,7 +668,7 @@ func (c *CloudClient) CreateCatalogSpecGroup(ctx context.Context, in CatalogSpec
 		return CatalogSpecGroupDTO{}, err
 	}
 	var out CatalogSpecGroupDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/spec-groups", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/spec-groups", in, "", &out)
 	return out, err
 }
 
@@ -678,7 +678,7 @@ func (c *CloudClient) UpdateCatalogSpecGroup(ctx context.Context, groupID string
 		return CatalogSpecGroupDTO{}, err
 	}
 	var out CatalogSpecGroupDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/spec-groups/"+url.PathEscape(strings.TrimSpace(groupID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/spec-groups/"+url.PathEscape(strings.TrimSpace(groupID)), in, "", &out)
 	return out, err
 }
 
@@ -688,7 +688,7 @@ func (c *CloudClient) SetCatalogSpecGroupStatus(ctx context.Context, groupID str
 		return CatalogSpecGroupDTO{}, err
 	}
 	var out CatalogSpecGroupDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/spec-groups/"+url.PathEscape(strings.TrimSpace(groupID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/spec-groups/"+url.PathEscape(strings.TrimSpace(groupID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -698,7 +698,7 @@ func (c *CloudClient) CreateCatalogSpecValue(ctx context.Context, in CatalogSpec
 		return CatalogSpecValueDTO{}, err
 	}
 	var out CatalogSpecValueDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/spec-values", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/spec-values", in, "", &out)
 	return out, err
 }
 
@@ -708,7 +708,7 @@ func (c *CloudClient) UpdateCatalogSpecValue(ctx context.Context, valueID string
 		return CatalogSpecValueDTO{}, err
 	}
 	var out CatalogSpecValueDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/spec-values/"+url.PathEscape(strings.TrimSpace(valueID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/spec-values/"+url.PathEscape(strings.TrimSpace(valueID)), in, "", &out)
 	return out, err
 }
 
@@ -718,7 +718,7 @@ func (c *CloudClient) SetCatalogSpecValueStatus(ctx context.Context, valueID str
 		return CatalogSpecValueDTO{}, err
 	}
 	var out CatalogSpecValueDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/spec-values/"+url.PathEscape(strings.TrimSpace(valueID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/spec-values/"+url.PathEscape(strings.TrimSpace(valueID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -727,7 +727,7 @@ func (c *CloudClient) BindProductSpecGroup(ctx context.Context, productID, specG
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return err
 	}
-	return c.request(ctx, http.MethodPost, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/spec-groups", map[string]any{"specGroupId": specGroupID, "sortOrder": sortOrder}, "", &struct{}{})
+	return c.request(ctx, http.MethodPost, apiBasePath+"/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/spec-groups", map[string]any{"specGroupId": specGroupID, "sortOrder": sortOrder}, "", &struct{}{})
 }
 
 // BindSKUSpecValue 向云端发起把规格值绑定到 SKU的请求。
@@ -735,7 +735,7 @@ func (c *CloudClient) BindSKUSpecValue(ctx context.Context, skuID, specValueID s
 	if err := c.rejectPlatformCatalog(); err != nil {
 		return err
 	}
-	return c.request(ctx, http.MethodPost, "/api/v1/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/spec-values", map[string]any{"specValueId": specValueID}, "", &struct{}{})
+	return c.request(ctx, http.MethodPost, apiBasePath+"/catalog/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/spec-values", map[string]any{"specValueId": specValueID}, "", &struct{}{})
 }
 
 // ListCatalogModifierGroups 向云端发起列出加料分组的请求。
@@ -744,7 +744,7 @@ func (c *CloudClient) ListCatalogModifierGroups(ctx context.Context, in CatalogL
 		return CatalogModifierGroupPageDTO{}, err
 	}
 	var out CatalogModifierGroupPageDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/modifier-groups?"+c.catalogListQuery(in), nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/modifier-groups?"+c.catalogListQuery(in), nil, "", &out); err != nil {
 		return CatalogModifierGroupPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -759,7 +759,7 @@ func (c *CloudClient) CreateCatalogModifierGroup(ctx context.Context, in Catalog
 		return CatalogModifierGroupDTO{}, err
 	}
 	var out CatalogModifierGroupDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/modifier-groups", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/modifier-groups", in, "", &out)
 	return out, err
 }
 
@@ -769,7 +769,7 @@ func (c *CloudClient) UpdateCatalogModifierGroup(ctx context.Context, groupID st
 		return CatalogModifierGroupDTO{}, err
 	}
 	var out CatalogModifierGroupDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/modifier-groups/"+url.PathEscape(strings.TrimSpace(groupID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/modifier-groups/"+url.PathEscape(strings.TrimSpace(groupID)), in, "", &out)
 	return out, err
 }
 
@@ -779,7 +779,7 @@ func (c *CloudClient) SetCatalogModifierGroupStatus(ctx context.Context, groupID
 		return CatalogModifierGroupDTO{}, err
 	}
 	var out CatalogModifierGroupDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/modifier-groups/"+url.PathEscape(strings.TrimSpace(groupID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/modifier-groups/"+url.PathEscape(strings.TrimSpace(groupID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -789,7 +789,7 @@ func (c *CloudClient) CreateCatalogModifier(ctx context.Context, in CatalogModif
 		return CatalogModifierDTO{}, err
 	}
 	var out CatalogModifierDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/modifiers", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/modifiers", in, "", &out)
 	return out, err
 }
 
@@ -799,7 +799,7 @@ func (c *CloudClient) UpdateCatalogModifier(ctx context.Context, modifierID stri
 		return CatalogModifierDTO{}, err
 	}
 	var out CatalogModifierDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/modifiers/"+url.PathEscape(strings.TrimSpace(modifierID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/modifiers/"+url.PathEscape(strings.TrimSpace(modifierID)), in, "", &out)
 	return out, err
 }
 
@@ -809,7 +809,7 @@ func (c *CloudClient) SetCatalogModifierStatus(ctx context.Context, modifierID s
 		return CatalogModifierDTO{}, err
 	}
 	var out CatalogModifierDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/modifiers/"+url.PathEscape(strings.TrimSpace(modifierID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/modifiers/"+url.PathEscape(strings.TrimSpace(modifierID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -825,7 +825,7 @@ func (c *CloudClient) BindProductModifierGroup(ctx context.Context, productID, m
 	if maxSelect != nil {
 		body["maxSelect"] = *maxSelect
 	}
-	return c.request(ctx, http.MethodPost, "/api/v1/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/modifier-groups", body, "", &struct{}{})
+	return c.request(ctx, http.MethodPost, apiBasePath+"/catalog/products/"+url.PathEscape(strings.TrimSpace(productID))+"/modifier-groups", body, "", &struct{}{})
 }
 
 // ListCatalogCombos 向云端发起列出套餐的请求。
@@ -834,7 +834,7 @@ func (c *CloudClient) ListCatalogCombos(ctx context.Context, in CatalogListInput
 		return CatalogComboPageDTO{}, err
 	}
 	var out CatalogComboPageDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/combos?"+c.catalogListQuery(in), nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/combos?"+c.catalogListQuery(in), nil, "", &out); err != nil {
 		return CatalogComboPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -849,7 +849,7 @@ func (c *CloudClient) GetCatalogComboDetail(ctx context.Context, comboID string)
 		return CatalogComboDTO{}, err
 	}
 	var out CatalogComboDTO
-	err := c.request(ctx, http.MethodGet, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/detail", nil, "", &out)
+	err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/detail", nil, "", &out)
 	return out, err
 }
 
@@ -859,7 +859,7 @@ func (c *CloudClient) CreateCatalogCombo(ctx context.Context, in CatalogComboInp
 		return CatalogComboDTO{}, err
 	}
 	var out CatalogComboDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/combos", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/combos", in, "", &out)
 	return out, err
 }
 
@@ -869,7 +869,7 @@ func (c *CloudClient) UpdateCatalogCombo(ctx context.Context, comboID string, in
 		return CatalogComboDTO{}, err
 	}
 	var out CatalogComboDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID)), in, "", &out)
 	return out, err
 }
 
@@ -879,7 +879,7 @@ func (c *CloudClient) SetCatalogComboStatus(ctx context.Context, comboID string,
 		return CatalogComboDTO{}, err
 	}
 	var out CatalogComboDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -889,7 +889,7 @@ func (c *CloudClient) CreateCatalogComboGroup(ctx context.Context, comboID strin
 		return CatalogComboGroupDTO{}, err
 	}
 	var out CatalogComboGroupDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/groups", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/groups", in, "", &out)
 	return out, err
 }
 
@@ -899,7 +899,7 @@ func (c *CloudClient) UpdateCatalogComboGroup(ctx context.Context, groupID strin
 		return CatalogComboGroupDTO{}, err
 	}
 	var out CatalogComboGroupDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combo-groups/"+url.PathEscape(strings.TrimSpace(groupID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/combo-groups/"+url.PathEscape(strings.TrimSpace(groupID)), in, "", &out)
 	return out, err
 }
 
@@ -909,7 +909,7 @@ func (c *CloudClient) CreateCatalogComboOption(ctx context.Context, groupID stri
 		return CatalogComboOptionDTO{}, err
 	}
 	var out CatalogComboOptionDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/combo-groups/"+url.PathEscape(strings.TrimSpace(groupID))+"/options", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/combo-groups/"+url.PathEscape(strings.TrimSpace(groupID))+"/options", in, "", &out)
 	return out, err
 }
 
@@ -919,7 +919,7 @@ func (c *CloudClient) UpdateCatalogComboOption(ctx context.Context, optionID str
 		return CatalogComboOptionDTO{}, err
 	}
 	var out CatalogComboOptionDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combo-options/"+url.PathEscape(strings.TrimSpace(optionID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/combo-options/"+url.PathEscape(strings.TrimSpace(optionID)), in, "", &out)
 	return out, err
 }
 
@@ -929,7 +929,7 @@ func (c *CloudClient) SetCatalogComboOptionStatus(ctx context.Context, optionID 
 		return CatalogComboOptionDTO{}, err
 	}
 	var out CatalogComboOptionDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combo-options/"+url.PathEscape(strings.TrimSpace(optionID))+"/status", map[string]uint8{"status": status}, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/combo-options/"+url.PathEscape(strings.TrimSpace(optionID))+"/status", map[string]uint8{"status": status}, "", &out)
 	return out, err
 }
 
@@ -939,7 +939,7 @@ func (c *CloudClient) CreateCatalogComboItem(ctx context.Context, comboID string
 		return CatalogComboItemDTO{}, err
 	}
 	var out CatalogComboItemDTO
-	err := c.request(ctx, http.MethodPost, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/items", in, "", &out)
+	err := c.request(ctx, http.MethodPost, apiBasePath+"/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/items", in, "", &out)
 	return out, err
 }
 
@@ -949,7 +949,7 @@ func (c *CloudClient) ListCatalogComboItems(ctx context.Context, comboID string)
 		return CatalogComboItemsDTO{}, err
 	}
 	var out CatalogComboItemsDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/items", nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/catalog/combos/"+url.PathEscape(strings.TrimSpace(comboID))+"/items", nil, "", &out); err != nil {
 		return CatalogComboItemsDTO{}, err
 	}
 	if out.Items == nil {
@@ -964,7 +964,7 @@ func (c *CloudClient) UpdateCatalogComboItem(ctx context.Context, itemID string,
 		return CatalogComboItemDTO{}, err
 	}
 	var out CatalogComboItemDTO
-	err := c.request(ctx, http.MethodPut, "/api/v1/catalog/combo-items/"+url.PathEscape(strings.TrimSpace(itemID)), in, "", &out)
+	err := c.request(ctx, http.MethodPut, apiBasePath+"/catalog/combo-items/"+url.PathEscape(strings.TrimSpace(itemID)), in, "", &out)
 	return out, err
 }
 
@@ -974,7 +974,7 @@ func (c *CloudClient) DeleteCatalogComboItem(ctx context.Context, itemID string)
 		return CatalogComboItemDTO{}, err
 	}
 	var out CatalogComboItemDTO
-	err := c.request(ctx, http.MethodDelete, "/api/v1/catalog/combo-items/"+url.PathEscape(strings.TrimSpace(itemID)), nil, "", &out)
+	err := c.request(ctx, http.MethodDelete, apiBasePath+"/catalog/combo-items/"+url.PathEscape(strings.TrimSpace(itemID)), nil, "", &out)
 	return out, err
 }
 
@@ -988,7 +988,7 @@ func (c *CloudClient) GetCatalogSKUStock(ctx context.Context, skuID string) (Cat
 		return CatalogSKUStockDTO{}, err
 	}
 	var out CatalogSKUStockDTO
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock", nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock", nil, "", &out)
 	return out, err
 }
 
@@ -1002,7 +1002,7 @@ func (c *CloudClient) SetCatalogSKUStock(ctx context.Context, skuID string, in C
 		return CatalogSKUStockDTO{}, err
 	}
 	var out CatalogSKUStockDTO
-	err = c.request(ctx, http.MethodPut, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock", in, "", &out)
+	err = c.request(ctx, http.MethodPut, apiBasePath+"/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock", in, "", &out)
 	return out, err
 }
 
@@ -1023,7 +1023,7 @@ func (c *CloudClient) ListCatalogStockMovements(ctx context.Context, skuID strin
 	}
 	query := url.Values{"page": []string{strconv.Itoa(page)}, "pageSize": []string{strconv.Itoa(pageSize)}}
 	var out CatalogStockMovementPageDTO
-	if err := c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock/movements?"+query.Encode(), nil, "", &out); err != nil {
+	if err := c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/stock/movements?"+query.Encode(), nil, "", &out); err != nil {
 		return CatalogStockMovementPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -1042,7 +1042,7 @@ func (c *CloudClient) PutStoreSKUOverride(ctx context.Context, skuID string, in 
 		return StoreSKUOverrideDTO{}, err
 	}
 	var out StoreSKUOverrideDTO
-	err = c.request(ctx, http.MethodPut, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/override", in, "", &out)
+	err = c.request(ctx, http.MethodPut, apiBasePath+"/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/override", in, "", &out)
 	return out, err
 }
 
@@ -1056,7 +1056,7 @@ func (c *CloudClient) MarkStoreSKUSoldOut(ctx context.Context, skuID string) (St
 		return StoreSKUOverrideDTO{}, err
 	}
 	var out StoreSKUOverrideDTO
-	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/sold-out", map[string]any{}, "", &out)
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/sold-out", map[string]any{}, "", &out)
 	return out, err
 }
 
@@ -1070,7 +1070,7 @@ func (c *CloudClient) RestoreStoreSKUAvailability(ctx context.Context, skuID str
 		return StoreSKUOverrideDTO{}, err
 	}
 	var out StoreSKUOverrideDTO
-	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/restore-available", map[string]any{}, "", &out)
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/skus/"+url.PathEscape(strings.TrimSpace(skuID))+"/restore-available", map[string]any{}, "", &out)
 	return out, err
 }
 
@@ -1084,7 +1084,7 @@ func (c *CloudClient) GetDraftMenu(ctx context.Context) (DraftMenuDTO, error) {
 		return DraftMenuDTO{}, err
 	}
 	var out DraftMenuDTO
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/menu/draft", nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/menu/draft", nil, "", &out)
 	return out, err
 }
 
@@ -1102,7 +1102,7 @@ func (c *CloudClient) PublishMenu(ctx context.Context) (MenuPublicationDTO, erro
 		return MenuPublicationDTO{}, fmt.Errorf("生成发布幂等键失败：%w", err)
 	}
 	var out MenuPublicationDTO
-	err = c.request(ctx, http.MethodPost, "/api/v1/stores/"+url.PathEscape(store)+"/menu/publish", map[string]any{}, key, &out)
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/menu/publish", map[string]any{}, key, &out)
 	return out, err
 }
 
@@ -1125,7 +1125,7 @@ func (c *CloudClient) ListMenuPublications(ctx context.Context, page, pageSize i
 	query.Set("page", strconv.Itoa(page))
 	query.Set("pageSize", strconv.Itoa(pageSize))
 	var out MenuPublicationPageDTO
-	if err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/menu/publications?"+query.Encode(), nil, "", &out); err != nil {
+	if err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/menu/publications?"+query.Encode(), nil, "", &out); err != nil {
 		return MenuPublicationPageDTO{}, err
 	}
 	if out.Items == nil {
@@ -1147,6 +1147,6 @@ func (c *CloudClient) GetPublishedMenuVersion(ctx context.Context, version uint6
 		return MenuPublicationDTO{}, fmt.Errorf("请选择要查看的菜单版本")
 	}
 	var out MenuPublicationDTO
-	err = c.request(ctx, http.MethodGet, "/api/v1/stores/"+url.PathEscape(store)+"/menu/publications/"+strconv.FormatUint(version, 10), nil, "", &out)
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/menu/publications/"+strconv.FormatUint(version, 10), nil, "", &out)
 	return out, err
 }

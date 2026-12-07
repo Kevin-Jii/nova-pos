@@ -7,8 +7,8 @@ description: 小程序与公众号共用消息推送接收端：验签、解密�
 
 | 应用 | 推送地址（填入微信后台） |
 | --- | --- |
-| 小程序 | `https://<后端域名>/api/v1/wechat/push/miniprogram` |
-| 公众号 | `https://<后端域名>/api/v1/wechat/push/official-account` |
+| 小程序 | `https://<后端域名>/nova/pos/v1/wechat/push/miniprogram` |
+| 公众号 | `https://<后端域名>/nova/pos/v1/wechat/push/official-account` |
 
 ## 后台配置步骤
 

@@ -1,5 +1,8 @@
 package dining
 
+// apiBase 是测试服务器挂载的接口根路径，与生产路由分组（.env 的 NOVA_API_PREFIX + NOVA_API_VERSION）保持一致。
+const apiBase = "/nova/pos/v1"
+
 import (
 	"bytes"
 	"context"
@@ -266,7 +269,7 @@ func TestDiningHTTPSelectedStoreCrossStoreAndRoutes(t *testing.T) {
 	server.SetPort(0)
 	server.SetDumpRouterMap(false)
 	server.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	server.Group("/", func(g *ghttp.RouterGroup) {
+	server.Group(apiBase, func(g *ghttp.RouterGroup) {
 		g.Group("/", func(p *ghttp.RouterGroup) {
 			p.Middleware(appMiddleware.Authenticator(authn{claims: &identity.AccessClaims{TenantID: "tenant-1", UserID: "user-1", StoreID: "store-1"}}))
 			p.Bind(NewV1(svc))
@@ -277,46 +280,46 @@ func TestDiningHTTPSelectedStoreCrossStoreAndRoutes(t *testing.T) {
 	}
 	defer server.Shutdown()
 	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort())
-	if status, out := call(t, "GET", base+"/api/v1/stores/store-1/dining/areas", "", ""); status != 401 || out.Code != 10002 {
+	if status, out := call(t, "GET", base+apiBase+"/stores/store-1/dining/areas", "", ""); status != 401 || out.Code != 10002 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	if status, out := call(t, "GET", base+"/api/v1/stores/store-1/dining/areas", "unselected", ""); status != 403 || out.Code != 10003 {
+	if status, out := call(t, "GET", base+apiBase+"/stores/store-1/dining/areas", "unselected", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	if status, out := call(t, "GET", base+"/api/v1/stores/store-2/dining/areas", "x", ""); status != 403 || out.Code != 10003 {
+	if status, out := call(t, "GET", base+apiBase+"/stores/store-2/dining/areas", "x", ""); status != 403 || out.Code != 10003 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	status, out := call(t, "POST", base+"/api/v1/stores/store-1/dining/areas", "x", `{"code":"main","name":"Main"}`)
+	status, out := call(t, "POST", base+apiBase+"/stores/store-1/dining/areas", "x", `{"code":"main","name":"Main"}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var area model.DiningArea
 	_ = json.Unmarshal(out.Data, &area)
-	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/tables", "x", `{"areaId":"`+area.ID+`","code":"T1","name":"Table 1","capacity":4}`)
+	status, out = call(t, "POST", base+apiBase+"/stores/store-1/dining/tables", "x", `{"areaId":"`+area.ID+`","code":"T1","name":"Table 1","capacity":4}`)
 	if status != 200 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
 	var table model.DiningTable
 	_ = json.Unmarshal(out.Data, &table)
-	status, out = call(t, "PUT", base+"/api/v1/stores/store-1/dining/areas/"+area.ID, "x", `{"code":"main","name":"大厅","sortOrder":2}`)
+	status, out = call(t, "PUT", base+apiBase+"/stores/store-1/dining/areas/"+area.ID, "x", `{"code":"main","name":"大厅","sortOrder":2}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("更新区域失败：%d %#v", status, out)
 	}
-	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/areas", "x", `{"code":"room","name":"包厢","sortOrder":1}`)
+	status, out = call(t, "POST", base+apiBase+"/stores/store-1/dining/areas", "x", `{"code":"room","name":"包厢","sortOrder":1}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("创建第二个区域失败：%d %#v", status, out)
 	}
 	var second model.DiningArea
 	_ = json.Unmarshal(out.Data, &second)
-	status, out = call(t, "PUT", base+"/api/v1/stores/store-1/dining/area-order", "x", `{"areaIds":["`+second.ID+`","`+area.ID+`"]}`)
+	status, out = call(t, "PUT", base+apiBase+"/stores/store-1/dining/area-order", "x", `{"areaIds":["`+second.ID+`","`+area.ID+`"]}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("排序失败：%d %#v", status, out)
 	}
-	status, out = call(t, "PUT", base+"/api/v1/stores/store-1/dining/tables/"+table.ID, "x", `{"areaId":"`+area.ID+`","code":"A01","name":"靠窗","capacity":6,"sortOrder":1}`)
+	status, out = call(t, "PUT", base+apiBase+"/stores/store-1/dining/tables/"+table.ID, "x", `{"areaId":"`+area.ID+`","code":"A01","name":"靠窗","capacity":6,"sortOrder":1}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("更新桌台失败：%d %#v", status, out)
 	}
-	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/tables/"+table.ID+"/sessions", "x", `{"guestCount":2}`)
+	status, out = call(t, "POST", base+apiBase+"/stores/store-1/dining/tables/"+table.ID+"/sessions", "x", `{"guestCount":2}`)
 	if status != 200 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
@@ -325,23 +328,23 @@ func TestDiningHTTPSelectedStoreCrossStoreAndRoutes(t *testing.T) {
 	if session.ServiceMode != model.DiningServiceDineIn {
 		t.Fatalf("未指定模式时应默认堂食：%+v", session)
 	}
-	status, out = call(t, "PUT", base+"/api/v1/stores/store-1/dining/tables/"+table.ID+"/status", "x", `{"status":2}`)
+	status, out = call(t, "PUT", base+apiBase+"/stores/store-1/dining/tables/"+table.ID+"/status", "x", `{"status":2}`)
 	if status != 409 || out.Code != consts.CodeConflict.Code() {
 		t.Fatalf("开台中应禁止停用桌台：%d %#v", status, out)
 	}
-	status, out = call(t, "POST", base+"/api/v1/stores/store-1/dining/sessions/"+session.ID+"/close", "x", `{}`)
+	status, out = call(t, "POST", base+apiBase+"/stores/store-1/dining/sessions/"+session.ID+"/close", "x", `{}`)
 	if status != 200 {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%#v", status, out)
 	}
-	status, out = call(t, "PUT", base+"/api/v1/stores/store-1/dining/tables/"+table.ID+"/status", "x", `{"status":2}`)
+	status, out = call(t, "PUT", base+apiBase+"/stores/store-1/dining/tables/"+table.ID+"/status", "x", `{"status":2}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("关台后应允许停用桌台：%d %#v", status, out)
 	}
-	status, out = call(t, "PUT", base+"/api/v1/stores/store-1/dining/areas/"+area.ID+"/status", "x", `{"status":2}`)
+	status, out = call(t, "PUT", base+apiBase+"/stores/store-1/dining/areas/"+area.ID+"/status", "x", `{"status":2}`)
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("应允许停用没有开台的区域：%d %#v", status, out)
 	}
-	status, _ = call(t, "GET", base+"/api/v1/stores/store-1/dining/tables?areaId="+area.ID, "x", "")
+	status, _ = call(t, "GET", base+apiBase+"/stores/store-1/dining/tables?areaId="+area.ID, "x", "")
 	if status != 200 {
 		t.Fatalf("测试未通过：参数1=%d", status)
 	}
