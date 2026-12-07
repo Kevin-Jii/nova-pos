@@ -176,9 +176,10 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 		}
 		var orderRow struct {
 			TotalAmount     int64  `orm:"total_amount"`
+			Status          string `orm:"status"`
 			DiningSessionID string `orm:"dining_session_id"`
 		}
-		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT total_amount,IFNULL(dining_session_id,'') dining_session_id FROM orders WHERE tenant_id=? AND id=? FOR UPDATE", command.TenantID, intent.OrderID)
+		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT total_amount,status,IFNULL(dining_session_id,'') dining_session_id FROM orders WHERE tenant_id=? AND id=? FOR UPDATE", command.TenantID, intent.OrderID)
 		if e != nil {
 			return gerror.Wrap(e, "锁定结算订单")
 		}
@@ -226,6 +227,10 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 			}); e != nil {
 				return e
 			}
+		}
+		// 本次结算结清且订单已出餐（或无菜品金额单）时自动完成订单（系统操作者）。
+		if e = autoCompleteOrderIfSettled(ctx, tx, command.TenantID, attempt.StoreID, intent.OrderID, orderRow.Status, orderRow.TotalAmount, aggregate.Paid+command.Amount, "", paidAt); e != nil {
+			return e
 		}
 		if e = closeDiningSessionIfSettled(ctx, tx, command.TenantID, attempt.StoreID, orderRow.DiningSessionID, paidAt); e != nil {
 			return e

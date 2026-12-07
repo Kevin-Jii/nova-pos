@@ -37,7 +37,9 @@ const actions = computed(() => {
     allow('ready', '出餐', can('order.confirm'))
     allow('canceled', '取消订单', can('order.cancel'), 'danger')
   } else if (status === 'ready') {
-    allow('completed', '完成订单', can('order.complete'))
+    // 未结清不能手动完成：结清后系统会自动完成，这里只给已结清的订单留兜底入口。
+    const settled = (detail.value?.payment?.paidAmount ?? 0) >= (detail.value?.totalAmount ?? 0)
+    if (settled) allow('completed', '完成订单', can('order.complete'))
     allow('canceled', '取消订单', can('order.cancel'), 'danger')
   }
   return list
@@ -187,6 +189,7 @@ onMounted(async () => {
             <div class="flex justify-between"><span>应付</span><strong class="tabular-nums text-fg">{{ money(detail.totalAmount) }}</strong></div>
             <div class="flex justify-between"><span>已付</span><span class="tabular-nums">{{ money(detail.payment?.paidAmount ?? 0) }}</span></div>
           </div>
+          <p v-if="detail.status === 'ready' && (detail.payment?.paidAmount ?? 0) < detail.totalAmount" class="mt-3 rounded-ds-md bg-warning-subtle px-3 py-2 text-sm text-warning">订单未结清，不能完成；结清后系统将自动完成订单。</p>
           <p v-if="detail && !actions.length && !['completed', 'canceled'].includes(detail.status)" class="mt-5 text-sm text-fg-muted">当前账号没有可用的状态操作权限。</p>
         </template>
         </div>

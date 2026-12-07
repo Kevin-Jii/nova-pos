@@ -585,11 +585,12 @@ func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID 
 func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.OrderTransitionCommand) (out model.OrderTransitionResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
-			ID     string `orm:"id"`
-			Status string `orm:"status"`
-			Held   bool   `orm:"held"`
+			ID          string `orm:"id"`
+			Status      string `orm:"status"`
+			Held        bool   `orm:"held"`
+			TotalAmount int64  `orm:"total_amount"`
 		}
-		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -615,43 +616,83 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 				return fail(consts.CodeConflict, "订单已收款，不能直接取消，请先办理退款")
 			}
 		}
-		query := "UPDATE orders SET status=?"
-		args := []any{command.ToStatus}
-		switch command.ToStatus {
-		case model.OrderStatusConfirmed:
-			query += ",confirmed_at=?"
-			args = append(args, command.ChangedAt)
-		case model.OrderStatusCompleted:
-			query += ",completed_at=?"
-			args = append(args, command.ChangedAt)
-		case model.OrderStatusCanceled:
-			query += ",canceled_at=?"
-			args = append(args, command.ChangedAt)
+		paidAmount := func() (int64, error) {
+			var aggregate struct {
+				Paid int64 `orm:"paid"`
+			}
+			e := tx.Ctx(ctx).GetScan(&aggregate, "SELECT COALESCE(SUM(amount),0) paid FROM payment_transactions WHERE tenant_id=? AND store_id=? AND order_id=? AND status='succeeded'", command.TenantID, command.StoreID, command.OrderID)
+			if e != nil {
+				return 0, gerror.Wrap(e, "汇总订单已付金额")
+			}
+			return aggregate.Paid, nil
 		}
-		query += " WHERE tenant_id=? AND store_id=? AND id=?"
-		args = append(args, command.TenantID, command.StoreID, command.OrderID)
-		if _, e = tx.Ctx(ctx).Exec(query, args...); e != nil {
-			return orderWriteError(e, "更新订单状态")
+		if command.ToStatus == model.OrderStatusCompleted {
+			// 未结清的订单不能完成：正常流程里结清后由系统在收款/出餐时自动完成，这里是兜底校验。
+			paid, e := paidAmount()
+			if e != nil {
+				return e
+			}
+			if paid < row.TotalAmount {
+				return fail(consts.CodeConflict, "订单尚未结清，不能完成订单")
+			}
 		}
-		next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
-		if e != nil {
+		applyTransition := func(from, to string) error {
+			query := "UPDATE orders SET status=?"
+			args := []any{to}
+			switch to {
+			case model.OrderStatusConfirmed:
+				query += ",confirmed_at=?"
+				args = append(args, command.ChangedAt)
+			case model.OrderStatusCompleted:
+				query += ",completed_at=?"
+				args = append(args, command.ChangedAt)
+			case model.OrderStatusCanceled:
+				query += ",canceled_at=?"
+				args = append(args, command.ChangedAt)
+			}
+			query += " WHERE tenant_id=? AND store_id=? AND id=?"
+			args = append(args, command.TenantID, command.StoreID, command.OrderID)
+			if _, e := tx.Ctx(ctx).Exec(query, args...); e != nil {
+				return orderWriteError(e, "更新订单状态")
+			}
+			next, e := nextOrderEventSequence(ctx, tx, command.TenantID, command.StoreID, command.OrderID)
+			if e != nil {
+				return e
+			}
+			payload, e := json.Marshal(struct {
+				FromStatus string `json:"fromStatus"`
+				ToStatus   string `json:"toStatus"`
+			}{from, to})
+			if e != nil {
+				return gerror.Wrap(e, "编码订单状态流转事件")
+			}
+			_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.status_changed", FromStatus: from, ToStatus: to, ActorUserId: nullableOrderActor(command.ActorID), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload), CreatedAt: gtime.New(command.ChangedAt)}).Insert()
+			if e != nil {
+				return orderWriteError(e, "追加订单状态流转事件")
+			}
+			return nil
+		}
+		if e := applyTransition(row.Status, command.ToStatus); e != nil {
 			return e
 		}
-		payload, e := json.Marshal(struct {
-			FromStatus string `json:"fromStatus"`
-			ToStatus   string `json:"toStatus"`
-		}{row.Status, command.ToStatus})
-		if e != nil {
-			return gerror.Wrap(e, "编码订单状态流转事件")
-		}
-		_, e = tx.Model(dao.OrderEvents.Table()).Safe().Ctx(ctx).Data(do.OrderEvents{Id: ulid.Make().String(), TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, SequenceNo: next, EventType: "order.status_changed", FromStatus: row.Status, ToStatus: command.ToStatus, ActorUserId: nullableOrderActor(command.ActorID), PlatformActorId: nullableOrderActor(command.PlatformActorID), RequestId: command.RequestID, Payload: string(payload), CreatedAt: gtime.New(command.ChangedAt)}).Insert()
-		if e != nil {
-			return orderWriteError(e, "追加订单状态流转事件")
+		finalStatus := command.ToStatus
+		if command.ToStatus == model.OrderStatusReady {
+			// 已结清的订单出餐即自动完成，不再等人工点完成。
+			paid, e := paidAmount()
+			if e != nil {
+				return e
+			}
+			if paid >= row.TotalAmount {
+				if e := applyTransition(model.OrderStatusReady, model.OrderStatusCompleted); e != nil {
+					return e
+				}
+				finalStatus = model.OrderStatusCompleted
+			}
 		}
 		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, "order.status.transition", "order", command.OrderID, command.RequestID, command.StoreID); e != nil {
 			return e
 		}
-		out = model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: row.Status, ToStatus: command.ToStatus}
+		out = model.OrderTransitionResult{OrderID: command.OrderID, FromStatus: row.Status, ToStatus: finalStatus}
 		return nil
 	})
 	return

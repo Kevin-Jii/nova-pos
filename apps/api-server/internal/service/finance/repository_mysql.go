@@ -599,6 +599,10 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 		if e = insertAudit(ctx, tx, command.TenantID, command.StoreID, command.ActorID, "payment.cash.succeeded", "payment_transaction", command.TransactionID, command.RequestID, nil, out); e != nil {
 			return e
 		}
+		// 本次收款结清且订单已出餐（或无菜品金额单）时自动完成订单。
+		if e = autoCompleteOrderIfSettled(ctx, tx, command.TenantID, command.StoreID, command.OrderID, orderRow.Status, orderRow.TotalAmount, aggregate.Paid+command.Amount, command.ActorID, gtime.New(command.PaidAt)); e != nil {
+			return e
+		}
 		body, e := json.Marshal(out)
 		if e != nil {
 			return gerror.Wrap(e, "编码现金支付响应")

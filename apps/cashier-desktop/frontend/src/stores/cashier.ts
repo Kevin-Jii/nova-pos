@@ -199,7 +199,9 @@ export const useCashierStore = defineStore('cashier', () => {
       allow('ready', '出餐', canConfirmOrder.value)
       allow('canceled', '取消订单', canCancelOrder.value, 'danger')
     } else if (status === 'ready') {
-      allow('completed', '完成', canCompleteOrder.value)
+      // 未结清不能手动完成：结清后系统会自动完成，这里只给已结清的订单留兜底入口。
+      const settled = (placedOrder.value?.payment?.paidAmount ?? 0) >= (placedOrder.value?.totalAmount ?? 0)
+      if (settled) allow('completed', '完成', canCompleteOrder.value)
       allow('canceled', '取消订单', canCancelOrder.value, 'danger')
     }
     return actions
