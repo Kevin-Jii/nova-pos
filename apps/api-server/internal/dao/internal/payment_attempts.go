@@ -21,44 +21,44 @@ type PaymentAttemptsDao struct {
 
 // PaymentAttemptsColumns defines and stores column names for the table payment_attempts.
 type PaymentAttemptsColumns struct {
-	Id              string //
-	TenantId        string //
-	StoreId         string //
-	PaymentIntentId string //
-	Channel         string // cash, wechat_jsapi
-	OutTradeNo      string // 商户订单号（通道侧），现金为空
-	PrepayId        string //
+	Id                    string //
+	TenantId              string //
+	StoreId               string //
+	PaymentIntentId       string //
+	Channel               string // cash, wechat_jsapi
+	OutTradeNo            string // 商户订单号（通道侧），现金为空
+	PrepayId              string //
 	ExternalTransactionId string // 微信交易号
-	PayerOpenid     string //
-	AmountCents     string // 本次尝试金额（分），现金为空、取 intent 金额
-	NotifyDigest    string // 最近一次支付回调解密报文（审计留存）
-	AttemptNo       string //
-	Status          string // processing, succeeded, failed, closed
-	FailureReason   string //
-	StartedAt       string //
-	FinishedAt      string //
-	CreatedAt       string //
+	PayerOpenid           string //
+	AmountCents           string // 本次尝试金额（分），现金为空、取 intent 金额
+	NotifyDigest          string // 最近一次支付回调解密报文（审计留存）
+	AttemptNo             string //
+	Status                string // processing, succeeded, failed, closed
+	FailureReason         string //
+	StartedAt             string //
+	FinishedAt            string //
+	CreatedAt             string //
 }
 
 // paymentAttemptsColumns holds the columns for the table payment_attempts.
 var paymentAttemptsColumns = PaymentAttemptsColumns{
-	Id:              "id",
-	TenantId:        "tenant_id",
-	StoreId:         "store_id",
-	PaymentIntentId: "payment_intent_id",
-	Channel:         "channel",
-	OutTradeNo:      "out_trade_no",
-	PrepayId:        "prepay_id",
+	Id:                    "id",
+	TenantId:              "tenant_id",
+	StoreId:               "store_id",
+	PaymentIntentId:       "payment_intent_id",
+	Channel:               "channel",
+	OutTradeNo:            "out_trade_no",
+	PrepayId:              "prepay_id",
 	ExternalTransactionId: "external_transaction_id",
-	PayerOpenid:     "payer_openid",
-	AmountCents:     "amount_cents",
-	NotifyDigest:    "notify_digest",
-	AttemptNo:       "attempt_no",
-	Status:          "status",
-	FailureReason:   "failure_reason",
-	StartedAt:       "started_at",
-	FinishedAt:      "finished_at",
-	CreatedAt:       "created_at",
+	PayerOpenid:           "payer_openid",
+	AmountCents:           "amount_cents",
+	NotifyDigest:          "notify_digest",
+	AttemptNo:             "attempt_no",
+	Status:                "status",
+	FailureReason:         "failure_reason",
+	StartedAt:             "started_at",
+	FinishedAt:            "finished_at",
+	CreatedAt:             "created_at",
 }
 
 // NewPaymentAttemptsDao creates and returns a new DAO object for table data access.

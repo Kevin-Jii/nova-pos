@@ -7,6 +7,8 @@ import (
 	"api-server/internal/consts"
 	diningService "api-server/internal/service/dining"
 	appMiddleware "api-server/internal/service/middleware"
+
+	"github.com/gogf/gf/v2/net/ghttp"
 )
 
 // ListAreas 校验已选门店后列出用餐区域。
@@ -102,6 +104,42 @@ func (c *ControllerV1) GetTableMiniCode(ctx context.Context, req *v1.GetTableMin
 	}
 	res := v1.GetTableMiniCodeRes(*value)
 	return &res, nil
+}
+
+// SetTableQRStatus 校验已选门店后启用或停用桌码。
+func (c *ControllerV1) SetTableQRStatus(ctx context.Context, req *v1.SetTableQRStatusReq) (*v1.SetTableQRStatusRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.SetTableQRStatus(ctx, actor, req.StoreID, req.TableID, req.Status, requestID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	res := v1.SetTableQRStatusRes(*value)
+	return &res, nil
+}
+
+// ResetTableQR 校验已选门店后重置桌码 token。
+func (c *ControllerV1) ResetTableQR(ctx context.Context, req *v1.ResetTableQRReq) (*v1.ResetTableQRRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.ResetTableQR(ctx, actor, req.StoreID, req.TableID, requestID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	res := v1.ResetTableQRRes(*value)
+	return &res, nil
+}
+
+// requestID 从当前请求头读取 X-Request-ID（审计用）。
+func requestID(ctx context.Context) string {
+	if request := ghttp.RequestFromCtx(ctx); request != nil {
+		return request.Header.Get("X-Request-ID")
+	}
+	return ""
 }
 
 // CreateTable 校验已选门店后创建桌台。

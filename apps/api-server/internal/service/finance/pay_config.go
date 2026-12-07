@@ -82,7 +82,7 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 		WxSubMchID:     strings.TrimSpace(input.WxSubMchID),
 		CertSerialNo:   strings.TrimSpace(input.CertSerialNo),
 		PrivateKeyPath: strings.TrimSpace(input.PrivateKeyPath),
-		NotifyBaseURL:   strings.TrimRight(strings.TrimSpace(input.NotifyBaseURL), "/"),
+		NotifyBaseURL:  strings.TrimRight(strings.TrimSpace(input.NotifyBaseURL), "/"),
 		Status:         strings.TrimSpace(input.Status),
 	}
 	if record.Mode == "" {

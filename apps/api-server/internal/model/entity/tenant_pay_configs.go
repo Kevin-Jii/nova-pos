@@ -14,7 +14,7 @@ type TenantPayConfigs struct {
 	TenantId       string      `json:"tenantId"       orm:"tenant_id"        ` //
 	Mode           string      `json:"mode"           orm:"mode"             ` // direct, service_provider
 	WxAppid        string      `json:"wxAppid"        orm:"wx_appid"         ` //
-	WxMchid        string      `json:"wxMchid"        orm:"wx_mchid"        ` //
+	WxMchid        string      `json:"wxMchid"        orm:"wx_mchid"        `  //
 	WxSubMchid     string      `json:"wxSubMchid"     orm:"wx_sub_mchid"     ` // 服务商模式特约商户号，一期预留
 	CertSerialNo   string      `json:"certSerialNo"   orm:"cert_serial_no"   ` // 商户 API 证书序列号
 	ApiV3KeyEnc    string      `json:"apiV3KeyEnc"    orm:"api_v3_key_enc"   ` // APIv3 密钥（加密存储）

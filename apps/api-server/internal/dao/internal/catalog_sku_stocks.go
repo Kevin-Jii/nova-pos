@@ -21,34 +21,34 @@ type CatalogSkuStocksDao struct {
 
 // CatalogSkuStocksColumns defines and stores column names for the table catalog_sku_stocks.
 type CatalogSkuStocksColumns struct {
-	Id         string //
-	TenantId   string //
-	StoreId    string //
-	SkuId      string //
-	TrackStock string // 1 跟踪库存，0 不跟踪（不限量）
-	StockQty   string // 当前库存，按 SKU 销售单位计
-	WarnQty    string // 低库存预警阈值，NULL 不预警
-	DefaultQty string // 默认库存：开启次日自动补满时每日补齐到该数量，NULL 未设置
-	AutoRefill string // 1 次日自动补满库存，0 不自动补
+	Id             string //
+	TenantId       string //
+	StoreId        string //
+	SkuId          string //
+	TrackStock     string // 1 跟踪库存，0 不跟踪（不限量）
+	StockQty       string // 当前库存，按 SKU 销售单位计
+	WarnQty        string // 低库存预警阈值，NULL 不预警
+	DefaultQty     string // 默认库存：开启次日自动补满时每日补齐到该数量，NULL 未设置
+	AutoRefill     string // 1 次日自动补满库存，0 不自动补
 	LastRefilledOn string // 最近一次自动补满日期
-	CreatedAt  string //
-	UpdatedAt  string //
+	CreatedAt      string //
+	UpdatedAt      string //
 }
 
 // catalogSkuStocksColumns holds the columns for the table catalog_sku_stocks.
 var catalogSkuStocksColumns = CatalogSkuStocksColumns{
-	Id:         "id",
-	TenantId:   "tenant_id",
-	StoreId:    "store_id",
-	SkuId:      "sku_id",
-	TrackStock: "track_stock",
-	StockQty:   "stock_qty",
-	WarnQty:    "warn_qty",
-	DefaultQty: "default_qty",
-	AutoRefill: "auto_refill",
+	Id:             "id",
+	TenantId:       "tenant_id",
+	StoreId:        "store_id",
+	SkuId:          "sku_id",
+	TrackStock:     "track_stock",
+	StockQty:       "stock_qty",
+	WarnQty:        "warn_qty",
+	DefaultQty:     "default_qty",
+	AutoRefill:     "auto_refill",
 	LastRefilledOn: "last_refilled_on",
-	CreatedAt:  "created_at",
-	UpdatedAt:  "updated_at",
+	CreatedAt:      "created_at",
+	UpdatedAt:      "updated_at",
 }
 
 // NewCatalogSkuStocksDao creates and returns a new DAO object for table data access.

@@ -26,6 +26,10 @@ type IDiningV1 interface {
 	SetTableStatus(context.Context, *v1.SetTableStatusReq) (*v1.SetTableStatusRes, error)
 	// GetTableMiniCode 生成指定桌台的小程序码图片。
 	GetTableMiniCode(context.Context, *v1.GetTableMiniCodeReq) (*v1.GetTableMiniCodeRes, error)
+	// SetTableQRStatus 启用或停用指定桌台的桌码。
+	SetTableQRStatus(context.Context, *v1.SetTableQRStatusReq) (*v1.SetTableQRStatusRes, error)
+	// ResetTableQR 重置指定桌台的桌码 token。
+	ResetTableQR(context.Context, *v1.ResetTableQRReq) (*v1.ResetTableQRRes, error)
 	// OpenSession 为指定桌台开台。
 	OpenSession(context.Context, *v1.OpenSessionReq) (*v1.OpenSessionRes, error)
 	// CloseSession 关闭指定用餐会话。

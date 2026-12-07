@@ -848,6 +848,13 @@ export function ResetAdminUserPassword(userID: string, password: string): $Cance
 }
 
 /**
+ * ResetTableQR 通过云端客户端重置桌码 token。
+ */
+export function ResetTableQR(tableID: string): $CancellablePromise<$models.DiningTableDTO> {
+    return $Call.ByID(3831435199, tableID);
+}
+
+/**
  * RestoreStoreSKUAvailability 通过云端客户端恢复门店 SKU 的可售状态。
  */
 export function RestoreStoreSKUAvailability(skuID: string): $CancellablePromise<$models.StoreSKUOverrideDTO> {
@@ -873,6 +880,13 @@ export function SaveLoginPreferences($in: $models.LoginPreferencesDTO): $Cancell
  */
 export function SaveTableQR(filename: string, dataURL: string): $CancellablePromise<string> {
     return $Call.ByID(3365449719, filename, dataURL);
+}
+
+/**
+ * SaveTableQRBatch 弹出目录选择框，把多张桌码 PNG 一次写入所选目录（同名文件覆盖）。
+ */
+export function SaveTableQRBatch(items: $models.TableQRBatchItem[] | null): $CancellablePromise<$models.TableQRBatchResult> {
+    return $Call.ByID(2475671721, items);
 }
 
 /**
@@ -1055,6 +1069,13 @@ export function SetRestaurantStoreStatus(tenantID: string, storeID: string, stat
  */
 export function SetStoreStatus(status: number): $CancellablePromise<$models.StoreSettingsDTO> {
     return $Call.ByID(350976062, status);
+}
+
+/**
+ * SetTableQRStatus 通过云端客户端启用或停用桌码。
+ */
+export function SetTableQRStatus(tableID: string, status: number): $CancellablePromise<$models.DiningTableDTO> {
+    return $Call.ByID(3052144140, tableID, status);
 }
 
 /**

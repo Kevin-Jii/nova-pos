@@ -814,6 +814,9 @@ export interface DiningTableDTO {
     "sortOrder": number;
     "status": number;
     "qrToken"?: string;
+    "qrStatus": number;
+    "qrScanCount": number;
+    "qrLastScannedAt"?: string;
     "occupied": boolean;
     "floorStatus": string;
     "openSession": DiningSessionDTO | null;
@@ -1415,6 +1418,22 @@ export interface StoreSettingsDTO {
 export interface TableMiniCodeDTO {
     "contentType": string;
     "imageBase64": string;
+}
+
+/**
+ * TableQRBatchItem 是一张待批量保存的桌码（文件名 + PNG 数据地址）。
+ */
+export interface TableQRBatchItem {
+    "filename": string;
+    "dataUrl": string;
+}
+
+/**
+ * TableQRBatchResult 是批量保存结果：写入目录与成功数量。
+ */
+export interface TableQRBatchResult {
+    "directory": string;
+    "count": number;
 }
 
 export interface TableSaleInput {

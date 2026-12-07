@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DsButton, DsDataTable, DsStatusTag } from '@/design-system/components'
 import type { DsTableColumn } from '@/design-system/components'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { AlertTriangle, Armchair, ArrowDown, ArrowUp, LoaderCircle, Pencil, Plus, QrCode, RefreshCw } from '@lucide/vue'
+import { AlertTriangle, Armchair, ArrowDown, ArrowUp, Download, LoaderCircle, Pencil, Plus, Printer, QrCode, RefreshCw, RotateCcw } from '@lucide/vue'
 import { Events } from '@wailsio/runtime'
 import { TableQrSaveProgress } from '../../bindings/events'
 import { desktop } from '../api/desktop'
@@ -25,6 +25,10 @@ const error = ref('')
 const notice = ref('')
 const areaFilter = ref('all')
 const qrSave = ref<{ name: string; percent: number; label: string } | null>(null)
+const qrResetTarget = ref<DiningTableDTO | null>(null)
+const batchSaving = ref(false)
+const printOpen = ref(false)
+const printableTables = computed(() => visibleTables.value.filter((table) => codes.value[table.id]))
 let stopQRProgress: (() => void) | null = null
 const dialog = ref<'area' | 'table' | null>(null)
 const editingArea = ref<DiningAreaDTO | null>(null)
@@ -310,6 +314,67 @@ async function download(table: DiningTableDTO) {
   }
 }
 
+/** 返回桌码扫码统计的展示文案。 */
+function scanText(table: DiningTableDTO) {
+  const base = `已扫 ${table.qrScanCount ?? 0} 次`
+  if (!table.qrLastScannedAt) return `${base} · 未扫码`
+  const at = new Date(table.qrLastScannedAt)
+  if (Number.isNaN(at.getTime())) return base
+  return `${base} · 最近 ${at.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+}
+/** 启用或停用桌码（只影响扫码解析，不影响桌台开台）。 */
+async function toggleQR(table: DiningTableDTO) {
+  saving.value = true
+  error.value = ''
+  try {
+    await desktop.setTableQRStatus(table.id, table.qrStatus === 1 ? 2 : 1)
+    notice.value = table.qrStatus === 1 ? `${table.name || table.code} 的桌码已停用，扫码将无法点餐。` : `${table.name || table.code} 的桌码已启用。`
+    await load()
+  } catch (cause) {
+    error.value = messageOf(cause)
+  } finally {
+    saving.value = false
+  }
+}
+/** 确认重置桌码：旧码立即失效、扫码次数清零。 */
+async function confirmResetQR() {
+  const table = qrResetTarget.value
+  if (!table) return
+  saving.value = true
+  error.value = ''
+  try {
+    await desktop.resetTableQR(table.id)
+    qrResetTarget.value = null
+    notice.value = `${table.name || table.code} 的桌码已重置，请重新打印新桌码。`
+    await load()
+  } catch (cause) {
+    error.value = messageOf(cause)
+  } finally {
+    saving.value = false
+  }
+}
+/** 批量下载当前筛选下全部已生成桌码到所选目录。 */
+async function downloadAll() {
+  const targets = printableTables.value
+  if (!targets.length || batchSaving.value) return
+  batchSaving.value = true
+  error.value = ''
+  try {
+    const items = await Promise.all(targets.map(async (table) => ({ filename: `${table.name || table.code}-桌码.png`, dataUrl: await toPngDataURL(codes.value[table.id]) })))
+    const result = await desktop.saveTableQRBatch(items)
+    if (result.count) notice.value = `已保存 ${result.count} 张桌码到 ${result.directory}`
+  } catch (cause) {
+    error.value = messageOf(cause)
+  } finally {
+    batchSaving.value = false
+  }
+}
+
+/** 调起系统打印（打印样式只输出 A4 桌码排版）。 */
+function doPrint() {
+  window.print()
+}
+
 onMounted(() => {
   void load()
   stopQRProgress = Events.On(TableQrSaveProgress, (ev) => {
@@ -325,6 +390,8 @@ onUnmounted(() => stopQRProgress?.())
   <section class="flex min-h-full flex-col gap-5 bg-background p-6 text-fg">
     <div class="flex flex-nowrap items-center justify-end gap-2">
       <DsButton variant="secondary" :disabled="loading || saving" @click="load"><RefreshCw :size="16" :class="{'animate-spin motion-reduce:animate-none': loading}" />刷新</DsButton>
+      <DsButton variant="secondary" :disabled="batchSaving || !printableTables.length" @click="downloadAll"><Download :size="16" />批量下载桌码</DsButton>
+      <DsButton variant="secondary" :disabled="!printableTables.length" @click="printOpen = true"><Printer :size="16" />A4 打印</DsButton>
       <DsButton v-if="canManage" variant="secondary" :disabled="saving" @click="openArea()"><Plus :size="16" />新建区域</DsButton>
       <DsButton v-if="canManage" :disabled="saving || !activeAreas.length" @click="openTable()"><Plus :size="16" />新建桌台</DsButton>
     </div>
@@ -384,11 +451,19 @@ onUnmounted(() => stopQRProgress?.())
             <span v-else class="text-xs text-fg-muted">只读</span>
           </template>
           <template #cell-qr="{ row }">
-            <div v-if="codes[row.id]" class="flex items-center gap-2">
-              <img :src="codes[row.id]" :alt="`${row.code} 桌码`" class="h-12 w-12 rounded-ds-sm border border-border bg-white object-contain" />
-              <DsButton variant="secondary" class="h-8 px-2 text-xs" :disabled="Boolean(qrSave)" @click="download(row)">下载</DsButton>
+            <div class="flex flex-col gap-1.5 py-1">
+              <div v-if="codes[row.id]" class="flex items-center gap-2">
+                <img :src="codes[row.id]" :alt="`${row.code} 桌码`" class="h-12 w-12 rounded-ds-sm border border-solid border-border bg-white object-contain" />
+                <DsButton variant="secondary" class="h-8 px-2 text-xs" :disabled="Boolean(qrSave)" @click="download(row)">下载</DsButton>
+                <DsStatusTag :tone="row.qrStatus === 1 ? 'success' : 'neutral'">{{ row.qrStatus === 1 ? '桌码启用' : '桌码停用' }}</DsStatusTag>
+              </div>
+              <span v-else class="inline-flex items-center gap-1 text-xs text-fg-muted"><QrCode :size="14" />尚未生成</span>
+              <span class="text-xs text-fg-muted">{{ scanText(row) }}</span>
+              <div v-if="canManage && codes[row.id]" class="flex items-center gap-1">
+                <DsButton variant="ghost" class="h-7 px-2 text-xs" :disabled="saving" @click="toggleQR(row)">{{ row.qrStatus === 1 ? '停用桌码' : '启用桌码' }}</DsButton>
+                <DsButton variant="ghost" class="h-7 px-2 text-xs" :disabled="saving" @click="qrResetTarget = row"><RotateCcw :size="12" />重置桌码</DsButton>
+              </div>
             </div>
-            <span v-else class="inline-flex items-center gap-1 text-xs text-fg-muted"><QrCode :size="14" />尚未生成</span>
           </template>
         </DsDataTable>
       </section>
@@ -456,5 +531,63 @@ onUnmounted(() => stopQRProgress?.())
         </form>
       </DialogContent>
     </Dialog>
+    <Dialog :open="Boolean(qrResetTarget)" @update:open="(open: boolean) => { if (!open) qrResetTarget = null }">
+      <DialogContent class="ds-root sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>重置桌码 · {{ qrResetTarget?.name || qrResetTarget?.code }}</DialogTitle>
+          <DialogDescription>重置后旧桌码立即失效，已打印贴出的旧码将无法扫码点餐，需要重新打印新桌码；扫码次数也会清零。</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DsButton variant="secondary" :disabled="saving" @click="qrResetTarget = null">取消</DsButton>
+          <DsButton :disabled="saving" @click="confirmResetQR">确认重置</DsButton>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <div v-if="printOpen" class="print-overlay fixed inset-0 z-50 overflow-auto bg-black/50 p-6">
+      <div class="mx-auto max-w-[820px]">
+        <div class="mb-4 flex items-center justify-end gap-2 print:hidden">
+          <DsButton variant="secondary" @click="printOpen = false">关闭</DsButton>
+          <DsButton @click="doPrint"><Printer :size="16" />打印</DsButton>
+        </div>
+        <div class="a4-sheet bg-white p-[10mm] text-black shadow-dropdown">
+          <h2 class="m-0 text-center text-lg font-semibold">{{ storeName || '门店' }} · 桌码</h2>
+          <p class="mb-4 mt-1 text-center text-xs text-neutral-500">微信扫码 · 免排队点餐</p>
+          <div class="grid grid-cols-3 gap-4">
+            <div v-for="table in printableTables" :key="table.id" class="flex flex-col items-center gap-1 rounded-lg border border-solid border-neutral-200 p-3">
+              <img :src="codes[table.id]" :alt="`${table.code} 桌码`" class="h-32 w-32 object-contain" />
+              <strong class="text-sm">{{ table.name || table.code }}</strong>
+              <span class="text-xs text-neutral-500">{{ areaNameOf(table.areaId) }} · {{ table.code }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
+
+<style>
+@page {
+  size: A4;
+  margin: 8mm;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-overlay {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    background: #fff;
+    padding: 0;
+  }
+  .a4-sheet,
+  .a4-sheet * {
+    visibility: visible;
+  }
+  .a4-sheet {
+    box-shadow: none;
+  }
+}
+</style>

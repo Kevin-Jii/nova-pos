@@ -159,6 +159,8 @@ export type {
     StoreSKUOverrideInput,
     StoreSettingsDTO,
     TableMiniCodeDTO,
+    TableQRBatchItem,
+    TableQRBatchResult,
     TableSaleInput,
     TenantDTO,
     TenantPageDTO,

@@ -77,7 +77,10 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		Capacity                                  uint
 		SortOrder                                 int
 		Status                                    uint8
-		QrToken                                   string `orm:"qr_token"`
+		QrToken                                   string      `orm:"qr_token"`
+		QrStatus                                  uint8       `orm:"qr_status"`
+		QrScanCount                               int64       `orm:"qr_scan_count"`
+		QrLastScannedAt                           *gtime.Time `orm:"qr_last_scanned_at"`
 		CreatedAt, UpdatedAt                      *gtime.Time
 		SessionID                                 string      `orm:"session_id"`
 		GuestCount                                uint        `orm:"guest_count"`
@@ -95,7 +98,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		AreaStatus                                uint8  `orm:"area_status"`
 	}
 	var rows []row
-	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.created_at,t.updated_at,a.status area_status,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
+	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.qr_status,t.qr_scan_count,t.qr_last_scanned_at,t.created_at,t.updated_at,a.status area_status,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
 		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
 		"FROM dining_tables t " +
 		"JOIN dining_areas a ON a.tenant_id=t.tenant_id AND a.store_id=t.store_id AND a.id=t.area_id " +
@@ -114,7 +117,11 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	out := make([]model.DiningTable, 0, len(rows))
 	for _, v := range rows {
-		table := model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status, QrToken: v.QrToken, AreaStatus: v.AreaStatus, CreatedAt: toTime(v.CreatedAt), UpdatedAt: toTime(v.UpdatedAt)}
+		table := model.DiningTable{ID: v.ID, TenantID: v.TenantID, StoreID: v.StoreID, AreaID: v.AreaID, Code: v.Code, Name: v.Name, Capacity: v.Capacity, SortOrder: v.SortOrder, Status: v.Status, QrToken: v.QrToken, QrStatus: v.QrStatus, QrScanCount: v.QrScanCount, AreaStatus: v.AreaStatus, CreatedAt: toTime(v.CreatedAt), UpdatedAt: toTime(v.UpdatedAt)}
+		if v.QrLastScannedAt != nil {
+			lastScanned := v.QrLastScannedAt.Time
+			table.QrLastScannedAt = &lastScanned
+		}
 		if v.SessionID != "" {
 			table.Occupied = true
 			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus}

@@ -69,6 +69,42 @@ func (r *repo) GetTableQRToken(_ context.Context, _, _, tableID string) (string,
 	return "", nil
 }
 
+// SetTableQRStatus 测试仓储：在内存桌台上更新桌码状态。
+func (r *repo) SetTableQRStatus(_ context.Context, _, _, tableID string, status uint8, _ time.Time, _, _, _ string) (*model.DiningTable, error) {
+	for i := range r.tables {
+		if r.tables[i].ID == tableID {
+			r.tables[i].QrStatus = status
+			updated := r.tables[i]
+			return &updated, nil
+		}
+	}
+	return nil, nil
+}
+
+// ResetTableQRToken 测试仓储：在内存桌台上轮换 token 并清零扫码统计。
+func (r *repo) ResetTableQRToken(_ context.Context, _, _, tableID, newToken string, _ time.Time, _, _, _ string) (*model.DiningTable, error) {
+	for i := range r.tables {
+		if r.tables[i].ID == tableID {
+			r.tables[i].QrToken = newToken
+			r.tables[i].QrScanCount = 0
+			r.tables[i].QrLastScannedAt = nil
+			updated := r.tables[i]
+			return &updated, nil
+		}
+	}
+	return nil, nil
+}
+
+// ResolveTableByToken 测试仓储：按 token 返回内存桌台的解析结果。
+func (r *repo) ResolveTableByToken(_ context.Context, token string, _ time.Time) (*model.ResolvedTableContext, error) {
+	for _, table := range r.tables {
+		if table.QrToken == token {
+			return &model.ResolvedTableContext{TenantID: table.TenantID, Store: model.Brief{ID: table.StoreID, Name: "测试门店"}, Table: &model.Brief{ID: table.ID, Name: table.Name}, QRToken: token}, nil
+		}
+	}
+	return nil, nil
+}
+
 // CreateTable 测试仓储：将新桌台追加到内存列表。
 func (r *repo) CreateTable(_ context.Context, v model.DiningTable, _ string) error {
 	r.tables = append(r.tables, v)

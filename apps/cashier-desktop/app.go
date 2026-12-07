@@ -359,6 +359,16 @@ func (a *App) SetDiningTableStatus(tableID string, status uint8) (DiningTableDTO
 	return a.cloud.SetDiningTableStatus(a.ctx, tableID, status)
 }
 
+// SetTableQRStatus 通过云端客户端启用或停用桌码。
+func (a *App) SetTableQRStatus(tableID string, status uint8) (DiningTableDTO, error) {
+	return a.cloud.SetTableQRStatus(a.ctx, tableID, status)
+}
+
+// ResetTableQR 通过云端客户端重置桌码 token。
+func (a *App) ResetTableQR(tableID string) (DiningTableDTO, error) {
+	return a.cloud.ResetTableQR(a.ctx, tableID)
+}
+
 // GetTableMiniCode 通过云端客户端获取桌台的小程序码图片。
 func (a *App) GetTableMiniCode(tableID string) (TableMiniCodeDTO, error) {
 	return a.cloud.GetTableMiniCode(a.ctx, tableID)

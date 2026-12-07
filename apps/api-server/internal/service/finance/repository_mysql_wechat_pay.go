@@ -239,7 +239,7 @@ func insertChannelAudit(ctx context.Context, tx gdb.TX, tenantID, storeID, actio
 func (r *MySQLRepository) ListPendingWechatAttempts(ctx context.Context, before time.Time, limit int) ([]model.PendingWechatAttempt, error) {
 	var rows []struct {
 		ID, TenantID, StoreID, PaymentIntentID, OutTradeNo string
-		AmountCents                                        int64      `orm:"amount_cents"`
+		AmountCents                                        int64       `orm:"amount_cents"`
 		StartedAt                                          *gtime.Time `orm:"started_at"`
 	}
 	err := dao.PaymentAttempts.Ctx(ctx).

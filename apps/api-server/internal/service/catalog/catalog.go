@@ -376,6 +376,7 @@ type Service struct {
 	units             CatalogUnitRepository
 	storeSKUOverrides StoreSKUOverrideRepository
 	management        CatalogManagementRepository
+	publicStores      PublicStoreRepository
 	authorization     AuthorizationProvider
 	now               func() time.Time
 	newID             func() string
@@ -390,7 +391,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 		repository: repository, catalogDetails: detailsRepositoryOrNil(repository),
 		catalogCombos: comboRepositoryOrNil(repository), comboItems: comboItemRepositoryOrNil(repository),
 		stocks: stockRepositoryOrNil(repository), units: unitRepositoryOrNil(repository), storeSKUOverrides: storeSKUOverrideRepositoryOrNil(repository),
-		management:    managementRepositoryOrNil(repository),
+		management: managementRepositoryOrNil(repository), publicStores: publicStoreRepositoryOrNil(repository),
 		authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() },
 	}, nil
 }
@@ -611,7 +612,7 @@ func (s *Service) CreateSKU(ctx context.Context, actor Actor, storeID string, in
 			ID: s.newID(), TenantID: actor.TenantID, ProductID: input.ProductID,
 			Code: code, Name: name, Barcode: barcode,
 			QuantityValue: quantity, UnitID: unitID, UnitName: unitName,
-			PriceAmount:   input.PriceAmount, CostAmount: input.CostAmount, IsDefault: isDefault,
+			PriceAmount: input.PriceAmount, CostAmount: input.CostAmount, IsDefault: isDefault,
 			SortOrder: input.SortOrder, Status: 1,
 		}
 		if err := s.repository.CreateSKU(ctx, sku); err != nil {

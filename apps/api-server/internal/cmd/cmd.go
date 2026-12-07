@@ -31,12 +31,13 @@ import (
 	catalogService "api-server/internal/service/catalog"
 	diningService "api-server/internal/service/dining"
 	financeService "api-server/internal/service/finance"
-	"api-server/internal/service/wechatmini"
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
 	orderService "api-server/internal/service/order"
 	storageService "api-server/internal/service/storage"
+	"api-server/internal/service/wechatpush"
 	storeService "api-server/internal/service/store"
+	"api-server/internal/service/wechatmini"
 )
 
 var (
@@ -170,7 +171,7 @@ var (
 			// 先注册的中间件在最外层：RequestContext → AccessLog → HandlerResponse → Deadline → Controller。
 			s.Use(appMiddleware.Global()...)
 			s.Group("/", func(group *ghttp.RouterGroup) {
-				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance))
+				group.Bind(system.NewV1(), authController.NewPublicV1(authService), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog))
 				group.Group("/", func(protected *ghttp.RouterGroup) {
 					protected.Middleware(appMiddleware.Authenticator(authService))
 					protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1(xpyunClient))
@@ -183,6 +184,28 @@ var (
 
 			// 微信支付结果通知：需要原始报文验签与微信约定的应答结构，不走统一响应信封，单独绑定。
 			s.BindHandler("/api/v1/pay/wechat/notify/:tenantId", financeController.WechatNotifyHandler(finance))
+
+			// 微信消息推送（小程序/公众号）：原始报文验签解密，不走统一响应信封，单独绑定；
+			// 哪个应用的 Token/EncodingAESKey 配置齐全就注册哪个，配置格式错误直接阻止启动。
+			pushConfig := bootstrap.LoadWechatPushConfig()
+			pushDispatcher := wechatpush.NewDispatcher()
+			for _, pushApp := range []struct {
+				path string
+				name string
+				cfg  bootstrap.WechatPushApp
+			}{
+				{path: "/api/v1/wechat/push/miniprogram", name: "miniprogram", cfg: pushConfig.MiniProgram},
+				{path: "/api/v1/wechat/push/official-account", name: "official-account", cfg: pushConfig.OfficialAccount},
+			} {
+				if !pushApp.cfg.Configured() {
+					continue
+				}
+				pushCryptor, cryptErr := wechatpush.NewCryptor(wechatpush.AppConfig{AppID: pushApp.cfg.AppID, Token: pushApp.cfg.Token, EncodingAESKey: pushApp.cfg.EncodingAESKey})
+				if cryptErr != nil {
+					return fmt.Errorf("微信消息推送 %s 配置无效：%w", pushApp.name, cryptErr)
+				}
+				s.BindHandler(pushApp.path, wechatpush.Handler(pushApp.name, pushCryptor, pushDispatcher))
+			}
 
 			// MCP 挂载在同一个 GoFrame HTTP 服务上，使本地 AI 客户端无需新增进程即可检查云端 API。
 			s.BindHandler("/mcp", ghttp.WrapH(newMCPServer()))

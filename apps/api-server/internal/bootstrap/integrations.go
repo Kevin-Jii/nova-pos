@@ -95,6 +95,42 @@ func LoadWechatMiniConfig() WechatMiniConfig {
 	}
 }
 
+// WechatPushConfig 是消息推送配置：小程序与公众号各一份（Token/EncodingAESKey 与各自
+// 微信后台「消息推送配置」填写的一致）。小程序 AppID 复用 NOVA_WX_MINI_APPID。
+type WechatPushConfig struct {
+	MiniProgram     WechatPushApp
+	OfficialAccount WechatPushApp
+}
+
+// WechatPushApp 是单个应用的推送凭据。
+type WechatPushApp struct {
+	AppID          string
+	Token          string
+	EncodingAESKey string
+}
+
+// Configured 判断该应用的推送配置是否齐全。
+func (c WechatPushApp) Configured() bool {
+	return strings.TrimSpace(c.AppID) != "" && strings.TrimSpace(c.Token) != "" && strings.TrimSpace(c.EncodingAESKey) != ""
+}
+
+// LoadWechatPushConfig 从环境变量加载消息推送配置
+// （NOVA_WX_MINI_PUSH_TOKEN / NOVA_WX_MINI_PUSH_AES_KEY / NOVA_WX_OA_APPID / NOVA_WX_OA_PUSH_TOKEN / NOVA_WX_OA_PUSH_AES_KEY）。
+func LoadWechatPushConfig() WechatPushConfig {
+	return WechatPushConfig{
+		MiniProgram: WechatPushApp{
+			AppID:          envDefault("NOVA_WX_MINI_APPID", ""),
+			Token:          envDefault("NOVA_WX_MINI_PUSH_TOKEN", ""),
+			EncodingAESKey: envDefault("NOVA_WX_MINI_PUSH_AES_KEY", ""),
+		},
+		OfficialAccount: WechatPushApp{
+			AppID:          envDefault("NOVA_WX_OA_APPID", ""),
+			Token:          envDefault("NOVA_WX_OA_PUSH_TOKEN", ""),
+			EncodingAESKey: envDefault("NOVA_WX_OA_PUSH_AES_KEY", ""),
+		},
+	}
+}
+
 // LoadXpyunConfig 从环境变量加载芯烨云配置；User 为空视为未配置。
 func LoadXpyunConfig() XpyunConfig {
 	return XpyunConfig{

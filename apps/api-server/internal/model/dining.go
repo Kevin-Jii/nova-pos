@@ -39,13 +39,32 @@ type DiningTable struct {
 	SortOrder   int    `json:"sortOrder"`
 	Status      uint8  `json:"status"`
 	QrToken     string `json:"qrToken,omitempty"`
-	Occupied    bool   `json:"occupied"`
-	FloorStatus string `json:"floorStatus"`
+	QrStatus    uint8  `json:"qrStatus"`
+	QrScanCount int64  `json:"qrScanCount"`
+	// QrLastScannedAt 是最近一次扫码解析时间，未扫码过时为 nil。
+	QrLastScannedAt *time.Time `json:"qrLastScannedAt,omitempty"`
+	Occupied        bool       `json:"occupied"`
+	FloorStatus     string     `json:"floorStatus"`
 	// AreaStatus 只参与楼面状态计算，不返回给调用方。0 表示调用方未提供区域状态。
 	AreaStatus  uint8          `json:"-"`
 	OpenSession *DiningSession `json:"openSession"`
 	CreatedAt   time.Time      `json:"createdAt"`
 	UpdatedAt   time.Time      `json:"updatedAt"`
+}
+
+// Brief 是解析结果中的门店/桌台简要信息。
+type Brief struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ResolvedTableContext 是桌码公开解析的权威结果：租户、门店、桌台与当前已发布菜单版本。
+type ResolvedTableContext struct {
+	TenantID    string `json:"tenantId"`
+	Store       Brief  `json:"store"`
+	Table       *Brief `json:"table,omitempty"`
+	QRToken     string `json:"qrToken"`
+	MenuVersion string `json:"menuVersion"`
 }
 
 // TableMiniCode 是桌台的小程序码图片（微信服务端接口生成，顾客扫码直接打开小程序）。

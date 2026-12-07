@@ -2723,6 +2723,9 @@ type DiningTableDTO struct {
 	SortOrder   int               `json:"sortOrder"`
 	Status      uint8             `json:"status"`
 	QrToken     string            `json:"qrToken,omitempty"`
+	QrStatus    uint8             `json:"qrStatus"`
+	QrScanCount int64             `json:"qrScanCount"`
+	QrLastScannedAt string        `json:"qrLastScannedAt,omitempty"`
 	Occupied    bool              `json:"occupied"`
 	FloorStatus string            `json:"floorStatus"`
 	OpenSession *DiningSessionDTO `json:"openSession"`
@@ -2925,6 +2928,36 @@ func (c *CloudClient) SetDiningTableStatus(ctx context.Context, tableID string, 
 	}
 	var out DiningTableDTO
 	err = c.request(ctx, http.MethodPut, base+"/tables/"+url.PathEscape(tableID)+"/status", map[string]any{"status": status}, "", &out)
+	return out, err
+}
+
+// SetTableQRStatus 向云端发起启用或停用桌码的请求（与桌台启停独立）。
+func (c *CloudClient) SetTableQRStatus(ctx context.Context, tableID string, status uint8) (DiningTableDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningTableDTO{}, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	if tableID == "" || (status != 1 && status != 2) {
+		return DiningTableDTO{}, fmt.Errorf("请选择要启用或停用的桌码")
+	}
+	var out DiningTableDTO
+	err = c.request(ctx, http.MethodPut, base+"/tables/"+url.PathEscape(tableID)+"/qr-status", map[string]any{"status": status}, "", &out)
+	return out, err
+}
+
+// ResetTableQR 向云端发起重置桌码 token 的请求，旧桌码立即失效。
+func (c *CloudClient) ResetTableQR(ctx context.Context, tableID string) (DiningTableDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningTableDTO{}, err
+	}
+	tableID = strings.TrimSpace(tableID)
+	if tableID == "" {
+		return DiningTableDTO{}, fmt.Errorf("请选择要重置桌码的桌台")
+	}
+	var out DiningTableDTO
+	err = c.request(ctx, http.MethodPost, base+"/tables/"+url.PathEscape(tableID)+"/qr-reset", nil, "", &out)
 	return out, err
 }
 

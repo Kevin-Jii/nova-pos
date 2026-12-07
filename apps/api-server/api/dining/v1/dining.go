@@ -88,6 +88,21 @@ type SetTableStatusReq struct {
 }
 type SetTableStatusRes model.DiningTable
 
+type SetTableQRStatusReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/qr-status" tags:"堂食管理" method:"put" summary:"启用或停用桌码" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	TableID string `json:"tableId" in:"path" v:"required|length:1,26"`
+	Status  uint8  `json:"status" v:"required|in:1,2"`
+}
+type SetTableQRStatusRes model.DiningTable
+
+type ResetTableQRReq struct {
+	g.Meta  `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/qr-reset" tags:"堂食管理" method:"post" summary:"重置桌码" security:"Bearer"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	TableID string `json:"tableId" in:"path" v:"required|length:1,26"`
+}
+type ResetTableQRRes model.DiningTable
+
 type GetTableMiniCodeReq struct {
 	g.Meta  `path:"/api/v1/stores/{storeId}/dining/tables/{tableId}/mini-code" tags:"堂食管理" method:"get" summary:"生成桌台小程序码" security:"Bearer"`
 	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`

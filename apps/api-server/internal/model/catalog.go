@@ -454,17 +454,17 @@ type MenuPublicationPage struct {
 // CatalogSKUStock 是某门店某 SKU 的库存设置与当前数量。未跟踪库存的 SKU 没有记录，
 // 读取时返回 TrackStock=false 的零值。数量按 SKU 销售单位计，可为小数（如按斤售卖）。
 type CatalogSKUStock struct {
-	ID         string     `json:"-"`
-	TenantID   string     `json:"-"`
-	StoreID    string     `json:"storeId"`
-	SKUID      string     `json:"skuId"`
-	TrackStock bool       `json:"trackStock"`
-	StockQty   float64    `json:"stockQty"`
-	WarnQty    *float64   `json:"warnQty,omitempty"`
-	DefaultQty *float64   `json:"defaultQty,omitempty"`
-	AutoRefill bool       `json:"autoRefill"`
-	LastRefilledOn string  `json:"lastRefilledOn,omitempty"`
-	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	ID             string     `json:"-"`
+	TenantID       string     `json:"-"`
+	StoreID        string     `json:"storeId"`
+	SKUID          string     `json:"skuId"`
+	TrackStock     bool       `json:"trackStock"`
+	StockQty       float64    `json:"stockQty"`
+	WarnQty        *float64   `json:"warnQty,omitempty"`
+	DefaultQty     *float64   `json:"defaultQty,omitempty"`
+	AutoRefill     bool       `json:"autoRefill"`
+	LastRefilledOn string     `json:"lastRefilledOn,omitempty"`
+	UpdatedAt      *time.Time `json:"updatedAt,omitempty"`
 }
 
 // CatalogStockMovement 是一条库存变动流水。ChangeQty = AfterQty - BeforeQty。

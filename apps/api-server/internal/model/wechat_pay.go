@@ -54,13 +54,13 @@ type WechatSettleCommand struct {
 
 // PendingWechatAttempt 是一条待对账的微信支付尝试（查单补偿的扫描结果）。
 type PendingWechatAttempt struct {
-	AttemptID string
-	TenantID  string
-	StoreID   string
-	IntentID  string
+	AttemptID  string
+	TenantID   string
+	StoreID    string
+	IntentID   string
 	OutTradeNo string
-	Amount    int64 // 应付金额（分）
-	StartedAt time.Time
+	Amount     int64 // 应付金额（分）
+	StartedAt  time.Time
 }
 
 // WechatJsapiPaymentResult 是返回给小程序的调起支付参数集合，

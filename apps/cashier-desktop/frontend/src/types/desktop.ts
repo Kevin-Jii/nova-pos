@@ -629,9 +629,20 @@ export interface DiningTableDTO {
   sortOrder: number
   status: number
   qrToken?: string
+  qrStatus: number
+  qrScanCount: number
+  qrLastScannedAt?: string
   occupied: boolean
   floorStatus: 'idle' | 'opened' | 'dining' | 'checkout' | 'disabled' | string
   openSession?: DiningSessionDTO | null
+}
+export interface TableQRBatchItem {
+  filename: string
+  dataUrl: string
+}
+export interface TableQRBatchResult {
+  directory: string
+  count: number
 }
 export interface TableMiniCodeDTO {
   contentType: string

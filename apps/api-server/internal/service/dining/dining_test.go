@@ -58,6 +58,49 @@ func (f *fakeRepo) GetTableQRToken(_ context.Context, _, _, tableID string) (str
 	return "", fail(consts.CodeNotFound, "未找到桌台")
 }
 
+// SetTableQRStatus 测试仓储：在内存桌台上更新桌码状态。
+func (f *fakeRepo) SetTableQRStatus(_ context.Context, _, _, tableID string, status uint8, _ time.Time, _, _, _ string) (*model.DiningTable, error) {
+	for i := range f.tables {
+		if f.tables[i].ID == tableID {
+			f.tables[i].QrStatus = status
+			updated := f.tables[i]
+			return &updated, nil
+		}
+	}
+	return nil, fail(consts.CodeNotFound, "未找到餐桌")
+}
+
+// ResetTableQRToken 测试仓储：在内存桌台上轮换 token 并清零扫码统计。
+func (f *fakeRepo) ResetTableQRToken(_ context.Context, _, _, tableID, newToken string, _ time.Time, _, _, _ string) (*model.DiningTable, error) {
+	for i := range f.tables {
+		if f.tables[i].ID == tableID {
+			f.tables[i].QrToken = newToken
+			f.tables[i].QrScanCount = 0
+			f.tables[i].QrLastScannedAt = nil
+			updated := f.tables[i]
+			return &updated, nil
+		}
+	}
+	return nil, fail(consts.CodeNotFound, "未找到餐桌")
+}
+
+// ResolveTableByToken 测试仓储：按 token 命中内存桌台，状态有效时累计扫码次数。
+func (f *fakeRepo) ResolveTableByToken(_ context.Context, token string, at time.Time) (*model.ResolvedTableContext, error) {
+	for i := range f.tables {
+		table := &f.tables[i]
+		if table.QrToken != token {
+			continue
+		}
+		if table.Status != model.DiningStatusActive || table.QrStatus != model.DiningStatusActive {
+			return nil, fail(consts.CodeNotFound, "桌码无效或已停用")
+		}
+		table.QrScanCount++
+		table.QrLastScannedAt = &at
+		return &model.ResolvedTableContext{TenantID: table.TenantID, Store: model.Brief{ID: table.StoreID, Name: "测试门店"}, Table: &model.Brief{ID: table.ID, Name: table.Name}, QRToken: token}, nil
+	}
+	return nil, fail(consts.CodeNotFound, "桌码无效或已停用")
+}
+
 // CreateTable 测试仓储：记录平台操作者并把新桌台追加到内存。
 func (f *fakeRepo) CreateTable(_ context.Context, v model.DiningTable, platformActor string) error {
 	f.tablePlatformActor = platformActor

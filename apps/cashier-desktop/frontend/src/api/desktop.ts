@@ -7,6 +7,7 @@ import type {
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ListOrdersInput, OrderPageDTO,
+  TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -71,6 +72,10 @@ interface DesktopApp {
   CreateDiningTable(input: CreateDiningTableInput): Promise<DiningTableDTO>
   UpdateDiningTable(tableID: string, input: UpdateDiningTableInput): Promise<DiningTableDTO>
   SetDiningTableStatus(tableID: string, status: number): Promise<DiningTableDTO>
+  SetTableQRStatus(tableID: string, status: number): Promise<DiningTableDTO>
+  ResetTableQR(tableID: string): Promise<DiningTableDTO>
+  GetTableMiniCode(tableID: string): Promise<TableMiniCodeDTO>
+  SaveTableQRBatch(items: TableQRBatchItem[]): Promise<TableQRBatchResult>
   OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
   GetOrder(orderID: string): Promise<OrderDetailDTO>
@@ -248,6 +253,9 @@ export const desktop = {
   updateDiningTable: (tableID: string, input: UpdateDiningTableInput) => app().UpdateDiningTable(tableID, input),
   setDiningTableStatus: (tableID: string, status: number) => app().SetDiningTableStatus(tableID, status),
   getTableMiniCode: (tableID: string) => app().GetTableMiniCode(tableID),
+  setTableQRStatus: (tableID: string, status: number) => app().SetTableQRStatus(tableID, status),
+  resetTableQR: (tableID: string) => app().ResetTableQR(tableID),
+  saveTableQRBatch: (items: TableQRBatchItem[]) => app().SaveTableQRBatch(items),
   openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
   getOrder: (orderID: string) => app().GetOrder(orderID),

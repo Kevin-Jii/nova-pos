@@ -21,42 +21,42 @@ type CatalogSkusDao struct {
 
 // CatalogSkusColumns defines and stores column names for the table catalog_skus.
 type CatalogSkusColumns struct {
-	Id          string //
-	TenantId    string //
-	ProductId   string //
-	Code        string //
-	Name        string //
+	Id            string //
+	TenantId      string //
+	ProductId     string //
+	Code          string //
+	Name          string //
 	QuantityValue string // 数量值，如 80（克）；0 表示未设置
-	UnitId      string // SKU 单位 ID，空为继承商品单位
-	UnitName    string // SKU 单位名称快照，如 克/瓶/杯
-	Barcode     string //
-	PriceAmount string // minimum currency unit
-	CostAmount  string // minimum currency unit
-	IsDefault   string //
-	SortOrder   string //
-	Status      string // 1 active, 2 disabled
-	CreatedAt   string //
-	UpdatedAt   string //
+	UnitId        string // SKU 单位 ID，空为继承商品单位
+	UnitName      string // SKU 单位名称快照，如 克/瓶/杯
+	Barcode       string //
+	PriceAmount   string // minimum currency unit
+	CostAmount    string // minimum currency unit
+	IsDefault     string //
+	SortOrder     string //
+	Status        string // 1 active, 2 disabled
+	CreatedAt     string //
+	UpdatedAt     string //
 }
 
 // catalogSkusColumns holds the columns for the table catalog_skus.
 var catalogSkusColumns = CatalogSkusColumns{
-	Id:          "id",
-	TenantId:    "tenant_id",
-	ProductId:   "product_id",
-	Code:        "code",
-	Name:        "name",
+	Id:            "id",
+	TenantId:      "tenant_id",
+	ProductId:     "product_id",
+	Code:          "code",
+	Name:          "name",
 	QuantityValue: "quantity_value",
-	UnitId:      "unit_id",
-	UnitName:    "unit_name",
-	Barcode:     "barcode",
-	PriceAmount: "price_amount",
-	CostAmount:  "cost_amount",
-	IsDefault:   "is_default",
-	SortOrder:   "sort_order",
-	Status:      "status",
-	CreatedAt:   "created_at",
-	UpdatedAt:   "updated_at",
+	UnitId:        "unit_id",
+	UnitName:      "unit_name",
+	Barcode:       "barcode",
+	PriceAmount:   "price_amount",
+	CostAmount:    "cost_amount",
+	IsDefault:     "is_default",
+	SortOrder:     "sort_order",
+	Status:        "status",
+	CreatedAt:     "created_at",
+	UpdatedAt:     "updated_at",
 }
 
 // NewCatalogSkusDao creates and returns a new DAO object for table data access.

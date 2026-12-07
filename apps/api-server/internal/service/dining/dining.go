@@ -82,6 +82,12 @@ type Port interface {
 	CloseSession(context.Context, Actor, string, string) (*model.DiningSession, error)
 	// GetTableMiniCode 校验读权限后调微信服务端接口生成桌台小程序码图片。
 	GetTableMiniCode(context.Context, Actor, string, string) (*model.TableMiniCode, error)
+	// SetTableQRStatus 校验管理权限后启用或停用桌码（与桌台启停独立），并写审计。
+	SetTableQRStatus(context.Context, Actor, string, string, uint8, string) (*model.DiningTable, error)
+	// ResetTableQR 校验管理权限后轮换桌码 token，旧码立即失效，并写审计。
+	ResetTableQR(context.Context, Actor, string, string, string) (*model.DiningTable, error)
+	// ResolveTable 公开解析桌码（限流后按 token 查桌台并记录扫码统计），供顾客扫码点餐使用。
+	ResolveTable(context.Context, string) (*model.ResolvedTableContext, error)
 }
 
 type AuthorizationProvider interface {
@@ -115,6 +121,12 @@ type Repository interface {
 	CloseSession(context.Context, string, string, string, string, string, time.Time) (*model.DiningSession, error)
 	// GetTableQRToken 读取指定桌台的桌码 token，不存在时返回未找到。
 	GetTableQRToken(context.Context, string, string, string) (string, error)
+	// SetTableQRStatus 更新桌码启停状态并写审计，桌台不存在时返回未找到。
+	SetTableQRStatus(context.Context, string, string, string, uint8, time.Time, string, string, string) (*model.DiningTable, error)
+	// ResetTableQRToken 轮换桌码 token 并清零扫码统计、写审计，桌台不存在时返回未找到。
+	ResetTableQRToken(context.Context, string, string, string, string, time.Time, string, string, string) (*model.DiningTable, error)
+	// ResolveTableByToken 按 token 解析桌台并累计扫码统计，无效或已停用时统一返回未找到。
+	ResolveTableByToken(context.Context, string, time.Time) (*model.ResolvedTableContext, error)
 }
 
 type Service struct {
@@ -124,6 +136,8 @@ type Service struct {
 	newID         func() string
 	// miniCode 是可选的小程序码生成器（微信服务端接口客户端），未注入时桌码生成不可用。
 	miniCode MiniCodeProvider
+	// resolveLimits 是公开桌码解析的进程内限流器。
+	resolveLimits *resolveLimiter
 }
 
 var _ Port = (*Service)(nil)
@@ -133,7 +147,7 @@ func NewService(repository Repository, authorization AuthorizationProvider) (*Se
 	if repository == nil || authorization == nil {
 		return nil, gerror.New("餐台存储库和授权提供方不能为空")
 	}
-	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }}, nil
+	return &Service{repository: repository, authorization: authorization, now: time.Now, newID: func() string { return ulid.Make().String() }, resolveLimits: newResolveLimiter()}, nil
 }
 
 // ListAreas 校验读权限后列出就餐区域，没有数据时返回空列表。
