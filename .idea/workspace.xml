@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ChangeListManager">
+    <list default="true" id="903d59d6-02a1-4667-abef-ad120ee2d66d" name="更改" comment="">
+      <change beforePath="$PROJECT_DIR$/apps/api-server/api/dining/v1/dining.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/api/dining/v1/dining.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/dist/api-server" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/dist/api-server" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/controller/dining/dining_http_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/controller/dining/dining_http_test.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/controller/dining/dining_v1.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/controller/dining/dining_v1.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/model/order.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/model/order.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/service/dining/dining.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/service/dining/dining.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/service/dining/dining_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/service/dining/dining_test.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/service/finance/repository_mysql.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/service/finance/repository_mysql.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/api-server/internal/service/order/repository_mysql.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/api-server/internal/service/order/repository_mysql.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/app.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/app.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/cloud_client.go" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/cloud_client.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/api/desktop.ts" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/api/desktop.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/components.d.ts" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/components.d.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/components/CashierFloor.vue" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/components/CashierFloor.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/components/cashier/CashierWorkspace.vue" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/components/cashier/CashierWorkspace.vue" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/dev/floorPreview.ts" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/dev/floorPreview.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/stores/cashier.ts" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/stores/cashier.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/types/desktop.ts" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/types/desktop.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/views/SessionOrdersWindow.vue" beforeDir="false" afterPath="$PROJECT_DIR$/apps/cashier-desktop/frontend/src/views/SessionOrdersWindow.vue" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo"><![CDATA[{
+  "associatedIndex": 5
+}]]></component>
+  <component name="ProjectId" id="3NFORVGXg4LIzQB8d76Izyh5bN6" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "git-widget-placeholder": "master",
+    "last_opened_file_path": "/Volumes/Application projects/project/nova-pos",
+    "nodejs_package_manager_path": "npm",
+    "vue.rearranger.settings.migration": "true"
+  }
+}]]></component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-js-predefined-d6986cc7102b-1632447f56bf-JavaScript-WS-243.26053.12" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="SpellCheckerSettings" RuntimeDictionaries="0" Folders="0" CustomDictionaries="0" DefaultDictionary="应用程序级" UseSingleDictionary="true" transferred="true" />
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="默认任务">
+      <changelist id="903d59d6-02a1-4667-abef-ad120ee2d66d" name="更改" comment="" />
+      <created>1796839340892</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1796839340892</updated>
+      <workItem from="1796839342165" duration="112000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+</project>
