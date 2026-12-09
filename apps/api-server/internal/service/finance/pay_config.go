@@ -29,20 +29,20 @@ func (s *Service) payConfigs() (PayConfigRepository, error) {
 // SavePayConfigInput 是保存租户微信支付配置的入参。
 // APIV3Key 只写不读：为空表示保留已保存的密钥，非空时加密后覆盖。
 type SavePayConfigInput struct {
-	Mode           string
-	WxAppID        string
-	WxMchID        string
-	WxSubMchID     string
-	CertSerialNo   string
-	APIV3Key       string
+	Mode         string
+	WxAppID      string
+	WxMchID      string
+	WxSubMchID   string
+	CertSerialNo string
+	APIV3Key     string
 	// APIV2Key 只写不读（付款码支付签名用），语义同 APIV3Key：为空保留、非空覆盖。
-	APIV2Key       string
-	PrivateKeyPath string
+	APIV2Key           string
+	PrivateKeyPath     string
 	WxPayPublicKeyID   string
 	WxPayPublicKeyPath string
-	NotifyBaseURL  string
-	Status         string
-	RequestID      string
+	NotifyBaseURL      string
+	Status             string
+	RequestID          string
 }
 
 // GetPayConfig 校验支付配置管理权限后返回当前租户的微信支付配置视图；
@@ -79,17 +79,17 @@ func (s *Service) SavePayConfig(ctx context.Context, actor Actor, storeID string
 		return nil, err
 	}
 	record := model.PayConfigRecord{
-		TenantID:       actor.TenantID,
-		Mode:           strings.TrimSpace(input.Mode),
-		WxAppID:        strings.TrimSpace(input.WxAppID),
-		WxMchID:        strings.TrimSpace(input.WxMchID),
-		WxSubMchID:     strings.TrimSpace(input.WxSubMchID),
-		CertSerialNo:   strings.TrimSpace(input.CertSerialNo),
-		PrivateKeyPath: strings.TrimSpace(input.PrivateKeyPath),
+		TenantID:           actor.TenantID,
+		Mode:               strings.TrimSpace(input.Mode),
+		WxAppID:            strings.TrimSpace(input.WxAppID),
+		WxMchID:            strings.TrimSpace(input.WxMchID),
+		WxSubMchID:         strings.TrimSpace(input.WxSubMchID),
+		CertSerialNo:       strings.TrimSpace(input.CertSerialNo),
+		PrivateKeyPath:     strings.TrimSpace(input.PrivateKeyPath),
 		WxPayPublicKeyID:   strings.TrimSpace(input.WxPayPublicKeyID),
 		WxPayPublicKeyPath: strings.TrimSpace(input.WxPayPublicKeyPath),
-		NotifyBaseURL:  strings.TrimRight(strings.TrimSpace(input.NotifyBaseURL), "/"),
-		Status:         strings.TrimSpace(input.Status),
+		NotifyBaseURL:      strings.TrimRight(strings.TrimSpace(input.NotifyBaseURL), "/"),
+		Status:             strings.TrimSpace(input.Status),
 	}
 	// mode/status 的取值合法性由接口层 SaveWechatPayConfigReq 的 v 标签校验，
 	// 服务层只做默认值归一化与启用前完整性等业务校验。

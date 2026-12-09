@@ -32,7 +32,10 @@ func (r *fakeWechatPayRepository) PrepareWechatJsapiPayment(_ context.Context, c
 		return nil, nil, r.prepareErr
 	}
 	if r.replay != nil {
-		return nil, r.replay, nil
+		// 与真实仓储的约定一致：重放返回已保存结果并标记 Idempotent（见 MySQL 仓储 Prepare 的 stored.Idempotent = true）。
+		replay := *r.replay
+		replay.Idempotent = true
+		return nil, &replay, nil
 	}
 	return r.prepared, nil, nil
 }

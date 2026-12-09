@@ -54,7 +54,7 @@ func (r *MySQLRepository) PrepareWechatJsapiPayment(ctx context.Context, command
 			replay = &stored
 			return nil
 		}
-		if idem.Status != "processing" || idem.LeaseOwner != command.AttemptID {
+		if idem.Status != model.PayStatusProcessing || idem.LeaseOwner != command.AttemptID {
 			return fail(consts.CodeConflict, "微信支付请求仍在处理中")
 		}
 
@@ -85,11 +85,11 @@ func (r *MySQLRepository) PrepareWechatJsapiPayment(ctx context.Context, command
 			return fail(consts.CodeConflict, "订单已结清")
 		}
 
-		_, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Data(do.PaymentIntents{Id: command.IntentID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, Channel: "wechat_jsapi", RequestedAmount: payable, Status: "pending"}).Insert()
+		_, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Data(do.PaymentIntents{Id: command.IntentID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, Channel: model.PayChannelWechatJSAPI, RequestedAmount: payable, Status: model.PayStatusPending}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入微信支付意图")
 		}
-		_, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Data(do.PaymentAttempts{Id: command.AttemptID, TenantId: command.TenantID, StoreId: command.StoreID, PaymentIntentId: command.IntentID, Channel: "wechat_jsapi", OutTradeNo: command.OutTradeNo, PayerOpenid: command.OpenID, AmountCents: payable, AttemptNo: 1, Status: "processing", StartedAt: gtime.New(command.RequestedAt)}).Insert()
+		_, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Data(do.PaymentAttempts{Id: command.AttemptID, TenantId: command.TenantID, StoreId: command.StoreID, PaymentIntentId: command.IntentID, Channel: model.PayChannelWechatJSAPI, OutTradeNo: command.OutTradeNo, PayerOpenid: command.OpenID, AmountCents: payable, AttemptNo: 1, Status: model.PayStatusProcessing, StartedAt: gtime.New(command.RequestedAt)}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入微信支付尝试")
 		}
@@ -136,7 +136,7 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 	err := dao.PaymentAttempts.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var attempt struct {
 			ID, StoreID, PaymentIntentID, Status, Channel string
-			AmountCents                                     int64 `orm:"amount_cents"`
+			AmountCents                                   int64 `orm:"amount_cents"`
 		}
 		e := tx.Ctx(ctx).GetScan(&attempt, "SELECT id,store_id,payment_intent_id,status,channel,amount_cents FROM payment_attempts WHERE tenant_id=? AND out_trade_no=? FOR UPDATE", command.TenantID, command.OutTradeNo)
 		if errors.Is(e, sql.ErrNoRows) || attempt.ID == "" {
@@ -156,7 +156,7 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attempt.ID}).Data(do.PaymentAttempts{ExternalTransactionId: command.WechatTransactionID, NotifyDigest: command.Digest}).Update(); e != nil {
 			return financeWriteError(e, "留存微信支付通知报文")
 		}
-		if attempt.Status == "succeeded" || intent.Status == "succeeded" {
+		if attempt.Status == model.PayStatusSucceeded || intent.Status == model.PayStatusSucceeded {
 			outcome = model.WechatSettleAlreadySettled
 			return nil
 		}
@@ -193,23 +193,23 @@ func (r *MySQLRepository) SettleWechatPayment(ctx context.Context, command model
 		// 退菜/改价后订单总额可能低于已付总额：照常入账，超出部分留待退款流程退回。
 		overpaidAmount := aggregate.Paid + command.Amount - orderRow.TotalAmount
 		paidAt := gtime.New(command.PaidAt)
-		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attempt.ID}).Data(do.PaymentAttempts{Status: "succeeded", FinishedAt: paidAt}).Update(); e != nil {
+		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attempt.ID}).Data(do.PaymentAttempts{Status: model.PayStatusSucceeded, FinishedAt: paidAt}).Update(); e != nil {
 			return financeWriteError(e, "推进微信支付尝试状态")
 		}
-		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: intent.ID}).Data(do.PaymentIntents{Status: "succeeded", SucceededAt: paidAt}).Update(); e != nil {
+		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: intent.ID}).Data(do.PaymentIntents{Status: model.PayStatusSucceeded, SucceededAt: paidAt}).Update(); e != nil {
 			return financeWriteError(e, "推进微信支付意图状态")
 		}
 		// 交易流水通道取 attempt 自身通道：JSAPI 与付款码共用结算路径，
 		// 付款码（wechat_micropay）入账必须按自身通道记账，退款才认得出原路。
 		channel := attempt.Channel
 		if channel == "" {
-			channel = "wechat_jsapi"
+			channel = model.PayChannelWechatJSAPI
 		}
 		_, e = tx.Model(dao.PaymentTransactions.Table()).Safe().Ctx(ctx).Data(do.PaymentTransactions{
 			Id: command.TransactionRecordID, TenantId: command.TenantID, StoreId: attempt.StoreID, OrderId: intent.OrderID,
 			PaymentIntentId: intent.ID, PaymentAttemptId: attempt.ID, TransactionNo: "P-" + command.TransactionRecordID,
 			Channel: channel, Amount: command.Amount, ReceivedAmount: command.Amount, ChangeAmount: 0,
-			Status: "succeeded", PaidAt: paidAt,
+			Status: model.PayStatusSucceeded, PaidAt: paidAt,
 		}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入微信支付交易")
@@ -268,7 +268,7 @@ func (r *MySQLRepository) ListPendingWechatAttempts(ctx context.Context, before 
 		StartedAt                                                   *gtime.Time `orm:"started_at"`
 	}
 	err := dao.PaymentAttempts.Ctx(ctx).
-		Where("channel IN (?,?)", "wechat_jsapi", "wechat_micropay").Where("status", "processing").WhereLT("started_at", before).
+		Where("channel IN (?,?)", model.PayChannelWechatJSAPI, model.PayChannelWechatMicropay).Where("status", model.PayStatusProcessing).WhereLT("started_at", before).
 		OrderAsc("started_at").Limit(limit).Scan(&rows)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询未决微信支付尝试")
@@ -301,10 +301,10 @@ func (r *MySQLRepository) CloseWechatAttempt(ctx context.Context, tenantID, atte
 			return gerror.Wrap(e, "锁定待关单支付尝试")
 		}
 		now := gtime.Now()
-		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attemptID}).Data(do.PaymentAttempts{Status: "closed", FailureReason: reason, FinishedAt: now}).Update(); e != nil {
+		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attemptID}).Data(do.PaymentAttempts{Status: model.PayStatusClosed, FailureReason: reason, FinishedAt: now}).Update(); e != nil {
 			return financeWriteError(e, "关闭微信支付尝试")
 		}
-		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: attempt.PaymentIntentID, Status: "pending"}).Data(do.PaymentIntents{Status: "canceled", CanceledAt: now}).Update(); e != nil {
+		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: attempt.PaymentIntentID, Status: model.PayStatusPending}).Data(do.PaymentIntents{Status: model.PayStatusCanceled, CanceledAt: now}).Update(); e != nil {
 			return financeWriteError(e, "取消微信支付意图")
 		}
 		return nil
@@ -314,7 +314,7 @@ func (r *MySQLRepository) CloseWechatAttempt(ctx context.Context, tenantID, atte
 // FailWechatJsapiPayment 把仍在处理中的 attempt 置失败，并删除其幂等占用，允许同幂等键重试。
 func (r *MySQLRepository) FailWechatJsapiPayment(ctx context.Context, tenantID, attemptID, reason string) error {
 	return dao.PaymentAttempts.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
-		if _, e := tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attemptID, TenantId: tenantID, Status: "processing"}).Data(do.PaymentAttempts{Status: "failed", FailureReason: reason, FinishedAt: gtime.Now()}).Update(); e != nil {
+		if _, e := tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attemptID, TenantId: tenantID, Status: model.PayStatusProcessing}).Data(do.PaymentAttempts{Status: model.PayStatusFailed, FailureReason: reason, FinishedAt: gtime.Now()}).Update(); e != nil {
 			return financeWriteError(e, "标记微信支付尝试失败")
 		}
 		if _, e := tx.Ctx(ctx).Exec("DELETE FROM idempotency_requests WHERE tenant_id=? AND operation=? AND lease_owner=? AND status='processing'", tenantID, wechatJsapiOperation, attemptID); e != nil {

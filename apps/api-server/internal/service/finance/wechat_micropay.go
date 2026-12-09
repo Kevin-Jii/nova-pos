@@ -61,7 +61,7 @@ func (s *Service) CreateWechatMicropayPayment(ctx context.Context, actor Actor, 
 	}
 	result := model.WechatMicropayResult{
 		PaymentIntentID: prepared.IntentID, PaymentAttemptID: prepared.AttemptID,
-		OutTradeNo: prepared.OutTradeNo, Amount: prepared.Amount, Status: "processing",
+		OutTradeNo: prepared.OutTradeNo, Amount: prepared.Amount, Status: model.PayStatusProcessing,
 	}
 	resp, err := newWechatV2Client(record, apiV2Key).micropay(ctx, prepared.OutTradeNo, prepared.Amount, authCode)
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *Service) CreateWechatMicropayPayment(ctx context.Context, actor Actor, 
 		if err := s.settleMicropayResult(ctx, actor.TenantID, prepared.OutTradeNo, resp); err != nil {
 			return model.WechatMicropayResult{}, err
 		}
-		result.Status = "succeeded"
+		result.Status = model.PayStatusSucceeded
 		return result, nil
 	}
 	if resp["err_code"] == "USERPAYING" {
@@ -81,7 +81,7 @@ func (s *Service) CreateWechatMicropayPayment(ctx context.Context, actor Actor, 
 	}
 	reason := micropayFailureText(resp)
 	_ = repo.FailWechatMicropayAttempt(ctx, actor.TenantID, prepared.AttemptID, truncateText(reason, 500))
-	result.Status = "failed"
+	result.Status = model.PayStatusFailed
 	result.FailureReason = reason
 	return result, nil
 }
@@ -105,7 +105,7 @@ func (s *Service) QueryWechatMicropayPayment(ctx context.Context, actor Actor, s
 		return model.WechatMicropayResult{}, fail(consts.CodeNotFound, "该订单尚无付款码收款记录")
 	}
 	result := micropayResultFromState(latest)
-	if latest.Status != "processing" {
+	if latest.Status != model.PayStatusProcessing {
 		return result, nil
 	}
 	record, apiV2Key, err := s.loadMicropayConfig(ctx, actor.TenantID)
@@ -121,7 +121,7 @@ func (s *Service) QueryWechatMicropayPayment(ctx context.Context, actor Actor, s
 		if err := s.settleMicropayResult(ctx, actor.TenantID, latest.OutTradeNo, queried); err != nil {
 			return model.WechatMicropayResult{}, err
 		}
-		result.Status = "succeeded"
+		result.Status = model.PayStatusSucceeded
 		result.FailureReason = ""
 	case "CLOSED", "REVOKED", "PAYERROR":
 		payRepo, err := s.wechatPayments()
@@ -131,10 +131,10 @@ func (s *Service) QueryWechatMicropayPayment(ctx context.Context, actor Actor, s
 		if err := payRepo.CloseWechatAttempt(ctx, actor.TenantID, latest.AttemptID, "微信侧订单已关闭（"+queried["trade_state"]+")"); err != nil {
 			return model.WechatMicropayResult{}, preserveCode(err, "关闭付款码收款")
 		}
-		result.Status = "closed"
+		result.Status = model.PayStatusClosed
 		result.FailureReason = "微信侧订单已关闭"
 	case "REFUND":
-		result.Status = "closed"
+		result.Status = model.PayStatusClosed
 		result.FailureReason = "该笔支付已退款"
 	}
 	return result, nil

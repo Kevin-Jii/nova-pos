@@ -234,7 +234,7 @@ func (r *MySQLRepository) RequestOrderRefund(ctx context.Context, command model.
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款关联支付")
 		}
-		if payment.OrderID != command.OrderID || payment.Status != "succeeded" || (payment.Channel != "cash" && payment.Channel != "wechat_jsapi" && payment.Channel != "wechat_micropay") {
+		if payment.OrderID != command.OrderID || payment.Status != model.PayStatusSucceeded || (!refundableChannels[payment.Channel]) {
 			return fail(consts.CodeConflict, "支付当前不可退款")
 		}
 		reserved, e := lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID)
@@ -381,7 +381,7 @@ func (r *MySQLRepository) PrepareWechatRefund(ctx context.Context, command model
 		}
 		var payment struct {
 			ID, OrderID, Status, Channel, PaymentAttemptID string
-			Amount                                          int64
+			Amount                                         int64
 		}
 		e = tx.Ctx(ctx).GetScan(&payment, "SELECT id,order_id,status,channel,amount,COALESCE(payment_attempt_id,'') payment_attempt_id FROM payment_transactions WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, located.PaymentTransactionID)
 		if errors.Is(e, sql.ErrNoRows) || payment.ID == "" {
@@ -390,7 +390,7 @@ func (r *MySQLRepository) PrepareWechatRefund(ctx context.Context, command model
 		if e != nil {
 			return gerror.Wrap(e, "锁定微信退款关联支付")
 		}
-		if payment.OrderID != located.OrderID || payment.Status != "succeeded" || (payment.Channel != "wechat_jsapi" && payment.Channel != "wechat_micropay") {
+		if payment.OrderID != located.OrderID || payment.Status != model.PayStatusSucceeded || (!isWechatPayChannel(payment.Channel)) {
 			return fail(consts.CodeConflict, "该笔支付不是可退款的微信支付")
 		}
 		if _, e = lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID); e != nil {
@@ -417,8 +417,8 @@ func (r *MySQLRepository) PrepareWechatRefund(ctx context.Context, command model
 		prepared = model.WechatRefundPrepared{Refund: before, OutRefundNo: row.RefundNo, OutTradeNo: attempt.OutTradeNo, ExternalTransactionID: attempt.ExternalTransactionID, RefundAmount: row.RequestedAmount, TotalAmount: payment.Amount}
 		if row.Status == model.RefundStatusCompleted {
 			var existing struct {
-			ID, Status, WxRefundID string
-		}
+				ID, Status, WxRefundID string
+			}
 			e = tx.Ctx(ctx).GetScan(&existing, "SELECT id,status,wx_refund_id FROM payment_refunds WHERE tenant_id=? AND refund_id=?", command.TenantID, command.RefundID)
 			if errors.Is(e, sql.ErrNoRows) || existing.ID == "" {
 				return fail(consts.CodeConflict, "退款已完成但缺少微信退款记录")
@@ -429,7 +429,7 @@ func (r *MySQLRepository) PrepareWechatRefund(ctx context.Context, command model
 			prepared.RecordID = existing.ID
 			prepared.ChannelStatus = existing.Status
 			prepared.WxRefundID = existing.WxRefundID
-			prepared.AlreadyDone = existing.WxRefundID != "" || existing.Status != "processing"
+			prepared.AlreadyDone = existing.WxRefundID != "" || existing.Status != model.RefundChannelStatusProcessing
 			return completeFinanceRequest(ctx, tx, idemID, command.TransactionID, "payment_refund", existing.ID, prepared)
 		}
 		if row.Status != model.RefundStatusApproved {
@@ -446,7 +446,7 @@ func (r *MySQLRepository) PrepareWechatRefund(ctx context.Context, command model
 			recordID = priorPR.ID
 		}
 		prepared.RecordID = recordID
-		prepared.ChannelStatus = "processing"
+		prepared.ChannelStatus = model.RefundChannelStatusProcessing
 		if priorPR.ID != "" {
 			_, e = tx.Ctx(ctx).Exec("UPDATE payment_refunds SET status='processing',wx_refund_id='',out_refund_no=?,out_trade_no=?,external_transaction_id=?,refund_amount=?,total_amount=?,reason=? WHERE tenant_id=? AND id=?", row.RefundNo, attempt.OutTradeNo, attempt.ExternalTransactionID, row.RequestedAmount, payment.Amount, row.Reason, command.TenantID, recordID)
 		} else {

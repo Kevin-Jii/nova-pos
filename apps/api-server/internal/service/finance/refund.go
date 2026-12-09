@@ -443,38 +443,12 @@ func (s *Service) autoRefundOne(ctx context.Context, repo OrderRefundRepository,
 	default:
 		return "failed"
 	}
-	switch payment.Channel {
-	case "wechat_jsapi", "wechat_micropay":
-		wxResult, err := s.completeWechatRefund(ctx, actor, storeID, refund.ID, completeRequestID)
-		if err != nil {
-			g.Log().Warningf(ctx, "退菜自动退款微信提交失败 refund=%s err=%v", refund.ID, err)
-			return "failed"
-		}
-		if wxResult.ChannelStatus == "success" {
-			return "completed"
-		}
-		return "processing"
-	case "cash":
-		finder, ok := s.repository.(openShiftFinder)
-		if !ok {
-			return "approved"
-		}
-		shiftID, err := finder.FindOpenShiftID(ctx, actor.TenantID, storeID, actor.UserID)
-		if err != nil {
-			g.Log().Warningf(ctx, "退菜自动退款查询班次失败 order=%s err=%v", orderID, err)
-			return "approved"
-		}
-		if shiftID == "" {
-			return "approved"
-		}
-		if _, err := s.completeCashRefund(ctx, actor, storeID, refund.ID, CompleteCashRefundInput{ShiftID: shiftID, RequestID: completeRequestID}); err != nil {
-			g.Log().Warningf(ctx, "退菜自动退款现金完成失败 refund=%s err=%v", refund.ID, err)
-			return "failed"
-		}
-		return "completed"
-	default:
+	// 按渠道完成走 refund_channel.go 的注册表分发；未登记的渠道留待人工完成。
+	finisher, ok := autoRefundFinishers[payment.Channel]
+	if !ok {
 		return "approved"
 	}
+	return finisher(ctx, s, actor, storeID, orderID, refund.ID, completeRequestID)
 }
 
 // mergeAutoRefundStatus 合并多笔分配的自动退款状态：失败 > 待审批 > 待完成 > 处理中 > 已完成。

@@ -8,8 +8,16 @@ import type { OrderDetailDTO, OrderSummaryDTO } from '@/types/desktop'
 
 const params = new URLSearchParams(location.search)
 const sessionId = params.get('sessionId') ?? ''
+const tableId = params.get('tableId') ?? ''
 const tableLabel = params.get('table') ?? ''
 const openedAt = params.get('openedAt') ?? ''
+
+/** 今天的日期（本地时区）：窗口按营业日只显示这桌今天的订单。 */
+const today = (() => {
+  const date = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+})()
 
 const orders = ref<OrderSummaryDTO[]>([])
 const detail = ref<OrderDetailDTO | null>(null)
@@ -79,13 +87,16 @@ async function loadDetail(orderId: string) {
 }
 
 async function loadOrders(keepSelection = true) {
-  if (!sessionId) {
-    localError.value = '缺少就餐会话参数，无法加载本桌订单。'
+  if (!tableId && !sessionId) {
+    localError.value = '缺少桌台参数，无法加载本桌订单。'
     return
   }
   loading.value = true
   try {
-    const page = await desktop.listOrders({ sessionId, page: 1, pageSize: 20 })
+    // 有桌台 ID 时按营业日查这桌今天的全部订单（含已结清、已自动关台轮次的订单）；旧入口没有桌台 ID 时退回按会话查。
+    const page = tableId
+      ? await desktop.listOrders({ tableId, businessDay: today, page: 1, pageSize: 50 })
+      : await desktop.listOrders({ sessionId, page: 1, pageSize: 20 })
     orders.value = page.items ?? []
     const current = keepSelection ? orders.value.find((item) => item.id === detail.value?.id) : undefined
     const target = current ?? orders.value.find((item) => ['draft', 'confirmed', 'preparing', 'ready'].includes(item.status)) ?? orders.value[0]
@@ -155,7 +166,7 @@ onMounted(async () => {
     <header class="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3.5">
       <div class="min-w-0">
         <h1 class="m-0 truncate text-base font-semibold">本桌订单<template v-if="tableLabel"> · {{ tableLabel }}</template></h1>
-        <p class="m-0 mt-0.5 text-xs text-fg-muted">共 {{ orders.length }} 张订单<template v-if="durationText"> · {{ durationText }}</template>。在这里查看每张订单的菜品并推进状态；订单全部结清或取消后，桌台会自动关台。</p>
+        <p class="m-0 mt-0.5 text-xs text-fg-muted">今日共 {{ orders.length }} 张订单<template v-if="durationText"> · {{ durationText }}</template>。这里显示这桌今天的全部订单（含已结清、已关台轮次的）；进行中的订单可在这里推进状态，订单全部结清或取消后桌台自动关台。</p>
       </div>
       <DsButton variant="secondary" :disabled="loading || busy" @click="loadOrders()">刷新</DsButton>
     </header>
@@ -164,7 +175,7 @@ onMounted(async () => {
     <div class="flex min-h-0 flex-1">
       <aside class="flex w-96 min-w-0 shrink-0 flex-col gap-2 overflow-y-auto overflow-x-hidden border-r border-border px-3 py-3">
         <p v-if="loading && !orders.length" class="m-0 px-1 text-sm text-fg-muted">正在加载…</p>
-        <p v-else-if="!orders.length" class="m-0 px-1 text-sm text-fg-muted">这桌暂时没有订单。</p>
+        <p v-else-if="!orders.length" class="m-0 px-1 text-sm text-fg-muted">这桌今天还没有订单。</p>
         <button
           v-for="order in orders"
           :key="order.id"

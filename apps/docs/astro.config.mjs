@@ -60,6 +60,7 @@ export default defineConfig({
 					items: [
 						{ label: '云端数据库', slug: 'development/database' },
 						{ label: 'API 契约', slug: 'development/api' },
+						{ label: '代码规范', slug: 'development/code-standards' },
 					],
 				},
 				{

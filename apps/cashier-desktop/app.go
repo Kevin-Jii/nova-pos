@@ -32,7 +32,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 
 // OpenSessionOrdersWindow 打开本桌订单独立窗口（Wails 多窗口）。窗口已打开时切换到目标会话并聚焦，不重复开窗；
 // 窗口内通过 view=session-orders 渲染独立页面，与主收银窗口共用同一套绑定和云端会话。
-func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseURL string, openedAt string) error {
+func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseURL string, openedAt string, tableID string) error {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return fmt.Errorf("缺少就餐会话，无法打开本桌订单窗口")
@@ -43,6 +43,9 @@ func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseU
 	}
 	// baseURL 由前端传当前页面地址：开发模式下新窗口必须同样走 Vite 服务，生产走资源服务，相对路径在开发模式会打开空白页。
 	target := "/?view=session-orders&sessionId=" + url.QueryEscape(sessionID) + "&table=" + url.QueryEscape(tableLabel)
+	if tid := strings.TrimSpace(tableID); tid != "" {
+		target += "&tableId=" + url.QueryEscape(tid)
+	}
 	if opened := strings.TrimSpace(openedAt); opened != "" {
 		target += "&openedAt=" + url.QueryEscape(opened)
 	}

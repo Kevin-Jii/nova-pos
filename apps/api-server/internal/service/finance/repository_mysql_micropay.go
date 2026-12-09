@@ -61,11 +61,11 @@ func (r *MySQLRepository) PrepareWechatMicropayPayment(ctx context.Context, comm
 		if payable <= 0 {
 			return fail(consts.CodeConflict, "订单已结清")
 		}
-		_, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Data(do.PaymentIntents{Id: command.IntentID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, Channel: wechatMicropayChannel, RequestedAmount: payable, Status: "pending"}).Insert()
+		_, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Data(do.PaymentIntents{Id: command.IntentID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, Channel: wechatMicropayChannel, RequestedAmount: payable, Status: model.PayStatusPending}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入付款码支付意图")
 		}
-		_, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Data(do.PaymentAttempts{Id: command.AttemptID, TenantId: command.TenantID, StoreId: command.StoreID, PaymentIntentId: command.IntentID, Channel: wechatMicropayChannel, OutTradeNo: command.OutTradeNo, AmountCents: payable, AttemptNo: 1, Status: "processing", StartedAt: gtime.New(command.RequestedAt)}).Insert()
+		_, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Data(do.PaymentAttempts{Id: command.AttemptID, TenantId: command.TenantID, StoreId: command.StoreID, PaymentIntentId: command.IntentID, Channel: wechatMicropayChannel, OutTradeNo: command.OutTradeNo, AmountCents: payable, AttemptNo: 1, Status: model.PayStatusProcessing, StartedAt: gtime.New(command.RequestedAt)}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入付款码支付尝试")
 		}
@@ -112,10 +112,10 @@ func (r *MySQLRepository) FailWechatMicropayAttempt(ctx context.Context, tenantI
 			return gerror.Wrap(e, "锁定待失败付款码尝试")
 		}
 		now := gtime.Now()
-		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attemptID}).Data(do.PaymentAttempts{Status: "failed", FailureReason: reason, FinishedAt: now}).Update(); e != nil {
+		if _, e = tx.Model(dao.PaymentAttempts.Table()).Safe().Ctx(ctx).Where(do.PaymentAttempts{Id: attemptID}).Data(do.PaymentAttempts{Status: model.PayStatusFailed, FailureReason: reason, FinishedAt: now}).Update(); e != nil {
 			return financeWriteError(e, "标记付款码尝试失败")
 		}
-		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: attempt.PaymentIntentID, Status: "pending"}).Data(do.PaymentIntents{Status: "canceled", CanceledAt: now}).Update(); e != nil {
+		if _, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Where(do.PaymentIntents{Id: attempt.PaymentIntentID, Status: model.PayStatusPending}).Data(do.PaymentIntents{Status: model.PayStatusCanceled, CanceledAt: now}).Update(); e != nil {
 			return financeWriteError(e, "取消付款码支付意图")
 		}
 		return nil

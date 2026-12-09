@@ -146,7 +146,7 @@ function openSessionOrdersWindow() {
   if (!table || !sessionId) return
   const label = table.name || table.code
   const baseURL = `${location.origin}${location.pathname}`
-  void desktop.openSessionOrdersWindow(sessionId, label, baseURL, table.openSession?.openedAt ?? '').catch((cause) => console.error('打开本桌订单窗口失败', cause))
+  void desktop.openSessionOrdersWindow(sessionId, label, baseURL, table.openSession?.openedAt ?? '', table.id).catch((cause) => console.error('打开本桌订单窗口失败', cause))
 }
 
 /* ---------- 结账：左侧小票确认下单，结账弹窗选支付方式，成功页 3 秒自动回桌台 ---------- */

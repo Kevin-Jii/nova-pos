@@ -67,7 +67,7 @@ interface DesktopApp {
   GetOrderRefundContext(orderID: string): Promise<OrderRefundContextDTO>
   RequestOrderRefund(input: RequestOrderRefundInput): Promise<CashRefundResultDTO>
   CompleteWechatRefund(refundID: string): Promise<WechatRefundResultDTO>
-  OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string, openedAt: string): Promise<void>
+  OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string, openedAt: string, tableID: string): Promise<void>
   CreateQuickOrder(input: CreateQuickOrderInput): Promise<QuickOrderDTO>
   CreateWechatMicropayPayment(orderID: string, authCode: string): Promise<WechatMicropayResultDTO>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
@@ -264,7 +264,7 @@ export const desktop = {
   getOrderRefundContext: (orderID: string) => app().GetOrderRefundContext(orderID),
   requestOrderRefund: (input: RequestOrderRefundInput) => app().RequestOrderRefund(input),
   completeWechatRefund: (refundID: string) => app().CompleteWechatRefund(refundID),
-  openSessionOrdersWindow: (sessionID: string, tableLabel: string, baseURL: string, openedAt: string) => app().OpenSessionOrdersWindow(sessionID, tableLabel, baseURL, openedAt),
+  openSessionOrdersWindow: (sessionID: string, tableLabel: string, baseURL: string, openedAt: string, tableID: string) => app().OpenSessionOrdersWindow(sessionID, tableLabel, baseURL, openedAt, tableID),
   createQuickOrder: (input: CreateQuickOrderInput) => app().CreateQuickOrder(input),
   createWechatMicropayPayment: (orderID: string, authCode: string) => app().CreateWechatMicropayPayment(orderID, authCode),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),

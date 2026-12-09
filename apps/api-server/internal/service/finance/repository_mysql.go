@@ -572,8 +572,8 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 		}
 
 		change := command.ReceivedAmount - command.Amount
-		payment := model.CashPaymentTransaction{ID: command.TransactionID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, PaymentIntentID: command.IntentID, PaymentAttemptID: command.AttemptID, ShiftID: command.ShiftID, TransactionNo: "P-" + command.TransactionID, Channel: "cash", Amount: command.Amount, ReceivedAmount: command.ReceivedAmount, ChangeAmount: change, Status: "succeeded", CashierUserID: command.ActorID, PaidAt: command.PaidAt}
-		_, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Data(do.PaymentIntents{Id: command.IntentID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, Channel: "cash", RequestedAmount: command.Amount, Status: "succeeded", CreatedBy: command.ActorID, SucceededAt: gtime.New(command.PaidAt)}).Insert()
+		payment := model.CashPaymentTransaction{ID: command.TransactionID, TenantID: command.TenantID, StoreID: command.StoreID, OrderID: command.OrderID, PaymentIntentID: command.IntentID, PaymentAttemptID: command.AttemptID, ShiftID: command.ShiftID, TransactionNo: "P-" + command.TransactionID, Channel: model.PayChannelCash, Amount: command.Amount, ReceivedAmount: command.ReceivedAmount, ChangeAmount: change, Status: model.PayStatusSucceeded, CashierUserID: command.ActorID, PaidAt: command.PaidAt}
+		_, e = tx.Model(dao.PaymentIntents.Table()).Safe().Ctx(ctx).Data(do.PaymentIntents{Id: command.IntentID, TenantId: command.TenantID, StoreId: command.StoreID, OrderId: command.OrderID, Channel: model.PayChannelCash, RequestedAmount: command.Amount, Status: model.PayStatusSucceeded, CreatedBy: command.ActorID, SucceededAt: gtime.New(command.PaidAt)}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入支付意图")
 		}
@@ -714,7 +714,7 @@ func (r *MySQLRepository) GetOrderCashRefundContext(ctx context.Context, tenantI
 		if items == nil {
 			items = make([]model.CashRefund, 0)
 		}
-		out.Payments = append(out.Payments, model.CashRefundablePayment{PaymentTransactionID: payment.ID, Channel: "cash", Amount: payment.Amount, ReservedAmount: held, RefundableAmount: refundable, Refunds: items})
+		out.Payments = append(out.Payments, model.CashRefundablePayment{PaymentTransactionID: payment.ID, Channel: model.PayChannelCash, Amount: payment.Amount, ReservedAmount: held, RefundableAmount: refundable, Refunds: items})
 	}
 	return out, nil
 }
@@ -863,7 +863,7 @@ func (r *MySQLRepository) RequestCashRefund(ctx context.Context, command model.C
 		if e != nil {
 			return gerror.Wrap(e, "锁定退款关联支付")
 		}
-		if payment.OrderID != command.OrderID || payment.Channel != "cash" || payment.Status != "succeeded" {
+		if payment.OrderID != command.OrderID || payment.Channel != model.PayChannelCash || payment.Status != model.PayStatusSucceeded {
 			return fail(consts.CodeConflict, "支付当前不可退款")
 		}
 		reserved, e := lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID)
@@ -1047,7 +1047,7 @@ func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.
 		if payment.OrderID != located.OrderID {
 			return fail(consts.CodeConflict, "退款归属已变更")
 		}
-		if payment.Status != "succeeded" || payment.Channel != "cash" {
+		if payment.Status != model.PayStatusSucceeded || payment.Channel != model.PayChannelCash {
 			return fail(consts.CodeConflict, "支付当前不可退款")
 		}
 		if _, e = lockRefundAggregate(ctx, tx, command.TenantID, command.StoreID, payment.ID); e != nil {
@@ -1065,7 +1065,7 @@ func (r *MySQLRepository) CompleteCashRefund(ctx context.Context, command model.
 			return fail(consts.CodeConflict, "退款未获批准")
 		}
 		before := refundModel(row)
-		transaction := model.CashRefundTransaction{ID: command.TransactionID, TenantID: command.TenantID, StoreID: command.StoreID, RefundID: command.RefundID, PaymentTransactionID: payment.ID, ShiftID: command.ShiftID, TransactionNo: "RT-" + command.TransactionID, Channel: "cash", Amount: row.RequestedAmount, Status: "succeeded", HandledBy: command.ActorID, ProcessedAt: command.At}
+		transaction := model.CashRefundTransaction{ID: command.TransactionID, TenantID: command.TenantID, StoreID: command.StoreID, RefundID: command.RefundID, PaymentTransactionID: payment.ID, ShiftID: command.ShiftID, TransactionNo: "RT-" + command.TransactionID, Channel: model.PayChannelCash, Amount: row.RequestedAmount, Status: model.PayStatusSucceeded, HandledBy: command.ActorID, ProcessedAt: command.At}
 		_, e = tx.Model(dao.RefundTransactions.Table()).Safe().Ctx(ctx).Data(do.RefundTransactions{Id: transaction.ID, TenantId: transaction.TenantID, StoreId: transaction.StoreID, RefundId: transaction.RefundID, PaymentTransactionId: transaction.PaymentTransactionID, ShiftId: transaction.ShiftID, TransactionNo: transaction.TransactionNo, Channel: transaction.Channel, Amount: transaction.Amount, Status: transaction.Status, HandledBy: transaction.HandledBy, ProcessedAt: gtime.New(transaction.ProcessedAt), FailureReason: ""}).Insert()
 		if e != nil {
 			return financeWriteError(e, "写入退款交易")
