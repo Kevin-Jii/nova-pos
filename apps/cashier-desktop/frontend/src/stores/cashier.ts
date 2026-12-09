@@ -17,6 +17,7 @@ import type {
   AutoRefundDTO,
   PaidTicket,
   QuickSaleResultDTO,
+  SaleSuccessInfo,
   SaleChannel,
   QuoteOrderDTO,
   SaleProduct,
@@ -74,6 +75,42 @@ export const useCashierStore = defineStore('cashier', () => {
   const placedOrder = ref<OrderDetailDTO | null>(null)
   const sessionOrders = ref<OrderSummaryDTO[]>([])
   const lastSale = ref<QuickSaleResultDTO | null>(null)
+  /** 收款成功信息：收款完成后写入，全局成功弹窗按它展示并倒计时返回桌台。 */
+  const saleSuccess = ref<SaleSuccessInfo | null>(null)
+
+  /** 记录一次收款成功：同步保留 lastSale（退款入口等旧逻辑用），并写入成功弹窗信息。 */
+  function markSaleSuccess(result: QuickSaleResultDTO, methodLabel = '现金支付') {
+    lastSale.value = result
+    saleSuccess.value = {
+      orderId: result.order.id,
+      totalAmount: result.order.totalAmount,
+      methodLabel,
+      receivedAmount: result.payment?.receivedAmount,
+      changeAmount: result.payment?.changeAmount,
+    }
+  }
+
+  /** 微信等不走 QuickSaleResult 的收款完成后，手动写入成功弹窗信息。 */
+  function showSaleSuccess(info: SaleSuccessInfo) {
+    saleSuccess.value = info
+  }
+
+  /** 成功弹窗关闭时清理成功状态。 */
+  function clearSaleSuccess() {
+    saleSuccess.value = null
+    lastSale.value = null
+  }
+
+  /** 成功弹窗倒计时结束并销毁后调用：清掉当前单据状态、切回堂食楼面并刷新桌台（桌台会话由服务端自动关台）。 */
+  async function completeSaleSuccessReturn() {
+    recalled.value = null
+    orderingTable.value = null
+    placedOrder.value = null
+    cart.value = []
+    sessionOrders.value = []
+    saleChannel.value = 'dine_in'
+    await run(() => loadFloor())
+  }
   const paidTickets = ref<PaidTicket[]>([])
   const showCashRefund = ref(false)
   const refundFocusOrderId = ref('')
@@ -522,9 +559,9 @@ export const useCashierStore = defineStore('cashier', () => {
       receivedAmount,
     }))
     if (!result) return false
-    lastSale.value = result
+    markSaleSuccess(result)
     rememberPaid(result)
-    cart.value = []
+    // 购物车同样等成功弹窗返回时再清，弹窗展示期间界面保持收款前的样子。
     await loadSessionOrders()
     return true
   }
@@ -732,13 +769,10 @@ export const useCashierStore = defineStore('cashier', () => {
     cart.value = []
     if (pay) {
       if (result.payment?.id) {
-        lastSale.value = result
+        markSaleSuccess(result)
         rememberPaid(result)
       }
-      recalled.value = null
-      orderingTable.value = null
-      placedOrder.value = null
-      await run(() => loadFloor())
+      // 收款成功不在这里清桌台状态：等成功弹窗倒计时结束并销毁后，由 completeSaleSuccessReturn 统一返回楼面。
       return true
     }
     recalled.value = null
@@ -864,11 +898,9 @@ export const useCashierStore = defineStore('cashier', () => {
     }
     const result = await run(() => desktop.payRecalledOrder({ orderId, shiftId: shift.value!.id, receivedAmount }))
     if (!result) return false
-    lastSale.value = result
+    markSaleSuccess(result)
     rememberPaid(result)
-    recalled.value = null
-    placedOrder.value = null
-    cart.value = []
+    // 同 submitTableOrder：成功弹窗销毁后统一返回楼面，这里不清状态。
     return true
   }
 
@@ -1095,7 +1127,7 @@ export const useCashierStore = defineStore('cashier', () => {
   watch(quoteFingerprint, () => { void refreshQuote() })
 
   return {
-    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
+    session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, saleSuccess, markSaleSuccess, showSaleSuccess, clearSaleSuccess, completeSaleSuccessReturn, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
     areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
     checkout, payCurrentOrderCash, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,

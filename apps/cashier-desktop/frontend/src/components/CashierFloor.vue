@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { gsap } from 'gsap'
 import { Armchair, ArrowRight, Clock3, History, ShoppingBag, Users, UtensilsCrossed, Zap } from '@lucide/vue'
 import { useCashierStore } from '../stores/cashier'
 import { Input } from '@/components/ui/input'
@@ -30,8 +31,39 @@ const stats = computed(() => ({
   paid: cashier.tables.filter((table) => table.floorStatus === 'paid').length,
 }))
 
-onMounted(() => { timer = window.setInterval(() => { now.value = Date.now() }, 1000) })
-onUnmounted(() => window.clearInterval(timer))
+onMounted(() => {
+  timer = window.setInterval(() => { now.value = Date.now() }, 1000)
+  playCardEntrance()
+})
+onUnmounted(() => {
+  window.clearInterval(timer)
+  floorCtx?.revert()
+})
+
+/** 楼面根节点与卡片入场动画上下文（gsap-frameworks 规范：context 作用域 + 卸载 revert）。 */
+const floorRoot = ref<HTMLElement | null>(null)
+let floorCtx: gsap.Context | undefined
+
+/**
+ * 桌台卡片入场动画：进入楼面（及切换区域）时卡片依次淡入上浮。
+ * 只动 transform 与透明度（gsap-performance 规范），整批 stagger 总时长封顶，
+ * 动画结束清掉内联样式，不影响卡片原有的 hover 效果；系统开启减少动态效果时不播。
+ */
+function playCardEntrance() {
+  if (!floorRoot.value) return
+  floorCtx?.revert()
+  floorCtx = gsap.context(() => {
+    const mm = gsap.matchMedia()
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.fromTo('.floor-table-card',
+        { autoAlpha: 0, y: 16, scale: 0.97 },
+        { autoAlpha: 1, y: 0, scale: 1, duration: 0.45, ease: 'power3.out', stagger: { amount: 0.4, from: 'start' }, clearProps: 'transform,opacity,visibility' })
+    })
+  }, floorRoot.value)
+}
+
+/** 切换区域时卡片重新入场（数据刷新不触发，避免楼面操作时反复闪动）。 */
+watch(areaId, () => { void nextTick(playCardEntrance) })
 
 /** 按 ID 查找就餐区域。 */
 function areaOf(id: string) {
@@ -211,7 +243,7 @@ function enterTable(table: DiningTableDTO) {
 </script>
 
 <template>
-  <main class="flex min-h-0 flex-1 flex-col overflow-auto bg-background p-6 text-fg">
+  <main ref="floorRoot" class="flex min-h-0 flex-1 flex-col overflow-auto bg-background p-6 text-fg">
     <div class="flex flex-wrap items-center gap-3">
       <div class="flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-card">
         <DsButton :variant="areaId === 'all' ? 'primary' : 'ghost'" class="rounded-full" @click="areaId = 'all'">全部</DsButton>
@@ -237,7 +269,7 @@ function enterTable(table: DiningTableDTO) {
       <article
         v-for="table in visibleTables"
         :key="table.id"
-        class="flex min-h-[128px] flex-col rounded-ds-lg border bg-surface p-4 shadow-card transition-all duration-150 hover:shadow-dropdown motion-safe:hover:-translate-y-0.5"
+        class="floor-table-card flex min-h-[128px] flex-col rounded-ds-lg border bg-surface p-4 shadow-card transition-[border-color,box-shadow] duration-150 hover:shadow-dropdown motion-safe:hover:-translate-y-0.5"
         :class="cardClass(table.floorStatus)"
         @click="enterTable(table)"
       >

@@ -22,7 +22,7 @@ const cashier = useCashierStore()
     </div>
     <ShiftHandover :open="shell.showHandover" :shift="cashier.shift" @close="shell.showHandover = false" @completed="shell.onHandoverCompleted" />
     <ShiftOpenDialog />
-    <SaleResultDialog />
+    <SaleResultDialog v-if="cashier.saleSuccess" />
     <CashRefundDialog />
   </div>
 </template>

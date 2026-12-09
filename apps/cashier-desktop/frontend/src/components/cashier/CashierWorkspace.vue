@@ -277,9 +277,11 @@ async function submitWxCode() {
 function handleWxResult(result: WechatMicropayResultDTO) {
   if (result.status === 'succeeded') {
     stopWxPolling()
-    const amount = placedDue.value
+    const total = cashier.placedOrder?.totalAmount ?? placedDue.value
+    const orderId = cashier.placedOrder?.id ?? ''
     const orderNo = cashier.placedOrder?.orderNo ?? ''
-    void cashier.finishPaidOrder().then(() => showSuccess('微信支付', amount, orderNo))
+    checkoutOpen.value = false
+    cashier.showSaleSuccess({ orderId, orderNo, totalAmount: total, methodLabel: '微信支付' })
   } else if (result.status === 'failed' || result.status === 'closed') {
     stopWxPolling()
     wxFailure.value = result.failureReason || '收款失败，请重新扫码。'
@@ -338,54 +340,20 @@ async function submitCashPay() {
     return
   }
   checkoutError.value = ''
-  const orderNo = cashier.placedOrder?.orderNo ?? ''
   const ok = cashier.openOrderId
     ? await cashier.payCurrentOrderCash(cashReceivedCents.value)
     : await cashier.checkout(cashReceivedCents.value, shell.orderNote)
   if (ok) {
     shell.orderNote = ''
-    showSuccess('现金支付', due, orderNo)
+    checkoutOpen.value = false
   } else {
     checkoutError.value = cashier.error || '收款失败，请重试。'
   }
 }
 
-/* 结账成功页：展示 3 秒后自动返回桌台（桌台已由服务端自动清台），也可点按钮立即返回。 */
-const successInfo = ref<{ amount: number; orderNo: string; method: string } | null>(null)
-const successCountdown = ref(3)
-let successTimer: number | null = null
-
-function stopSuccessTimer() {
-  if (successTimer != null) {
-    window.clearInterval(successTimer)
-    successTimer = null
-  }
-}
-
-function showSuccess(method: string, amount: number, orderNo: string) {
-  stopWxPolling()
-  checkoutOpen.value = false
-  successInfo.value = { amount, orderNo, method }
-  successCountdown.value = 3
-  stopSuccessTimer()
-  successTimer = window.setInterval(() => {
-    successCountdown.value -= 1
-    if (successCountdown.value <= 0) void exitSuccess()
-  }, 1000)
-}
-
-async function exitSuccess() {
-  stopSuccessTimer()
-  successInfo.value = null
-  if (!cashier.orderingTable && !cashier.recalled && !cashier.placedOrder && !cashier.cart.length && cashier.saleChannel !== 'dine_in') {
-    cashier.setSaleChannel('dine_in')
-  }
-  await cashier.refreshData()
-}
-
+/* 收款成功统一走全局 SaleResultDialog（store.saleSuccess）：现金在 store 收款路径内写入，微信在上方 handleWxResult 写入。 */
 onBeforeUnmount(() => {
   stopWxPolling()
-  stopSuccessTimer()
 })
 
 /** 点餐中时用桌台或就餐方式覆盖顶栏标题。 */
@@ -726,16 +694,6 @@ usePageTitle(orderingTitle)
       </div>
     </DsDialog>
 
-    <div v-if="successInfo" class="fixed inset-0 z-50 grid place-items-center bg-surface">
-      <div class="grid justify-items-center gap-3 px-6 text-center">
-        <CheckCircle2 :size="72" class="text-success" />
-        <h2 class="m-0 text-2xl font-semibold text-fg">结账成功</h2>
-        <p class="m-0 text-sm text-fg-muted">{{ successInfo.method }}<template v-if="successInfo.orderNo"> · 订单 {{ successInfo.orderNo }}</template></p>
-        <strong class="text-amount text-fg tabular-nums">{{ money(successInfo.amount) }}</strong>
-        <p class="m-0 text-sm text-fg-muted">桌台已自动清台，感谢惠顾。</p>
-        <DsButton class="mt-3 h-12 min-w-52 text-base" @click="exitSuccess">返回桌台（{{ successCountdown }}s）</DsButton>
-      </div>
-    </div>
     <div v-if="cashier.shift" class="pointer-events-none absolute bottom-4 right-4 z-40">
       <DsStatusTag tone="success" class="shadow-dropdown"><ShieldCheck :size="14" />班次 {{ cashier.shift.shiftNo }}</DsStatusTag>
     </div>

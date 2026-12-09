@@ -748,6 +748,16 @@ export interface UpdateDiningTableInput {
   capacity: number
   sortOrder: number
 }
+/** 收款成功弹窗的展示信息（现金/微信共用，前端本地组装，不走桥接）。 */
+export interface SaleSuccessInfo {
+  orderId: string
+  orderNo?: string
+  totalAmount: number
+  methodLabel: string
+  receivedAmount?: number
+  changeAmount?: number
+}
+
 export interface OrderLineDTO {
   id: string
   productName: string
