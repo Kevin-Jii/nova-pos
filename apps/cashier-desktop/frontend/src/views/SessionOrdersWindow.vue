@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { desktop } from '@/api/desktop'
 import { money } from '@/lib/money'
+import { formatDateTime as formatTime, formatElapsedDuration } from '@/lib/datetime'
 import { orderSourceLabel, orderStatusLabel, orderStatusTone, paymentStatusLabel, scanProgressLabel } from '@/lib/orderHistory'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { OrderDetailDTO, OrderSummaryDTO } from '@/types/desktop'
@@ -36,16 +37,7 @@ const waitingAccept = computed(() => detail.value?.acceptanceStatus === 'pending
 /** 用餐时长：从开台时间起算，每 30 秒刷新一次显示。 */
 const nowTick = ref(Date.now())
 let tickTimer: ReturnType<typeof setInterval> | undefined
-const durationText = computed(() => {
-  if (!openedAt) return ''
-  const start = new Date(openedAt).getTime()
-  if (Number.isNaN(start)) return ''
-  const minutes = Math.floor((nowTick.value - start) / 60000)
-  if (minutes < 1) return '刚刚开台'
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  return hours > 0 ? `已用餐 ${hours} 小时 ${rest} 分钟` : `已用餐 ${rest} 分钟`
-})
+const durationText = computed(() => formatElapsedDuration(openedAt, nowTick.value))
 
 const actions = computed(() => {
   const status = detail.value?.status ?? ''
@@ -73,12 +65,6 @@ const actions = computed(() => {
   return list
 })
 
-/** 把 ISO 时间格式化为本地时间文本（与历史订单页同口径）。 */
-function formatTime(value?: string) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) || date.getFullYear() <= 1 ? '—' : date.toLocaleString('zh-CN', { hour12: false })
-}
 
 function messageOf(cause: unknown) {
   if (cause instanceof Error && cause.message) return cause.message

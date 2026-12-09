@@ -11,6 +11,7 @@ import { desktop } from '../api/desktop'
 import OrderRefundDialog from './cashier/OrderRefundDialog.vue'
 import { usePermission } from '../composables/usePermission'
 import { money } from '../lib/money'
+import { formatDateTime as formatTime } from '../lib/datetime'
 import {
   buildOrderHistoryRange,
   DEFAULT_BUSINESS_DAY_CUTOFF,
@@ -78,12 +79,6 @@ const canQuery = computed(() => Boolean(props.storeReady) && !props.isPlatform &
 /** 把错误对象转换为可展示的提示文案。 */
 function messageOf(value: unknown) {
   return value instanceof Error ? value.message : typeof value === 'string' ? value : '订单没有加载出来，请稍后重试。'
-}
-/** 格式化日期时间为展示文本。 */
-function formatTime(value?: string) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) || date.getFullYear() <= 1 ? '—' : date.toLocaleString('zh-CN', { hour12: false })
 }
 /** 高亮当前查看的订单行。 */
 function rowClass(row: OrderSummaryDTO) {

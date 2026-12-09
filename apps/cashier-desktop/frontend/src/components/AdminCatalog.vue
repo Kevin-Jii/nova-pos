@@ -12,6 +12,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, MoreHorizontal, Package, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { formatDateTime as formatTime } from '../lib/datetime'
 import { usePermission } from '../composables/usePermission'
 import type {
   CatalogCategoryDTO, CatalogComboDTO, CatalogComboItemDTO, CatalogListInput, CatalogModifierGroupDTO, CatalogUnitDTO,
@@ -178,11 +179,6 @@ function typeLabel(type: string) {
   return type === 'combo' ? '套餐' : '普通商品'
 }
 /** 格式化日期时间为展示文本。 */
-function formatTime(value?: string) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { hour12: false })
-}
 /** 判断 SKU 当前是否可售。 */
 function skuAvailable(sku: CatalogSKUDTO) {
   if (sku.storeOverride?.isAvailable === false) return false

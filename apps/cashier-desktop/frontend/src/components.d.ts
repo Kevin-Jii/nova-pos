@@ -99,7 +99,6 @@ declare module 'vue' {
     SelectTrigger: typeof import('./components/ui/select/SelectTrigger.vue')['default']
     SelectValue: typeof import('./components/ui/select/SelectValue.vue')['default']
     Separator: typeof import('./components/ui/separator/Separator.vue')['default']
-    SessionOrdersDialog: typeof import('./components/cashier/SessionOrdersDialog.vue')['default']
     ShiftHandover: typeof import('./components/ShiftHandover.vue')['default']
     ShiftOpenDialog: typeof import('./components/cashier/ShiftOpenDialog.vue')['default']
     StatCard: typeof import('./components/StatCard.vue')['default']
