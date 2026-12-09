@@ -176,6 +176,7 @@ export function installFloorPreview() {
       table.openSession = { id: `s-${tableID}`, tableId: tableID, guestCount: input.guestCount, serviceMode: input.serviceMode, status: 'open', openedAt: new Date().toISOString(), note: input.note || '', cookingOrderCount: 0, readyOrderCount: 0, orderTotal: 0, paidAmount: 0, unpaidAmount: 0 }
       return ok(table.openSession)
     },
+    OpenSessionOrdersWindow: () => ok(undefined),
     CloseDiningSession: (sessionID: string) => {
       const table = tables.find((item) => item.openSession?.id === sessionID)
       if (!table?.openSession) return Promise.reject(new Error('未找到开台'))
@@ -185,6 +186,38 @@ export function installFloorPreview() {
       table.floorStatus = 'idle'
       table.openSession = undefined
       return ok(closed)
+    },
+    TransferDiningSession: (sessionID: string, targetTableID: string) => {
+      const source = tables.find((item) => item.openSession?.id === sessionID)
+      const target = tables.find((item) => item.id === targetTableID)
+      if (!source?.openSession || !target) return Promise.reject(new Error('未找到桌台'))
+      if (target.openSession) return Promise.reject(new Error('目标桌台已有进行中的会话，请改用并台'))
+      const session = source.openSession
+      session.tableId = targetTableID
+      target.occupied = true
+      target.floorStatus = source.floorStatus
+      target.openSession = session
+      source.occupied = false
+      source.floorStatus = 'idle'
+      source.openSession = undefined
+      return ok(session)
+    },
+    MergeDiningSession: (sessionID: string, targetTableID: string) => {
+      const source = tables.find((item) => item.openSession?.id === sessionID)
+      const target = tables.find((item) => item.id === targetTableID)
+      if (!source?.openSession || !target?.openSession) return Promise.reject(new Error('目标桌台尚未开台，请改用转台'))
+      if (source.openSession.serviceMode !== target.openSession.serviceMode) return Promise.reject(new Error('堂食与外带不能并台'))
+      target.openSession.guestCount += source.openSession.guestCount
+      target.openSession.orderTotal += source.openSession.orderTotal
+      target.openSession.paidAmount += source.openSession.paidAmount
+      target.openSession.unpaidAmount += source.openSession.unpaidAmount
+      target.openSession.cookingOrderCount += source.openSession.cookingOrderCount
+      target.openSession.readyOrderCount += source.openSession.readyOrderCount
+      target.floorStatus = target.openSession.unpaidAmount > 0 ? 'checkout' : 'dining'
+      source.occupied = false
+      source.floorStatus = 'idle'
+      source.openSession = undefined
+      return ok(target.openSession)
     },
     CreateDiningArea: (input: { code: string; name: string; sortOrder?: number }) => {
       const area: DiningAreaDTO = { id: `a-${input.code}`, code: input.code, name: input.name, sortOrder: input.sortOrder ?? areas.length + 1, status: 1 }

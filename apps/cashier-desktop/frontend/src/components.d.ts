@@ -80,6 +80,7 @@ declare module 'vue' {
     PaginationLast: typeof import('./components/ui/pagination/PaginationLast.vue')['default']
     PaginationNext: typeof import('./components/ui/pagination/PaginationNext.vue')['default']
     PaginationPrevious: typeof import('./components/ui/pagination/PaginationPrevious.vue')['default']
+    PayBrandIcon: typeof import('./components/cashier/PayBrandIcon.vue')['default']
     QuickCollectPanel: typeof import('./components/cashier/QuickCollectPanel.vue')['default']
     RoleMenuTree: typeof import('./components/RoleMenuTree.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

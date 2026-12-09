@@ -560,6 +560,37 @@ export const useCashierStore = defineStore('cashier', () => {
     return true
   }
 
+  /** 把会话整体转到目标空闲桌台，订单随会话一起走。 */
+  async function transferTable(sessionId: string, targetTableId: string) {
+    if (!canOpenTable.value) {
+      error.value = '当前账号缺少开台权限。'
+      return false
+    }
+    const moved = await run(() => desktop.transferDiningSession(sessionId, targetTableId))
+    if (!moved) return false
+    await run(() => loadFloor())
+    return true
+  }
+
+  /** 把源会话的未结束订单合并到目标桌台会话，并关闭源会话。 */
+  async function mergeTable(sessionId: string, targetTableId: string) {
+    if (!canCloseTable.value) {
+      error.value = '当前账号缺少关台权限。'
+      return false
+    }
+    const merged = await run(() => desktop.mergeDiningSession(sessionId, targetTableId))
+    if (!merged) return false
+    if (orderingTable.value?.openSession?.id === sessionId || recalled.value?.diningSessionId === sessionId) {
+      orderingTable.value = null
+      cart.value = []
+      placedOrder.value = null
+      recalled.value = null
+      sessionOrders.value = []
+    }
+    await run(() => loadFloor())
+    return true
+  }
+
   /** 创建就餐区域。 */
   async function createArea(input: { code: string; name: string }) {
     if (!canManageTables.value) {
@@ -592,6 +623,8 @@ export const useCashierStore = defineStore('cashier', () => {
     if (!sameTable) cart.value = []
     orderingTable.value = table
     lastSale.value = null
+    // 先刷新本桌订单列表：下面的提前返回分支也不能让「本桌订单」按钮失去计数。
+    await loadSessionOrders()
     if (recalled.value?.diningSessionId === table.openSession.id && placedOrder.value?.id === recalled.value.id) return
     if (sameTable && placedOrder.value && !table.openSession.activeOrderId) return
     try {
@@ -600,7 +633,6 @@ export const useCashierStore = defineStore('cashier', () => {
       placedOrder.value = null
       error.value = messageOf(cause)
     }
-    await loadSessionOrders()
   }
 
   /** 离开当前桌台点单并清空本地点单状态。已取回的挂单先挂回。 */
@@ -851,6 +883,24 @@ export const useCashierStore = defineStore('cashier', () => {
     if (detail.status !== 'draft' && detail.status !== 'confirmed') cart.value = []
   }
 
+  /** 结账弹窗的现金支付：取回的订单走取单收款，桌台订单走桌台结账（均整单结清）。 */
+  async function payCurrentOrderCash(receivedAmount: number) {
+    if (recalled.value) return payRecalled(receivedAmount)
+    if (orderingTable.value) return submitTableOrder(true, receivedAmount, '')
+    error.value = '当前没有可结账的订单。'
+    return false
+  }
+
+  /** 微信付款码结清订单后的本地收尾：清掉当前小票状态并刷新楼面（会话由服务端自动关台）。 */
+  async function finishPaidOrder() {
+    recalled.value = null
+    placedOrder.value = null
+    cart.value = []
+    orderingTable.value = null
+    sessionOrders.value = []
+    await run(() => loadFloor())
+  }
+
   /** 把当前购物车加到已有订单。金额只采用服务端重算结果。 */
   async function addItemsToOrder() {
     const orderId = placedOrder.value?.id || recalled.value?.id || orderingTable.value?.openSession?.activeOrderId || ''
@@ -1048,6 +1098,6 @@ export const useCashierStore = defineStore('cashier', () => {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
     areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
+    checkout, payCurrentOrderCash, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

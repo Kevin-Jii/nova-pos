@@ -67,7 +67,7 @@ interface DesktopApp {
   GetOrderRefundContext(orderID: string): Promise<OrderRefundContextDTO>
   RequestOrderRefund(input: RequestOrderRefundInput): Promise<CashRefundResultDTO>
   CompleteWechatRefund(refundID: string): Promise<WechatRefundResultDTO>
-  OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string): Promise<void>
+  OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string, openedAt: string): Promise<void>
   CreateQuickOrder(input: CreateQuickOrderInput): Promise<QuickOrderDTO>
   CreateWechatMicropayPayment(orderID: string, authCode: string): Promise<WechatMicropayResultDTO>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
@@ -96,6 +96,8 @@ interface DesktopApp {
   SaveTableQRBatch(items: TableQRBatchItem[]): Promise<TableQRBatchResult>
   OpenDiningSession(tableID: string, input: OpenDiningSessionInput): Promise<DiningSessionDTO>
   CloseDiningSession(sessionID: string): Promise<DiningSessionDTO>
+  TransferDiningSession(sessionID: string, targetTableID: string): Promise<DiningSessionDTO>
+  MergeDiningSession(sessionID: string, targetTableID: string): Promise<DiningSessionDTO>
   GetOrder(orderID: string): Promise<OrderDetailDTO>
   ListOrders(input: ListOrdersInput): Promise<OrderPageDTO>
   SubmitTableOrder(input: TableSaleInput): Promise<QuickSaleResultDTO>
@@ -262,7 +264,7 @@ export const desktop = {
   getOrderRefundContext: (orderID: string) => app().GetOrderRefundContext(orderID),
   requestOrderRefund: (input: RequestOrderRefundInput) => app().RequestOrderRefund(input),
   completeWechatRefund: (refundID: string) => app().CompleteWechatRefund(refundID),
-  openSessionOrdersWindow: (sessionID: string, tableLabel: string, baseURL: string) => app().OpenSessionOrdersWindow(sessionID, tableLabel, baseURL),
+  openSessionOrdersWindow: (sessionID: string, tableLabel: string, baseURL: string, openedAt: string) => app().OpenSessionOrdersWindow(sessionID, tableLabel, baseURL, openedAt),
   createQuickOrder: (input: CreateQuickOrderInput) => app().CreateQuickOrder(input),
   createWechatMicropayPayment: (orderID: string, authCode: string) => app().CreateWechatMicropayPayment(orderID, authCode),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
@@ -291,6 +293,8 @@ export const desktop = {
   saveTableQRBatch: (items: TableQRBatchItem[]) => app().SaveTableQRBatch(items),
   openDiningSession: (tableID: string, input: OpenDiningSessionInput) => app().OpenDiningSession(tableID, input),
   closeDiningSession: (sessionID: string) => app().CloseDiningSession(sessionID),
+  transferDiningSession: (sessionID: string, targetTableID: string) => app().TransferDiningSession(sessionID, targetTableID),
+  mergeDiningSession: (sessionID: string, targetTableID: string) => app().MergeDiningSession(sessionID, targetTableID),
   getOrder: (orderID: string) => app().GetOrder(orderID),
   listOrders: (input: ListOrdersInput) => app().ListOrders(input),
   submitTableOrder: (input: TableSaleInput) => app().SubmitTableOrder(input),

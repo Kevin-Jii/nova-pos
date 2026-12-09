@@ -154,6 +154,45 @@ function hasActiveOrder(table: DiningTableDTO) {
   const session = table.openSession
   return Boolean(session && (session.cookingOrderCount || session.readyOrderCount))
 }
+/** 转台/并台弹窗状态：源桌台、模式、选中的目标桌台与错误提示。 */
+const moveSource = ref<DiningTableDTO | null>(null)
+const moveMode = ref<'transfer' | 'merge'>('transfer')
+const movePick = ref('')
+const moveError = ref('')
+
+/** 可选目标桌台：转台只列空闲桌，并台只列已开台且服务方式相同的桌台。 */
+const moveCandidates = computed(() => {
+  const source = moveSource.value
+  const session = source?.openSession
+  if (!source || !session) return []
+  if (moveMode.value === 'transfer') return cashier.tables.filter((table) => table.id !== source.id && table.floorStatus === 'idle')
+  return cashier.tables.filter((table) => table.id !== source.id && table.openSession && table.openSession.serviceMode === session.serviceMode)
+})
+
+/** 打开转台/并台选桌弹窗。 */
+function askMove(table: DiningTableDTO, mode: 'transfer' | 'merge') {
+  if (!table.openSession) return
+  moveSource.value = table
+  moveMode.value = mode
+  movePick.value = ''
+  moveError.value = ''
+}
+
+/** 提交转台/并台；失败时把门店级错误提示留在弹窗内。 */
+async function submitMove() {
+  const source = moveSource.value
+  if (!source?.openSession || !movePick.value) return
+  moveError.value = ''
+  const ok = moveMode.value === 'transfer'
+    ? await cashier.transferTable(source.openSession.id, movePick.value)
+    : await cashier.mergeTable(source.openSession.id, movePick.value)
+  if (ok) {
+    moveSource.value = null
+  } else {
+    moveError.value = cashier.error || '操作失败，请重试。'
+  }
+}
+
 /** 提交桌台关台。活动订单存在时不允许关台。 */
 async function submitClose(table: DiningTableDTO) {
   if (!table.openSession || hasActiveOrder(table)) return
@@ -224,7 +263,7 @@ function enterTable(table: DiningTableDTO) {
             <strong v-else-if="table.openSession.orderTotal" class="ml-auto text-sm tabular-nums text-success">已结清</strong>
           </div>
           <p v-else class="m-0 inline-flex items-center gap-1 text-xs font-medium text-primary">点击开台<ArrowRight :size="14" /></p>
-          <div v-if="table.openSession" class="mt-3 flex items-center gap-2">
+          <div v-if="table.openSession" class="mt-3 flex flex-wrap items-center gap-2">
             <DsButton
               variant="secondary"
               class="h-8 px-3 text-xs"
@@ -232,7 +271,8 @@ function enterTable(table: DiningTableDTO) {
               :title="hasActiveOrder(table) ? '活动订单存在时不能关台' : ''"
               @click.stop="submitClose(table)"
             >关台</DsButton>
-            <span class="text-xs text-fg-muted">点击卡片进入收银台</span>
+            <DsButton variant="secondary" class="h-8 px-3 text-xs" :disabled="!cashier.canOpenTable" @click.stop="askMove(table, 'transfer')">转台</DsButton>
+            <DsButton variant="secondary" class="h-8 px-3 text-xs" :disabled="!cashier.canCloseTable" @click.stop="askMove(table, 'merge')">并台</DsButton>
             <span v-if="hasActiveOrder(table)" class="text-xs text-warning">有活动订单，不能关台</span>
           </div>
         </div>
@@ -268,6 +308,43 @@ function enterTable(table: DiningTableDTO) {
           <AlertDescription>{{ formError }}</AlertDescription>
         </Alert>
       </form>
+    </DsDialog>
+
+    <DsDialog
+      :model-value="Boolean(moveSource)"
+      :title="moveSource ? `${moveMode === 'transfer' ? '转台' : '并台'} · ${moveSource.name || moveSource.code}` : ''"
+      :confirm-text="moveMode === 'transfer' ? '确认转台' : '确认并台'"
+      :confirm-disabled="!movePick"
+      :confirm-loading="cashier.loading"
+      width="560px"
+      @confirm="submitMove"
+      @update:model-value="(v: boolean) => { if (!v) moveSource = null }"
+    >
+      <div class="grid gap-4">
+        <p class="m-0 text-sm text-fg-secondary">
+          <template v-if="moveMode === 'transfer'">把本桌的会话和全部订单整体移到所选空闲桌台，客人换桌后在新桌继续点单结账。</template>
+          <template v-else>把本桌未结束的订单合并到所选桌台一起结账，就餐人数相加，本桌随即关台；已完成、已取消的订单留在本桌历史里。</template>
+        </p>
+        <div v-if="moveCandidates.length" class="grid max-h-[320px] grid-cols-3 gap-2 overflow-auto">
+          <button
+            v-for="candidate in moveCandidates"
+            :key="candidate.id"
+            type="button"
+            class="flex flex-col items-start gap-1 rounded-ds-md border border-solid px-3 py-2.5 text-left transition-colors"
+            :class="movePick === candidate.id ? 'border-primary bg-primary-subtle' : 'border-border bg-surface hover:border-primary/50'"
+            @click="movePick = candidate.id"
+          >
+            <strong class="text-sm text-fg">{{ candidate.code }}</strong>
+            <span class="text-xs text-fg-muted">{{ areaNameOf(candidate.areaId) }}</span>
+            <span v-if="candidate.openSession" class="text-xs text-fg-secondary">{{ candidate.openSession.guestCount }} 人<template v-if="candidate.openSession.unpaidAmount"> · 未结 {{ money(candidate.openSession.unpaidAmount) }}</template><template v-else-if="candidate.openSession.orderTotal"> · 已结清</template></span>
+            <span v-else class="text-xs text-success">空闲</span>
+          </button>
+        </div>
+        <p v-else class="m-0 text-sm text-fg-muted">{{ moveMode === 'transfer' ? '当前没有空闲桌台可选。' : '当前没有可并入的桌台：需要已开台、且与本桌同为堂食或外带。' }}</p>
+        <Alert v-if="moveError" variant="destructive">
+          <AlertDescription>{{ moveError }}</AlertDescription>
+        </Alert>
+      </div>
     </DsDialog>
   </main>
 </template>

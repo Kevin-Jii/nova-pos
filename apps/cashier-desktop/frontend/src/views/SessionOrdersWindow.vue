@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { desktop } from '@/api/desktop'
 import { money } from '@/lib/money'
 import { orderStatusLabel, orderStatusTone, paymentStatusLabel } from '@/lib/orderHistory'
@@ -9,6 +9,7 @@ import type { OrderDetailDTO, OrderSummaryDTO } from '@/types/desktop'
 const params = new URLSearchParams(location.search)
 const sessionId = params.get('sessionId') ?? ''
 const tableLabel = params.get('table') ?? ''
+const openedAt = params.get('openedAt') ?? ''
 
 const orders = ref<OrderSummaryDTO[]>([])
 const detail = ref<OrderDetailDTO | null>(null)
@@ -20,6 +21,20 @@ const notice = ref('')
 const pendingAction = ref<{ status: string; label: string } | null>(null)
 
 const can = (permission: string) => permissions.value.includes(permission)
+
+/** 用餐时长：从开台时间起算，每 30 秒刷新一次显示。 */
+const nowTick = ref(Date.now())
+let tickTimer: ReturnType<typeof setInterval> | undefined
+const durationText = computed(() => {
+  if (!openedAt) return ''
+  const start = new Date(openedAt).getTime()
+  if (Number.isNaN(start)) return ''
+  const minutes = Math.floor((nowTick.value - start) / 60000)
+  if (minutes < 1) return '刚刚开台'
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return hours > 0 ? `已用餐 ${hours} 小时 ${rest} 分钟` : `已用餐 ${rest} 分钟`
+})
 
 const actions = computed(() => {
   const status = detail.value?.status ?? ''
@@ -119,7 +134,12 @@ async function confirmAction() {
   }
 }
 
+onUnmounted(() => {
+  if (tickTimer) clearInterval(tickTimer)
+})
+
 onMounted(async () => {
+  tickTimer = setInterval(() => { nowTick.value = Date.now() }, 30000)
   try {
     const data = await desktop.loadCashierData()
     permissions.value = data.permissions ?? []
@@ -131,43 +151,43 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="flex h-screen min-h-0 flex-col bg-surface text-fg">
+  <section class="flex h-screen min-h-0 w-full flex-col overflow-hidden bg-surface text-fg">
     <header class="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3.5">
       <div class="min-w-0">
         <h1 class="m-0 truncate text-base font-semibold">本桌订单<template v-if="tableLabel"> · {{ tableLabel }}</template></h1>
-        <p class="m-0 mt-0.5 text-xs text-fg-muted">共 {{ orders.length }} 张订单。在这里查看每张订单的菜品并推进状态，处理完所有活动订单后主窗口才能关台。</p>
+        <p class="m-0 mt-0.5 text-xs text-fg-muted">共 {{ orders.length }} 张订单<template v-if="durationText"> · {{ durationText }}</template>。在这里查看每张订单的菜品并推进状态；订单全部结清或取消后，桌台会自动关台。</p>
       </div>
       <DsButton variant="secondary" :disabled="loading || busy" @click="loadOrders()">刷新</DsButton>
     </header>
     <p v-if="localError" class="m-0 shrink-0 border-b border-danger/20 bg-danger-subtle px-5 py-2 text-sm text-danger">{{ localError }}</p>
     <p v-if="notice" class="m-0 shrink-0 border-b border-success/20 bg-success-subtle px-5 py-2 text-sm text-success">{{ notice }}</p>
     <div class="flex min-h-0 flex-1">
-      <aside class="flex w-96 shrink-0 flex-col gap-2 overflow-auto border-r border-border px-3 py-3">
+      <aside class="flex w-96 min-w-0 shrink-0 flex-col gap-2 overflow-y-auto overflow-x-hidden border-r border-border px-3 py-3">
         <p v-if="loading && !orders.length" class="m-0 px-1 text-sm text-fg-muted">正在加载…</p>
         <p v-else-if="!orders.length" class="m-0 px-1 text-sm text-fg-muted">这桌暂时没有订单。</p>
         <button
           v-for="order in orders"
           :key="order.id"
           type="button"
-          class="rounded-ds-md border border-solid px-3 py-2.5 text-left"
+          class="w-full min-w-0 rounded-ds-md border border-solid px-3 py-2.5 text-left"
           :class="order.id === detail?.id ? 'border-primary bg-primary-subtle/60' : 'border-border bg-surface hover:border-primary/40'"
           @click="select(order.id)"
         >
-          <span class="flex items-center justify-between gap-2">
-            <strong class="text-sm">{{ order.orderNo }}<template v-if="order.held"> · 挂单</template></strong>
-            <DsStatusTag :tone="orderStatusTone(order.status)">{{ orderStatusLabel(order.status) }}</DsStatusTag>
+          <span class="flex w-full items-center justify-between gap-2">
+            <strong class="min-w-0 truncate text-sm">{{ order.orderNo }}<template v-if="order.held"> · 挂单</template></strong>
+            <DsStatusTag class="shrink-0" :tone="orderStatusTone(order.status)">{{ orderStatusLabel(order.status) }}</DsStatusTag>
           </span>
           <span class="mt-1 block text-xs text-fg-muted">{{ formatTime(order.createdAt) }} · {{ paymentStatusLabel(order.paymentStatus) }}</span>
           <span class="mt-0.5 block text-xs text-fg-secondary">应付 {{ money(order.totalAmount) }} · 已付 {{ money(order.paidAmount) }}</span>
         </button>
       </aside>
       <main class="flex min-w-0 flex-1 flex-col">
-        <div class="min-h-0 flex-1 overflow-auto px-5 py-4">
+        <div class="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-4">
         <p v-if="!detail" class="m-0 text-sm text-fg-muted">从左侧选择一张订单查看菜品。</p>
         <template v-else>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="m-0 text-base font-semibold">{{ detail.orderNo }}</h2>
+            <div class="min-w-0">
+              <h2 class="m-0 truncate text-base font-semibold">{{ detail.orderNo }}</h2>
               <p class="m-0 mt-0.5 text-xs text-fg-muted">
                 {{ detail.createdAt ? formatTime(detail.createdAt) : '' }}<template v-if="detail.guestCount"> · {{ detail.guestCount }} 人</template><template v-if="detail.note"> · 备注：{{ detail.note }}</template>
               </p>
@@ -178,8 +198,8 @@ onMounted(async () => {
           <h3 class="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-fg-muted">菜品明细</h3>
           <p v-if="!detail.items.length" class="m-0 text-sm text-fg-muted">这张订单还没有菜品。</p>
           <div v-for="item in detail.items" :key="item.id" class="flex items-start justify-between gap-3 border-b border-border py-2 last:border-b-0">
-            <div class="min-w-0">
-              <strong class="block text-sm">{{ item.productName }}</strong>
+            <div class="min-w-0 flex-1">
+              <strong class="block truncate text-sm">{{ item.productName }}</strong>
               <span class="text-xs text-fg-muted">{{ item.skuName }}<template v-if="item.selectionSummary"> · {{ item.selectionSummary }}</template><template v-if="item.note"> · {{ item.note }}</template></span>
             </div>
             <b class="shrink-0 text-xs text-fg-secondary">× {{ item.quantity }}</b>

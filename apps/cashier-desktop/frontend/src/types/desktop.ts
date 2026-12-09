@@ -756,6 +756,7 @@ export interface OrderLineDTO {
   amount: number
   note?: string
   selectionSummary?: string
+  batchNo?: number
 }
 export interface OrderDetailDTO {
   id: string
