@@ -13,8 +13,6 @@ import (
 	"api-server/internal/model"
 
 	"github.com/gogf/gf/v2/frame/g"
-	"github.com/wechatpay-apiv3/wechatpay-go/core"
-	"github.com/wechatpay-apiv3/wechatpay-go/services/refunddomestic"
 )
 
 // OrderRefundRepository 是统一订单退款（整单/按菜品 + 微信渠道）的可选仓储能力，由 MySQL 仓储实现。
@@ -164,7 +162,7 @@ func (s *Service) completeWechatRefund(ctx context.Context, actor Actor, storeID
 		result.Idempotent = true
 		return result, nil
 	}
-	wxRefundID, channelStatus, callErr := s.callWechatRefundCreate(ctx, actor.TenantID, prepared)
+	wxRefundID, channelStatus, callErr := s.wechatCreateRefund(ctx, actor.TenantID, prepared)
 	if callErr != nil {
 		if rbErr := repo.RollbackWechatRefund(ctx, actor.TenantID, storeID, refundID, actor.UserID, requestID, truncateText(callErr.Error(), 500)); rbErr != nil {
 			g.Log().Warningf(ctx, "微信退款提交失败且回滚失败 refund=%s err=%v rollback=%v", refundID, callErr, rbErr)
@@ -177,44 +175,6 @@ func (s *Service) completeWechatRefund(ctx context.Context, actor Actor, storeID
 	result.WxRefundID = wxRefundID
 	result.ChannelStatus = channelStatus
 	return result, nil
-}
-
-// callWechatRefundCreate 调微信退款申请接口，返回微信退款单号与本地渠道状态。
-func (s *Service) callWechatRefundCreate(ctx context.Context, tenantID string, prepared model.WechatRefundPrepared) (string, string, error) {
-	client, record, err := s.wechatClient(ctx, tenantID)
-	if err != nil {
-		return "", "", err
-	}
-	notifyURL := record.NotifyBaseURL + s.apiBasePath + "/pay/wechat/refund-notify/" + tenantID
-	svc := refunddomestic.RefundsApiService{Client: client}
-	request := refunddomestic.CreateRequest{
-		OutRefundNo: core.String(prepared.OutRefundNo),
-		Reason:      core.String(truncateText(prepared.Refund.Reason, 80)),
-		NotifyUrl:   core.String(notifyURL),
-		Amount: &refunddomestic.AmountReq{
-			Refund:   core.Int64(prepared.RefundAmount),
-			Total:    core.Int64(prepared.TotalAmount),
-			Currency: core.String("CNY"),
-		},
-	}
-	if prepared.ExternalTransactionID != "" {
-		request.TransactionId = core.String(prepared.ExternalTransactionID)
-	} else {
-		request.OutTradeNo = core.String(prepared.OutTradeNo)
-	}
-	resp, _, err := svc.Create(ctx, request)
-	if err != nil {
-		return "", "", preserveCode(err, "微信退款申请失败")
-	}
-	return derefString(resp.RefundId), mapWechatRefundStatus(derefRefundStatus(resp.Status)), nil
-}
-
-// derefRefundStatus 解引用 SDK 的退款状态枚举（*refunddomestic.Status，非 *string）。
-func derefRefundStatus(status *refunddomestic.Status) string {
-	if status == nil {
-		return ""
-	}
-	return string(*status)
 }
 
 // mapWechatRefundStatus 把微信退款状态映射为本地渠道状态。
@@ -269,13 +229,9 @@ func (s *Service) HandleWechatRefundNotify(ctx context.Context, tenantID string,
 	if err != nil {
 		return preserveCode(err, "解密 APIv3 密钥")
 	}
-	handler, err := s.wechatNotifyHandler(ctx, *record, apiV3Key)
-	if err != nil {
-		return err
-	}
 	refund := &wechatRefundNotifyResource{}
-	if _, err := handler.ParseNotifyRequest(ctx, request, refund); err != nil {
-		return preserveCode(err, "微信退款通知验签或解密失败")
+	if err := s.parseWechatNotify(ctx, *record, apiV3Key, request, refund); err != nil {
+		return err
 	}
 	if refund.Mchid != record.WxMchID {
 		return fail(consts.CodeInvalidRequest, "退款通知商户号与配置不一致")
@@ -317,18 +273,12 @@ func (s *Service) RunWechatRefundReconcile(ctx context.Context) error {
 		return preserveCode(err, "扫描处理中微信退款")
 	}
 	for _, pending := range pendings {
-		client, _, err := s.wechatClient(ctx, pending.TenantID)
-		if err != nil {
-			g.Log().Warningf(ctx, "微信退款查单补偿失败 tenant=%s outRefundNo=%s：%v", pending.TenantID, pending.OutRefundNo, err)
-			continue
-		}
-		svc := refunddomestic.RefundsApiService{Client: client}
-		resp, _, err := svc.QueryByOutRefundNo(ctx, refunddomestic.QueryByOutRefundNoRequest{OutRefundNo: core.String(pending.OutRefundNo)})
+		wxRefundID, channelStatus, err := s.wechatQueryRefund(ctx, pending.TenantID, pending.OutRefundNo)
 		if err != nil {
 			g.Log().Warningf(ctx, "微信退款查单失败 tenant=%s outRefundNo=%s：%v", pending.TenantID, pending.OutRefundNo, err)
 			continue
 		}
-		if _, err := repo.UpdateWechatRefundChannel(ctx, pending.TenantID, pending.OutRefundNo, derefString(resp.RefundId), mapWechatRefundStatus(derefRefundStatus(resp.Status)), ""); err != nil {
+		if _, err := repo.UpdateWechatRefundChannel(ctx, pending.TenantID, pending.OutRefundNo, wxRefundID, channelStatus, ""); err != nil {
 			g.Log().Warningf(ctx, "微信退款查单回写失败 tenant=%s outRefundNo=%s：%v", pending.TenantID, pending.OutRefundNo, err)
 		}
 	}

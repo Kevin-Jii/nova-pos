@@ -7,9 +7,6 @@ import (
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
-
-	"github.com/wechatpay-apiv3/wechatpay-go/core"
-	"github.com/wechatpay-apiv3/wechatpay-go/services/payments/jsapi"
 )
 
 // WechatPayRepository 是微信支付落单的可选仓储能力，由 MySQL 仓储实现。
@@ -80,7 +77,7 @@ func (s *Service) CreateWechatJsapiPayment(ctx context.Context, in CreateWechatJ
 	if replay != nil {
 		return *replay, nil
 	}
-	result, prepayID, err := s.callWechatJsapiPrepay(ctx, in.TenantID, in.OpenID, *prepared)
+	result, prepayID, err := s.wechatPrepayJSAPI(ctx, in.TenantID, in.OpenID, *prepared)
 	if err != nil {
 		_ = repo.FailWechatJsapiPayment(ctx, in.TenantID, prepared.AttemptID, truncateText(err.Error(), 500))
 		return model.WechatJsapiPaymentResult{}, err
@@ -93,38 +90,6 @@ func (s *Service) CreateWechatJsapiPayment(ctx context.Context, in CreateWechatJ
 		return model.WechatJsapiPaymentResult{}, preserveCode(err, "完成微信支付下单")
 	}
 	return result, nil
-}
-
-// callWechatJsapiPrepay 调微信 JSAPI 预下单，返回调起支付参数与 prepay_id。
-func (s *Service) callWechatJsapiPrepay(ctx context.Context, tenantID, openID string, prepared model.PreparedWechatPayment) (model.WechatJsapiPaymentResult, string, error) {
-	client, record, err := s.wechatClient(ctx, tenantID)
-	if err != nil {
-		return model.WechatJsapiPaymentResult{}, "", err
-	}
-	notifyURL := record.NotifyBaseURL + s.apiBasePath + "/pay/wechat/notify/" + tenantID
-	expire := s.now().Add(30 * time.Minute)
-	svc := jsapi.JsapiApiService{Client: client}
-	resp, _, err := svc.PrepayWithRequestPayment(ctx, jsapi.PrepayRequest{
-		Appid:       core.String(record.WxAppID),
-		Mchid:       core.String(record.WxMchID),
-		Description: core.String("Nova POS 订单支付"),
-		OutTradeNo:  core.String(prepared.OutTradeNo),
-		TimeExpire:  &expire,
-		NotifyUrl:   core.String(notifyURL),
-		Amount:      &jsapi.Amount{Total: core.Int64(prepared.Amount), Currency: core.String("CNY")},
-		Payer:       &jsapi.Payer{Openid: core.String(openID)},
-	})
-	if err != nil {
-		return model.WechatJsapiPaymentResult{}, "", preserveCode(err, "微信预下单失败")
-	}
-	return model.WechatJsapiPaymentResult{
-		AppID:     derefString(resp.Appid),
-		TimeStamp: derefString(resp.TimeStamp),
-		NonceStr:  derefString(resp.NonceStr),
-		Package:   derefString(resp.Package),
-		SignType:  derefString(resp.SignType),
-		PaySign:   derefString(resp.PaySign),
-	}, derefString(resp.PrepayId), nil
 }
 
 // derefString 安全解引用字符串指针，空指针返回空串。

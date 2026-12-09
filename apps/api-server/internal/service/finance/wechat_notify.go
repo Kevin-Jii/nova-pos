@@ -2,15 +2,12 @@ package finance
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
-
-	"github.com/wechatpay-apiv3/wechatpay-go/services/payments"
 )
 
 // HandleWechatPayNotify 处理某租户的微信支付结果通知（原始 HTTP 请求）。
@@ -40,19 +37,14 @@ func (s *Service) HandleWechatPayNotify(ctx context.Context, tenantID string, re
 	if err != nil {
 		return preserveCode(err, "解密 APIv3 密钥")
 	}
-	handler, err := s.wechatNotifyHandler(ctx, *record, apiV3Key)
+	snapshot, err := s.wechatParsePaymentNotify(ctx, *record, apiV3Key, request)
 	if err != nil {
 		return err
 	}
-	transaction := &payments.Transaction{}
-	notifyReq, err := handler.ParseNotifyRequest(ctx, request, transaction)
-	if err != nil {
-		return preserveCode(err, "微信支付通知验签或解密失败")
-	}
-	if derefString(transaction.Mchid) != record.WxMchID || derefString(transaction.Appid) != record.WxAppID {
+	if snapshot.MchID != record.WxMchID || snapshot.AppID != record.WxAppID {
 		return fail(consts.CodeInvalidRequest, "支付通知商户号或 AppID 与配置不一致")
 	}
-	if derefString(transaction.TradeState) != "SUCCESS" {
+	if snapshot.TradeState != "SUCCESS" {
 		// 支付结果通知只在支付成功时发送；其余状态不入账，直接确认避免无意义重试。
 		return nil
 	}
@@ -60,44 +52,28 @@ func (s *Service) HandleWechatPayNotify(ctx context.Context, tenantID string, re
 	if err != nil {
 		return err
 	}
-	digest, err := json.Marshal(transaction)
-	if err != nil {
-		return preserveCode(err, "编码支付通知报文")
-	}
 	paidAt := s.now().UTC()
-	if raw := derefString(transaction.SuccessTime); raw != "" {
-		if parsed, perr := time.Parse(time.RFC3339, raw); perr == nil {
+	if snapshot.SuccessTime != "" {
+		if parsed, perr := time.Parse(time.RFC3339, snapshot.SuccessTime); perr == nil {
 			paidAt = parsed
 		}
 	}
-	var total int64
-	if transaction.Amount != nil && transaction.Amount.Total != nil {
-		total = *transaction.Amount.Total
-	}
-	payerOpenID := ""
-	if transaction.Payer != nil {
-		payerOpenID = derefString(transaction.Payer.Openid)
-	}
-	notifyID := ""
-	if notifyReq != nil {
-		notifyID = notifyReq.ID
-	}
 	outcome, err := repo.SettleWechatPayment(ctx, model.WechatSettleCommand{
 		TenantID:            tenantID,
-		OutTradeNo:          derefString(transaction.OutTradeNo),
-		WechatTransactionID: derefString(transaction.TransactionId),
-		PayerOpenID:         payerOpenID,
-		Amount:              total,
+		OutTradeNo:          snapshot.OutTradeNo,
+		WechatTransactionID: snapshot.TransactionID,
+		PayerOpenID:         snapshot.PayerOpenID,
+		Amount:              snapshot.TotalAmount,
 		PaidAt:              paidAt,
-		NotifyID:            notifyID,
-		Digest:              string(digest),
+		NotifyID:            snapshot.NotifyID,
+		Digest:              snapshot.RawDigest,
 		TransactionRecordID: s.newID(),
 	})
 	if err != nil {
 		return preserveCode(err, "结算微信支付通知")
 	}
 	if outcome == model.WechatSettleSettled && s.printNotifier != nil {
-		s.printNotifier.NotifyWechatOrderPaid(ctx, tenantID, derefString(transaction.OutTradeNo))
+		s.printNotifier.NotifyWechatOrderPaid(ctx, tenantID, snapshot.OutTradeNo)
 	}
 	if outcome == model.WechatSettleAttemptNotFound {
 		// 找不到支付尝试多半是配置或环境错位，让微信重试并等待人工排查。

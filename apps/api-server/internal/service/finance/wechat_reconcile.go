@@ -2,15 +2,11 @@ package finance
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"api-server/internal/model"
 
 	"github.com/gogf/gf/v2/frame/g"
-	"github.com/wechatpay-apiv3/wechatpay-go/core"
-	"github.com/wechatpay-apiv3/wechatpay-go/services/payments"
-	"github.com/wechatpay-apiv3/wechatpay-go/services/payments/jsapi"
 )
 
 const (
@@ -49,35 +45,24 @@ func (s *Service) reconcileWechatAttempt(ctx context.Context, repo WechatPayRepo
 	if pending.Channel == wechatMicropayChannel {
 		return s.reconcileMicropayAttempt(ctx, repo, pending)
 	}
-	client, record, err := s.wechatClient(ctx, pending.TenantID)
+	snapshot, err := s.wechatQueryOrder(ctx, pending.TenantID, pending.OutTradeNo)
 	if err != nil {
 		return err
 	}
-	svc := jsapi.JsapiApiService{Client: client}
-	transaction, _, err := svc.QueryOrderByOutTradeNo(ctx, jsapi.QueryOrderByOutTradeNoRequest{
-		OutTradeNo: core.String(pending.OutTradeNo),
-		Mchid:      core.String(record.WxMchID),
-	})
-	if err != nil {
-		return preserveCode(err, "微信查单失败")
-	}
-	switch derefString(transaction.TradeState) {
+	switch snapshot.TradeState {
 	case "SUCCESS":
-		return s.settleQueriedTransaction(ctx, repo, pending, transaction)
+		return s.settleQueriedTransaction(ctx, repo, pending, snapshot)
 	case "NOTPAY":
 		if s.now().Sub(pending.StartedAt) < wechatReconcilePayWindow {
 			return nil // 仍在支付时限内，等用户支付或回调到达
 		}
-		if _, err := svc.CloseOrder(ctx, jsapi.CloseOrderRequest{
-			OutTradeNo: core.String(pending.OutTradeNo),
-			Mchid:      core.String(record.WxMchID),
-		}); err != nil {
+		if err := s.wechatCloseOrder(ctx, pending.TenantID, pending.OutTradeNo); err != nil {
 			// 关单失败多半是订单刚被支付：不关本地单，下一轮查单会看到 SUCCESS 并结算。
-			return preserveCode(err, "微信关单失败")
+			return err
 		}
 		return repo.CloseWechatAttempt(ctx, pending.TenantID, pending.AttemptID, "超时未支付，系统关单")
 	case "CLOSED", "REVOKED", "PAYERROR":
-		return repo.CloseWechatAttempt(ctx, pending.TenantID, pending.AttemptID, "微信侧订单已关闭（"+derefString(transaction.TradeState)+")")
+		return repo.CloseWechatAttempt(ctx, pending.TenantID, pending.AttemptID, "微信侧订单已关闭（"+snapshot.TradeState+")")
 	default:
 		// USERPAYING（用户支付中）等中间状态：保持未决，下一轮再查。
 		return nil
@@ -110,33 +95,21 @@ func (s *Service) reconcileMicropayAttempt(ctx context.Context, repo WechatPayRe
 }
 
 // settleQueriedTransaction 把查单确认已支付的交易走结算入账（与回调共用同一事务路径）。
-func (s *Service) settleQueriedTransaction(ctx context.Context, repo WechatPayRepository, pending model.PendingWechatAttempt, transaction *payments.Transaction) error {
-	digest, err := json.Marshal(transaction)
-	if err != nil {
-		return preserveCode(err, "编码查单结果")
-	}
+func (s *Service) settleQueriedTransaction(ctx context.Context, repo WechatPayRepository, pending model.PendingWechatAttempt, snapshot *wechatPaymentSnapshot) error {
 	paidAt := s.now().UTC()
-	if raw := derefString(transaction.SuccessTime); raw != "" {
-		if parsed, perr := time.Parse(time.RFC3339, raw); perr == nil {
+	if snapshot.SuccessTime != "" {
+		if parsed, perr := time.Parse(time.RFC3339, snapshot.SuccessTime); perr == nil {
 			paidAt = parsed
 		}
-	}
-	var total int64
-	if transaction.Amount != nil && transaction.Amount.Total != nil {
-		total = *transaction.Amount.Total
-	}
-	payerOpenID := ""
-	if transaction.Payer != nil {
-		payerOpenID = derefString(transaction.Payer.Openid)
 	}
 	outcome, err := repo.SettleWechatPayment(ctx, model.WechatSettleCommand{
 		TenantID:            pending.TenantID,
 		OutTradeNo:          pending.OutTradeNo,
-		WechatTransactionID: derefString(transaction.TransactionId),
-		PayerOpenID:         payerOpenID,
-		Amount:              total,
+		WechatTransactionID: snapshot.TransactionID,
+		PayerOpenID:         snapshot.PayerOpenID,
+		Amount:              snapshot.TotalAmount,
 		PaidAt:              paidAt,
-		Digest:              string(digest),
+		Digest:              snapshot.RawDigest,
 		TransactionRecordID: s.newID(),
 	})
 	if err != nil {
