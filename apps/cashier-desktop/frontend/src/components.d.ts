@@ -42,6 +42,7 @@ declare module 'vue' {
     CashierWorkspace: typeof import('./components/cashier/CashierWorkspace.vue')['default']
     CashRefundDialog: typeof import('./components/cashier/CashRefundDialog.vue')['default']
     Checkbox: typeof import('./components/ui/checkbox/Checkbox.vue')['default']
+    CheckoutDialog: typeof import('./components/cashier/CheckoutDialog.vue')['default']
     Dialog: typeof import('./components/ui/dialog/Dialog.vue')['default']
     DialogClose: typeof import('./components/ui/dialog/DialogClose.vue')['default']
     DialogContent: typeof import('./components/ui/dialog/DialogContent.vue')['default']
@@ -65,6 +66,7 @@ declare module 'vue' {
     DropdownMenuSubContent: typeof import('./components/ui/dropdown-menu/DropdownMenuSubContent.vue')['default']
     DropdownMenuSubTrigger: typeof import('./components/ui/dropdown-menu/DropdownMenuSubTrigger.vue')['default']
     DropdownMenuTrigger: typeof import('./components/ui/dropdown-menu/DropdownMenuTrigger.vue')['default']
+    HeldOrdersDialog: typeof import('./components/cashier/HeldOrdersDialog.vue')['default']
     HistoryOrders: typeof import('./components/HistoryOrders.vue')['default']
     Input: typeof import('./components/ui/input/Input.vue')['default']
     ItemConfigDialog: typeof import('./components/cashier/ItemConfigDialog.vue')['default']
@@ -118,5 +120,7 @@ declare module 'vue' {
     TabsTrigger: typeof import('./components/ui/tabs/TabsTrigger.vue')['default']
     Textarea: typeof import('./components/ui/textarea/Textarea.vue')['default']
     TypewriterLoader: typeof import('./components/ui/loading/TypewriterLoader.vue')['default']
+    WorkspaceProductArea: typeof import('./components/cashier/WorkspaceProductArea.vue')['default']
+    WorkspaceTicketPanel: typeof import('./components/cashier/WorkspaceTicketPanel.vue')['default']
   }
 }

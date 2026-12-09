@@ -86,7 +86,6 @@ type OrderDTO struct {
 
 type OrderLineDTO struct {
 	ID               string `json:"id"`
-	BatchNo          uint   `json:"batchNo,omitempty"`
 	ProductName      string `json:"productName"`
 	SKUName          string `json:"skuName"`
 	Quantity         uint   `json:"quantity"`

@@ -1135,13 +1135,13 @@ export interface OrderItemReturnDTO {
 
 export interface OrderLineDTO {
     "id": string;
-    "batchNo"?: number;
     "productName": string;
     "skuName": string;
     "quantity": number;
     "amount": number;
     "note"?: string;
     "selectionSummary"?: string;
+    "batchNo": number;
 }
 
 /**
