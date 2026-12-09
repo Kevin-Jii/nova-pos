@@ -104,6 +104,7 @@ type orderItemRow struct {
 	SpecSnapshot     string `orm:"spec_snapshot"`
 	ModifierSnapshot string `orm:"modifier_snapshot"`
 	ComboSnapshot    string `orm:"combo_snapshot"`
+	BatchNo          uint   `orm:"batch_no"`
 }
 
 type returnedLine struct {
@@ -136,7 +137,7 @@ func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.Or
 		if summaryErr != nil {
 			return nil, summaryErr
 		}
-		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note, SelectionSummary: summary})
+		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note, SelectionSummary: summary, BatchNo: row.BatchNo})
 	}
 	return items, nil
 }
@@ -177,7 +178,7 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 		return nil, gerror.Wrap(err, "查询订单")
 	}
 	var rows []orderItemRow
-	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note,spec_snapshot,modifier_snapshot,combo_snapshot").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
+	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note,spec_snapshot,modifier_snapshot,combo_snapshot,batch_no").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询订单商品")
 	}
@@ -585,12 +586,13 @@ func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID 
 func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.OrderTransitionCommand) (out model.OrderTransitionResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
-			ID          string `orm:"id"`
-			Status      string `orm:"status"`
-			Held        bool   `orm:"held"`
-			TotalAmount int64  `orm:"total_amount"`
+			ID              string `orm:"id"`
+			Status          string `orm:"status"`
+			Held            bool   `orm:"held"`
+			TotalAmount     int64  `orm:"total_amount"`
+			DiningSessionID string `orm:"dining_session_id"`
 		}
-		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount,COALESCE(dining_session_id,'') dining_session_id FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -687,6 +689,12 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 					return e
 				}
 				finalStatus = model.OrderStatusCompleted
+			}
+		}
+		// 订单取消或完成后，若会话内再无未结清的活动订单，自动关台（计时结束、桌台释放）。
+		if (finalStatus == model.OrderStatusCanceled || finalStatus == model.OrderStatusCompleted) && row.DiningSessionID != "" {
+			if e := closeSessionIfAllOrdersFinished(ctx, tx, command.TenantID, command.StoreID, row.DiningSessionID, command.ChangedAt); e != nil {
+				return e
 			}
 		}
 		if e = insertPlatformOrderAudit(ctx, tx, command.PlatformActorID, command.TenantID, "order.status.transition", "order", command.OrderID, command.RequestID, command.StoreID); e != nil {

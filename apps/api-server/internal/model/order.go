@@ -365,6 +365,8 @@ type OrderLine struct {
 	Amount           int64  `json:"amount"`
 	Note             string `json:"note,omitempty"`
 	SelectionSummary string `json:"selectionSummary,omitempty"`
+	// BatchNo 是下单批次：第 1 次下单为 1，每次加菜递增；收银台按批次分组展示。
+	BatchNo uint `json:"batchNo"`
 }
 
 // OrderQuoteLine 是试算返回的一行成交价。金额全部来自已发布菜单，单位为分。
