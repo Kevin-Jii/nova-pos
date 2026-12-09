@@ -219,6 +219,38 @@ func (r *repo) OpenSession(_ context.Context, v model.DiningSession) error {
 	return nil
 }
 
+// TransferSession 测试仓储：把开放会话改挂到目标桌台。
+func (r *repo) TransferSession(_ context.Context, _, _, id, targetTableID, _ string, _ time.Time) (*model.DiningSession, error) {
+	s, ok := r.sessions[id]
+	if !ok {
+		return nil, nil
+	}
+	s.TableID = targetTableID
+	r.sessions[id] = s
+	return &s, nil
+}
+
+// MergeSession 测试仓储：关闭源会话并返回目标桌台的开放会话。
+func (r *repo) MergeSession(_ context.Context, _, _, id, targetTableID, user, platformUser string, at time.Time) (*model.DiningSession, error) {
+	source, ok := r.sessions[id]
+	if !ok {
+		return nil, nil
+	}
+	source.Status = model.DiningSessionClosed
+	source.ClosedBy = user
+	source.PlatformClosedBy = platformUser
+	source.ClosedAt = &at
+	r.sessions[id] = source
+	for key, other := range r.sessions {
+		if other.TableID == targetTableID && other.Status == model.DiningSessionOpen {
+			other.GuestCount += source.GuestCount
+			r.sessions[key] = other
+			return &other, nil
+		}
+	}
+	return nil, nil
+}
+
 // CloseSession 测试仓储：将会话标记为已关闭并记录关闭人与时间。
 func (r *repo) CloseSession(_ context.Context, _, _, id, user, platformUser string, at time.Time) (*model.DiningSession, error) {
 	v, ok := r.sessions[id]

@@ -128,3 +128,19 @@ type CloseSessionReq struct {
 	SessionID string `json:"sessionId" in:"path" v:"required|length:1,26"`
 }
 type CloseSessionRes model.DiningSession
+
+type TransferSessionReq struct {
+	g.Meta        `path:"/stores/{storeId}/dining/sessions/{sessionId}/transfer" tags:"堂食管理" method:"post" summary:"转台" security:"Bearer"`
+	StoreID       string `json:"storeId" in:"path" v:"required|length:1,26"`
+	SessionID     string `json:"sessionId" in:"path" v:"required|length:1,26"`
+	TargetTableID string `json:"targetTableId" v:"required|length:1,26#请选择目标桌台"`
+}
+type TransferSessionRes model.DiningSession
+
+type MergeSessionReq struct {
+	g.Meta        `path:"/stores/{storeId}/dining/sessions/{sessionId}/merge" tags:"堂食管理" method:"post" summary:"并台" security:"Bearer"`
+	StoreID       string `json:"storeId" in:"path" v:"required|length:1,26"`
+	SessionID     string `json:"sessionId" in:"path" v:"required|length:1,26"`
+	TargetTableID string `json:"targetTableId" v:"required|length:1,26#请选择目标桌台"`
+}
+type MergeSessionRes model.DiningSession

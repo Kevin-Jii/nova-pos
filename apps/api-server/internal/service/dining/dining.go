@@ -56,6 +56,16 @@ type OpenSessionInput struct {
 	Note        string
 }
 
+// TransferSessionInput 是转台入参：把当前会话整体移到目标空闲桌台。
+type TransferSessionInput struct {
+	TargetTableID string
+}
+
+// MergeSessionInput 是并台入参：把当前会话的未结束订单合并到目标桌台的会话。
+type MergeSessionInput struct {
+	TargetTableID string
+}
+
 // Port 是 HTTP 适配器使用的用餐应用服务边界。
 type Port interface {
 	// ListAreas 校验读权限后列出就餐区域，没有数据时返回空列表。
@@ -80,6 +90,10 @@ type Port interface {
 	OpenSession(context.Context, Actor, string, string, OpenSessionInput) (*model.DiningSession, error)
 	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, Actor, string, string) (*model.DiningSession, error)
+	// TransferSession 校验开台权限后把会话整体转到目标空闲桌台，订单随会话一起走。
+	TransferSession(context.Context, Actor, string, string, TransferSessionInput) (*model.DiningSession, error)
+	// MergeSession 校验关台权限后把源会话未结束订单合并到目标桌台会话，并关闭源会话。
+	MergeSession(context.Context, Actor, string, string, MergeSessionInput) (*model.DiningSession, error)
 	// GetTableMiniCode 校验读权限后调微信服务端接口生成桌台小程序码图片（末参为版本，可空）。
 	GetTableMiniCode(context.Context, Actor, string, string, string) (*model.TableMiniCode, error)
 	// SetTableQRStatus 校验管理权限后启用或停用桌码（与桌台启停独立），并写审计。
@@ -119,6 +133,10 @@ type Repository interface {
 	OpenSession(context.Context, model.DiningSession) error
 	// CloseSession 校验关台权限后关闭指定就餐会话，会话不存在时返回未找到。
 	CloseSession(context.Context, string, string, string, string, string, time.Time) (*model.DiningSession, error)
+	// TransferSession 在事务中把开放会话转到目标桌台；目标桌台停用或已有开放会话时拒绝。
+	TransferSession(context.Context, string, string, string, string, string, time.Time) (*model.DiningSession, error)
+	// MergeSession 在事务中把源会话未结束订单改挂目标会话、人数相加并关闭源会话，返回目标会话。
+	MergeSession(context.Context, string, string, string, string, string, string, time.Time) (*model.DiningSession, error)
 	// GetTableQRToken 读取指定桌台的桌码 token，不存在时返回未找到。
 	GetTableQRToken(context.Context, string, string, string) (string, error)
 	// SetTableQRStatus 更新桌码启停状态并写审计，桌台不存在时返回未找到。
@@ -382,6 +400,42 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 	v, err := s.repository.CloseSession(ctx, actor.TenantID, storeID, sessionID, actor.UserID, actor.PlatformAdminID, s.now())
 	if err != nil {
 		return nil, preserveCode(err, "关闭就餐会话")
+	}
+	if v == nil {
+		return nil, fail(consts.CodeNotFound)
+	}
+	return v, nil
+}
+
+// TransferSession 校验开台权限后把会话整体转到目标空闲桌台；订单挂在会话上，随会话一起走。
+func (s *Service) TransferSession(ctx context.Context, actor Actor, storeID, sessionID string, in TransferSessionInput) (*model.DiningSession, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionSessionOpen); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(sessionID) == "" || utf8.RuneCountInString(sessionID) > 26 || strings.TrimSpace(in.TargetTableID) == "" || utf8.RuneCountInString(in.TargetTableID) > 26 {
+		return nil, fail(consts.CodeInvalidRequest, "必须提供有效的 sessionId 与 targetTableId")
+	}
+	v, err := s.repository.TransferSession(ctx, actor.TenantID, storeID, sessionID, in.TargetTableID, actor.PlatformAdminID, s.now())
+	if err != nil {
+		return nil, preserveCode(err, "转台")
+	}
+	if v == nil {
+		return nil, fail(consts.CodeNotFound)
+	}
+	return v, nil
+}
+
+// MergeSession 校验关台权限后把源会话的未结束订单合并到目标桌台会话，并关闭源会话释放源桌台。
+func (s *Service) MergeSession(ctx context.Context, actor Actor, storeID, sessionID string, in MergeSessionInput) (*model.DiningSession, error) {
+	if err := s.authorize(ctx, actor, storeID, PermissionSessionClose); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(sessionID) == "" || utf8.RuneCountInString(sessionID) > 26 || strings.TrimSpace(in.TargetTableID) == "" || utf8.RuneCountInString(in.TargetTableID) > 26 {
+		return nil, fail(consts.CodeInvalidRequest, "必须提供有效的 sessionId 与 targetTableId")
+	}
+	v, err := s.repository.MergeSession(ctx, actor.TenantID, storeID, sessionID, in.TargetTableID, actor.UserID, actor.PlatformAdminID, s.now())
+	if err != nil {
+		return nil, preserveCode(err, "并台")
 	}
 	if v == nil {
 		return nil, fail(consts.CodeNotFound)

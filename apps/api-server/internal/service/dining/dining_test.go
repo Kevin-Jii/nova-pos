@@ -309,6 +309,49 @@ func (f *fakeRepo) CloseSession(_ context.Context, tenant, store, id, user, plat
 	return &s, nil
 }
 
+// TransferSession 测试仓储：把开放会话改挂到目标桌台，目标已有开放会话时冲突。
+func (f *fakeRepo) TransferSession(_ context.Context, tenant, store, id, targetTableID, _ string, _ time.Time) (*model.DiningSession, error) {
+	s, ok := f.sessions[id]
+	if !ok || s.TenantID != tenant || s.StoreID != store {
+		return nil, nil
+	}
+	if s.Status != model.DiningSessionOpen {
+		return nil, gerror.NewCode(consts.CodeConflict)
+	}
+	for _, other := range f.sessions {
+		if other.TableID == targetTableID && other.Status == model.DiningSessionOpen {
+			return nil, gerror.NewCode(consts.CodeConflict)
+		}
+	}
+	s.TableID = targetTableID
+	f.sessions[id] = s
+	return &s, nil
+}
+
+// MergeSession 测试仓储：人数相加并关闭源会话，返回目标会话（假仓储不建模订单改挂）。
+func (f *fakeRepo) MergeSession(_ context.Context, tenant, store, id, targetTableID, user, platformUser string, at time.Time) (*model.DiningSession, error) {
+	source, ok := f.sessions[id]
+	if !ok || source.TenantID != tenant || source.StoreID != store {
+		return nil, nil
+	}
+	if source.Status != model.DiningSessionOpen {
+		return nil, gerror.NewCode(consts.CodeConflict)
+	}
+	for key, other := range f.sessions {
+		if other.TableID == targetTableID && other.Status == model.DiningSessionOpen && other.ID != id {
+			other.GuestCount += source.GuestCount
+			f.sessions[key] = other
+			source.Status = model.DiningSessionClosed
+			source.ClosedBy = user
+			source.PlatformClosedBy = platformUser
+			source.ClosedAt = &at
+			f.sessions[id] = source
+			return &other, nil
+		}
+	}
+	return nil, gerror.NewCode(consts.CodeConflict)
+}
+
 // newTestService 测试辅助：构造带固定 ID 和时间的堂食服务及内存仓储。
 func newTestService(t *testing.T) (*Service, *fakeAuth, *fakeRepo) {
 	t.Helper()
@@ -584,5 +627,48 @@ func TestDiningAuthorizationSelectedStoreAndRevocation(t *testing.T) {
 	a.result.Permissions = nil
 	if _, e := s.ListAreas(context.Background(), actor(), "store-1"); gerror.Code(e).Code() != consts.CodeForbidden.Code() {
 		t.Fatalf("测试未通过：参数1=%v", e)
+	}
+}
+
+// TestTransferAndMergeSession 验证转台把会话移到空闲桌、并台人数相加并关闭源会话，以及入参校验。
+func TestTransferAndMergeSession(t *testing.T) {
+	s, _, repo := newTestService(t)
+	area, e := s.CreateArea(context.Background(), actor(), "store-1", CreateAreaInput{Code: "main", Name: "Main"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	t1, e := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T1", Name: "Table 1", Capacity: 4})
+	if e != nil {
+		t.Fatal(e)
+	}
+	t2, e := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T2", Name: "Table 2", Capacity: 4})
+	if e != nil {
+		t.Fatal(e)
+	}
+	t3, e := s.CreateTable(context.Background(), actor(), "store-1", CreateTableInput{AreaID: area.ID, Code: "T3", Name: "Table 3", Capacity: 6})
+	if e != nil {
+		t.Fatal(e)
+	}
+	s1, e := s.OpenSession(context.Background(), actor(), "store-1", t1.ID, OpenSessionInput{GuestCount: 2})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.TransferSession(context.Background(), actor(), "store-1", s1.ID, TransferSessionInput{}); gerror.Code(e).Code() != consts.CodeInvalidRequest.Code() {
+		t.Fatalf("转台缺少目标桌台应报参数错误：%v", e)
+	}
+	moved, e := s.TransferSession(context.Background(), actor(), "store-1", s1.ID, TransferSessionInput{TargetTableID: t2.ID})
+	if e != nil || moved.TableID != t2.ID || moved.Status != model.DiningSessionOpen {
+		t.Fatalf("转台结果不正确：%#v %v", moved, e)
+	}
+	s3, e := s.OpenSession(context.Background(), actor(), "store-1", t3.ID, OpenSessionInput{GuestCount: 3})
+	if e != nil {
+		t.Fatal(e)
+	}
+	merged, e := s.MergeSession(context.Background(), actor(), "store-1", s1.ID, MergeSessionInput{TargetTableID: t3.ID})
+	if e != nil || merged.ID != s3.ID || merged.GuestCount != 5 {
+		t.Fatalf("并台结果不正确：%#v %v", merged, e)
+	}
+	if repo.sessions[s1.ID].Status != model.DiningSessionClosed {
+		t.Fatalf("并台后源会话应已关闭：%#v", repo.sessions[s1.ID])
 	}
 }

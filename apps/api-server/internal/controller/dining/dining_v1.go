@@ -212,6 +212,34 @@ func (c *ControllerV1) CloseSession(ctx context.Context, req *v1.CloseSessionReq
 	return &res, nil
 }
 
+// TransferSession 校验已选门店后把会话整体转到目标空闲桌台。
+func (c *ControllerV1) TransferSession(ctx context.Context, req *v1.TransferSessionReq) (*v1.TransferSessionRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.TransferSession(ctx, actor, req.StoreID, req.SessionID, diningService.TransferSessionInput{TargetTableID: req.TargetTableID})
+	if err != nil {
+		return nil, err
+	}
+	res := v1.TransferSessionRes(*value)
+	return &res, nil
+}
+
+// MergeSession 校验已选门店后把源会话未结束订单合并到目标桌台会话。
+func (c *ControllerV1) MergeSession(ctx context.Context, req *v1.MergeSessionReq) (*v1.MergeSessionRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	value, err := c.service.MergeSession(ctx, actor, req.StoreID, req.SessionID, diningService.MergeSessionInput{TargetTableID: req.TargetTableID})
+	if err != nil {
+		return nil, err
+	}
+	res := v1.MergeSessionRes(*value)
+	return &res, nil
+}
+
 // selectedActor 从上下文取出已登录且已选门店的桌台操作者，否则返回未登录或禁止访问。
 func selectedActor(ctx context.Context) (diningService.Actor, error) {
 	claims, ok := appMiddleware.ClaimsFromContext(ctx)
