@@ -7,6 +7,10 @@
 
 <p align="center">面向商业化的 SaaS 餐饮收银系统：GoFrame v2 云端模块化单体 + Wails / Vue 3 桌面收银端 + 微信扫码点餐小程序。</p>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+</p>
+
 ## 功能概览
 
 - **多租户 SaaS**：平台 / 租户 / 门店三级管理，角色权限与菜单体系按租户隔离
@@ -93,3 +97,7 @@ packages/
 ```
 
 > 顾客点餐小程序是独立项目（微信原生小程序 + Skyline），不在本仓库内。
+
+## 开源协议
+
+本项目采用 [MIT 协议](LICENSE) 开源，可自由使用、修改与商用，保留版权声明即可。
