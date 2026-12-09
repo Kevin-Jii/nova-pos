@@ -85,11 +85,11 @@ function areaKind(id: string) {
 }
 /** 返回状态对应的中文标签。 */
 function statusLabel(status: string) {
-  return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', paid: '已结账', disabled: '已停用' }[status] || status
+  return { idle: '空闲', opened: '已开台', pending_accept: '待接单', dining: '用餐中', checkout: '待结账', paid: '已结账', disabled: '已停用' }[status] || status
 }
 /** 返回状态标签的颜色。 */
 function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
-  const tones: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = { idle: 'success', opened: 'info', dining: 'warning', checkout: 'danger', paid: 'success', disabled: 'neutral' }
+  const tones: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = { idle: 'success', opened: 'info', pending_accept: 'warning', dining: 'warning', checkout: 'danger', paid: 'success', disabled: 'neutral' }
   return tones[status] ?? 'neutral'
 }
 /** 返回状态图标块的配色：空闲绿、已开台蓝、用餐中黄、待结账红、停用灰。 */
@@ -97,6 +97,7 @@ function statusIconClass(status: string) {
   return {
     idle: 'bg-success-subtle text-success',
     opened: 'bg-primary-subtle text-primary',
+    pending_accept: 'bg-warning-subtle text-warning',
     dining: 'bg-warning-subtle text-warning',
     checkout: 'bg-danger-subtle text-danger',
     paid: 'bg-success-subtle text-success',
@@ -108,6 +109,7 @@ function statusDotClass(status: string) {
   return {
     idle: 'bg-success',
     opened: 'bg-primary',
+    pending_accept: 'bg-warning',
     dining: 'bg-warning',
     checkout: 'bg-danger',
     paid: 'bg-success',
@@ -117,7 +119,7 @@ function statusDotClass(status: string) {
 /** 返回桌台卡片的边框与背景：用餐中和待结账用状态色描边，其余保持中性，悬停时加深。 */
 function cardClass(status: string) {
   if (status === 'disabled') return 'cursor-not-allowed border-border opacity-50'
-  if (status === 'dining') return 'cursor-pointer border-warning/40 hover:border-warning'
+  if (status === 'pending_accept' || status === 'dining') return 'cursor-pointer border-warning/40 hover:border-warning'
   if (status === 'checkout') return 'cursor-pointer border-danger/40 hover:border-danger'
   if (status === 'paid') return 'cursor-pointer border-success/40 hover:border-success'
   if (status === 'opened') return 'cursor-pointer border-primary/40 hover:border-primary'

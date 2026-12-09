@@ -37,6 +37,7 @@ type ListOrdersInput struct {
 	TableID     string
 	SessionID   string
 	Source      string
+	Acceptance  string
 	Incomplete  bool
 	Held        *bool
 	Page        int
@@ -54,6 +55,7 @@ type ListOrdersQuery struct {
 	TableID            string
 	SessionID          string
 	Source             string
+	Acceptance         string
 	Incomplete         bool
 	Held               *bool
 	Page               int
@@ -94,6 +96,7 @@ func (s *Service) normalizeOrderList(ctx context.Context, tenantID, storeID stri
 	in.TableID = strings.TrimSpace(in.TableID)
 	in.SessionID = strings.TrimSpace(in.SessionID)
 	in.Source = strings.TrimSpace(in.Source)
+	in.Acceptance = strings.TrimSpace(in.Acceptance)
 	if in.Page == 0 {
 		in.Page = 1
 	}
@@ -111,6 +114,9 @@ func (s *Service) normalizeOrderList(ctx context.Context, tenantID, storeID stri
 	}
 	if in.Source != "" && !knownOrderSource(in.Source) {
 		return ListOrdersQuery{}, StoreCalendar{}, false, fail(consts.CodeInvalidRequest, "订单来源无效")
+	}
+	if in.Acceptance != "" && !knownAcceptanceStatus(in.Acceptance) {
+		return ListOrdersQuery{}, StoreCalendar{}, false, fail(consts.CodeInvalidRequest, "接单状态无效")
 	}
 	if in.Incomplete && (in.Status == model.OrderStatusCompleted || in.Status == model.OrderStatusCanceled) {
 		return ListOrdersQuery{}, StoreCalendar{}, false, fail(consts.CodeInvalidRequest, "未完成订单不能同时按已完成或已取消筛选")
@@ -148,7 +154,7 @@ func (s *Service) normalizeOrderList(ctx context.Context, tenantID, storeID stri
 	}
 	query := ListOrdersQuery{
 		OrderNoPrefix: in.OrderNo, CreatedFrom: from, CreatedToExclusive: to,
-		Status: in.Status, PaymentStatus: in.Payment, CashierID: in.CashierID, TableID: in.TableID, SessionID: in.SessionID, Source: in.Source,
+		Status: in.Status, PaymentStatus: in.Payment, CashierID: in.CashierID, TableID: in.TableID, SessionID: in.SessionID, Source: in.Source, Acceptance: in.Acceptance,
 		Incomplete: in.Incomplete, Held: in.Held, Page: in.Page, PageSize: in.PageSize,
 	}
 	if from != nil && to != nil && !from.Before(*to) {
@@ -309,6 +315,15 @@ func knownOrderStatus(status string) bool {
 func knownPaymentStatus(status string) bool {
 	switch status {
 	case model.OrderPaymentUnpaid, model.OrderPaymentPartial, model.OrderPaymentPaid, model.OrderPaymentRefunded:
+		return true
+	default:
+		return false
+	}
+}
+
+func knownAcceptanceStatus(status string) bool {
+	switch status {
+	case model.OrderAcceptanceNone, model.OrderAcceptancePending, model.OrderAcceptanceAccepted, model.OrderAcceptanceRejected:
 		return true
 	default:
 		return false

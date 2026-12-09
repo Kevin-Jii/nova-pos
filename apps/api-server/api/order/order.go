@@ -19,6 +19,8 @@ type IOrderV1 interface {
 	SetOrderHeld(context.Context, *v1.SetOrderHeldReq) (*v1.SetOrderHeldRes, error)
 	// TransitionOrder 将订单流转到目标状态。
 	TransitionOrder(context.Context, *v1.TransitionOrderReq) (*v1.TransitionOrderRes, error)
+	// DecideOrderAcceptance 接单或拒单。拒单必须填写原因。
+	DecideOrderAcceptance(context.Context, *v1.DecideOrderAcceptanceReq) (*v1.DecideOrderAcceptanceRes, error)
 	// AddOrderItems 按幂等键为订单加菜。
 	AddOrderItems(context.Context, *v1.AddOrderItemsReq) (*v1.AddOrderItemsRes, error)
 	// ReturnOrderItem 按幂等键退回订单中的指定菜品。

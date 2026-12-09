@@ -143,8 +143,8 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 		if copies < 1 {
 			copies = 1
 		}
-		if resp := s.gateway.PrintReceipt(printer.SN, content, copies); !gatewayOK(resp) {
-			g.Log().Warningf(ctx, "自动打印：打印机 %s(%s) 出单失败：%s", printer.Name, printer.SN, gatewayMessage(resp, "未知错误"))
+		if err := s.gateway.PrintReceipt(printer.SN, content, copies); err != nil {
+			g.Log().Warningf(ctx, "自动打印：打印机 %s(%s) 出单失败：%v", printer.Name, printer.SN, err)
 		}
 	}
 	return nil

@@ -533,14 +533,17 @@ func validDiningStatus(status uint8) bool {
 	return status == model.DiningStatusActive || status == model.DiningStatusDisabled
 }
 
-// deriveFloorStatus 根据桌台和区域启用状态，以及未完成订单，推导楼面状态：空闲、已开台、用餐中、待结账、已结账或停用。
-// 已结账优先于用餐进度：会话有未结束订单且已全部付清时记为已结账，与未结账桌台区分。
+// deriveFloorStatus 根据桌台和区域启用状态，以及未完成订单，推导楼面状态：空闲、已开台、待接单、用餐中、待结账、已结账或停用。
+// 有待接单的扫码订单时优先显示待接单。已结账优先于用餐进度：会话有未结束订单且已全部付清时记为已结账。
 func deriveFloorStatus(table model.DiningTable) string {
 	if table.Status != model.DiningStatusActive || table.AreaStatus == model.DiningStatusDisabled {
 		return model.DiningFloorDisabled
 	}
 	if !table.Occupied || table.OpenSession == nil {
 		return model.DiningFloorIdle
+	}
+	if table.OpenSession.PendingAcceptCount > 0 {
+		return model.DiningFloorPendingAccept
 	}
 	if table.OpenSession.OrderTotal > 0 && table.OpenSession.PaidAmount >= table.OpenSession.OrderTotal {
 		return model.DiningFloorPaid

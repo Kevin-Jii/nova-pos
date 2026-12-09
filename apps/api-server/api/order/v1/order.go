@@ -61,6 +61,7 @@ type ListOrdersReq struct {
 	TableID     string `json:"tableId" in:"query" v:"length:0,26"`
 	SessionID   string `json:"sessionId" in:"query" v:"length:0,26"`
 	Source      string `json:"source" in:"query" v:"length:0,32"`
+	Acceptance  string `json:"acceptance" in:"query" v:"length:0,16"`
 	Incomplete  bool   `json:"incomplete" in:"query"`
 	Held        string `json:"held" in:"query" v:"in:,true,false,1,0"`
 	Page        int    `json:"page" in:"query" d:"1" v:"min:1"`
@@ -93,6 +94,18 @@ type TransitionOrderReq struct {
 }
 
 type TransitionOrderRes model.OrderTransitionResult
+
+// DecideOrderAcceptanceReq 是收银员接单或拒单。拒单必须带原因。幂等键与支付幂等键分开。
+type DecideOrderAcceptanceReq struct {
+	g.Meta         `path:"/stores/{storeId}/orders/{orderId}/acceptance" tags:"订单管理" method:"post" summary:"接单或拒单" security:"Bearer"`
+	StoreID        string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID        string `json:"orderId" in:"path" v:"required|length:1,26"`
+	IdempotencyKey string `json:"Idempotency-Key" in:"header" v:"required|length:1,128"`
+	Decision       string `json:"decision" v:"required|in:accept,reject"`
+	Reason         string `json:"reason" v:"length:0,500"`
+}
+
+type DecideOrderAcceptanceRes model.OrderAcceptanceResult
 
 type AddOrderItemsReq struct {
 	g.Meta         `path:"/stores/{storeId}/orders/{orderId}/items" tags:"订单管理" method:"post" summary:"向订单添加商品" security:"Bearer"`

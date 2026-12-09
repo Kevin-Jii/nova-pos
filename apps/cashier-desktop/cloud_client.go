@@ -919,6 +919,7 @@ type OrderDTO struct {
 }
 type OrderLineDTO struct {
 	ID               string `json:"id"`
+	BatchNo          uint   `json:"batchNo,omitempty"`
 	ProductName      string `json:"productName"`
 	SKUName          string `json:"skuName"`
 	Quantity         uint   `json:"quantity"`
@@ -933,6 +934,9 @@ type OrderDetailDTO struct {
 	OrderType           string                  `json:"orderType,omitempty"`
 	Source              string                  `json:"source,omitempty"`
 	Status              string                  `json:"status"`
+	AcceptanceStatus    string                  `json:"acceptanceStatus,omitempty"`
+	RejectReason        string                  `json:"rejectReason,omitempty"`
+	PendingBatchNo      uint                    `json:"pendingBatchNo,omitempty"`
 	Held                bool                    `json:"held"`
 	BusinessDay         string                  `json:"businessDay,omitempty"`
 	GuestCount          uint                    `json:"guestCount,omitempty"`
@@ -1016,6 +1020,7 @@ type ListOrdersInput struct {
 	TableID     string `json:"tableId,omitempty"`
 	SessionID   string `json:"sessionId,omitempty"`
 	Source      string `json:"source,omitempty"`
+	Acceptance  string `json:"acceptance,omitempty"`
 	Incomplete  bool   `json:"incomplete,omitempty"`
 	Held        string `json:"held,omitempty"`
 	Page        int    `json:"page"`
@@ -1024,23 +1029,26 @@ type ListOrdersInput struct {
 
 // OrderSummaryDTO 是历史订单列表中的一行。金额单位为分。
 type OrderSummaryDTO struct {
-	ID             string    `json:"id"`
-	OrderNo        string    `json:"orderNo"`
-	OrderType      string    `json:"orderType"`
-	Source         string    `json:"source"`
-	Status         string    `json:"status"`
-	Held           bool      `json:"held"`
-	PaymentStatus  string    `json:"paymentStatus"`
-	RefundStatus   string    `json:"refundStatus,omitempty"`
-	BusinessDay    string    `json:"businessDay,omitempty"`
-	CreatedBy      string    `json:"createdBy,omitempty"`
-	TableID        string    `json:"tableId,omitempty"`
-	TableCode      string    `json:"tableCode,omitempty"`
-	GuestCount     uint      `json:"guestCount"`
-	TotalAmount    int64     `json:"totalAmount"`
-	PaidAmount     int64     `json:"paidAmount"`
-	RefundedAmount int64     `json:"refundedAmount"`
-	CreatedAt      time.Time `json:"createdAt"`
+	ID               string    `json:"id"`
+	OrderNo          string    `json:"orderNo"`
+	OrderType        string    `json:"orderType"`
+	Source           string    `json:"source"`
+	Status           string    `json:"status"`
+	AcceptanceStatus string    `json:"acceptanceStatus,omitempty"`
+	RejectReason     string    `json:"rejectReason,omitempty"`
+	PendingBatchNo   uint      `json:"pendingBatchNo,omitempty"`
+	Held             bool      `json:"held"`
+	PaymentStatus    string    `json:"paymentStatus"`
+	RefundStatus     string    `json:"refundStatus,omitempty"`
+	BusinessDay      string    `json:"businessDay,omitempty"`
+	CreatedBy        string    `json:"createdBy,omitempty"`
+	TableID          string    `json:"tableId,omitempty"`
+	TableCode        string    `json:"tableCode,omitempty"`
+	GuestCount       uint      `json:"guestCount"`
+	TotalAmount      int64     `json:"totalAmount"`
+	PaidAmount       int64     `json:"paidAmount"`
+	RefundedAmount   int64     `json:"refundedAmount"`
+	CreatedAt        time.Time `json:"createdAt"`
 }
 
 // OrderPageDTO 是当前门店的历史订单分页。
@@ -3206,6 +3214,7 @@ func (c *CloudClient) ListOrders(ctx context.Context, in ListOrdersInput) (Order
 	setQuery("tableId", in.TableID)
 	setQuery("sessionId", in.SessionID)
 	setQuery("source", in.Source)
+	setQuery("acceptance", in.Acceptance)
 	if in.Incomplete {
 		query.Set("incomplete", "true")
 	}
@@ -3224,6 +3233,45 @@ func (c *CloudClient) ListOrders(ctx context.Context, in ListOrdersInput) (Order
 		out.Items = []OrderSummaryDTO{}
 	}
 	return out, nil
+}
+
+// OrderAcceptanceDTO 是扫码订单接单或拒单的结果。金额不在这里。
+type OrderAcceptanceDTO struct {
+	OrderID          string `json:"orderId"`
+	AcceptanceStatus string `json:"acceptanceStatus"`
+	Status           string `json:"status"`
+	RejectReason     string `json:"rejectReason,omitempty"`
+	Idempotent       bool   `json:"idempotent"`
+}
+
+// DecideOrderAcceptance 向云端提交扫码订单的接单或拒单。每次调用使用新的幂等键。
+func (c *CloudClient) DecideOrderAcceptance(ctx context.Context, orderID, decision, reason string) (OrderAcceptanceDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return OrderAcceptanceDTO{}, err
+	}
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return OrderAcceptanceDTO{}, err
+	}
+	orderID = strings.TrimSpace(orderID)
+	decision = strings.TrimSpace(decision)
+	reason = strings.TrimSpace(reason)
+	if orderID == "" {
+		return OrderAcceptanceDTO{}, fmt.Errorf("请选择订单")
+	}
+	if decision != "accept" && decision != "reject" {
+		return OrderAcceptanceDTO{}, fmt.Errorf("接单决定无效")
+	}
+	if decision == "reject" && reason == "" {
+		return OrderAcceptanceDTO{}, fmt.Errorf("请填写拒单原因")
+	}
+	key, err := makeIdempotencyKey()
+	if err != nil {
+		return OrderAcceptanceDTO{}, err
+	}
+	var out OrderAcceptanceDTO
+	err = c.request(ctx, http.MethodPost, apiBasePath+"/stores/"+url.PathEscape(store)+"/orders/"+url.PathEscape(orderID)+"/acceptance", map[string]string{"decision": decision, "reason": reason}, key, &out)
+	return out, err
 }
 
 // normalizeOrderDetail 保证详情里的列表字段不为 null，方便页面分开展示。

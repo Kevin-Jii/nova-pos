@@ -86,6 +86,7 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SaleResultDialog: typeof import('./components/cashier/SaleResultDialog.vue')['default']
+    ScanOrderAlert: typeof import('./components/ScanOrderAlert.vue')['default']
     Select: typeof import('./components/ui/select/Select.vue')['default']
     SelectContent: typeof import('./components/ui/select/SelectContent.vue')['default']
     SelectGroup: typeof import('./components/ui/select/SelectGroup.vue')['default']

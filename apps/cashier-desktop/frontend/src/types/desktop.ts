@@ -673,6 +673,7 @@ export interface DiningSessionDTO {
   note: string
   cookingOrderCount: number
   readyOrderCount: number
+  pendingAcceptCount?: number
   activeOrderId?: string
   activeOrderTotal?: number
   activeOrderStatus?: string
@@ -693,7 +694,7 @@ export interface DiningTableDTO {
   qrScanCount: number
   qrLastScannedAt?: string
   occupied: boolean
-  floorStatus: 'idle' | 'opened' | 'dining' | 'checkout' | 'disabled' | string
+  floorStatus: 'idle' | 'opened' | 'pending_accept' | 'dining' | 'checkout' | 'paid' | 'disabled' | string
   openSession?: DiningSessionDTO | null
 }
 export interface TableQRBatchItem {
@@ -760,6 +761,7 @@ export interface SaleSuccessInfo {
 
 export interface OrderLineDTO {
   id: string
+  batchNo?: number
   productName: string
   skuName: string
   quantity: number
@@ -774,6 +776,9 @@ export interface OrderDetailDTO {
   orderType?: string
   source?: string
   status: string
+  acceptanceStatus?: string
+  rejectReason?: string
+  pendingBatchNo?: number
   held?: boolean
   businessDay?: string
   guestCount?: number
@@ -840,6 +845,9 @@ export interface OrderSummaryDTO {
   orderType: string
   source: string
   status: string
+  acceptanceStatus?: string
+  rejectReason?: string
+  pendingBatchNo?: number
   held: boolean
   paymentStatus: string
   refundStatus?: string
@@ -852,6 +860,13 @@ export interface OrderSummaryDTO {
   paidAmount: number
   refundedAmount: number
   createdAt: string
+}
+export interface OrderAcceptanceDTO {
+  orderId: string
+  acceptanceStatus: string
+  status: string
+  rejectReason?: string
+  idempotent: boolean
 }
 export interface OrderPageDTO {
   items: OrderSummaryDTO[]
@@ -870,6 +885,7 @@ export interface ListOrdersInput {
   tableId?: string
   sessionId?: string
   source?: string
+  acceptance?: string
   incomplete?: boolean
   held?: string
   page: number

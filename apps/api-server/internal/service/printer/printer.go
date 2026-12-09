@@ -4,13 +4,11 @@ package printer
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
-	xpmodel "api-server/internal/pkg/xpyun/model"
 	"api-server/internal/service/identity"
 
 	"github.com/oklog/ulid/v2"
@@ -35,13 +33,15 @@ type AuthorizationProvider interface {
 	GetAuthorization(ctx context.Context, tenantID, userID string) (identity.Authorization, error)
 }
 
-// Gateway 是芯烨云客户端的最小接口（*xpyun.Client 天然满足）；未配置时为 nil。
+// Gateway 是云打印网关的语义接口（芯烨云实现见 gateway_xpyun.go）；未配置时为 nil。
+// 方法只返回 Go error 与语义值，SDK 的协议响应不穿透到服务层。
 type Gateway interface {
-	AddPrinter(sn, name string) *xpmodel.XPYunResp
-	DelPrinter(snList []string) *xpmodel.XPYunResp
-	UpdatePrinter(sn, name string) *xpmodel.XPYunResp
-	PrintReceipt(sn, content string, copies int) *xpmodel.XPYunResp
-	QueryPrinterStatus(sn string) *xpmodel.XPYunResp
+	AddPrinter(sn, name string) error
+	DelPrinter(snList []string) error
+	UpdatePrinter(sn, name string) error
+	PrintReceipt(sn, content string, copies int) error
+	// QueryPrinterStatus 返回在线状态（0 离线 / 1 在线正常 / 2 在线异常），查询失败返回 -1。
+	QueryPrinterStatus(sn string) (int, error)
 }
 
 // Repository 是打印机配置仓储，读写必须始终按 tenantID 限制。
@@ -131,21 +131,11 @@ func (s *Service) onlineStatus(sn string) int {
 	if s.gateway == nil {
 		return -1
 	}
-	resp := s.gateway.QueryPrinterStatus(sn)
-	if !gatewayOK(resp) {
+	status, err := s.gateway.QueryPrinterStatus(sn)
+	if err != nil {
 		return -1
 	}
-	switch value := resp.Content.Data.(type) {
-	case float64:
-		return int(value)
-	case int:
-		return value
-	case string:
-		if parsed, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
-			return parsed
-		}
-	}
-	return -1
+	return status
 }
 
 // CreatePrinterInput 是添加打印机的入参。
@@ -183,8 +173,8 @@ func (s *Service) CreatePrinter(ctx context.Context, actor Actor, storeID string
 	if s.gateway == nil {
 		return nil, fail(consts.CodeInternal, "芯烨云未配置：请先在服务端设置 XPYUN_USER / XPYUN_USER_KEY")
 	}
-	if resp := s.gateway.AddPrinter(sn, name); !gatewayOK(resp) {
-		return nil, failf(consts.CodeInvalidRequest, "芯烨云添加打印机失败：%s", gatewayMessage(resp, "未知错误"))
+	if err := s.gateway.AddPrinter(sn, name); err != nil {
+		return nil, failf(consts.CodeInvalidRequest, "芯烨云添加打印机失败：%s", err.Error())
 	}
 	now := s.now()
 	printer := model.StorePrinter{ID: s.newID(), TenantID: actor.TenantID, StoreID: storeID, SN: sn, Name: name, Purpose: purpose, Copies: copies, Status: 1, OnlineStatus: -1, CreatedAt: now, UpdatedAt: now}
@@ -233,8 +223,8 @@ func (s *Service) UpdatePrinter(ctx context.Context, actor Actor, storeID, print
 		printer.Status = *input.Status
 	}
 	if nameChanged && s.gateway != nil {
-		if resp := s.gateway.UpdatePrinter(printer.SN, printer.Name); !gatewayOK(resp) {
-			return nil, failf(consts.CodeInvalidRequest, "芯烨云同步打印机名称失败：%s", gatewayMessage(resp, "未知错误"))
+		if err := s.gateway.UpdatePrinter(printer.SN, printer.Name); err != nil {
+			return nil, failf(consts.CodeInvalidRequest, "芯烨云同步打印机名称失败：%s", err.Error())
 		}
 	}
 	printer.UpdatedAt = s.now()
@@ -258,8 +248,8 @@ func (s *Service) DeletePrinter(ctx context.Context, actor Actor, storeID, print
 		return fail(consts.CodeNotFound)
 	}
 	if s.gateway != nil {
-		if resp := s.gateway.DelPrinter([]string{printer.SN}); !gatewayOK(resp) {
-			return failf(consts.CodeInvalidRequest, "芯烨云解绑打印机失败：%s", gatewayMessage(resp, "未知错误"))
+		if err := s.gateway.DelPrinter([]string{printer.SN}); err != nil {
+			return failf(consts.CodeInvalidRequest, "芯烨云解绑打印机失败：%s", err.Error())
 		}
 	}
 	if err := s.repository.DeletePrinter(ctx, actor.TenantID, storeID, printerID); err != nil {
@@ -288,9 +278,8 @@ func (s *Service) TestPrint(ctx context.Context, actor Actor, storeID, printerID
 		"<L>SN：" + printer.SN + "<BR></L>" +
 		"<L>时间：" + s.now().Format("2006-01-02 15:04:05") + "<BR></L>" +
 		"<C>如看到本小票，打印机工作正常<BR></C>"
-	resp := s.gateway.PrintReceipt(printer.SN, content, 1)
-	if !gatewayOK(resp) {
-		return failf(consts.CodeInvalidRequest, "测试打印失败：%s", gatewayMessage(resp, "未知错误"))
+	if err := s.gateway.PrintReceipt(printer.SN, content, 1); err != nil {
+		return failf(consts.CodeInvalidRequest, "测试打印失败：%s", err.Error())
 	}
 	return nil
 }
@@ -321,13 +310,3 @@ func (s *Service) UpdatePrintSettings(ctx context.Context, actor Actor, storeID 
 	return &settings, nil
 }
 
-func gatewayOK(resp *xpmodel.XPYunResp) bool {
-	return resp != nil && resp.Content != nil && resp.Content.Code == 0
-}
-
-func gatewayMessage(resp *xpmodel.XPYunResp, fallback string) string {
-	if resp != nil && resp.Content != nil && strings.TrimSpace(resp.Content.Msg) != "" {
-		return resp.Content.Msg
-	}
-	return fallback
-}

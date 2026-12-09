@@ -295,6 +295,13 @@ export function DecideCashRefund($in: $models.DecideCashRefundInput): $Cancellab
 }
 
 /**
+ * DecideOrderAcceptance 通过云端客户端接单或拒单。拒单必须填写原因。
+ */
+export function DecideOrderAcceptance(orderID: string, decision: string, reason: string): $CancellablePromise<$models.OrderAcceptanceDTO> {
+    return $Call.ByID(1989246344, orderID, decision, reason);
+}
+
+/**
  * DeleteAdminDepartment 通过云端客户端删除部门。
  */
 export function DeleteAdminDepartment(departmentID: string): $CancellablePromise<void> {
@@ -799,6 +806,13 @@ export function MarkStoreSKUSoldOut(skuID: string): $CancellablePromise<$models.
 }
 
 /**
+ * MergeDiningSession 通过云端客户端把源会话未结束订单合并到目标桌台会话。
+ */
+export function MergeDiningSession(sessionID: string, targetTableID: string): $CancellablePromise<$models.DiningSessionDTO> {
+    return $Call.ByID(2942616226, sessionID, targetTableID);
+}
+
+/**
  * OpenDiningSession 通过云端客户端开启桌台就餐会话。
  */
 export function OpenDiningSession(tableID: string, $in: $models.OpenDiningSessionInput): $CancellablePromise<$models.DiningSessionDTO> {
@@ -809,8 +823,8 @@ export function OpenDiningSession(tableID: string, $in: $models.OpenDiningSessio
  * OpenSessionOrdersWindow 打开本桌订单独立窗口（Wails 多窗口）。窗口已打开时切换到目标会话并聚焦，不重复开窗；
  * 窗口内通过 view=session-orders 渲染独立页面，与主收银窗口共用同一套绑定和云端会话。
  */
-export function OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string): $CancellablePromise<void> {
-    return $Call.ByID(1240837374, sessionID, tableLabel, baseURL);
+export function OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string, openedAt: string, tableID: string): $CancellablePromise<void> {
+    return $Call.ByID(1240837374, sessionID, tableLabel, baseURL, openedAt, tableID);
 }
 
 /**
@@ -1175,6 +1189,13 @@ export function SubmitTableOrder($in: $models.TableSaleInput): $CancellablePromi
  */
 export function TestPrint(printerID: string): $CancellablePromise<void> {
     return $Call.ByID(3301605152, printerID);
+}
+
+/**
+ * TransferDiningSession 通过云端客户端把会话转到目标空闲桌台。
+ */
+export function TransferDiningSession(sessionID: string, targetTableID: string): $CancellablePromise<$models.DiningSessionDTO> {
+    return $Call.ByID(874026361, sessionID, targetTableID);
 }
 
 /**

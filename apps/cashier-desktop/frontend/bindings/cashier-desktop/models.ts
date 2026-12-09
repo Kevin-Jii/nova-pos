@@ -970,6 +970,7 @@ export interface ListOrdersInput {
     "tableId"?: string;
     "sessionId"?: string;
     "source"?: string;
+    "acceptance"?: string;
     "incomplete"?: boolean;
     "held"?: string;
     "page": number;
@@ -1054,6 +1055,17 @@ export interface OpenShiftInput {
 }
 
 /**
+ * OrderAcceptanceDTO 是扫码订单接单或拒单的结果。金额不在这里。
+ */
+export interface OrderAcceptanceDTO {
+    "orderId": string;
+    "acceptanceStatus": string;
+    "status": string;
+    "rejectReason"?: string;
+    "idempotent": boolean;
+}
+
+/**
  * OrderCashRefundContextDTO 是从一张订单发起现金退款时的只读结果。
  */
 export interface OrderCashRefundContextDTO {
@@ -1076,6 +1088,9 @@ export interface OrderDetailDTO {
     "orderType"?: string;
     "source"?: string;
     "status": string;
+    "acceptanceStatus"?: string;
+    "rejectReason"?: string;
+    "pendingBatchNo"?: number;
     "held": boolean;
     "businessDay"?: string;
     "guestCount"?: number;
@@ -1120,6 +1135,7 @@ export interface OrderItemReturnDTO {
 
 export interface OrderLineDTO {
     "id": string;
+    "batchNo"?: number;
     "productName": string;
     "skuName": string;
     "quantity": number;
@@ -1208,6 +1224,9 @@ export interface OrderSummaryDTO {
     "orderType": string;
     "source": string;
     "status": string;
+    "acceptanceStatus"?: string;
+    "rejectReason"?: string;
+    "pendingBatchNo"?: number;
     "held": boolean;
     "paymentStatus": string;
     "refundStatus"?: string;

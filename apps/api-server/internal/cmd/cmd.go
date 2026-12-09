@@ -159,10 +159,10 @@ var (
 			if xpyunConfig := bootstrap.LoadXpyunConfig(); xpyunConfig.User != "" {
 				xpyunClient = xpyun.NewClientWithBaseURL(xpyunConfig.User, xpyunConfig.UserKey, xpyunConfig.BaseURL)
 			}
-			// 打印机配置服务：gateway 为芯烨云客户端（未配置时为 nil，仅本地配置可用）。
+			// 打印机配置服务：gateway 为芯烨云语义适配（未配置时为 nil，仅本地配置可用）。
 			var printerGateway printerService.Gateway
 			if xpyunClient != nil {
-				printerGateway = xpyunClient
+				printerGateway = printerService.NewXpyunGateway(xpyunClient)
 			}
 			if printerConfig, err = printerService.NewService(printerService.NewMySQLRepository(), printerGateway, authorizationService); err != nil {
 				return err

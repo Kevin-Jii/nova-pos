@@ -2,11 +2,11 @@ package printer
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
-	xpmodel "api-server/internal/pkg/xpyun/model"
 	"api-server/internal/service/identity"
 
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -94,52 +94,46 @@ type fakeGateway struct {
 	updated   []string
 	printed   []string
 	failCode  int
-	statusVal interface{}
+	statusVal int
 }
 
-func okResp() *xpmodel.XPYunResp {
-	return &xpmodel.XPYunResp{Content: &xpmodel.XPYunRespContent{Code: 0, Msg: "ok"}}
-}
-
-func (g *fakeGateway) resp() *xpmodel.XPYunResp {
+func (g *fakeGateway) err() error {
 	if g.failCode != 0 {
-		return &xpmodel.XPYunResp{Content: &xpmodel.XPYunRespContent{Code: g.failCode, Msg: "芯烨云错误"}}
+		return errors.New("芯烨云错误")
 	}
-	return okResp()
+	return nil
 }
 
-func (g *fakeGateway) AddPrinter(sn, name string) *xpmodel.XPYunResp {
+func (g *fakeGateway) AddPrinter(sn, name string) error {
 	if g.failCode == 0 {
 		g.added = append(g.added, sn)
 	}
-	return g.resp()
+	return g.err()
 }
 
-func (g *fakeGateway) DelPrinter(snList []string) *xpmodel.XPYunResp {
+func (g *fakeGateway) DelPrinter(snList []string) error {
 	if g.failCode == 0 {
 		g.deleted = append(g.deleted, snList...)
 	}
-	return g.resp()
+	return g.err()
 }
 
-func (g *fakeGateway) UpdatePrinter(sn, name string) *xpmodel.XPYunResp {
+func (g *fakeGateway) UpdatePrinter(sn, name string) error {
 	if g.failCode == 0 {
 		g.updated = append(g.updated, sn+":"+name)
 	}
-	return g.resp()
+	return g.err()
 }
 
-func (g *fakeGateway) PrintReceipt(sn, content string, copies int) *xpmodel.XPYunResp {
+func (g *fakeGateway) PrintReceipt(sn, content string, copies int) error {
 	if g.failCode == 0 {
 		g.printed = append(g.printed, sn)
 	}
-	return g.resp()
+	return g.err()
 }
 
-func (g *fakeGateway) QueryPrinterStatus(sn string) *xpmodel.XPYunResp {
-	resp := okResp()
-	resp.Content.Data = g.statusVal
-	return resp
+func (g *fakeGateway) QueryPrinterStatus(sn string) (int, error) {
+	return g.statusVal, g.err()
 }
 
 type fakeAuthorization struct{ permissions []string }
@@ -165,7 +159,7 @@ func testActor() Actor { return Actor{TenantID: testTenant, UserID: testUser, St
 func TestPrinterLifecycle(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeRepository{}
-	gateway := &fakeGateway{statusVal: float64(1)}
+	gateway := &fakeGateway{statusVal: 1}
 	service := newTestService(t, repo, gateway, PermissionRead, PermissionManage)
 
 	created, err := service.CreatePrinter(ctx, testActor(), testStore, CreatePrinterInput{SN: "SN1001", Name: "前台小票机", Purpose: "receipt", Copies: 2})
