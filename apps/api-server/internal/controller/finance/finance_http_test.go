@@ -427,7 +427,7 @@ func TestFinanceHTTPRoutesStoreAndFreshPermissions(t *testing.T) {
 	}
 	authorization.paymentAllowed = true
 
-	refundBase := base +apiBase+"/stores/store-1"
+	refundBase := base + apiBase + "/stores/store-1"
 	requestURL := refundBase + "/orders/order-1/refunds/cash"
 	refundBody := `{"paymentTransactionId":"payment-1","amount":400,"reason":"customer return"}`
 	if status, out = financeIdempotentCall(t, requestURL, "selected", "", "must-not-be-used", refundBody); status != 400 || out.Code != 10001 {
@@ -743,7 +743,7 @@ func TestShiftHandoverHTTP(t *testing.T) {
 	deniedServer.SetPort(0)
 	deniedServer.SetDumpRouterMap(false)
 	deniedServer.Use(appMiddleware.RequestContext, appMiddleware.HandlerResponse)
-	deniedServer.Group("/", func(group *ghttp.RouterGroup) {
+	deniedServer.Group(apiBase, func(group *ghttp.RouterGroup) {
 		group.Group("/", func(protected *ghttp.RouterGroup) {
 			protected.Middleware(appMiddleware.Authenticator(financeAuthn{}))
 			protected.Bind(NewV1(deniedService))
@@ -800,7 +800,7 @@ func TestCashRefundReadHTTPRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = server.Shutdown() }()
-	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) +apiBase+"/stores/store-1"
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) + apiBase + "/stores/store-1"
 	status, out := financeCall(t, "GET", base+"/orders/order-1/cash-refunds", "selected", "", "")
 	if status != 200 || out.Code != 0 {
 		t.Fatalf("查询可退金额失败：%d %#v", status, out)

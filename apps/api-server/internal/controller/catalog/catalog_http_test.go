@@ -500,7 +500,7 @@ func TestCatalogHTTPVerticalSlice(t *testing.T) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", getComboOption.status, getComboOption.envelope.Data)
 	}
 
-	overrideURL := baseURL +apiBase+"/stores/store-1/skus/" + sku.ID + "/override"
+	overrideURL := baseURL + apiBase + "/stores/store-1/skus/" + sku.ID + "/override"
 	putInheritedOverride := catalogRequest(t, http.MethodPut, overrideURL, "selected", "", `{}`)
 	if putInheritedOverride.status != http.StatusOK || !bytes.Contains(putInheritedOverride.envelope.Data, []byte(`"priceAmount":null`)) || !bytes.Contains(putInheritedOverride.envelope.Data, []byte(`"isAvailable":null`)) {
 		t.Fatalf("测试未通过：参数1=%d，参数2=%s", putInheritedOverride.status, putInheritedOverride.envelope.Data)

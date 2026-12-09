@@ -73,7 +73,7 @@ func (r *MySQLRepository) CreateQuickOrder(ctx context.Context, command model.Qu
 			Status: model.OrderStatusConfirmed, Held: 0, GuestCount: 1,
 			SubtotalAmount: command.Amount, DiscountAmount: 0, ServiceChargeAmount: 0,
 			PackagingFeeAmount: 0, TaxAmount: 0, RoundingAmount: 0, TotalAmount: command.Amount,
-			Note: command.Note,
+			Note:      command.Note,
 			CreatedBy: nullableOrderActor(command.ActorID), PlatformCreatedBy: nullableOrderActor(command.PlatformActorID),
 		}).Insert()
 		if e != nil {

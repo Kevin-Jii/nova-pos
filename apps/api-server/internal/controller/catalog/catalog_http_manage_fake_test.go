@@ -44,6 +44,16 @@ func (f *catalogHTTPRepository) SetCategoryStatus(_ context.Context, tenantID, c
 	return nil
 }
 
+// DeleteCategory 测试仓储：从内存映射删除分类。
+func (f *catalogHTTPRepository) DeleteCategory(_ context.Context, tenantID, categoryID string) error {
+	key := tenantID + categoryID
+	if _, ok := f.categories[key]; !ok {
+		return gerror.NewCode(consts.CodeNotFound)
+	}
+	delete(f.categories, key)
+	return nil
+}
+
 // ListCategories 测试仓储：从内存映射读取记录，没有则返回空。
 func (f *catalogHTTPRepository) ListCategories(_ context.Context, tenantID string, query model.CatalogListQuery) (model.CatalogCategoryPage, error) {
 	items := make([]model.CatalogCategory, 0)

@@ -232,6 +232,9 @@ func TestIssueStoreAccessTokenUsesVerifiedSessionAndFreshAuthorization(t *testin
 	// 立即撤销数据库授权后，既不能再签发令牌，
 	// 也会使已经签发的门店范围令牌失效。
 	authorizationRepository.assignedStores = nil
+	// 授权数据有 10 秒进程内缓存（见 AuthorizationService）：生产中授权变更路径应调用
+	// InvalidateAuthorizationCache 让撤销立即生效，这里同步模拟该动作。
+	service.authorization.InvalidateAuthorizationCache()
 	if _, err = service.IssueStoreAccessToken(context.Background(), claims, "store-1"); err == nil {
 		t.Fatal("测试未通过")
 	}

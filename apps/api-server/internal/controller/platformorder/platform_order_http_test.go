@@ -78,6 +78,46 @@ func (r *platformOrderManagementRepo) GetManagedStore(_ context.Context, tenantI
 	return &model.ManagedStore{ID: storeID, Status: 1}, nil
 }
 
+// CreatePlatformStore 测试仓储桩：本用例不创建门店，固定返回空。
+func (*platformOrderManagementRepo) CreatePlatformStore(context.Context, string, string, string, model.ManagedStore) (*model.ManagedStore, error) {
+	return nil, nil
+}
+
+// TenantCodeExists 测试仓储桩：本用例不校验编码占用，固定返回未占用。
+func (*platformOrderManagementRepo) TenantCodeExists(context.Context, string) (bool, error) {
+	return false, nil
+}
+
+// CreatePlatformTenant 测试仓储桩：本用例不创建租户，固定返回空。
+func (*platformOrderManagementRepo) CreatePlatformTenant(context.Context, string, string, model.ManagedTenant, string, string, string, *model.ManagedStore) (*model.ManagedTenant, error) {
+	return nil, nil
+}
+
+// UpdatePlatformTenant 测试仓储桩：本用例不更新租户，固定返回空。
+func (*platformOrderManagementRepo) UpdatePlatformTenant(context.Context, string, string, string, string) (*model.ManagedTenant, error) {
+	return nil, nil
+}
+
+// SetPlatformTenantStatus 测试仓储桩：本用例不变更租户状态，固定返回空。
+func (*platformOrderManagementRepo) SetPlatformTenantStatus(context.Context, string, string, uint, string) (*model.ManagedTenant, error) {
+	return nil, nil
+}
+
+// ListPlatformStores 测试仓储桩：本用例不列出平台门店，固定返回空。
+func (*platformOrderManagementRepo) ListPlatformStores(context.Context, string) ([]model.ManagedStore, error) {
+	return nil, nil
+}
+
+// UpdatePlatformStore 测试仓储桩：本用例不更新门店，固定返回空。
+func (*platformOrderManagementRepo) UpdatePlatformStore(context.Context, string, string, string, model.ManagedStore, string) (*model.ManagedStore, error) {
+	return nil, nil
+}
+
+// SetPlatformStoreStatus 测试仓储桩：本用例不变更门店状态，固定返回空。
+func (*platformOrderManagementRepo) SetPlatformStoreStatus(context.Context, string, string, string, uint, string) (*model.ManagedStore, error) {
+	return nil, nil
+}
+
 // CreatePlatformManagedUser 测试仓储桩：本用例不创建用户，固定返回空。
 func (*platformOrderManagementRepo) CreatePlatformManagedUser(context.Context, string, string, model.ManagedUser, string, []string, []string, string) (*model.ManagedUser, error) {
 	return nil, nil
@@ -200,7 +240,7 @@ func TestPlatformOrderRoutesUseOnlyTrustedPlatformActor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Shutdown()
-	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) +apiBase+"/platform/tenants/" + testTenantID + "/stores/" + testStoreID + "/orders"
+	base := "http://127.0.0.1:" + strconv.Itoa(server.GetListenedPort()) + apiBase + "/platform/tenants/" + testTenantID + "/stores/" + testStoreID + "/orders"
 	create := `{"orderType":"takeaway","publicationId":"publication-1","guestCount":1,"items":[{"skuId":"sku-1","quantity":1}]}`
 	calls := []struct{ method, url, key, body string }{
 		{http.MethodPost, base, "create-1", create},

@@ -20,7 +20,7 @@ type MicropayAttemptState struct {
 	IntentID      string
 	AttemptID     string
 	OutTradeNo    string
-	Amount        int64 // 应付金额（分）
+	Amount        int64  // 应付金额（分）
 	Status        string // processing / succeeded / failed / closed
 	FailureReason string
 }

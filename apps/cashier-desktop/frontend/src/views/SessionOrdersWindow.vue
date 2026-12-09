@@ -216,15 +216,9 @@ onMounted(async () => {
           :class="order.id === detail?.id ? 'border-primary bg-primary-subtle/60' : 'border-border bg-surface hover:border-primary/40'"
           @click="select(order.id)"
         >
-<<<<<<< HEAD
           <span class="flex w-full items-center justify-between gap-2">
             <strong class="min-w-0 truncate text-sm">{{ order.orderNo }}<template v-if="order.held"> · 挂单</template></strong>
-            <DsStatusTag class="shrink-0" :tone="orderStatusTone(order.status)">{{ orderStatusLabel(order.status) }}</DsStatusTag>
-=======
-          <span class="flex items-center justify-between gap-2">
-            <strong class="text-sm">{{ order.orderNo }}<template v-if="order.held"> · 挂单</template></strong>
-            <DsStatusTag :tone="order.acceptanceStatus === 'pending' ? 'warning' : orderStatusTone(order.status)">{{ progressOf(order) }}</DsStatusTag>
->>>>>>> a4ccfee4ac5d3f6154e97220d087ae534e4f9b89
+            <DsStatusTag class="shrink-0" :tone="order.acceptanceStatus === 'pending' ? 'warning' : orderStatusTone(order.status)">{{ progressOf(order) }}</DsStatusTag>
           </span>
           <span class="mt-1 block text-xs text-fg-muted">{{ formatTime(order.createdAt) }} · {{ paymentStatusLabel(order.paymentStatus) }}</span>
           <span class="mt-0.5 block text-xs text-fg-secondary">应付 {{ money(order.totalAmount) }} · 已付 {{ money(order.paidAmount) }}</span>
@@ -252,13 +246,8 @@ onMounted(async () => {
           <h3 class="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-fg-muted">菜品明细</h3>
           <p v-if="!detail.items.length" class="m-0 text-sm text-fg-muted">这张订单还没有菜品。</p>
           <div v-for="item in detail.items" :key="item.id" class="flex items-start justify-between gap-3 border-b border-border py-2 last:border-b-0">
-<<<<<<< HEAD
             <div class="min-w-0 flex-1">
-              <strong class="block truncate text-sm">{{ item.productName }}</strong>
-=======
-            <div class="min-w-0">
-              <strong class="block text-sm"><template v-if="item.batchNo">第 {{ item.batchNo }} 批 · </template>{{ item.productName }}</strong>
->>>>>>> a4ccfee4ac5d3f6154e97220d087ae534e4f9b89
+              <strong class="block truncate text-sm"><template v-if="item.batchNo">第 {{ item.batchNo }} 批 · </template>{{ item.productName }}</strong>
               <span class="text-xs text-fg-muted">{{ item.skuName }}<template v-if="item.selectionSummary"> · {{ item.selectionSummary }}</template><template v-if="item.note"> · {{ item.note }}</template></span>
             </div>
             <b class="shrink-0 text-xs text-fg-secondary">× {{ item.quantity }}</b>

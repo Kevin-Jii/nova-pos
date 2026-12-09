@@ -1130,10 +1130,6 @@ export const useCashierStore = defineStore('cashier', () => {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, saleSuccess, markSaleSuccess, showSaleSuccess, clearSaleSuccess, completeSaleSuccessReturn, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
     areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-<<<<<<< HEAD
-    checkout, payCurrentOrderCash, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
-=======
-    checkout, openTable, closeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, loadFloor, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
->>>>>>> a4ccfee4ac5d3f6154e97220d087ae534e4f9b89
+    checkout, payCurrentOrderCash, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, loadFloor, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

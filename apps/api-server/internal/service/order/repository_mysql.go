@@ -587,11 +587,11 @@ func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID 
 func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.OrderTransitionCommand) (out model.OrderTransitionResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
-			ID              string `orm:"id"`
-			Status          string `orm:"status"`
-			Held            bool   `orm:"held"`
-			TotalAmount     int64  `orm:"total_amount"`
-			DiningSessionID string `orm:"dining_session_id"`
+			ID               string `orm:"id"`
+			Status           string `orm:"status"`
+			Held             bool   `orm:"held"`
+			TotalAmount      int64  `orm:"total_amount"`
+			DiningSessionID  string `orm:"dining_session_id"`
 			AcceptanceStatus string `orm:"acceptance_status"`
 		}
 		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount,COALESCE(dining_session_id,'') dining_session_id,acceptance_status FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)

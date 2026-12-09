@@ -28,19 +28,19 @@ func (c *ControllerV1) SaveWechatPayConfig(ctx context.Context, req *v1.SaveWech
 		return nil, err
 	}
 	value, err := c.service.SavePayConfig(ctx, actor, req.StoreID, financeService.SavePayConfigInput{
-		Mode:           req.Mode,
-		WxAppID:        req.WxAppID,
-		WxMchID:        req.WxMchID,
-		WxSubMchID:     req.WxSubMchID,
-		CertSerialNo:   req.CertSerialNo,
-		APIV3Key:       req.APIV3Key,
-		APIV2Key:       req.APIV2Key,
-		PrivateKeyPath: req.PrivateKeyPath,
+		Mode:               req.Mode,
+		WxAppID:            req.WxAppID,
+		WxMchID:            req.WxMchID,
+		WxSubMchID:         req.WxSubMchID,
+		CertSerialNo:       req.CertSerialNo,
+		APIV3Key:           req.APIV3Key,
+		APIV2Key:           req.APIV2Key,
+		PrivateKeyPath:     req.PrivateKeyPath,
 		WxPayPublicKeyID:   req.WxPayPublicKeyID,
 		WxPayPublicKeyPath: req.WxPayPublicKeyPath,
-		NotifyBaseURL:  req.NotifyBaseURL,
-		Status:         req.Status,
-		RequestID:      requestID(ctx),
+		NotifyBaseURL:      req.NotifyBaseURL,
+		Status:             req.Status,
+		RequestID:          requestID(ctx),
 	})
 	if err != nil {
 		return nil, err
