@@ -371,7 +371,6 @@ type OrderPage struct {
 // OrderLine 是扣除已退数量后仍需结账的商品行。
 type OrderLine struct {
 	ID               string `json:"id"`
-	BatchNo          uint   `json:"batchNo,omitempty"`
 	ProductName      string `json:"productName"`
 	SKUName          string `json:"skuName"`
 	Quantity         uint   `json:"quantity"`

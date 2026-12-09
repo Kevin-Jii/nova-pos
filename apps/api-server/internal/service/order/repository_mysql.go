@@ -106,7 +106,6 @@ type orderItemRow struct {
 	SpecSnapshot     string `orm:"spec_snapshot"`
 	ModifierSnapshot string `orm:"modifier_snapshot"`
 	ComboSnapshot    string `orm:"combo_snapshot"`
-	BatchNo          uint   `orm:"batch_no"`
 }
 
 type returnedLine struct {
@@ -593,8 +592,9 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 			Held            bool   `orm:"held"`
 			TotalAmount     int64  `orm:"total_amount"`
 			DiningSessionID string `orm:"dining_session_id"`
+			AcceptanceStatus string `orm:"acceptance_status"`
 		}
-		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount,COALESCE(dining_session_id,'') dining_session_id FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount,COALESCE(dining_session_id,'') dining_session_id,acceptance_status FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}

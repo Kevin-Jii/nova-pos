@@ -309,4 +309,3 @@ func (s *Service) UpdatePrintSettings(ctx context.Context, actor Actor, storeID 
 	}
 	return &settings, nil
 }
-
