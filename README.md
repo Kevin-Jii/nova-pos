@@ -1,8 +1,38 @@
-# Nova POS
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-wordmark-dark.png">
+    <img src="assets/logo-wordmark-light.png" alt="Nova POS" width="420">
+  </picture>
+</p>
 
-面向商业化的 SaaS 收银系统：GoFrame v2 云端模块化单体 + Wails/Vue 3 Windows 收银客户端。
+<p align="center">面向商业化的 SaaS 餐饮收银系统：GoFrame v2 云端模块化单体 + Wails / Vue 3 桌面收银端 + 微信扫码点餐小程序。</p>
 
-完整文档已统一维护在 Starlight 文档站（`apps/docs`），请不要再把新的项目说明写进各处 README。本地预览地址是 http://localhost:4321。
+## 功能概览
+
+- **多租户 SaaS**：平台 / 租户 / 门店三级管理，角色权限与菜单体系按租户隔离
+- **收银工作台**：桌台楼面（开台 / 转台 / 并台 / 自动关台）、点单加菜按批次分组、挂单取单、班次与钱箱交接
+- **商品与库存**：分类内维护商品，商品单位与 SKU 规格（「单位 * 数量」）、门店级库存与次日自动补满、固定套餐单独定价
+- **支付闭环**：现金、微信支付（JSAPI 扫码点餐支付 / 付款码快速收银）、整单与按菜品退款、退菜自动原路退款
+- **扫码点餐**：桌台小程序码，顾客免登录扫码 → 选人数 → 点餐 → 支付，收银机接单后自动打印后厨单与前台小票
+- **云打印**：芯烨云打印机配置与自动出单；RustFS 对象存储存放图片资源
+
+## 项目预览
+
+收银桌面端：
+
+| 桌台楼面 | 结账 |
+| --- | --- |
+| ![桌台楼面](assets/preview/cashier-floor.jpg) | ![结账](assets/preview/cashier-checkout.jpg) |
+
+顾客点餐小程序（免登录扫码点餐）：
+
+| 选人数 | 点餐 | 确认订单 | 订单状态 |
+| --- | --- | --- | --- |
+| ![选人数](assets/preview/miniapp-guest-count.png) | ![点餐](assets/preview/miniapp-menu.png) | ![确认订单](assets/preview/miniapp-checkout.png) | ![订单状态](assets/preview/miniapp-order-status.png) |
+
+## 文档
+
+完整文档统一维护在 Starlight 文档站（`apps/docs`），不要把新的项目说明散写到各处 README。本地预览地址是 http://localhost:4321，内容包括产品验收清单、接口与数据库说明、支付 / 打印等集成文档与代码规范。
 
 - 启动收银桌面端开发时会一并启动文档站：在仓库根目录执行 `make desktop-dev`
 - 只启动文档站：`make docs-dev`
@@ -39,7 +69,7 @@ cd apps/cashier-desktop/frontend && pnpm dev
 make docs-dev
 ```
 
-云端服务使用 GoFrame 文件配置；本地开发优先加载 `apps/api-server/.env`，部署环境在该文件不存在时读取进程环境变量或部署密钥。变量说明见 `apps/api-server/.env.example`，真实 `.env` 不提交 Git。
+云端服务使用 GoFrame 文件配置；本地开发优先加载 `apps/api-server/.env`，部署环境在该文件不存在时读取进程环境变量或部署密钥。变量说明见 `apps/api-server/.env.example`，真实 `.env` 不提交 Git。后端端口与接口前缀（默认 `12048` 与 `/nova/pos/v1`）同样在 `.env` 中配置。
 
 ## AI 工具集成
 
@@ -52,11 +82,14 @@ make docs-dev
 ```text
 apps/
   api-server/               # GoFrame 云端 API
-  cashier-desktop/          # Wails + Vue 3 客户端
+  cashier-desktop/          # Wails + Vue 3 收银桌面端
   docs/                     # Starlight 中文文档站
+assets/                     # README 品牌图与项目预览图
 packages/
   api-contracts/            # OpenAPI
   shared-types/             # 共享类型
-.agent/                     # 项目级 AI skills
+.agents/                    # 项目级 AI skills
 .mcp.json                   # shadcn MCP
 ```
+
+> 顾客点餐小程序是独立项目（微信原生小程序 + Skyline），不在本仓库内。
