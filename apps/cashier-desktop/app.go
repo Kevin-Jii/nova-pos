@@ -32,7 +32,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 
 // OpenSessionOrdersWindow 打开本桌订单独立窗口（Wails 多窗口）。窗口已打开时切换到目标会话并聚焦，不重复开窗；
 // 窗口内通过 view=session-orders 渲染独立页面，与主收银窗口共用同一套绑定和云端会话。
-func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseURL string) error {
+func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseURL string, openedAt string) error {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return fmt.Errorf("缺少就餐会话，无法打开本桌订单窗口")
@@ -43,6 +43,9 @@ func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseU
 	}
 	// baseURL 由前端传当前页面地址：开发模式下新窗口必须同样走 Vite 服务，生产走资源服务，相对路径在开发模式会打开空白页。
 	target := "/?view=session-orders&sessionId=" + url.QueryEscape(sessionID) + "&table=" + url.QueryEscape(tableLabel)
+	if opened := strings.TrimSpace(openedAt); opened != "" {
+		target += "&openedAt=" + url.QueryEscape(opened)
+	}
 	if base := strings.TrimSuffix(strings.TrimSpace(baseURL), "/"); strings.HasPrefix(base, "http://") || strings.HasPrefix(base, "https://") || strings.HasPrefix(base, "wails://") {
 		target = base + target
 	}
@@ -56,12 +59,16 @@ func (a *App) OpenSessionOrdersWindow(sessionID string, tableLabel string, baseU
 	if label := strings.TrimSpace(tableLabel); label != "" {
 		title += " · " + label
 	}
+	// 本桌订单窗口用固定尺寸：不允许缩放，窗口内布局按这个尺寸自适应排版。
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            title,
-		Width:            980,
-		Height:           680,
-		MinWidth:         760,
-		MinHeight:        520,
+		Width:            1080,
+		Height:           720,
+		MinWidth:         1080,
+		MinHeight:        720,
+		MaxWidth:         1080,
+		MaxHeight:        720,
+		DisableResize:    true,
 		BackgroundColour: application.NewRGB(27, 38, 54),
 		URL:              target,
 	})
@@ -459,6 +466,16 @@ func (a *App) OpenDiningSession(tableID string, in OpenDiningSessionInput) (Dini
 // CloseDiningSession 通过云端客户端关闭桌台就餐会话。
 func (a *App) CloseDiningSession(sessionID string) (DiningSessionDTO, error) {
 	return a.cloud.CloseDiningSession(a.ctx, sessionID)
+}
+
+// TransferDiningSession 通过云端客户端把会话转到目标空闲桌台。
+func (a *App) TransferDiningSession(sessionID, targetTableID string) (DiningSessionDTO, error) {
+	return a.cloud.TransferDiningSession(a.ctx, sessionID, targetTableID)
+}
+
+// MergeDiningSession 通过云端客户端把源会话未结束订单合并到目标桌台会话。
+func (a *App) MergeDiningSession(sessionID, targetTableID string) (DiningSessionDTO, error) {
+	return a.cloud.MergeDiningSession(a.ctx, sessionID, targetTableID)
 }
 
 // GetOrder 通过云端客户端查询订单详情。

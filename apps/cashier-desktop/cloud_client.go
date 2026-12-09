@@ -925,6 +925,7 @@ type OrderLineDTO struct {
 	Amount           int64  `json:"amount"`
 	Note             string `json:"note,omitempty"`
 	SelectionSummary string `json:"selectionSummary,omitempty"`
+	BatchNo          uint   `json:"batchNo"`
 }
 type OrderDetailDTO struct {
 	ID                  string                  `json:"id"`
@@ -3114,6 +3115,38 @@ func (c *CloudClient) CloseDiningSession(ctx context.Context, sessionID string) 
 	}
 	var out DiningSessionDTO
 	err = c.request(ctx, http.MethodPost, base+"/sessions/"+url.PathEscape(sessionID)+"/close", map[string]any{}, "", &out)
+	return out, err
+}
+
+// TransferDiningSession 向云端发起转台请求：把会话整体移到目标空闲桌台。
+func (c *CloudClient) TransferDiningSession(ctx context.Context, sessionID, targetTableID string) (DiningSessionDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningSessionDTO{}, err
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	targetTableID = strings.TrimSpace(targetTableID)
+	if sessionID == "" || targetTableID == "" {
+		return DiningSessionDTO{}, fmt.Errorf("请选择要转台的桌台和目标桌台")
+	}
+	var out DiningSessionDTO
+	err = c.request(ctx, http.MethodPost, base+"/sessions/"+url.PathEscape(sessionID)+"/transfer", map[string]any{"targetTableId": targetTableID}, "", &out)
+	return out, err
+}
+
+// MergeDiningSession 向云端发起并台请求：把源会话未结束订单合并到目标桌台会话。
+func (c *CloudClient) MergeDiningSession(ctx context.Context, sessionID, targetTableID string) (DiningSessionDTO, error) {
+	base, err := c.diningBase()
+	if err != nil {
+		return DiningSessionDTO{}, err
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	targetTableID = strings.TrimSpace(targetTableID)
+	if sessionID == "" || targetTableID == "" {
+		return DiningSessionDTO{}, fmt.Errorf("请选择要并台的桌台和目标桌台")
+	}
+	var out DiningSessionDTO
+	err = c.request(ctx, http.MethodPost, base+"/sessions/"+url.PathEscape(sessionID)+"/merge", map[string]any{"targetTableId": targetTableID}, "", &out)
 	return out, err
 }
 
