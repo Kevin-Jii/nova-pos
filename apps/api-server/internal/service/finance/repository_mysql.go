@@ -527,11 +527,12 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 		}
 
 		var orderRow struct {
-			ID, Status  string
-			Held        uint
-			TotalAmount int64 `orm:"total_amount"`
+			ID, Status      string
+			Held            uint
+			TotalAmount     int64  `orm:"total_amount"`
+			DiningSessionID string `orm:"dining_session_id"`
 		}
-		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e = tx.Ctx(ctx).GetScan(&orderRow, "SELECT id,status,held,total_amount,COALESCE(dining_session_id,'') dining_session_id FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || orderRow.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -601,6 +602,10 @@ func (r *MySQLRepository) CreateCashPayment(ctx context.Context, command model.C
 		}
 		// 本次收款结清且订单已出餐（或无菜品金额单）时自动完成订单。
 		if e = autoCompleteOrderIfSettled(ctx, tx, command.TenantID, command.StoreID, command.OrderID, orderRow.Status, orderRow.TotalAmount, aggregate.Paid+command.Amount, command.ActorID, gtime.New(command.PaidAt)); e != nil {
+			return e
+		}
+		// 本次收款后会话内订单全部结清（其余订单已取消/已完成）时自动清台，与微信结算同规则。
+		if e = closeDiningSessionIfSettled(ctx, tx, command.TenantID, command.StoreID, orderRow.DiningSessionID, gtime.New(command.PaidAt)); e != nil {
 			return e
 		}
 		body, e := json.Marshal(out)
