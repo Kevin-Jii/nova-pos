@@ -45,6 +45,7 @@ export default defineConfig({
 						{ label: '实施路线图', slug: 'product/roadmap' },
 						{ label: '页面统一规划', slug: 'product/page-plan' },
 						{ label: '计划清单', slug: 'product/checklist' },
+						{ label: '扫码下单与接单', slug: 'product/scan-order' },
 					],
 				},
 				{

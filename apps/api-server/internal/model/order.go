@@ -19,6 +19,12 @@ const (
 	OrderSourceQROrder  = "qr_order"
 	OrderSourceDelivery = "delivery"
 	OrderSourceOpenAPI  = "open_api"
+	// 扫码接单状态。与订单履约状态分开：顾客提交后订单仍可以是 confirmed，以便支付。
+	// none 表示这张订单不走接单（收银台开单）；pending 等待接单；accepted 已接单；rejected 已拒单。
+	OrderAcceptanceNone     = "none"
+	OrderAcceptancePending  = "pending"
+	OrderAcceptanceAccepted = "accepted"
+	OrderAcceptanceRejected = "rejected"
 	// 历史订单上的支付状态，由已成功收款和已完成退款推导，不是支付交易自身的状态。
 	OrderPaymentUnpaid   = "unpaid"
 	OrderPaymentPartial  = "partial"
@@ -262,6 +268,9 @@ type OrderDetail struct {
 	FulfillmentType     string                `json:"fulfillmentType,omitempty"`
 	Source              string                `json:"source,omitempty"`
 	Status              string                `json:"status"`
+	AcceptanceStatus    string                `json:"acceptanceStatus,omitempty"`
+	RejectReason        string                `json:"rejectReason,omitempty"`
+	PendingBatchNo      uint                  `json:"pendingBatchNo,omitempty"`
 	Held                bool                  `json:"held"`
 	BusinessDay         string                `json:"businessDay,omitempty"`
 	GuestCount          uint                  `json:"guestCount,omitempty"`
@@ -328,15 +337,18 @@ type OrderItemReturnView struct {
 
 // OrderSummary 是历史订单列表中的一行。金额单位为分。
 type OrderSummary struct {
-	ID             string    `json:"id"`
-	OrderNo        string    `json:"orderNo"`
-	OrderType      string    `json:"orderType"`
-	Source         string    `json:"source"`
-	Status         string    `json:"status"`
-	Held           bool      `json:"held"`
-	PaymentStatus  string    `json:"paymentStatus"`
+	ID               string `json:"id"`
+	OrderNo          string `json:"orderNo"`
+	OrderType        string `json:"orderType"`
+	Source           string `json:"source"`
+	Status           string `json:"status"`
+	AcceptanceStatus string `json:"acceptanceStatus,omitempty"`
+	RejectReason     string `json:"rejectReason,omitempty"`
+	PendingBatchNo   uint   `json:"pendingBatchNo,omitempty"`
+	Held             bool   `json:"held"`
+	PaymentStatus    string `json:"paymentStatus"`
 	// RefundStatus 是列表展示用的退款进度派生状态（pending/processing/abnormal/failed/completed），无退款为空。
-	RefundStatus string `json:"refundStatus,omitempty"`
+	RefundStatus   string    `json:"refundStatus,omitempty"`
 	BusinessDay    string    `json:"businessDay,omitempty"`
 	CreatedBy      string    `json:"createdBy,omitempty"`
 	TableID        string    `json:"tableId,omitempty"`
@@ -359,12 +371,36 @@ type OrderPage struct {
 // OrderLine 是扣除已退数量后仍需结账的商品行。
 type OrderLine struct {
 	ID               string `json:"id"`
+	BatchNo          uint   `json:"batchNo,omitempty"`
 	ProductName      string `json:"productName"`
 	SKUName          string `json:"skuName"`
 	Quantity         uint   `json:"quantity"`
 	Amount           int64  `json:"amount"`
 	Note             string `json:"note,omitempty"`
 	SelectionSummary string `json:"selectionSummary,omitempty"`
+}
+
+// OrderAcceptanceCommand 是收银员接单或拒单。Decision 只接受 accept 或 reject。
+type OrderAcceptanceCommand struct {
+	TenantID        string
+	StoreID         string
+	OrderID         string
+	Decision        string
+	Reason          string
+	ActorID         string
+	PlatformActorID string
+	RequestID       string
+	RequestSHA256   string
+	ChangedAt       time.Time
+}
+
+// OrderAcceptanceResult 是接单或拒单的结果。Status 是订单履约状态，金额单位不在这里。
+type OrderAcceptanceResult struct {
+	OrderID          string `json:"orderId"`
+	AcceptanceStatus string `json:"acceptanceStatus"`
+	Status           string `json:"status"`
+	RejectReason     string `json:"rejectReason,omitempty"`
+	Idempotent       bool   `json:"idempotent"`
 }
 
 // OrderQuoteLine 是试算返回的一行成交价。金额全部来自已发布菜单，单位为分。

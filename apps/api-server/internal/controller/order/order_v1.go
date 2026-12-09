@@ -22,7 +22,7 @@ func (c *ControllerV1) ListOrders(ctx context.Context, req *v1.ListOrdersReq) (*
 	}
 	result, err := c.service.ListOrders(ctx, actor, req.StoreID, orderService.ListOrdersInput{
 		OrderNo: req.OrderNo, CreatedFrom: req.CreatedFrom, CreatedTo: req.CreatedTo, BusinessDay: req.BusinessDay,
-		Status: req.Status, Payment: req.Payment, CashierID: req.CashierID, TableID: req.TableID, SessionID: req.SessionID, Source: req.Source,
+		Status: req.Status, Payment: req.Payment, CashierID: req.CashierID, TableID: req.TableID, SessionID: req.SessionID, Source: req.Source, Acceptance: req.Acceptance,
 		Incomplete: req.Incomplete, Held: held, Page: req.Page, PageSize: req.PageSize,
 	})
 	if err != nil {
@@ -134,6 +134,20 @@ func mapOrderItems(source []v1.CreateOrderItem) []orderService.CreateOrderItemIn
 		items[i] = orderService.CreateOrderItemInput{SKUID: item.SKUID, Quantity: item.Quantity, Note: item.Note, Modifiers: modifiers, Combo: combo}
 	}
 	return items
+}
+
+// DecideOrderAcceptance 校验已选门店后接单或拒单。租户和门店来自登录身份。
+func (c *ControllerV1) DecideOrderAcceptance(ctx context.Context, req *v1.DecideOrderAcceptanceReq) (*v1.DecideOrderAcceptanceRes, error) {
+	actor, err := selectedActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.service.DecideOrderAcceptance(ctx, actor, req.StoreID, req.OrderID, req.Decision, req.Reason, req.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	response := v1.DecideOrderAcceptanceRes(result)
+	return &response, nil
 }
 
 // TransitionOrder 校验已选门店后将订单流转到目标状态。

@@ -471,6 +471,11 @@ func (a *App) ListOrders(in ListOrdersInput) (OrderPageDTO, error) {
 	return a.cloud.ListOrders(a.ctx, in)
 }
 
+// DecideOrderAcceptance 通过云端客户端接单或拒单。拒单必须填写原因。
+func (a *App) DecideOrderAcceptance(orderID, decision, reason string) (OrderAcceptanceDTO, error) {
+	return a.cloud.DecideOrderAcceptance(a.ctx, orderID, decision, reason)
+}
+
 // SubmitTableOrder 通过云端客户端提交桌台订单并结账。
 func (a *App) SubmitTableOrder(in TableSaleInput) (QuickSaleResultDTO, error) {
 	return a.cloud.SubmitTableOrder(a.ctx, in)

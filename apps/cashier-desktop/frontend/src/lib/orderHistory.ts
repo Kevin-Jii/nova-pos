@@ -84,6 +84,8 @@ const eventLabels: Record<string, string> = {
   'order.status_changed': '状态变更',
   'order.held': '挂单',
   'order.resumed': '取回挂单',
+  'order.accepted': '接单',
+  'order.rejected': '拒单',
 }
 
 const typeLabels: Record<string, string> = {
@@ -94,9 +96,30 @@ const typeLabels: Record<string, string> = {
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 
-/** 返回订单状态的中文标签。 */
+/** 返回订单状态的中文标签。收银台出餐仍显示已出餐。 */
 export function orderStatusLabel(status: string): string {
   return statusLabels[status] || '未知状态'
+}
+
+/** 返回扫码订单的接单进度。待接单优先于履约状态；已上菜只用于扫码来源。 */
+export function scanProgressLabel(status: string, acceptance?: string, source?: string): string {
+  if (acceptance === 'rejected' || (status === 'canceled' && acceptance === 'rejected')) return '已拒单'
+  if (acceptance === 'pending') return '等待接单'
+  if (source === 'qr_order' && status === 'ready') return '已上菜'
+  if (status === 'preparing') return '制作中'
+  if ((source === 'qr_order' || acceptance === 'accepted') && (status === 'confirmed' || status === 'draft') && acceptance === 'accepted') return '已接单'
+  return ''
+}
+
+const acceptanceLabels: Record<string, string> = {
+  pending: '等待接单',
+  accepted: '已接单',
+  rejected: '已拒单',
+}
+
+/** 返回接单状态的中文标签。none 或空表示这张订单不走接单。 */
+export function orderAcceptanceLabel(status?: string): string {
+  return status ? acceptanceLabels[status] || '' : ''
 }
 
 /** 返回订单状态标签的颜色。 */

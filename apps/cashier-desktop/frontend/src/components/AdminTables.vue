@@ -73,13 +73,13 @@ function areaNameOf(id: string) {
 /** 返回楼面状态对应的中文标签。桌台本身仍启用时，停用区域单独标出。 */
 function floorLabel(table: DiningTableDTO) {
   if (table.floorStatus === 'disabled' && table.status === 1) return '区域已停用'
-  return { idle: '空闲', opened: '已开台', dining: '用餐中', checkout: '待结账', disabled: '已停用' }[table.floorStatus] || table.floorStatus
+  return { idle: '空闲', opened: '已开台', pending_accept: '待接单', dining: '用餐中', checkout: '待结账', paid: '已结账', disabled: '已停用' }[table.floorStatus] || table.floorStatus
 }
 /** 返回楼面状态标签的颜色。 */
 function floorTone(status: string) {
   if (status === 'idle') return 'success'
   if (status === 'opened') return 'info'
-  if (status === 'dining') return 'warning'
+  if (status === 'pending_accept' || status === 'dining') return 'warning'
   if (status === 'checkout') return 'danger'
   return 'neutral'
 }

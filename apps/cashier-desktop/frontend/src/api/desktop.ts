@@ -6,7 +6,7 @@ import type {
   TenantDTO, TenantPageDTO, ListAdminDictionaryItemsInput, ListAdminDictionaryTypesInput, UpdateAdminDepartmentInput, UpdateAdminDictionaryItemInput, UpdateAdminDictionaryTypeInput, UpdateAdminRoleInput, UpdateAdminUserInput, CreatePlatformMenuInput, UpdatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO, CreateRestaurantInput, CreateRestaurantStoreInput,
   RestaurantStoreDTO, UpdateRestaurantInput, StoreSettingsDTO, UpdateStoreSettingsInput,
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
-  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, ReturnOrderItemResultDTO, ListOrdersInput, OrderPageDTO,
+  DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, OrderAcceptanceDTO, ReturnOrderItemResultDTO, ListOrdersInput, OrderPageDTO,
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
   StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
   TenantPayConfigDTO, SavePayConfigInput, QuickOrderDTO, CreateQuickOrderInput, WechatMicropayResultDTO,
@@ -72,6 +72,7 @@ interface DesktopApp {
   CreateWechatMicropayPayment(orderID: string, authCode: string): Promise<WechatMicropayResultDTO>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
+  DecideOrderAcceptance(orderID: string, decision: string, reason: string): Promise<OrderAcceptanceDTO>
   QuoteOrder(input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }): Promise<QuoteOrderDTO>
   ListDiningAreas(): Promise<{ items: DiningAreaDTO[] }>
   ListDiningTables(): Promise<{ items: DiningTableDTO[] }>
@@ -267,6 +268,7 @@ export const desktop = {
   createWechatMicropayPayment: (orderID: string, authCode: string) => app().CreateWechatMicropayPayment(orderID, authCode),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
+  decideOrderAcceptance: (orderID: string, decision: 'accept' | 'reject', reason?: string) => app().DecideOrderAcceptance(orderID, decision, reason ?? ''),
   quoteOrder: (input: { orderType?: string; publicationId?: string; orderId?: string; items: Array<{ skuId: string; quantity: number; note?: string; modifiers?: SaleModifierSelection[]; combo?: SaleComboSelection[] }> }) => app().QuoteOrder(input),
   listDiningAreas: () => app().ListDiningAreas(),
   listDiningTables: () => app().ListDiningTables(),

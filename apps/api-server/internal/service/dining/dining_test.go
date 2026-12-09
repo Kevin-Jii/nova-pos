@@ -482,6 +482,7 @@ func TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders(t *testing.T) 
 		{ID: "idle", Status: model.DiningStatusActive},
 		{ID: "opened", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{Status: model.DiningSessionOpen}},
 		{ID: "dining", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{CookingOrderCount: 1}},
+		{ID: "pending", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{CookingOrderCount: 1, PendingAcceptCount: 1}},
 		{ID: "checkout", Status: model.DiningStatusActive, Occupied: true, OpenSession: &model.DiningSession{ReadyOrderCount: 1}},
 		{ID: "disabled", Status: model.DiningStatusDisabled, Occupied: true, OpenSession: &model.DiningSession{CookingOrderCount: 1}},
 	}
@@ -493,7 +494,7 @@ func TestOpenSessionRequiresDineInOrTakeawayAndFloorFollowsOrders(t *testing.T) 
 	for _, item := range listed {
 		got[item.ID] = item.FloorStatus
 	}
-	want := map[string]string{"idle": model.DiningFloorIdle, "opened": model.DiningFloorOpened, "dining": model.DiningFloorDining, "checkout": model.DiningFloorCheckout, "disabled": model.DiningFloorDisabled}
+	want := map[string]string{"idle": model.DiningFloorIdle, "opened": model.DiningFloorOpened, "pending": model.DiningFloorPendingAccept, "dining": model.DiningFloorDining, "checkout": model.DiningFloorCheckout, "disabled": model.DiningFloorDisabled}
 	for id, status := range want {
 		if got[id] != status {
 			t.Fatalf("桌台 %s 状态=%s，期望 %s", id, got[id], status)

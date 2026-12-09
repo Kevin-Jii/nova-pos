@@ -9,6 +9,7 @@ const areas: DiningAreaDTO[] = [
 const tables: DiningTableDTO[] = [
   { id: 't1', areaId: 'a1', code: 'A01', name: '靠窗一桌', capacity: 4, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'opened', openSession: { id: 's1', tableId: 't1', guestCount: 3, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 0, readyOrderCount: 0, orderTotal: 0, paidAmount: 0, unpaidAmount: 0 } },
   { id: 't2', areaId: 'a1', code: 'A02', name: '卡座', capacity: 2, sortOrder: 2, status: 1, qrStatus: 1, qrScanCount: 0, occupied: true, floorStatus: 'dining', openSession: { id: 's2', tableId: 't2', guestCount: 1, serviceMode: 'takeaway', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, activeOrderId: 'o2', activeOrderTotal: 2800, activeOrderStatus: 'confirmed', orderTotal: 2800, paidAmount: 0, unpaidAmount: 2800 } },
+  { id: 't5', areaId: 'a1', code: 'A03', name: '扫码桌', capacity: 4, sortOrder: 3, status: 1, qrStatus: 1, qrScanCount: 1, occupied: true, floorStatus: 'pending_accept', openSession: { id: 's5', tableId: 't5', guestCount: 2, serviceMode: 'dine_in', status: 'open', openedAt, note: '', cookingOrderCount: 1, readyOrderCount: 0, pendingAcceptCount: 1, activeOrderId: 'scan-1', activeOrderTotal: 1800, activeOrderStatus: 'confirmed', orderTotal: 1800, paidAmount: 0, unpaidAmount: 1800 } },
   { id: 't3', areaId: 'a2', code: 'B01', name: '包厢1', capacity: 8, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' },
   { id: 't4', areaId: 'a3', code: '外带-1', name: '外带-1', capacity: 1, sortOrder: 1, status: 1, qrStatus: 1, qrScanCount: 0, occupied: false, floorStatus: 'idle' },
 ]
@@ -53,8 +54,13 @@ type PreviewOrder = {
   orderNo: string
   status: string
   orderType: string
+  source?: string
+  acceptanceStatus?: string
+  rejectReason?: string
+  pendingBatchNo?: number
+  tableCode?: string
   totalAmount: number
-  items: Array<{ id: string; productName: string; skuName: string; quantity: number; amount: number; note: string; selectionSummary?: string }>
+  items: Array<{ id: string; batchNo?: number; productName: string; skuName: string; quantity: number; amount: number; note: string; selectionSummary?: string }>
 }
 const previewOrders = new Map<string, PreviewOrder>()
 previewOrders.set('o2', {
@@ -62,13 +68,48 @@ previewOrders.set('o2', {
   orderNo: 'A-2',
   status: 'confirmed',
   orderType: 'takeaway',
+  source: 'pos',
   totalAmount: 2800,
   items: [{ id: 'line-1', productName: '番茄牛腩', skuName: '标准', quantity: 1, amount: 2800, note: '' }],
 })
+const scanOrders: PreviewOrder[] = [{
+  id: 'scan-1',
+  orderNo: 'S-1',
+  status: 'confirmed',
+  orderType: 'dine_in',
+  source: 'qr_order',
+  acceptanceStatus: 'pending',
+  pendingBatchNo: 1,
+  tableCode: 'A03',
+  totalAmount: 1800,
+  items: [
+    { id: 'scan-line-1', batchNo: 1, productName: '茉莉绿茶', skuName: '标准', quantity: 1, amount: 1000, note: '' },
+    { id: 'scan-line-2', batchNo: 1, productName: '番茄牛腩', skuName: '标准', quantity: 1, amount: 800, note: '' },
+  ],
+}]
+window.setTimeout(() => {
+  scanOrders.push({
+    id: 'scan-2',
+    orderNo: 'S-2',
+    status: 'confirmed',
+    orderType: 'dine_in',
+    source: 'qr_order',
+    acceptanceStatus: 'pending',
+    pendingBatchNo: 1,
+    tableCode: 'A03',
+    totalAmount: 1600,
+    items: [{ id: 'scan-line-3', batchNo: 1, productName: '美式咖啡', skuName: '中杯', quantity: 1, amount: 1600, note: '' }],
+  })
+}, 2500)
 
 /** 把预览订单复制成收银台读取的详情。 */
 function previewDetail(order: PreviewOrder) {
-  return { id: order.id, orderNo: order.orderNo, status: order.status, totalAmount: order.totalAmount, items: order.items.map((item) => ({ ...item })) }
+  return {
+    id: order.id, orderNo: order.orderNo, status: order.status, orderType: order.orderType, source: order.source || 'pos',
+    acceptanceStatus: order.acceptanceStatus || '', rejectReason: order.rejectReason || '', pendingBatchNo: order.pendingBatchNo || 0,
+    tableCode: order.tableCode || '', totalAmount: order.totalAmount, items: order.items.map((item) => ({ ...item })),
+    payment: { status: 'unpaid', paidAmount: 0, refundedAmount: 0, payments: [] },
+  }
 }
 
 /** 开发预览里的试算桩，只服务这页演示菜单，正式成交价仍由云端计算。 */
@@ -241,7 +282,48 @@ export function installFloorPreview() {
       table.floorStatus = status === 1 ? (table.occupied ? table.floorStatus : 'idle') : 'disabled'
       return ok({ ...table, openSession: table.openSession ? { ...table.openSession } : undefined })
     },
+    ListOrders: (input: { source?: string; acceptance?: string; sessionId?: string; page?: number; pageSize?: number }) => {
+      const items = [...previewOrders.values(), ...scanOrders].filter((order) => {
+        if (input.source && order.source !== input.source) return false
+        if (input.acceptance && order.acceptanceStatus !== input.acceptance) return false
+        if (input.sessionId === 's5') return order.source === 'qr_order'
+        if (input.sessionId === 's2') return order.id === 'o2'
+        return true
+      }).map((order) => ({
+        id: order.id, orderNo: order.orderNo, orderType: order.orderType, source: order.source || 'pos', status: order.status,
+        acceptanceStatus: order.acceptanceStatus || '', pendingBatchNo: order.pendingBatchNo || 0, held: false, paymentStatus: 'unpaid',
+        tableCode: order.tableCode || '', guestCount: 2, totalAmount: order.totalAmount, paidAmount: 0, refundedAmount: 0, createdAt: openedAt,
+      }))
+      return ok({ items, page: input.page || 1, pageSize: input.pageSize || 20, total: items.length })
+    },
+    DecideOrderAcceptance: (orderID: string, decision: string, reason: string) => {
+      const order = scanOrders.find((item) => item.id === orderID) || previewOrders.get(orderID)
+      if (!order || order.acceptanceStatus !== 'pending') return Promise.reject(new Error('订单不在待接单状态'))
+      if (decision === 'reject' && !reason.trim()) return Promise.reject(new Error('请填写拒单原因'))
+      if (decision !== 'accept' && decision !== 'reject') return Promise.reject(new Error('接单决定无效'))
+      if (decision === 'accept') {
+        order.acceptanceStatus = 'accepted'
+        order.pendingBatchNo = order.pendingBatchNo || 1
+      } else {
+        order.acceptanceStatus = 'rejected'
+        order.rejectReason = reason.trim()
+        order.status = 'canceled'
+      }
+      const table = tables.find((item) => item.id === 't5')
+      const pending = scanOrders.some((item) => item.acceptanceStatus === 'pending')
+      const active = scanOrders.some((item) => item.status !== 'canceled' && item.status !== 'completed')
+      if (table) {
+        table.floorStatus = pending ? 'pending_accept' : active ? 'dining' : 'opened'
+        if (table.openSession) {
+          table.openSession.pendingAcceptCount = pending ? 1 : 0
+          table.openSession.cookingOrderCount = active ? 1 : 0
+        }
+      }
+      return ok({ orderId: order.id, acceptanceStatus: order.acceptanceStatus, status: order.status, rejectReason: order.rejectReason || '', idempotent: false })
+    },
     GetOrder: (orderID: string) => {
+      const scan = scanOrders.find((item) => item.id === orderID)
+      if (scan) return ok(previewDetail(scan))
       const existing = previewOrders.get(orderID)
       if (existing) return ok(previewDetail(existing))
       const held = heldTickets.find((ticket) => ticket.id === orderID)
@@ -274,10 +356,11 @@ export function installFloorPreview() {
       return ok(previewDetail(order))
     },
     TransitionOrder: (orderID: string, status: string) => {
-      const order = previewOrders.get(orderID)
+      const order = previewOrders.get(orderID) || scanOrders.find((item) => item.id === orderID)
       if (!order) return Promise.reject(new Error('未找到订单'))
       const allowed: Record<string, string[]> = { draft: ['confirmed', 'canceled'], confirmed: ['preparing', 'canceled'], preparing: ['ready'], ready: ['completed'] }
       if (!allowed[order.status]?.includes(status)) return Promise.reject(new Error('订单状态流转无效'))
+      if (order.acceptanceStatus === 'pending' && ['preparing', 'ready', 'completed'].includes(status)) return Promise.reject(new Error('扫码订单需先接单'))
       order.status = status
       const table = tables.find((item) => item.openSession?.activeOrderId === order.id || (order.status !== 'canceled' && order.status !== 'completed' && item.openSession && !item.openSession.activeOrderId && order.id.startsWith('order-')))
       if (table?.openSession && ['confirmed', 'preparing', 'ready'].includes(status)) {

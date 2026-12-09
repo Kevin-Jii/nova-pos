@@ -26,6 +26,7 @@ import (
 const (
 	createOrderOperation     = "order.create"
 	addOrderItemsOperation   = "order.add_items"
+	acceptanceOperation      = "order.acceptance"
 	returnOrderItemOperation = "order.return_item"
 	idempotencyLeaseSeconds  = 30
 	idempotencyTTLHours      = 24
@@ -95,6 +96,7 @@ func loadStorePricingRules(ctx context.Context, tx gdb.TX, tenantID, storeID str
 
 type orderItemRow struct {
 	ID               string `orm:"id"`
+	BatchNo          uint   `orm:"batch_no"`
 	ProductName      string `orm:"product_name"`
 	SKUName          string `orm:"sku_name"`
 	Quantity         uint   `orm:"quantity"`
@@ -136,7 +138,7 @@ func payableOrderLines(rows []orderItemRow, returned []returnedLine) ([]model.Or
 		if summaryErr != nil {
 			return nil, summaryErr
 		}
-		items = append(items, model.OrderLine{ID: row.ID, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note, SelectionSummary: summary})
+		items = append(items, model.OrderLine{ID: row.ID, BatchNo: row.BatchNo, ProductName: row.ProductName, SKUName: row.SKUName, Quantity: remainingQty, Amount: remainingAmount, Note: row.Note, SelectionSummary: summary})
 	}
 	return items, nil
 }
@@ -177,7 +179,7 @@ func (r *MySQLRepository) GetOrder(ctx context.Context, tenantID, storeID, order
 		return nil, gerror.Wrap(err, "查询订单")
 	}
 	var rows []orderItemRow
-	err = dao.OrderItems.Ctx(ctx).Fields("id,product_name,sku_name,quantity,total_amount,status,note,spec_snapshot,modifier_snapshot,combo_snapshot").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
+	err = dao.OrderItems.Ctx(ctx).Fields("id,batch_no,product_name,sku_name,quantity,total_amount,status,note,spec_snapshot,modifier_snapshot,combo_snapshot").Where(do.OrderItems{TenantId: tenantID, StoreId: storeID, OrderId: orderID}).OrderAsc("line_no").Scan(&rows)
 	if err != nil {
 		return nil, gerror.Wrap(err, "查询订单商品")
 	}
@@ -585,12 +587,13 @@ func insertOrderItem(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID 
 func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.OrderTransitionCommand) (out model.OrderTransitionResult, err error) {
 	err = dao.Orders.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		var row struct {
-			ID          string `orm:"id"`
-			Status      string `orm:"status"`
-			Held        bool   `orm:"held"`
-			TotalAmount int64  `orm:"total_amount"`
+			ID               string `orm:"id"`
+			Status           string `orm:"status"`
+			Held             bool   `orm:"held"`
+			TotalAmount      int64  `orm:"total_amount"`
+			AcceptanceStatus string `orm:"acceptance_status"`
 		}
-		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
+		e := tx.Ctx(ctx).GetScan(&row, "SELECT id,status,held,total_amount,acceptance_status FROM orders WHERE tenant_id=? AND store_id=? AND id=? FOR UPDATE", command.TenantID, command.StoreID, command.OrderID)
 		if errors.Is(e, sql.ErrNoRows) || row.ID == "" {
 			return fail(consts.CodeNotFound, "未找到订单")
 		}
@@ -602,6 +605,9 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 		}
 		if !validOrderTransition(row.Status, command.ToStatus) {
 			return fail(consts.CodeConflict, "订单状态流转无效")
+		}
+		if acceptanceBlocksKitchen(row.AcceptanceStatus, command.ToStatus) {
+			return fail(consts.CodeConflict, "扫码订单需先接单")
 		}
 		if command.ToStatus == model.OrderStatusCanceled {
 			// 已收款的订单不能直接取消，否则钱留在账上无处可退；先走退款再取消。

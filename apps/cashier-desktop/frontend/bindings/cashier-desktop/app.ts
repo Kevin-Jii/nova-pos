@@ -295,6 +295,13 @@ export function DecideCashRefund($in: $models.DecideCashRefundInput): $Cancellab
 }
 
 /**
+ * DecideOrderAcceptance 通过云端客户端接单或拒单。拒单必须填写原因。
+ */
+export function DecideOrderAcceptance(orderID: string, decision: string, reason: string): $CancellablePromise<$models.OrderAcceptanceDTO> {
+    return $Call.ByID(1989246344, orderID, decision, reason);
+}
+
+/**
  * DeleteAdminDepartment 通过云端客户端删除部门。
  */
 export function DeleteAdminDepartment(departmentID: string): $CancellablePromise<void> {

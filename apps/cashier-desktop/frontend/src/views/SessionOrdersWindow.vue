@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { desktop } from '@/api/desktop'
 import { money } from '@/lib/money'
-import { orderStatusLabel, orderStatusTone, paymentStatusLabel } from '@/lib/orderHistory'
+import { orderSourceLabel, orderStatusLabel, orderStatusTone, paymentStatusLabel, scanProgressLabel } from '@/lib/orderHistory'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { OrderDetailDTO, OrderSummaryDTO } from '@/types/desktop'
 
@@ -18,15 +18,20 @@ const busy = ref(false)
 const localError = ref('')
 const notice = ref('')
 const pendingAction = ref<{ status: string; label: string } | null>(null)
+const rejectReason = ref('')
+const rejecting = ref(false)
 
 const can = (permission: string) => permissions.value.includes(permission)
+const waitingAccept = computed(() => detail.value?.acceptanceStatus === 'pending')
 
 const actions = computed(() => {
   const status = detail.value?.status ?? ''
   const list: Array<{ status: string; label: string; tone: 'primary' | 'danger' }> = []
+  if (waitingAccept.value) return list
   const allow = (next: string, label: string, permitted: boolean, tone: 'primary' | 'danger' = 'primary') => {
     if (permitted) list.push({ status: next, label, tone })
   }
+  const serveLabel = detail.value?.source === 'qr_order' ? '上菜' : '出餐'
   if (status === 'draft') {
     allow('confirmed', '确认订单', can('order.confirm'))
     allow('canceled', '取消订单', can('order.cancel'), 'danger')
@@ -34,7 +39,7 @@ const actions = computed(() => {
     allow('preparing', '开始制作', can('order.confirm'))
     allow('canceled', '取消订单', can('order.cancel'), 'danger')
   } else if (status === 'preparing') {
-    allow('ready', '出餐', can('order.confirm'))
+    allow('ready', serveLabel, can('order.confirm'))
     allow('canceled', '取消订单', can('order.cancel'), 'danger')
   } else if (status === 'ready') {
     // 未结清不能手动完成：结清后系统会自动完成，这里只给已结清的订单留兜底入口。
@@ -100,6 +105,33 @@ function requestAction(action: { status: string; label: string }) {
   pendingAction.value = action
 }
 
+function progressOf(order: { status: string; acceptanceStatus?: string; source?: string }) {
+  return scanProgressLabel(order.status, order.acceptanceStatus, order.source) || orderStatusLabel(order.status)
+}
+
+async function decide(decision: 'accept' | 'reject') {
+  if (!detail.value || busy.value) return
+  const reason = rejectReason.value.trim()
+  if (decision === 'reject' && !reason) {
+    localError.value = '请填写拒单原因'
+    return
+  }
+  busy.value = true
+  localError.value = ''
+  notice.value = ''
+  try {
+    await desktop.decideOrderAcceptance(detail.value.id, decision, reason)
+    rejectReason.value = ''
+    rejecting.value = false
+    notice.value = decision === 'accept' ? '订单已接单。' : '订单已拒单。'
+    await loadOrders()
+  } catch (cause) {
+    localError.value = messageOf(cause)
+  } finally {
+    busy.value = false
+  }
+}
+
 async function confirmAction() {
   const action = pendingAction.value
   if (!action || !detail.value || busy.value) return
@@ -155,7 +187,7 @@ onMounted(async () => {
         >
           <span class="flex items-center justify-between gap-2">
             <strong class="text-sm">{{ order.orderNo }}<template v-if="order.held"> · 挂单</template></strong>
-            <DsStatusTag :tone="orderStatusTone(order.status)">{{ orderStatusLabel(order.status) }}</DsStatusTag>
+            <DsStatusTag :tone="order.acceptanceStatus === 'pending' ? 'warning' : orderStatusTone(order.status)">{{ progressOf(order) }}</DsStatusTag>
           </span>
           <span class="mt-1 block text-xs text-fg-muted">{{ formatTime(order.createdAt) }} · {{ paymentStatusLabel(order.paymentStatus) }}</span>
           <span class="mt-0.5 block text-xs text-fg-secondary">应付 {{ money(order.totalAmount) }} · 已付 {{ money(order.paidAmount) }}</span>
@@ -172,14 +204,19 @@ onMounted(async () => {
                 {{ detail.createdAt ? formatTime(detail.createdAt) : '' }}<template v-if="detail.guestCount"> · {{ detail.guestCount }} 人</template><template v-if="detail.note"> · 备注：{{ detail.note }}</template>
               </p>
             </div>
-            <DsStatusTag :tone="orderStatusTone(detail.status)">{{ orderStatusLabel(detail.status) }}</DsStatusTag>
+            <div class="flex flex-wrap items-center gap-1">
+              <DsStatusTag :tone="waitingAccept ? 'warning' : orderStatusTone(detail.status)">{{ progressOf(detail) }}</DsStatusTag>
+              <DsStatusTag v-if="detail.source" tone="neutral">{{ orderSourceLabel(detail.source) }}</DsStatusTag>
+            </div>
           </div>
           <p v-if="detail.held" class="mt-3 rounded-ds-md bg-warning-subtle px-3 py-2 text-sm text-warning">这张是挂单，状态流转前请先回主收银窗口取单。</p>
+          <p v-if="waitingAccept" class="mt-3 rounded-ds-md bg-warning-subtle px-3 py-2 text-sm text-warning">这张扫码订单还在等待接单。接单后才能开始制作，顾客仍可以先支付。</p>
+          <p v-if="detail.rejectReason" class="mt-3 text-sm text-danger">拒单原因：{{ detail.rejectReason }}</p>
           <h3 class="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-fg-muted">菜品明细</h3>
           <p v-if="!detail.items.length" class="m-0 text-sm text-fg-muted">这张订单还没有菜品。</p>
           <div v-for="item in detail.items" :key="item.id" class="flex items-start justify-between gap-3 border-b border-border py-2 last:border-b-0">
             <div class="min-w-0">
-              <strong class="block text-sm">{{ item.productName }}</strong>
+              <strong class="block text-sm"><template v-if="item.batchNo">第 {{ item.batchNo }} 批 · </template>{{ item.productName }}</strong>
               <span class="text-xs text-fg-muted">{{ item.skuName }}<template v-if="item.selectionSummary"> · {{ item.selectionSummary }}</template><template v-if="item.note"> · {{ item.note }}</template></span>
             </div>
             <b class="shrink-0 text-xs text-fg-secondary">× {{ item.quantity }}</b>
@@ -193,7 +230,13 @@ onMounted(async () => {
           <p v-if="detail && !actions.length && !['completed', 'canceled'].includes(detail.status)" class="mt-5 text-sm text-fg-muted">当前账号没有可用的状态操作权限。</p>
         </template>
         </div>
-        <footer v-if="detail && actions.length" class="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
+        <footer v-if="detail && (actions.length || waitingAccept)" class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3">
+          <template v-if="waitingAccept">
+            <input v-if="rejecting" v-model="rejectReason" maxlength="500" class="min-w-48 flex-1 rounded-ds-md border border-border bg-surface px-3 py-2 text-sm" placeholder="请填写拒单原因" />
+            <DsButton v-if="!rejecting" variant="danger" :disabled="busy || !can('order.cancel')" @click="rejecting = true">拒单</DsButton>
+            <DsButton v-else variant="danger" :disabled="busy" @click="decide('reject')">确认拒单</DsButton>
+            <DsButton :disabled="busy || !can('order.confirm')" @click="decide('accept')">接单</DsButton>
+          </template>
           <DsButton v-for="action in actions" :key="action.status" :variant="action.tone === 'danger' ? 'danger' : 'primary'" :disabled="busy" @click="requestAction(action)">{{ action.label }}</DsButton>
         </footer>
       </main>
