@@ -124,6 +124,7 @@ export type {
     MenuPublicationSummaryDTO,
     OpenDiningSessionInput,
     OpenShiftInput,
+    OrderAcceptanceDTO,
     OrderCashRefundContextDTO,
     OrderDTO,
     OrderDetailDTO,

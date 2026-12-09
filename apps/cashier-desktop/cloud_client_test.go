@@ -1804,6 +1804,42 @@ func TestDiningMaintenanceUpdatesSortsAndDisablesAreasAndTables(t *testing.T) {
 	}
 }
 
+func TestDecideOrderAcceptancePostsDecisionAndReason(t *testing.T) {
+	var seenPath, seenKey, seenDecision, seenReason, listAcceptance string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/nova/pos/v1/stores/s1/orders":
+			listAcceptance = r.URL.Query().Get("acceptance")
+			fmt.Fprint(w, envelope(OrderPageDTO{Items: []OrderSummaryDTO{}, Page: 1, PageSize: 20, Total: 0}))
+		case r.Method == http.MethodPost && r.URL.Path == "/nova/pos/v1/stores/s1/orders/o1/acceptance":
+			seenPath = r.URL.Path
+			seenKey = r.Header.Get("Idempotency-Key")
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			seenDecision, seenReason = body["decision"], body["reason"]
+			fmt.Fprint(w, envelope(OrderAcceptanceDTO{OrderID: "o1", AcceptanceStatus: "rejected", Status: "canceled", RejectReason: body["reason"]}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := readyStoreClient(t, srv.URL)
+	if _, err := c.DecideOrderAcceptance(context.Background(), "o1", "reject", "  "); err == nil || !strings.Contains(err.Error(), "拒单原因") {
+		t.Fatalf("空原因应在本地拒绝：%v", err)
+	}
+	out, err := c.DecideOrderAcceptance(context.Background(), "o1", "reject", "卖完了")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seenPath != "/nova/pos/v1/stores/s1/orders/o1/acceptance" || seenDecision != "reject" || seenReason != "卖完了" || len(seenKey) < 16 || out.AcceptanceStatus != "rejected" {
+		t.Fatalf("path=%s decision=%s reason=%s key=%s out=%+v", seenPath, seenDecision, seenReason, seenKey, out)
+	}
+	if _, err = c.ListOrders(context.Background(), ListOrdersInput{Acceptance: "pending", Page: 1, PageSize: 20}); err != nil || listAcceptance != "pending" {
+		t.Fatalf("acceptance=%s err=%v", listAcceptance, err)
+	}
+}
+
 func readyStoreClient(t *testing.T, baseURL string) *CloudClient {
 	t.Helper()
 	c := NewCloudClient()

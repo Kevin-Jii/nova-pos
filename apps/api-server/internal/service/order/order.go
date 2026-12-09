@@ -231,6 +231,11 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 	if err := s.authorizePermission(ctx, actor, storeID, PermissionModify); err != nil {
 		return model.OrderAddItemsResult{}, err
 	}
+	return s.appendItems(ctx, actor, storeID, orderID, requestID, items)
+}
+
+// appendItems 按订单原发布菜单计价并追加一个批次。员工加菜和顾客同桌加菜共用这条链路。
+func (s *Service) appendItems(ctx context.Context, actor Actor, storeID, orderID, requestID string, items []CreateOrderItemInput) (model.OrderAddItemsResult, error) {
 	orderID, requestID = strings.TrimSpace(orderID), strings.TrimSpace(requestID)
 	input := CreateOrderInput{OrderType: model.OrderTypeTakeaway, PublicationID: "placeholder", GuestCount: 1, Items: items}
 	normalizeInput(&input)
@@ -334,6 +339,16 @@ func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, ord
 	}
 	if err := s.authorizePermission(ctx, actor, storeID, permission); err != nil {
 		return model.OrderTransitionResult{}, err
+	}
+	current, err := s.repository.GetOrder(ctx, actor.TenantID, storeID, orderID)
+	if err != nil {
+		return model.OrderTransitionResult{}, preserveCode(err, "读取订单")
+	}
+	if current == nil {
+		return model.OrderTransitionResult{}, fail(consts.CodeNotFound, "未找到订单")
+	}
+	if acceptanceBlocksKitchen(current.AcceptanceStatus, toStatus) {
+		return model.OrderTransitionResult{}, fail(consts.CodeConflict, "扫码订单需先接单")
 	}
 	result, err := s.repository.TransitionOrder(ctx, model.OrderTransitionCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ToStatus: toStatus, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: ulid.Make().String(), ChangedAt: s.now().UTC()})
 	if err != nil {

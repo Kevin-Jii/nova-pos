@@ -65,6 +65,10 @@ func buildOrderListQuery(tenantID, storeID string, query ListOrdersQuery) (count
 		where += " AND o.source=?"
 		args = append(args, query.Source)
 	}
+	if query.Acceptance != "" {
+		where += " AND o.acceptance_status=?"
+		args = append(args, query.Acceptance)
+	}
 	if query.Held != nil {
 		if *query.Held {
 			where += " AND o.held=1"
@@ -81,7 +85,7 @@ func buildOrderListQuery(tenantID, storeID string, query ListOrdersQuery) (count
 		" WHEN EXISTS(SELECT 1 FROM refunds rr WHERE rr.tenant_id=o.tenant_id AND rr.store_id=o.store_id AND rr.order_id=o.id AND rr.status IN ('pending','approved')) THEN 'pending'" +
 		" WHEN EXISTS(SELECT 1 FROM refunds rr WHERE rr.tenant_id=o.tenant_id AND rr.store_id=o.store_id AND rr.order_id=o.id AND rr.status='completed') THEN 'completed'" +
 		" ELSE '' END)"
-	listSQL = "SELECT o.id,o.order_no,o.order_type,o.source,o.status,o.held,o.guest_count,o.total_amount,IFNULL(o.created_by,'') created_by,o.created_at,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,IFNULL(pay.paid_amount,0) paid_amount,IFNULL(ref.refunded_amount,0) refunded_amount," + refundStatusSQL + " refund_status " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?"
+	listSQL = "SELECT o.id,o.order_no,o.order_type,o.source,o.status,o.acceptance_status,o.reject_reason,o.pending_batch_no,o.held,o.guest_count,o.total_amount,IFNULL(o.created_by,'') created_by,o.created_at,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,IFNULL(pay.paid_amount,0) paid_amount,IFNULL(ref.refunded_amount,0) refunded_amount," + refundStatusSQL + " refund_status " + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?"
 	listArgs = append(append([]any(nil), args...), query.PageSize, (query.Page-1)*query.PageSize)
 	return countSQL, listSQL, countArgs, listArgs
 }

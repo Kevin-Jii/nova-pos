@@ -14,7 +14,7 @@ import (
 )
 
 const historyOrderSelectSQL = `
-SELECT o.id,o.order_no,o.order_type,o.fulfillment_type,o.source,o.status,o.held,o.guest_count,
+SELECT o.id,o.order_no,o.order_type,o.fulfillment_type,o.source,o.status,o.acceptance_status,o.reject_reason,o.pending_batch_no,o.held,o.guest_count,
        IFNULL(o.dining_session_id,'') dining_session_id,IFNULL(s.table_id,'') table_id,IFNULL(t.code,'') table_code,
        IFNULL(o.created_by,'') created_by,o.created_at,o.subtotal_amount,o.discount_amount,o.service_charge_amount,
        o.packaging_fee_amount,o.tax_amount,o.rounding_amount,o.total_amount,o.note
@@ -30,6 +30,9 @@ type historyOrderHeader struct {
 	FulfillmentType     string      `orm:"fulfillment_type"`
 	Source              string      `orm:"source"`
 	Status              string      `orm:"status"`
+	AcceptanceStatus    string      `orm:"acceptance_status"`
+	RejectReason        string      `orm:"reject_reason"`
+	PendingBatchNo      uint        `orm:"pending_batch_no"`
 	Held                int         `orm:"held"`
 	GuestCount          uint        `orm:"guest_count"`
 	DiningSessionID     string      `orm:"dining_session_id"`
@@ -50,7 +53,9 @@ type historyOrderHeader struct {
 func (header historyOrderHeader) toDetail(items []model.OrderLine) model.OrderDetail {
 	return model.OrderDetail{
 		ID: header.ID, OrderNo: header.OrderNo, OrderType: header.OrderType, FulfillmentType: header.FulfillmentType,
-		Source: header.Source, Status: header.Status, Held: header.Held != 0, GuestCount: header.GuestCount,
+		Source: header.Source, Status: header.Status, AcceptanceStatus: header.AcceptanceStatus,
+		RejectReason: header.RejectReason, PendingBatchNo: header.PendingBatchNo,
+		Held: header.Held != 0, GuestCount: header.GuestCount,
 		DiningSessionID: header.DiningSessionID, TableID: header.TableID, TableCode: header.TableCode,
 		CreatedBy: header.CreatedBy, CreatedAt: historyTime(header.CreatedAt),
 		SubtotalAmount: header.SubtotalAmount, DiscountAmount: header.DiscountAmount,
@@ -96,26 +101,30 @@ func (r *MySQLRepository) ListOrders(ctx context.Context, tenantID, storeID stri
 }
 
 type historyListRow struct {
-	ID             string      `orm:"id"`
-	OrderNo        string      `orm:"order_no"`
-	OrderType      string      `orm:"order_type"`
-	Source         string      `orm:"source"`
-	Status         string      `orm:"status"`
-	Held           int         `orm:"held"`
-	GuestCount     uint        `orm:"guest_count"`
-	TotalAmount    int64       `orm:"total_amount"`
-	CreatedBy      string      `orm:"created_by"`
-	CreatedAt      *gtime.Time `orm:"created_at"`
-	TableID        string      `orm:"table_id"`
-	TableCode      string      `orm:"table_code"`
-	PaidAmount     int64       `orm:"paid_amount"`
-	RefundedAmount int64       `orm:"refunded_amount"`
-	RefundStatus   string      `orm:"refund_status"`
+	ID               string      `orm:"id"`
+	OrderNo          string      `orm:"order_no"`
+	OrderType        string      `orm:"order_type"`
+	Source           string      `orm:"source"`
+	Status           string      `orm:"status"`
+	AcceptanceStatus string      `orm:"acceptance_status"`
+	RejectReason     string      `orm:"reject_reason"`
+	PendingBatchNo   uint        `orm:"pending_batch_no"`
+	Held             int         `orm:"held"`
+	GuestCount       uint        `orm:"guest_count"`
+	TotalAmount      int64       `orm:"total_amount"`
+	CreatedBy        string      `orm:"created_by"`
+	CreatedAt        *gtime.Time `orm:"created_at"`
+	TableID          string      `orm:"table_id"`
+	TableCode        string      `orm:"table_code"`
+	PaidAmount       int64       `orm:"paid_amount"`
+	RefundedAmount   int64       `orm:"refunded_amount"`
+	RefundStatus     string      `orm:"refund_status"`
 }
 
 func (row historyListRow) toSummary() model.OrderSummary {
 	return model.OrderSummary{
 		ID: row.ID, OrderNo: row.OrderNo, OrderType: row.OrderType, Source: row.Source, Status: row.Status,
+		AcceptanceStatus: row.AcceptanceStatus, RejectReason: row.RejectReason, PendingBatchNo: row.PendingBatchNo,
 		Held: row.Held != 0, CreatedBy: row.CreatedBy, CreatedAt: historyTime(row.CreatedAt),
 		TableID: row.TableID, TableCode: row.TableCode, GuestCount: row.GuestCount,
 		TotalAmount: row.TotalAmount, PaidAmount: row.PaidAmount, RefundedAmount: row.RefundedAmount,

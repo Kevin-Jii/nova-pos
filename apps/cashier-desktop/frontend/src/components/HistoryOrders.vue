@@ -15,6 +15,7 @@ import {
   buildOrderHistoryRange,
   DEFAULT_BUSINESS_DAY_CUTOFF,
   DEFAULT_STORE_TIMEZONE,
+  orderAcceptanceLabel,
   orderEventLabel,
   orderSourceLabel,
   orderStatusLabel,
@@ -298,6 +299,7 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
         <template #cell-status="{ row }">
           <div class="flex flex-wrap gap-1">
             <DsStatusTag :tone="orderStatusTone(row.status)">{{ orderStatusLabel(row.status) }}</DsStatusTag>
+            <DsStatusTag v-if="orderAcceptanceLabel(row.acceptanceStatus)" tone="warning">{{ orderAcceptanceLabel(row.acceptanceStatus) }}</DsStatusTag>
             <DsStatusTag v-if="row.held" tone="warning">挂单</DsStatusTag>
           </div>
         </template>
@@ -352,10 +354,12 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
             </div>
             <div class="mt-3 flex flex-wrap gap-1">
               <DsStatusTag :tone="orderStatusTone(detail.status)">{{ orderStatusLabel(detail.status) }}</DsStatusTag>
+              <DsStatusTag v-if="orderAcceptanceLabel(detail.acceptanceStatus)" tone="warning">{{ orderAcceptanceLabel(detail.acceptanceStatus) }}</DsStatusTag>
               <DsStatusTag tone="neutral">{{ orderSourceLabel(detail.source || 'pos') }}</DsStatusTag>
               <DsStatusTag v-if="detail.payment?.status" :tone="paymentStatusTone(detail.payment.status)">{{ paymentStatusLabel(detail.payment.status) }}</DsStatusTag>
               <DsStatusTag v-if="detail.held" tone="warning">挂单</DsStatusTag>
             </div>
+            <p v-if="detail.rejectReason" class="m-0 mt-3 text-sm text-danger">拒单原因 {{ detail.rejectReason }}</p>
             <p v-if="detail.note" class="m-0 mt-3 text-sm text-fg-secondary">备注 {{ detail.note }}</p>
           </header>
           <Alert v-if="detailError" variant="destructive" class="m-4"><AlertTriangle :size="16" /><AlertDescription>{{ detailError }}</AlertDescription></Alert>
@@ -364,7 +368,7 @@ onMounted(() => { void loadCalendar().then(() => load(1)) })
             <ul v-if="detail.items.length" class="m-0 mt-2 list-none p-0">
               <li v-for="item in detail.items" :key="item.id" class="flex items-start justify-between gap-3 py-1.5 text-sm">
                 <span>
-                  {{ item.productName }}<template v-if="item.skuName"> · {{ item.skuName }}</template> × {{ item.quantity }}
+                  <template v-if="item.batchNo">第 {{ item.batchNo }} 批 · </template>{{ item.productName }}<template v-if="item.skuName"> · {{ item.skuName }}</template> × {{ item.quantity }}
                   <span v-if="item.selectionSummary || item.note" class="mt-0.5 block text-xs text-fg-muted">{{ item.selectionSummary || item.note }}</span>
                 </span>
                 <span class="shrink-0 tabular-nums">{{ money(item.amount) }}</span>

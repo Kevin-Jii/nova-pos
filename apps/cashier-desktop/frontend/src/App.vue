@@ -24,5 +24,6 @@ const cashier = useCashierStore()
     <ShiftOpenDialog />
     <SaleResultDialog />
     <CashRefundDialog />
+    <ScanOrderAlert v-if="shell.ready && !shell.showLogin && !shell.needsStore && cashier.selectedStore && !cashier.isPlatform" />
   </div>
 </template>

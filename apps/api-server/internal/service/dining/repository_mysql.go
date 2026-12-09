@@ -93,6 +93,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		Note                                      string
 		CookingOrders                             int    `orm:"cooking_orders"`
 		ReadyOrders                               int    `orm:"ready_orders"`
+		PendingAcceptOrders                       int    `orm:"pending_accept_orders"`
 		OrderTotal                                int64  `orm:"order_total"`
 		PaidAmount                                int64  `orm:"paid_amount"`
 		ActiveOrderID                             string `orm:"active_order_id"`
@@ -102,11 +103,11 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 	}
 	var rows []row
 	query := "SELECT t.id,t.tenant_id,t.store_id,t.area_id,t.code,t.name,t.capacity,t.sort_order,t.status,t.qr_token,t.qr_status,t.qr_scan_count,t.qr_last_scanned_at,t.created_at,t.updated_at,a.status area_status,s.id session_id,s.guest_count,s.service_mode,s.status session_status,s.opened_by,s.platform_opened_by,s.opened_at,s.note," +
-		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,COALESCE(agg.order_total,0) order_total,COALESCE(agg.paid_amount,0) paid_amount,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
+		"COALESCE(agg.cooking_orders,0) cooking_orders,COALESCE(agg.ready_orders,0) ready_orders,COALESCE(agg.pending_accept_orders,0) pending_accept_orders,COALESCE(agg.order_total,0) order_total,COALESCE(agg.paid_amount,0) paid_amount,active.id active_order_id,active.total_amount active_order_total,active.status active_order_status " +
 		"FROM dining_tables t " +
 		"JOIN dining_areas a ON a.tenant_id=t.tenant_id AND a.store_id=t.store_id AND a.id=t.area_id " +
 		"LEFT JOIN dining_sessions s ON s.tenant_id=t.tenant_id AND s.store_id=t.store_id AND s.table_id=t.id AND s.status='open' " +
-		"LEFT JOIN (SELECT o.dining_session_id, CAST(SUM(o.status IN ('draft','confirmed','preparing')) AS SIGNED) cooking_orders, CAST(SUM(o.status='ready') AS SIGNED) ready_orders, COALESCE(SUM(o.total_amount),0) order_total, COALESCE(SUM(COALESCE(p.paid,0)),0) paid_amount FROM orders o LEFT JOIN (SELECT order_id, SUM(amount) paid FROM payment_transactions WHERE tenant_id=? AND store_id=? AND status='succeeded' GROUP BY order_id) p ON p.order_id=o.id WHERE o.tenant_id=? AND o.store_id=? AND o.dining_session_id IS NOT NULL AND o.status IN ('draft','confirmed','preparing','ready') GROUP BY o.dining_session_id) agg ON agg.dining_session_id=s.id " +
+		"LEFT JOIN (SELECT o.dining_session_id, CAST(SUM(o.status IN ('draft','confirmed','preparing')) AS SIGNED) cooking_orders, CAST(SUM(o.status='ready') AS SIGNED) ready_orders, CAST(SUM(o.acceptance_status='pending') AS SIGNED) pending_accept_orders, COALESCE(SUM(o.total_amount),0) order_total, COALESCE(SUM(COALESCE(p.paid,0)),0) paid_amount FROM orders o LEFT JOIN (SELECT order_id, SUM(amount) paid FROM payment_transactions WHERE tenant_id=? AND store_id=? AND status='succeeded' GROUP BY order_id) p ON p.order_id=o.id WHERE o.tenant_id=? AND o.store_id=? AND o.dining_session_id IS NOT NULL AND o.status IN ('draft','confirmed','preparing','ready') GROUP BY o.dining_session_id) agg ON agg.dining_session_id=s.id " +
 		"LEFT JOIN (SELECT dining_session_id, id, total_amount, status FROM (SELECT dining_session_id, id, total_amount, status, ROW_NUMBER() OVER (PARTITION BY dining_session_id ORDER BY created_at, id) rn FROM orders WHERE tenant_id=? AND store_id=? AND dining_session_id IS NOT NULL AND status IN ('draft','confirmed','preparing','ready')) ranked WHERE rn=1) active ON active.dining_session_id=s.id " +
 		"WHERE t.tenant_id=? AND t.store_id=?"
 	args := []any{tenantID, storeID, tenantID, storeID, tenantID, storeID, tenantID, storeID}
@@ -127,7 +128,7 @@ func (r *MySQLRepository) ListTables(ctx context.Context, tenantID, storeID, are
 		}
 		if v.SessionID != "" {
 			table.Occupied = true
-			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus, OrderTotal: v.OrderTotal, PaidAmount: v.PaidAmount}
+			session := model.DiningSession{ID: v.SessionID, TenantID: v.TenantID, StoreID: v.StoreID, TableID: v.ID, GuestCount: v.GuestCount, ServiceMode: v.ServiceMode, Status: v.SessionStatus, OpenedBy: v.OpenedBy, PlatformOpenedBy: v.PlatformOpenedBy, OpenedAt: toTime(v.OpenedAt), Note: v.Note, CookingOrderCount: v.CookingOrders, ReadyOrderCount: v.ReadyOrders, PendingAcceptCount: v.PendingAcceptOrders, ActiveOrderID: v.ActiveOrderID, ActiveOrderStatus: v.ActiveOrderStatus, OrderTotal: v.OrderTotal, PaidAmount: v.PaidAmount}
 			if v.OrderTotal > v.PaidAmount {
 				session.UnpaidAmount = v.OrderTotal - v.PaidAmount
 			}
