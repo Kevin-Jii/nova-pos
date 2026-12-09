@@ -4,6 +4,7 @@ import { desktop } from '@/api/desktop'
 import { money } from '@/lib/money'
 import { formatDateTime as formatTime, formatElapsedDuration } from '@/lib/datetime'
 import { orderSourceLabel, orderStatusLabel, orderStatusTone, paymentStatusLabel, scanProgressLabel } from '@/lib/orderHistory'
+import { messageOf } from '@/lib/errors'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { OrderDetailDTO, OrderSummaryDTO } from '@/types/desktop'
 
@@ -66,10 +67,6 @@ const actions = computed(() => {
 })
 
 
-function messageOf(cause: unknown) {
-  if (cause instanceof Error && cause.message) return cause.message
-  return '操作失败，请稍后重试。'
-}
 
 async function loadDetail(orderId: string) {
   const next = await desktop.getOrder(orderId)

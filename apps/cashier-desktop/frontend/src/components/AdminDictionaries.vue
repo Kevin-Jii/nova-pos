@@ -9,6 +9,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { onMounted, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, Plus, RefreshCw, ScrollText, Search, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import type { AdminDictionaryItemDTO, AdminDictionaryItemPageDTO, AdminDictionaryTypeDTO, AdminDictionaryTypePageDTO } from '../types/desktop'
 
@@ -54,11 +55,6 @@ const itemForm = ref({ code: '', name: '', value: '', sortOrder: 0, remark: '' }
 let typeTimer = 0
 let itemTimer = 0
 
-
-/** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 
 /** 判断当前租户是否已就绪且未停用。 */
 function tenantUsable() {

@@ -12,6 +12,7 @@ import OrderRefundDialog from './cashier/OrderRefundDialog.vue'
 import { usePermission } from '../composables/usePermission'
 import { money } from '../lib/money'
 import { formatDateTime as formatTime } from '../lib/datetime'
+import { messageOf } from '../lib/errors'
 import {
   buildOrderHistoryRange,
   DEFAULT_BUSINESS_DAY_CUTOFF,
@@ -77,9 +78,6 @@ const range = computed(() => buildOrderHistoryRange({
 const canQuery = computed(() => Boolean(props.storeReady) && !props.isPlatform && !range.value.pending && !range.value.error)
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '订单没有加载出来，请稍后重试。'
-}
 /** 高亮当前查看的订单行。 */
 function rowClass(row: OrderSummaryDTO) {
   return row.id === detail.value?.id ? 'cursor-pointer bg-primary-subtle' : 'cursor-pointer'
@@ -147,7 +145,7 @@ async function load(nextPage = 1) {
     if (page.value.items[0]) await openDetail(page.value.items[0].id)
   } catch (cause) {
     if (token !== listToken) return
-    error.value = messageOf(cause)
+    error.value = messageOf(cause, '订单没有加载出来，请稍后重试。')
   } finally {
     if (token === listToken) loading.value = false
   }
@@ -180,7 +178,7 @@ async function openDetail(orderID: string) {
     }
   } catch (cause) {
     if (token !== detailToken) return
-    detailError.value = messageOf(cause)
+    detailError.value = messageOf(cause, '订单没有加载出来，请稍后重试。')
   } finally {
     if (token === detailToken) detailLoading.value = false
   }

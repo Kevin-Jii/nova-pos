@@ -9,6 +9,7 @@ import { DsButton, DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { AlertTriangle, ChevronDown, ChevronRight, LoaderCircle, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import AppNavIcon from './AppNavIcon.vue'
 import type { CreatePlatformMenuInput, PlatformMenuDTO, PlatformPermissionOptionDTO } from '../types/desktop'
 
@@ -160,7 +161,6 @@ function onTypeChange(value: string) {
   else if ((value === 'directory' || value === 'page') && parent && !allowed.includes(parent.type)) form.parentId = rootValue
 }
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 /** 重置表单到空白或默认状态。 */
 function resetForm(parentId = rootValue) {
   form.name = ''

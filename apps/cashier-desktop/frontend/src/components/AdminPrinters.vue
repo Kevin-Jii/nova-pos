@@ -9,6 +9,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { AlertTriangle, LoaderCircle, Pencil, Plus, Printer, RefreshCw, Send, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
 import type { StorePrinterDTO } from '../types/desktop'
@@ -49,9 +50,6 @@ const purposeOptions = [
 ]
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 /** 返回用途的中文标签。 */
 function purposeLabel(purpose: string) {
   return purposeOptions.find((option) => option.value === purpose)?.label || purpose

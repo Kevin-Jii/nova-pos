@@ -13,6 +13,7 @@ import { desktop } from '../api/desktop'
 import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
 import { parseYuan } from '../lib/money'
+import { messageOf } from '../lib/errors'
 import type { CashDrawerDTO, StoreSettingsDTO } from '../types/desktop'
 
 const props = defineProps<{ permissions: string[]; storeName?: string }>()
@@ -64,9 +65,6 @@ const timezoneOptions = computed(() => {
 })
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 /** 把营业日切时间转为输入框可用的值。 */
 function toTimeInput(value?: string) {
   const text = (value || '').trim()

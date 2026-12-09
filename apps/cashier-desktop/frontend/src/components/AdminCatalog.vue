@@ -13,6 +13,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, LoaderCircle, MoreHorizontal, Package, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
 import { formatDateTime as formatTime } from '../lib/datetime'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import type {
   CatalogCategoryDTO, CatalogComboDTO, CatalogComboItemDTO, CatalogListInput, CatalogModifierGroupDTO, CatalogUnitDTO,
@@ -149,9 +150,6 @@ const draftCategories = computed(() => {
 })
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 /** 把以分为单位的金额格式化为展示文本。 */
 function money(cents: number | undefined | null) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`

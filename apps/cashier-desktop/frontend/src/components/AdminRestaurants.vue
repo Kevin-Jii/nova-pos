@@ -10,6 +10,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { AlertTriangle, LoaderCircle, Plus, RefreshCw, Search, Store, UtensilsCrossed, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import type { CreateRestaurantStoreInput, RestaurantStoreDTO, TenantDTO, TenantPageDTO } from '../types/desktop'
 
 const emit = defineEmits<{ (event: 'tenants-changed'): void; (event: 'session-invalidated'): void }>()
@@ -31,7 +32,6 @@ const form = reactive({
   businessDayCutoff: '04:00',
 })
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 const restaurantColumns: DsTableColumn[] = [
   { key: 'name', label: '餐厅' },
   { key: 'status', label: '状态' },

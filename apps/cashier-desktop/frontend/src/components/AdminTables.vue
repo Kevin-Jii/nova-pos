@@ -11,6 +11,7 @@ import { AlertTriangle, Armchair, ArrowDown, ArrowUp, Download, LoaderCircle, Pe
 import { Events } from '@wailsio/runtime'
 import { TableQrSaveProgress } from '../../bindings/events'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import type { DiningAreaDTO, DiningTableDTO } from '../types/desktop'
 
@@ -63,9 +64,6 @@ const areaOptions = computed(() => {
 })
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 /** 返回就餐区域的显示名称。 */
 function areaNameOf(id: string) {
   return areas.value.find((area) => area.id === id)?.name || '未分区'

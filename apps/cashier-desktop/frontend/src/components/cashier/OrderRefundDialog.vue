@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { desktop } from '@/api/desktop'
 import { money } from '@/lib/money'
 import { paymentChannelLabel, refundChannelLabel, refundChannelTone, refundStatusLabel, refundStatusTone } from '@/lib/orderHistory'
+import { messageOf } from '@/lib/errors'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { CashRefundDTO, CashRefundablePaymentDTO, OrderRefundContextDTO, OrderRefundItemDTO } from '@/types/desktop'
 
@@ -57,10 +58,6 @@ const canSubmit = computed(() => Boolean(
     && (mode.value === 'full' || selectedItems.value.length > 0),
 ))
 
-function messageOf(cause: unknown) {
-  if (cause instanceof Error && cause.message) return cause.message
-  return '操作失败，请稍后重试。'
-}
 
 function selectPayment(payment: CashRefundablePaymentDTO) {
   selectedPaymentId.value = payment.paymentTransactionId

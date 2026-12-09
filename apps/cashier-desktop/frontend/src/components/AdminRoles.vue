@@ -8,6 +8,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, KeyRound, LoaderCircle, Plus, RefreshCw, Search, Shield, UserPlus, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import RoleMenuTree from './RoleMenuTree.vue'
 import type { AdminMenuDTO, AdminPermissionTreeDTO, AdminRoleDetailDTO, AdminRoleMemberPageDTO, AdminRolePageDTO } from '../types/desktop'
@@ -59,7 +60,6 @@ function canDisable(role?: { code: string; builtIn: boolean } | null) { return c
 const grantsLocked = computed(() => isProtected(selected.value) || !can('role.permission.assign'))
 const visiblePermissionIds = computed(() => new Set(tree.value.modules.flatMap((module) => module.permissions.map((item) => item.id))))
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 /** 在权限变更可能影响自己时刷新或作废会话。 */
 function maybeInvalidate(role: AdminRoleDetailDTO | null, membersPage?: AdminRoleMemberPageDTO) {
   const list = membersPage?.items ?? members.value.items

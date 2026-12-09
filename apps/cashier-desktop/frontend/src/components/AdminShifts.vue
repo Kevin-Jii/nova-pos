@@ -13,6 +13,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { AlertTriangle, ArrowRightLeft, Clock3, LoaderCircle, RefreshCw, WalletCards, X } from '@lucide/vue'
 import ShiftHandover from './ShiftHandover.vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import type { CashMovementDTO, ShiftDetailDTO, ShiftDTO, ShiftPageDTO } from '../types/desktop'
 
@@ -55,9 +56,6 @@ const canClose = computed(() => !props.isPlatform && can('shift.close'))
 const platformMessage = '平台账号不能登记或核对门店资金。查看班次、登记支出和缴款、以及关班核对需由门店收银员或管理员在对应门店完成。'
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 /** 把以分为单位的金额格式化为展示文本。 */
 function money(cents: number | undefined | null) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`

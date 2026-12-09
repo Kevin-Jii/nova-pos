@@ -9,6 +9,7 @@ import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import { computed, onMounted, ref, watch } from 'vue'
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, LoaderCircle, Network, Plus, RefreshCw, Trash2 } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import type { AdminDepartmentDTO } from '../types/desktop'
 
@@ -26,11 +27,6 @@ const collapsed = ref(new Set<string>())
 const form = ref({ name: '', parentId: noneParent, sortOrder: 0, remark: '' })
 
 type FlatDepartment = AdminDepartmentDTO & { depth: number; hasChildren: boolean }
-
-/** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 
 /** 把部门树展平为一维列表。 */
 function flatten(nodes: AdminDepartmentDTO[], depth = 0, hideCollapsed = false): FlatDepartment[] {

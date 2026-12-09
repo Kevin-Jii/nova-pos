@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { desktop } from '@/api/desktop'
 import { money, parseYuan } from '@/lib/money'
+import { messageOf } from '@/lib/errors'
 import { DsButton, DsDialog, DsStatusTag } from '@/design-system/components'
 import type { CashRefundDTO, CashRefundablePaymentDTO, OrderCashRefundContextDTO } from '@/types/desktop'
 
@@ -35,12 +36,6 @@ const canSubmit = computed(() => Boolean(
 function ticketLabel(orderId: string, amount: number) {
   const orderNo = context.value?.orderId === orderId ? context.value.orderNo : ''
   return `${orderNo || orderId} · ${money(amount)}`
-}
-
-/** 把错误对象转成对话框里的提示。 */
-function messageOf(cause: unknown) {
-  if (cause instanceof Error && cause.message) return cause.message
-  return '操作失败，请稍后重试。'
 }
 
 /** 选中一笔现金支付，并把金额填成服务端给出的可退余额。 */

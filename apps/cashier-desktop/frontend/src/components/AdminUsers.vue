@@ -9,6 +9,7 @@ import type { DsTableColumn } from '@/design-system/components'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { AlertTriangle, KeyRound, LoaderCircle, Plus, RefreshCw, Search, UserPlus, UserRoundCog } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePermission } from '../composables/usePermission'
 import type { AdminDepartmentDTO, AdminRoleDTO, AdminStoreDTO, AdminUserDTO, AdminUserPageDTO } from '../types/desktop'
 
@@ -32,7 +33,6 @@ const userColumns: DsTableColumn[] = [
 ]
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) { return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。' }
 let listGeneration = 0
 /** 加载当前页面所需的列表或详情数据。 */
 async function load(target = page.value.page) {

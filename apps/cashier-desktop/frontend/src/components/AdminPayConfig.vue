@@ -8,6 +8,7 @@ import { DsButton } from '@/design-system/components'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { AlertTriangle, LoaderCircle, Wallet } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
 import type { TenantPayConfigDTO } from '../types/desktop'
@@ -50,11 +51,6 @@ const notifyURLPreview = computed(() => {
   if (!base || !config.value?.tenantId) return ''
   return `${base}/nova/pos/v1/pay/wechat/notify/${config.value.tenantId}`
 })
-
-/** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 
 /** 用接口返回的配置回填表单（APIv3 密钥不回显，输入框保持为空）。 */
 function fillForm(value: TenantPayConfigDTO) {

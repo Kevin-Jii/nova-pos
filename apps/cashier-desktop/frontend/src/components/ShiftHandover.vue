@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { computed, ref, watch } from 'vue'
 import { AlertTriangle, ArrowRightLeft, LoaderCircle, UserRound, X } from '@lucide/vue'
 import { desktop } from '../api/desktop'
+import { messageOf } from '../lib/errors'
 import type { HandoverCandidateDTO, ShiftDetailDTO, ShiftDTO } from '../types/desktop'
 import { DsButton } from '@/design-system/components'
 
@@ -30,9 +31,6 @@ const candidates = ref<HandoverCandidateDTO[]>([])
 const detail = ref<ShiftDetailDTO | null>(null)
 
 /** 把错误对象转换为可展示的提示文案。 */
-function messageOf(value: unknown) {
-  return value instanceof Error ? value.message : typeof value === 'string' ? value : '操作失败，请稍后重试。'
-}
 /** 把以分为单位的金额格式化为展示文本。 */
 function money(cents: number | undefined | null) {
   return `¥${((cents ?? 0) / 100).toFixed(2)}`
