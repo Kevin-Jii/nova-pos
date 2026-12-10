@@ -3,7 +3,7 @@
 // 生产环境全局中间件通过 Global 注册。GoFrame 的 Server.Use 按注册顺序执行，
 // 先注册的位于最外层，因此形成：
 //
-//	RequestContext → AccessLog → HandlerResponse → Deadline → Controller
+//	RequestContext → AccessLog → Idempotency → HandlerResponse → Deadline → Controller
 //
 // Request ID 最先生成，访问日志在统一响应写入之后记录最终状态，Deadline 只包裹实际业务处理。
 package middleware
@@ -27,6 +27,7 @@ func Global() []ghttp.HandlerFunc {
 	return []ghttp.HandlerFunc{
 		RequestContext,
 		AccessLog,
+		Idempotency,
 		HandlerResponse,
 		Deadline(RequestDeadline),
 	}

@@ -201,7 +201,7 @@ var (
 					group.Bind(system.NewV1(), authController.NewPublicV1(authService), authController.NewPublicWechatV1(), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog), orderController.NewPublicV1(orders, dining))
 					group.Group("/", func(protected *ghttp.RouterGroup) {
 						protected.Middleware(appMiddleware.Authenticator(authService))
-						protected.BindHandler("GET:/stores/:storeId/events", notifyController.EventsHandler(eventHub, authorizationService))
+						protected.GET("/stores/:storeId/events", notifyController.EventsHandler(eventHub, authorizationService))
 						protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1WithService(xpyunClient, printerConfig))
 					})
 					group.Group("/", func(platformProtected *ghttp.RouterGroup) {

@@ -81,8 +81,8 @@ type ListCashRefundsInput struct {
 	Page, PageSize int
 }
 type ListAuditEventsInput struct {
-	Action, ResourceType, ResourceID, RequestID string
-	Page, PageSize                              int
+	Action, ResourceType, ResourceID, RequestID, ActorUserID string
+	Page, PageSize                                            int
 }
 type ListShiftsInput struct {
 	Status         string
@@ -247,7 +247,8 @@ func (s *Service) ListAuditEvents(ctx context.Context, actor Actor, storeID stri
 		return model.AuditEventPage{}, err
 	}
 	in.Action, in.ResourceType, in.ResourceID, in.RequestID = strings.TrimSpace(in.Action), strings.TrimSpace(in.ResourceType), strings.TrimSpace(in.ResourceID), strings.TrimSpace(in.RequestID)
-	if utf8.RuneCountInString(in.Action) > 128 || utf8.RuneCountInString(in.ResourceType) > 64 || utf8.RuneCountInString(in.ResourceID) > 64 || utf8.RuneCountInString(in.RequestID) > 128 || in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
+	in.ActorUserID = strings.TrimSpace(in.ActorUserID)
+	if utf8.RuneCountInString(in.Action) > 128 || utf8.RuneCountInString(in.ResourceType) > 64 || utf8.RuneCountInString(in.ResourceID) > 64 || utf8.RuneCountInString(in.RequestID) > 128 || utf8.RuneCountInString(in.ActorUserID) > 26 || in.Page < 1 || in.PageSize < 1 || in.PageSize > 100 {
 		return model.AuditEventPage{}, fail(consts.CodeInvalidRequest, "审计筛选条件或分页参数无效")
 	}
 	result, err := s.repository.ListAuditEvents(ctx, actor.TenantID, storeID, in)

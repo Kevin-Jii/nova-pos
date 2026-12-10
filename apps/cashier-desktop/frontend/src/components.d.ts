@@ -7,6 +7,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AdminAuditLogs: typeof import('./components/AdminAuditLogs.vue')['default']
     AdminCatalog: typeof import('./components/AdminCatalog.vue')['default']
     AdminDepartments: typeof import('./components/AdminDepartments.vue')['default']
     AdminDictionaries: typeof import('./components/AdminDictionaries.vue')['default']

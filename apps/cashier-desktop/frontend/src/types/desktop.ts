@@ -1447,3 +1447,36 @@ export interface SavePayConfigInput {
   notifyBaseUrl: string
   status: string
 }
+
+/** 操作审计事件（验收点 13 操作日志）。 */
+export interface AuditEventDTO {
+  id: string
+  storeId: string
+  actorUserId?: string
+  platformActorId?: string
+  action: string
+  resourceType: string
+  resourceId: string
+  requestId: string
+  beforeData?: unknown
+  afterData?: unknown
+  ipAddress: string
+  createdAt: string
+}
+
+export interface AuditEventPageDTO {
+  items: AuditEventDTO[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface ListAuditEventsInput {
+  action?: string
+  resourceType?: string
+  resourceId?: string
+  requestId?: string
+  actorUserId?: string
+  page?: number
+  pageSize?: number
+}

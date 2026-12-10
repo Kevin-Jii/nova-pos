@@ -183,6 +183,7 @@ type ListAuditEventsReq struct {
 	ResourceType string `json:"resourceType" in:"query" v:"length:0,64"`
 	ResourceID   string `json:"resourceId" in:"query" v:"length:0,64"`
 	RequestID    string `json:"requestId" in:"query" v:"length:0,128"`
+	ActorUserID  string `json:"actorUserId" in:"query" v:"length:0,26"`
 	Page         int    `json:"page" in:"query" d:"1" v:"min:1"`
 	PageSize     int    `json:"pageSize" in:"query" d:"20" v:"between:1,100"`
 }

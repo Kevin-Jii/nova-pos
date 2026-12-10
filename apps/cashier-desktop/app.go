@@ -1028,3 +1028,8 @@ func (a *App) IsOnline() bool { return a.cloud.IsOnline() }
 
 // HasUnconfirmedPending 报告是否存在重启前未确认的交易，前端据此提示重试同一笔。
 func (a *App) HasUnconfirmedPending() bool { return a.cloud.HasUnconfirmedPending() }
+
+// ListAuditEvents 分页查询当前门店操作日志。
+func (a *App) ListAuditEvents(in ListAuditEventsInput) (AuditEventPageDTO, error) {
+	return a.cloud.ListAuditEvents(a.ctx, in)
+}

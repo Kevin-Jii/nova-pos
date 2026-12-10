@@ -66,6 +66,7 @@ const { hooks: routeTransitionHooks } = useRouteTransition()
             <AdminCatalog v-else-if="shell.activeView==='catalog'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" @catalog-changed="shell.onCatalogChanged"/>
             <AdminPrinters v-else-if="shell.activeView==='printers'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
             <AdminPayConfig v-else-if="shell.activeView==='pay-config'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''"/>
+            <AdminAuditLogs v-else-if="shell.activeView==='audit-logs'" :permissions="cashier.permissions" :store-name="cashier.selectedStore ? `${cashier.selectedStore.name}（${cashier.selectedStore.code}）` : ''" :is-platform="shell.isPlatform" :store-ready="!shell.isPlatform && Boolean(cashier.selectedStore)"/>
             <AdminMenus v-else-if="shell.activeView==='menus' && shell.isPlatform" @menus-changed="shell.onMenusChanged"/>
             <div v-else-if="!shell.isKnownView(shell.activeView)" class="flex min-h-[40vh] flex-col items-center justify-center gap-2 p-8 text-center">
               <strong class="text-base text-fg">该功能即将开放</strong>

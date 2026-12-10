@@ -10,7 +10,7 @@ import type {
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
   StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
   TenantPayConfigDTO, SavePayConfigInput, QuickOrderDTO, CreateQuickOrderInput, WechatMicropayResultDTO,
-  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, CreateCashPaymentInput, CashPaymentResultDTO, SaleChannel,
+  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, CreateCashPaymentInput, CashPaymentResultDTO, AuditEventPageDTO, ListAuditEventsInput, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   OrderRefundContextDTO, RequestOrderRefundInput, WechatRefundResultDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -73,6 +73,7 @@ interface DesktopApp {
   CreateCashPayment(input: CreateCashPaymentInput): Promise<CashPaymentResultDTO>
   IsOnline(): Promise<boolean>
   HasUnconfirmedPending(): Promise<boolean>
+  ListAuditEvents(input: ListAuditEventsInput): Promise<AuditEventPageDTO>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   DecideOrderAcceptance(orderID: string, decision: string, reason: string): Promise<OrderAcceptanceDTO>
@@ -230,13 +231,48 @@ interface DesktopApp {
 
 
 
+/** 防误触：相同方法+相同参数的并发调用只真正执行一次，其余共享同一 Promise。
+ * 网络卡顿时连点按钮不会发出多次请求；调用结束后下一次点击正常执行。 */
+const inFlightCalls = new Map<string, Promise<unknown>>()
+const dedupedApps = new WeakMap<object, DesktopApp>()
+
+function dedupeApp(target: DesktopApp): DesktopApp {
+  const cached = dedupedApps.get(target)
+  if (cached) return cached
+  const wrapped = new Proxy(target, {
+    get(obj, prop, receiver) {
+      const value = Reflect.get(obj, prop, receiver)
+      if (typeof value !== 'function' || typeof prop !== 'string') return value
+      return (...args: unknown[]) => {
+        let key: string
+        try {
+          key = `${prop}:${JSON.stringify(args)}`
+        } catch {
+          return (value as (...a: unknown[]) => unknown).apply(obj, args)
+        }
+        const existing = inFlightCalls.get(key)
+        if (existing) return existing
+        const result = (value as (...a: unknown[]) => unknown).apply(obj, args)
+        if (result instanceof Promise) {
+          inFlightCalls.set(key, result)
+          const release = () => { if (inFlightCalls.get(key) === result) inFlightCalls.delete(key) }
+          void result.then(release, release)
+        }
+        return result
+      }
+    },
+  }) as DesktopApp
+  dedupedApps.set(target, wrapped)
+  return wrapped
+}
+
 /** 返回 Wails v3 生成的收银台绑定；开发预览可注入同形对象。 */
 function app(): DesktopApp {
   if (import.meta.env.DEV) {
     const preview = (globalThis as { __novaPreview?: DesktopApp }).__novaPreview
-    if (preview) return preview
+    if (preview) return dedupeApp(preview)
   }
-  return appBindings as unknown as DesktopApp
+  return dedupeApp(appBindings as unknown as DesktopApp)
 }
 export const desktop = {
   configure: (baseURL: string) => app().Configure(baseURL), login: (input: { username: string; password: string; deviceId?: string }) => app().Login(input),
@@ -274,6 +310,7 @@ export const desktop = {
   createCashPayment: (input: CreateCashPaymentInput) => app().CreateCashPayment(input),
   isOnline: () => app().IsOnline(),
   hasUnconfirmedPending: () => app().HasUnconfirmedPending(),
+  listAuditEvents: (input: ListAuditEventsInput) => app().ListAuditEvents(input),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   decideOrderAcceptance: (orderID: string, decision: 'accept' | 'reject', reason?: string) => app().DecideOrderAcceptance(orderID, decision, reason ?? ''),

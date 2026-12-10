@@ -6,7 +6,7 @@ import { parseYuan } from '../lib/money'
 
 const appShellKey = 'nova-app-shell'
 
-const knownViewSet = new Set(['pos', 'orders', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus', 'printers', 'pay-config'])
+const knownViewSet = new Set(['pos', 'orders', 'users', 'roles', 'departments', 'dictionaries', 'restaurants', 'settings', 'shifts', 'tables', 'catalog', 'menus', 'printers', 'pay-config', 'audit-logs'])
 
 /** 读取上次停留的视图，刷新页面后回到原菜单；无记录或视图已下线时回到收银台。 */
 function initialView(): AppView {

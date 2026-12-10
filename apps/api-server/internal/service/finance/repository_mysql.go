@@ -49,6 +49,9 @@ func (r *MySQLRepository) ListAuditEvents(ctx context.Context, tenantID, storeID
 	if in.RequestID != "" {
 		query = query.Where("request_id", in.RequestID)
 	}
+	if in.ActorUserID != "" {
+		query = query.Where("actor_user_id", in.ActorUserID)
+	}
 	total, err := query.Count()
 	if err != nil {
 		return model.AuditEventPage{}, gerror.Wrap(err, "统计审计事件")

@@ -241,7 +241,7 @@ func (c *ControllerV1) ListAuditEvents(ctx context.Context, req *v1.ListAuditEve
 	if err != nil {
 		return nil, err
 	}
-	result, err := c.service.ListAuditEvents(ctx, actor, req.StoreID, financeService.ListAuditEventsInput{Action: req.Action, ResourceType: req.ResourceType, ResourceID: req.ResourceID, RequestID: req.RequestID, Page: req.Page, PageSize: req.PageSize})
+	result, err := c.service.ListAuditEvents(ctx, actor, req.StoreID, financeService.ListAuditEventsInput{Action: req.Action, ResourceType: req.ResourceType, ResourceID: req.ResourceID, RequestID: req.RequestID, ActorUserID: req.ActorUserID, Page: req.Page, PageSize: req.PageSize})
 	if err != nil {
 		return nil, err
 	}

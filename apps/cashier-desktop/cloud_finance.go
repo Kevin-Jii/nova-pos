@@ -686,3 +686,72 @@ func (c *CloudClient) SaveWechatPayConfig(ctx context.Context, in SavePayConfigI
 	err = c.request(ctx, http.MethodPut, path, in, "", &out)
 	return out, err
 }
+
+// AuditEventDTO 是操作审计事件（验收点 13 操作日志）。
+type AuditEventDTO struct {
+	ID              string `json:"id"`
+	StoreID         string `json:"storeId"`
+	ActorUserID     string `json:"actorUserId,omitempty"`
+	PlatformActorID string `json:"platformActorId,omitempty"`
+	Action          string `json:"action"`
+	ResourceType    string `json:"resourceType"`
+	ResourceID      string `json:"resourceId"`
+	RequestID       string `json:"requestId"`
+	BeforeData      any    `json:"beforeData,omitempty"`
+	AfterData       any    `json:"afterData,omitempty"`
+	IPAddress       string `json:"ipAddress"`
+	CreatedAt       string `json:"createdAt"`
+}
+
+// AuditEventPageDTO 是审计事件分页结果。
+type AuditEventPageDTO struct {
+	Items    []AuditEventDTO `json:"items"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"pageSize"`
+	Total    int             `json:"total"`
+}
+
+// ListAuditEventsInput 是操作日志筛选条件。
+type ListAuditEventsInput struct {
+	Action       string `json:"action"`
+	ResourceType string `json:"resourceType"`
+	ResourceID   string `json:"resourceId"`
+	RequestID    string `json:"requestId"`
+	ActorUserID  string `json:"actorUserId"`
+	Page         int    `json:"page"`
+	PageSize     int    `json:"pageSize"`
+}
+
+// ListAuditEvents 分页查询当前门店的操作审计事件，只能看授权门店的日志（服务端校验 audit.read）。
+func (c *CloudClient) ListAuditEvents(ctx context.Context, in ListAuditEventsInput) (AuditEventPageDTO, error) {
+	store, err := c.requireSelectedStore()
+	if err != nil {
+		return AuditEventPageDTO{}, err
+	}
+	if in.Page == 0 {
+		in.Page = 1
+	}
+	if in.PageSize == 0 {
+		in.PageSize = 20
+	}
+	query := url.Values{}
+	for key, value := range map[string]string{
+		"action": in.Action, "resourceType": in.ResourceType, "resourceId": in.ResourceID,
+		"requestId": in.RequestID, "actorUserId": in.ActorUserID,
+	} {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			query.Set(key, trimmed)
+		}
+	}
+	query.Set("page", strconv.Itoa(in.Page))
+	query.Set("pageSize", strconv.Itoa(in.PageSize))
+	var out AuditEventPageDTO
+	err = c.request(ctx, http.MethodGet, apiBasePath+"/stores/"+url.PathEscape(store)+"/audit-events?"+query.Encode(), nil, "", &out)
+	if err != nil {
+		return AuditEventPageDTO{}, err
+	}
+	if out.Items == nil {
+		out.Items = []AuditEventDTO{}
+	}
+	return out, nil
+}

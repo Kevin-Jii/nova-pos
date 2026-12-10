@@ -346,6 +346,11 @@ func (c *CloudClient) request(ctx context.Context, method, path string, body any
 	if err := c.authorizeRequestPath(path); err != nil {
 		return err
 	}
+	// 防重复提交：每个写请求自动带唯一幂等键（调用方已传的沿用其 pending 键），
+	// 401 刷新重试复用同键，服务端幂等中间件保证只执行一次。
+	if idempotency == "" && method != http.MethodGet && method != http.MethodHead {
+		idempotency = newIdempotencyKey()
+	}
 	if !isPublicAuthPath(path) {
 		c.refreshIfExpiringSoon(ctx)
 	}
@@ -479,4 +484,13 @@ func makeIdempotencyKey() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// newIdempotencyKey 生成随机幂等键（32 位十六进制）。
+func newIdempotencyKey() string {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return fmt.Sprintf("fallback-%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buf[:])
 }
