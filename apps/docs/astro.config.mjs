@@ -45,7 +45,8 @@ export default defineConfig({
 						{ label: '实施路线图', slug: 'product/roadmap' },
 						{ label: '页面统一规划', slug: 'product/page-plan' },
 						{ label: '计划清单', slug: 'product/checklist' },
-						{ label: '扫码下单与接单', slug: 'product/scan-order' },
+						{ label: '扫码下单自动开单', slug: 'product/scan-order' },
+						{ label: '断网、断电与重启恢复', slug: 'product/offline-resilience' },
 					],
 				},
 				{

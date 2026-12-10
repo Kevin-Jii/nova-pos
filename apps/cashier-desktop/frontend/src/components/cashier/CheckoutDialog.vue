@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
             type="button"
             class="flex flex-col items-start gap-1 rounded-ds-md border border-solid px-3 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             :class="payMethod === 'wechat' ? 'border-primary bg-primary-subtle' : 'border-border bg-surface hover:border-primary/50'"
-            :disabled="!checkoutOrderId"
+            :disabled="!checkoutOrderId || cashier.offline"
             :title="checkoutOrderId ? '' : '柜台外带暂不支持微信付款码，请用现金'"
             @click="chooseMethod('wechat')"
           >

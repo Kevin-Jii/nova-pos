@@ -71,6 +71,8 @@ interface DesktopApp {
   CreateQuickOrder(input: CreateQuickOrderInput): Promise<QuickOrderDTO>
   CreateWechatMicropayPayment(orderID: string, authCode: string, amount: number): Promise<WechatMicropayResultDTO>
   CreateCashPayment(input: CreateCashPaymentInput): Promise<CashPaymentResultDTO>
+  IsOnline(): Promise<boolean>
+  HasUnconfirmedPending(): Promise<boolean>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   DecideOrderAcceptance(orderID: string, decision: string, reason: string): Promise<OrderAcceptanceDTO>
@@ -270,6 +272,8 @@ export const desktop = {
   createQuickOrder: (input: CreateQuickOrderInput) => app().CreateQuickOrder(input),
   createWechatMicropayPayment: (orderID: string, authCode: string, amount = 0) => app().CreateWechatMicropayPayment(orderID, authCode, amount),
   createCashPayment: (input: CreateCashPaymentInput) => app().CreateCashPayment(input),
+  isOnline: () => app().IsOnline(),
+  hasUnconfirmedPending: () => app().HasUnconfirmedPending(),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   decideOrderAcceptance: (orderID: string, decision: 'accept' | 'reject', reason?: string) => app().DecideOrderAcceptance(orderID, decision, reason ?? ''),

@@ -210,6 +210,11 @@ usePageTitle(orderingTitle)
       </div>
     </header>
 
+    <div v-if="cashier.offline" class="flex min-h-10 shrink-0 items-center gap-2 border-b border-warning/30 bg-warning-subtle px-5 text-sm text-warning">
+      <AlertTriangle :size="16" />
+      <span class="flex-1">网络已断开，当前显示本机缓存的桌台与菜单；微信支付与扫码点餐暂不可用，恢复联网后自动刷新。</span>
+    </div>
+
     <div v-if="cashier.error" class="flex min-h-10 shrink-0 items-center gap-2 border-b border-danger/20 bg-danger-subtle px-5 text-sm text-danger">
       <AlertTriangle :size="16" />
       <span class="flex-1">{{ cashier.error }}</span>

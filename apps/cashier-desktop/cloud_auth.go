@@ -344,7 +344,30 @@ func (c *CloudClient) SelectTenant(ctx context.Context, tenantID string) (Sessio
 }
 
 // LoadCashierData 加载收银台所需的已发布菜单、桌台和当前班次等数据。
+// LoadCashierData 加载收银工作台数据；断网时回退本机快照（菜单/班次/权限），
+// 让收银台重启后仍能进入营业现场。联网成功即刷新快照。
 func (c *CloudClient) LoadCashierData(ctx context.Context) (CashierDataDTO, error) {
+	out, err := c.loadCashierDataOnline(ctx)
+	if err == nil {
+		c.mu.RLock()
+		store := c.storeID
+		c.mu.RUnlock()
+		c.persistSnapshot("cashier-data.json", store, out)
+		return out, nil
+	}
+	if isNetworkError(err) {
+		c.mu.RLock()
+		store := c.storeID
+		c.mu.RUnlock()
+		var cached CashierDataDTO
+		if store != "" && c.loadSnapshot("cashier-data.json", store, &cached) {
+			return cached, nil
+		}
+	}
+	return out, err
+}
+
+func (c *CloudClient) loadCashierDataOnline(ctx context.Context) (CashierDataDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return CashierDataDTO{}, err
 	}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { Events } from '@wailsio/runtime'
+import { desktop } from '@/api/desktop'
 import { playNewOrderVoice } from '@/lib/scanOrderAlert'
 import { useCashierStore } from '@/stores/cashier'
 
@@ -13,6 +14,8 @@ let off: (() => void) | undefined
 function handleStoreEvent(raw: unknown) {
   const data = (raw as { data?: unknown })?.data ?? raw
   const eventType = Array.isArray(data) ? String(data[0] ?? '') : String(data ?? '')
+  if (eventType === 'offline') { cashier.setOffline(true); return }
+  if (eventType === 'online') { cashier.setOffline(false); return }
   if (!cashier.selectedStore || cashier.isPlatform) return
   if (eventType === 'scan_order') playNewOrderVoice()
   // 正在某桌点单时不刷楼面，避免把小票区正在处理的订单切走；回到楼面时自会加载。
@@ -23,6 +26,11 @@ function handleStoreEvent(raw: unknown) {
 
 onMounted(() => {
   off = Events.On('nova:store-event', handleStoreEvent)
+  // 启动初值：桥接已知的联网状态与重启前未确认交易提示。
+  void desktop.isOnline().then((online) => cashier.setOffline(!online)).catch(() => undefined)
+  void desktop.hasUnconfirmedPending().then((pending) => {
+    if (pending) cashier.notice = '有一笔交易在重启前未确认结果，请重试同一笔操作，系统会按原单核对，不会重复下单或收款。'
+  }).catch(() => undefined)
 })
 onUnmounted(() => off?.())
 </script>

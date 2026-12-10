@@ -111,6 +111,7 @@ type CloudClient struct {
 	pendingQuickOrder                           *pendingMutation
 	pendingCashPayment                          *pendingMutation
 	httpClient                                  *http.Client
+	online                                      bool
 	onStoreEvent                                func(eventType string)
 	eventsOnce                                  sync.Once
 }
@@ -154,7 +155,7 @@ func NewCloudClient() *CloudClient {
 	if base == "" {
 		base = defaultAPIBaseURL
 	}
-	return &CloudClient{baseURL: base, httpClient: &http.Client{
+	return &CloudClient{baseURL: base, online: true, httpClient: &http.Client{
 		Timeout: 20 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -193,6 +194,7 @@ func (c *CloudClient) Configure(base string) error {
 		c.pendingRefundComplete = nil
 		c.pendingQuickOrder = nil
 		c.pendingCashPayment = nil
+		c.persistPending()
 	}
 	c.baseURL = next
 	c.mu.Unlock()
@@ -236,6 +238,7 @@ func (c *CloudClient) ClearSession() {
 	c.pendingRefundComplete = nil
 	c.pendingQuickOrder = nil
 	c.pendingCashPayment = nil
+	c.persistPending()
 	c.mu.Unlock()
 	c.clearPersistedSession()
 }
@@ -349,7 +352,11 @@ func (c *CloudClient) request(ctx context.Context, method, path string, body any
 	for attempt := 0; ; attempt++ {
 		err, status, usedToken := c.doRequest(ctx, method, path, bodyBytes, idempotency, out)
 		if err == nil {
+			c.setOnline(true)
 			return nil
+		}
+		if isNetworkError(err) {
+			c.setOnline(false)
 		}
 		if status != http.StatusUnauthorized || attempt > 0 || isPublicAuthPath(path) {
 			return err

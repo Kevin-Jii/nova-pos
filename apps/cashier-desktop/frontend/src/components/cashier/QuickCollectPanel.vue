@@ -16,7 +16,7 @@ const note = ref('')
 const creating = ref(false)
 const createError = ref('')
 const amountCents = computed(() => parseYuan(amountText.value) ?? 0)
-const canCollect = computed(() => amountCents.value > 0 && !creating.value)
+const canCollect = computed(() => amountCents.value > 0 && !creating.value && !cashier.offline)
 
 /** 扫码弹窗阶段：扫码 → 提交中 → 等待顾客确认 → 成功 / 失败。 */
 type Phase = 'scan' | 'paying' | 'waiting' | 'succeeded' | 'failed'
@@ -183,6 +183,7 @@ onBeforeUnmount(stopPolling)
           <ScanBarcode v-else :size="18" />
           微信收款{{ amountCents > 0 ? ` ${money(amountCents)}` : '' }}
         </DsButton>
+        <p v-if="cashier.offline" class="m-0 mt-3 text-center text-xs text-warning">网络已断开，微信收款暂不可用，恢复联网后可继续。</p>
         <p class="m-0 mt-3 text-center text-xs text-fg-muted">点微信收款后扫描顾客的付款码。收款会生成一笔快速收银订单，可在历史订单查看与退款。</p>
       </div>
     </div>

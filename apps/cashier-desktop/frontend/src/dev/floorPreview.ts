@@ -480,6 +480,8 @@ export function installFloorPreview() {
       rememberPreviewPayment(orderID, charge)
       return ok({ paymentIntentId: `intent-${orderID}`, paymentAttemptId: `attempt-${orderID}`, outTradeNo: `NP${orderID}`, amount: charge, status: 'succeeded', failureReason: '' })
     },
+    IsOnline: () => Promise.resolve(true),
+    HasUnconfirmedPending: () => Promise.resolve(false),
     CreateCashPayment: (input: { orderId: string; shiftId: string; amount: number; receivedAmount: number }) => {
       const paymentId = rememberPreviewPayment(input.orderId, input.amount)
       return ok({ payment: { id: paymentId, orderId: input.orderId, amount: input.amount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - input.amount, status: 'succeeded' }, idempotent: false })

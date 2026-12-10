@@ -656,6 +656,7 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 		}
 		pending = &pendingTableSale{fingerprint: fingerprint, orderKey: orderKey}
 		c.pendingTableSale = pending
+		c.persistPending()
 	}
 	c.mu.Unlock()
 
@@ -683,6 +684,7 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 			c.mu.Lock()
 			if c.pendingTableSale == pending {
 				c.pendingTableSale = nil
+				c.persistPending()
 			}
 			c.mu.Unlock()
 		}
@@ -691,6 +693,7 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 	result.IdempotencyKey = pending.orderKey
 	c.mu.Lock()
 	c.pendingTableSale = nil
+	c.persistPending()
 	c.mu.Unlock()
 	return result, nil
 }
@@ -734,6 +737,7 @@ func (c *CloudClient) postIdempotent(ctx context.Context, slot **pendingMutation
 		}
 		current = &pendingMutation{fingerprint: fingerprint, key: key}
 		*slot = current
+		c.persistPending()
 	}
 	key := current.key
 	c.mu.Unlock()
@@ -756,6 +760,7 @@ func (c *CloudClient) postIdempotent(ctx context.Context, slot **pendingMutation
 		c.mu.Lock()
 		if *slot != nil && (*slot).fingerprint == fingerprint {
 			*slot = nil
+			c.persistPending()
 		}
 		c.mu.Unlock()
 	}
@@ -894,6 +899,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 		}
 		pending = &pendingCheckout{fingerprint: fingerprint, orderKey: orderKey, paymentKey: paymentKey}
 		c.pendingCheckout = pending
+		c.persistPending()
 	}
 	c.mu.Unlock()
 
@@ -906,6 +912,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 				c.mu.Lock()
 				if c.pendingCheckout == pending {
 					c.pendingCheckout = nil
+					c.persistPending()
 				}
 				c.mu.Unlock()
 			}
@@ -944,6 +951,7 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 	result := QuickSaleResultDTO{Order: pending.order, Payment: payment.Payment, IdempotencyKey: pending.paymentKey}
 	c.mu.Lock()
 	c.pendingCheckout = nil
+	c.persistPending()
 	c.mu.Unlock()
 	return result, nil
 }
@@ -1021,6 +1029,7 @@ func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldO
 		}
 		pending = &pendingHold{fingerprint: fingerprint, orderKey: orderKey}
 		c.pendingHold = pending
+		c.persistPending()
 	}
 	c.mu.Unlock()
 
@@ -1049,6 +1058,7 @@ func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldO
 				c.mu.Lock()
 				if c.pendingHold == pending {
 					c.pendingHold = nil
+					c.persistPending()
 				}
 				c.mu.Unlock()
 			}
@@ -1063,6 +1073,7 @@ func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldO
 	result := pending.order
 	c.mu.Lock()
 	c.pendingHold = nil
+	c.persistPending()
 	c.mu.Unlock()
 	return result, nil
 }
@@ -1155,6 +1166,7 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 		}
 		pending = &pendingRecallPay{orderID: in.OrderID, paymentKey: paymentKey}
 		c.pendingRecallPay = pending
+		c.persistPending()
 	}
 	c.mu.Unlock()
 	orderPath := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID)
@@ -1184,6 +1196,7 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 		c.mu.Lock()
 		if c.pendingRecallPay == pending {
 			c.pendingRecallPay = nil
+			c.persistPending()
 		}
 		c.mu.Unlock()
 		return QuickSaleResultDTO{}, fmt.Errorf("订单当前不可支付")
@@ -1195,6 +1208,7 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 			c.mu.Lock()
 			if c.pendingRecallPay == pending {
 				c.pendingRecallPay = nil
+				c.persistPending()
 			}
 			c.mu.Unlock()
 		}
@@ -1202,6 +1216,7 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 	}
 	c.mu.Lock()
 	c.pendingRecallPay = nil
+	c.persistPending()
 	c.mu.Unlock()
 	paidStatus := detail.Status
 	if paidStatus == "draft" {

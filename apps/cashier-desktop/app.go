@@ -21,6 +21,7 @@ type App struct {
 func NewApp() *App {
 	app := &App{cloud: NewCloudClient()}
 	app.cloud.RestoreSession()
+	app.cloud.RestorePending()
 	return app
 }
 
@@ -1021,3 +1022,9 @@ func (a *App) GetWechatPayConfig() (TenantPayConfigDTO, error) {
 func (a *App) SaveWechatPayConfig(in SavePayConfigInput) (TenantPayConfigDTO, error) {
 	return a.cloud.SaveWechatPayConfig(a.ctx, in)
 }
+
+// IsOnline 返回当前联网状态，前端启动时取初值，之后靠 nova:store-event 的 online/offline 事件更新。
+func (a *App) IsOnline() bool { return a.cloud.IsOnline() }
+
+// HasUnconfirmedPending 报告是否存在重启前未确认的交易，前端据此提示重试同一笔。
+func (a *App) HasUnconfirmedPending() bool { return a.cloud.HasUnconfirmedPending() }

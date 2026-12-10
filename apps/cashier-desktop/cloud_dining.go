@@ -135,11 +135,24 @@ func (c *CloudClient) ListDiningAreas(ctx context.Context) (DiningAreaListDTO, e
 	}
 	var out DiningAreaListDTO
 	if err = c.request(ctx, http.MethodGet, base+"/areas", nil, "", &out); err != nil {
+		if isNetworkError(err) {
+			c.mu.RLock()
+			store := c.storeID
+			c.mu.RUnlock()
+			var cached DiningAreaListDTO
+			if c.loadSnapshot("floor-areas.json", store, &cached) {
+				return cached, nil
+			}
+		}
 		return DiningAreaListDTO{}, err
 	}
 	if out.Items == nil {
 		out.Items = []DiningAreaDTO{}
 	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	c.persistSnapshot("floor-areas.json", store, out)
 	return out, nil
 }
 
@@ -151,11 +164,24 @@ func (c *CloudClient) ListDiningTables(ctx context.Context) (DiningTableListDTO,
 	}
 	var out DiningTableListDTO
 	if err = c.request(ctx, http.MethodGet, base+"/tables", nil, "", &out); err != nil {
+		if isNetworkError(err) {
+			c.mu.RLock()
+			store := c.storeID
+			c.mu.RUnlock()
+			var cached DiningTableListDTO
+			if c.loadSnapshot("floor-tables.json", store, &cached) {
+				return cached, nil
+			}
+		}
 		return DiningTableListDTO{}, err
 	}
 	if out.Items == nil {
 		out.Items = []DiningTableDTO{}
 	}
+	c.mu.RLock()
+	store := c.storeID
+	c.mu.RUnlock()
+	c.persistSnapshot("floor-tables.json", store, out)
 	return out, nil
 }
 

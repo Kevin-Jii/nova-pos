@@ -69,6 +69,18 @@ export const useCashierStore = defineStore('cashier', () => {
   const areas = ref<DiningAreaDTO[]>([])
   const tables = ref<DiningTableDTO[]>([])
   const orderingTable = ref<DiningTableDTO | null>(null)
+  /** 离线状态：断网时为 true，楼面/菜单来自本机快照，微信支付禁用。 */
+  const offline = ref(false)
+
+  /** 联网状态翻转：恢复联网后全量刷新营业数据。 */
+  function setOffline(value: boolean) {
+    if (offline.value === value) return
+    offline.value = value
+    if (!value && selectedStore.value && !isPlatform.value) {
+      notice.value = '网络已恢复，正在刷新营业数据。'
+      void refreshData()
+    }
+  }
   const saleChannel = ref<SaleChannel>('dine_in')
   const recalled = ref<HeldOrderDTO | null>(null)
   const heldOrders = ref<HeldOrderDTO[]>([])
@@ -1172,7 +1184,7 @@ export const useCashierStore = defineStore('cashier', () => {
   return {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, saleSuccess, markSaleSuccess, showSaleSuccess, clearSaleSuccess, completeSaleSuccessReturn, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
-    areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
+    areas, tables, orderingTable, offline, setOffline, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
     checkout, payCurrentOrderCash, payOrderCashAmount, refreshPlacedOrder, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, loadFloor, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

@@ -57,13 +57,8 @@ func (c *CloudClient) persistSession() {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return
-	}
-	_ = os.Chmod(path, 0o600)
+	// 原子写：断电不产生半截会话文件，重启后仍能恢复登录。
+	_ = atomicWriteFile(path, data)
 }
 
 // clearPersistedSession 删除本地会话文件，文件不存在时不报错。
