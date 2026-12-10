@@ -109,6 +109,7 @@ type CloudClient struct {
 	pendingRefundDecision                       *pendingMutation
 	pendingRefundComplete                       *pendingMutation
 	pendingQuickOrder                           *pendingMutation
+	pendingCashPayment                          *pendingMutation
 	httpClient                                  *http.Client
 }
 
@@ -189,6 +190,7 @@ func (c *CloudClient) Configure(base string) error {
 		c.pendingRefundDecision = nil
 		c.pendingRefundComplete = nil
 		c.pendingQuickOrder = nil
+		c.pendingCashPayment = nil
 	}
 	c.baseURL = next
 	c.mu.Unlock()
@@ -231,6 +233,7 @@ func (c *CloudClient) ClearSession() {
 	c.pendingRefundDecision = nil
 	c.pendingRefundComplete = nil
 	c.pendingQuickOrder = nil
+	c.pendingCashPayment = nil
 	c.mu.Unlock()
 	c.clearPersistedSession()
 }

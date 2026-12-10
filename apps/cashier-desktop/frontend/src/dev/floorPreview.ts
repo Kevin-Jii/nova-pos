@@ -473,12 +473,16 @@ export function installFloorPreview() {
       previewOrders.set(orderId, { id: orderId, orderNo: `O-${orderId}`, status: 'confirmed', orderType: 'quick_sale', totalAmount: input.amount, items: [] })
       return ok({ id: orderId, orderNo: `O-${orderId}`, status: 'confirmed', totalAmount: input.amount, createdAt: new Date().toISOString(), idempotent: false })
     },
-    CreateWechatMicropayPayment: (orderID: string, authCode: string) => {
+    CreateWechatMicropayPayment: (orderID: string, authCode: string, amount = 0) => {
       if (!authCode || authCode.length < 10) return Promise.reject(new Error('付款码格式不正确'))
       const order = previewOrders.get(orderID)
-      const amount = order?.totalAmount ?? 0
-      rememberPreviewPayment(orderID, amount)
-      return ok({ paymentIntentId: `intent-${orderID}`, paymentAttemptId: `attempt-${orderID}`, outTradeNo: `NP${orderID}`, amount, status: 'succeeded', failureReason: '' })
+      const charge = amount > 0 ? amount : (order?.totalAmount ?? 0)
+      rememberPreviewPayment(orderID, charge)
+      return ok({ paymentIntentId: `intent-${orderID}`, paymentAttemptId: `attempt-${orderID}`, outTradeNo: `NP${orderID}`, amount: charge, status: 'succeeded', failureReason: '' })
+    },
+    CreateCashPayment: (input: { orderId: string; shiftId: string; amount: number; receivedAmount: number }) => {
+      const paymentId = rememberPreviewPayment(input.orderId, input.amount)
+      return ok({ payment: { id: paymentId, orderId: input.orderId, amount: input.amount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - input.amount, status: 'succeeded' }, idempotent: false })
     },
     QueryWechatMicropayPayment: (orderID: string) => ok({ paymentIntentId: `intent-${orderID}`, paymentAttemptId: `attempt-${orderID}`, outTradeNo: `NP${orderID}`, amount: previewOrders.get(orderID)?.totalAmount ?? 0, status: 'succeeded', failureReason: '' }),
     CheckoutQuickSale: (input: { orderType?: string; items: PreviewItem[]; shiftId: string; receivedAmount: number }) => {

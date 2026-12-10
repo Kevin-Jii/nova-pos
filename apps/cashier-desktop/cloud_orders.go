@@ -677,6 +677,15 @@ func (c *CloudClient) SubmitTableOrder(ctx context.Context, in TableSaleInput) (
 		}
 	}
 	if err != nil {
+		if definitiveAPIError(err) {
+			// 服务端明确拒绝：这笔交易没有发生，释放待确认槽位，
+			// 否则后续任何新订单都会被上一笔的指纹挡住。
+			c.mu.Lock()
+			if c.pendingTableSale == pending {
+				c.pendingTableSale = nil
+			}
+			c.mu.Unlock()
+		}
 		return QuickSaleResultDTO{}, err
 	}
 	result.IdempotencyKey = pending.orderKey
@@ -893,6 +902,13 @@ func (c *CloudClient) CheckoutQuickSale(ctx context.Context, in QuickSaleInput) 
 		var created OrderCreateDTO
 		body := map[string]any{"orderType": orderType, "publicationId": in.PublicationID, "guestCount": in.GuestCount, "note": in.Note, "items": in.Items}
 		if err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &created); err != nil {
+			if definitiveAPIError(err) {
+				c.mu.Lock()
+				if c.pendingCheckout == pending {
+					c.pendingCheckout = nil
+				}
+				c.mu.Unlock()
+			}
 			return QuickSaleResultDTO{}, err
 		}
 		pending.order = created.Order
@@ -1029,6 +1045,13 @@ func (c *CloudClient) HoldTicket(ctx context.Context, in HoldTicketInput) (HeldO
 			body["sessionId"] = in.SessionID
 		}
 		if err = c.request(ctx, http.MethodPost, orderPath, body, pending.orderKey, &created); err != nil {
+			if definitiveAPIError(err) {
+				c.mu.Lock()
+				if c.pendingHold == pending {
+					c.pendingHold = nil
+				}
+				c.mu.Unlock()
+			}
 			return HeldOrderDTO{}, err
 		}
 		pending.order = HeldOrderDTO{ID: created.Order.ID, OrderNo: created.Order.OrderNo, OrderType: created.Order.OrderType, DiningSessionID: created.Order.DiningSessionID, GuestCount: created.Order.GuestCount, ItemCount: uint(len(created.Order.Items)), TotalAmount: created.Order.TotalAmount, Note: created.Order.Note}
@@ -1158,11 +1181,23 @@ func (c *CloudClient) PayRecalledOrder(ctx context.Context, in PayRecalledOrderI
 	case "confirmed", "preparing", "ready":
 		pending.confirmed = true
 	default:
+		c.mu.Lock()
+		if c.pendingRecallPay == pending {
+			c.pendingRecallPay = nil
+		}
+		c.mu.Unlock()
 		return QuickSaleResultDTO{}, fmt.Errorf("订单当前不可支付")
 	}
 	var payment PaymentResultDTO
 	paymentBody := map[string]any{"shiftId": in.ShiftID, "amount": detail.TotalAmount, "receivedAmount": in.ReceivedAmount}
 	if err = c.request(ctx, http.MethodPost, orderPath+"/payments/cash", paymentBody, pending.paymentKey, &payment); err != nil {
+		if definitiveAPIError(err) {
+			c.mu.Lock()
+			if c.pendingRecallPay == pending {
+				c.pendingRecallPay = nil
+			}
+			c.mu.Unlock()
+		}
 		return QuickSaleResultDTO{}, err
 	}
 	c.mu.Lock()
@@ -1512,10 +1547,11 @@ type WechatMicropayResultDTO struct {
 	FailureReason    string `json:"failureReason,omitempty"`
 }
 
-// CreateWechatMicropayPayment 向云端提交付款码收款。付款码是一次性凭证，
-// 本方法不做自动重试：网络结果未知时服务端尝试保持处理中，用查单接口确认，
-// 避免同一付款码被重复提交。
-func (c *CloudClient) CreateWechatMicropayPayment(ctx context.Context, orderID, authCode string) (WechatMicropayResultDTO, error) {
+// CreateWechatMicropayPayment 向云端提交付款码收款。amount 为本次收款金额（分），
+// 0 表示收全部待付，混合支付时传小于待付的金额。付款码是一次性凭证，本方法
+// 不做自动重试：网络结果未知时服务端尝试保持处理中，用查单接口确认，避免同一
+// 付款码被重复提交。
+func (c *CloudClient) CreateWechatMicropayPayment(ctx context.Context, orderID, authCode string, amount int64) (WechatMicropayResultDTO, error) {
 	if err := c.rejectPlatformPOS(); err != nil {
 		return WechatMicropayResultDTO{}, err
 	}
@@ -1533,9 +1569,12 @@ func (c *CloudClient) CreateWechatMicropayPayment(ctx context.Context, orderID, 
 	if authCode == "" {
 		return WechatMicropayResultDTO{}, fmt.Errorf("请扫描顾客付款码")
 	}
+	if amount < 0 {
+		return WechatMicropayResultDTO{}, fmt.Errorf("收款金额无效")
+	}
 	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(orderID) + "/payments/wechat-micropay"
 	var out WechatMicropayResultDTO
-	if err = c.request(ctx, http.MethodPost, path, map[string]string{"authCode": authCode}, "", &out); err != nil {
+	if err = c.request(ctx, http.MethodPost, path, map[string]any{"authCode": authCode, "amount": amount}, "", &out); err != nil {
 		return WechatMicropayResultDTO{}, err
 	}
 	return out, nil
@@ -1558,6 +1597,49 @@ func (c *CloudClient) QueryWechatMicropayPayment(ctx context.Context, orderID st
 	var out WechatMicropayResultDTO
 	if err = c.request(ctx, http.MethodGet, path, nil, "", &out); err != nil {
 		return WechatMicropayResultDTO{}, err
+	}
+	return out, nil
+}
+
+// CreateCashPaymentInput 是对已有订单登记一笔现金收款的输入：Amount 为本次
+// 计入订单的金额（分），ReceivedAmount 为顾客实付现金（分），差额为找零。
+// 混合支付时 Amount 小于待付、ReceivedAmount 等于 Amount（无找零）。
+type CreateCashPaymentInput struct {
+	OrderID        string `json:"orderId"`
+	ShiftID        string `json:"shiftId"`
+	Amount         int64  `json:"amount"`
+	ReceivedAmount int64  `json:"receivedAmount"`
+}
+
+// CreateCashPayment 对已有订单登记一笔现金收款（整单结清或混合支付的部分现金）。
+// 同一笔收款网络失败重试时复用同一把幂等键，不会重复登记。
+func (c *CloudClient) CreateCashPayment(ctx context.Context, in CreateCashPaymentInput) (PaymentResultDTO, error) {
+	if err := c.rejectPlatformPOS(); err != nil {
+		return PaymentResultDTO{}, err
+	}
+	store, err := c.selectedStoreID()
+	if err != nil {
+		return PaymentResultDTO{}, err
+	}
+	c.checkoutMu.Lock()
+	defer c.checkoutMu.Unlock()
+	in.OrderID = strings.TrimSpace(in.OrderID)
+	in.ShiftID = strings.TrimSpace(in.ShiftID)
+	if in.OrderID == "" {
+		return PaymentResultDTO{}, fmt.Errorf("请选择订单")
+	}
+	if in.ShiftID == "" {
+		return PaymentResultDTO{}, fmt.Errorf("请先开班")
+	}
+	if in.Amount <= 0 || in.ReceivedAmount < in.Amount {
+		return PaymentResultDTO{}, fmt.Errorf("现金金额无效")
+	}
+	fingerprint := fmt.Sprintf("%s|%s|%d|%d", in.OrderID, in.ShiftID, in.Amount, in.ReceivedAmount)
+	path := apiBasePath + "/stores/" + url.PathEscape(store) + "/orders/" + url.PathEscape(in.OrderID) + "/payments/cash"
+	body := map[string]any{"shiftId": in.ShiftID, "amount": in.Amount, "receivedAmount": in.ReceivedAmount}
+	var out PaymentResultDTO
+	if err = c.postIdempotent(ctx, &c.pendingCashPayment, fingerprint, "上一笔现金收款尚未确认，请重试同一笔后再开始新的收款", path, body, &out); err != nil {
+		return PaymentResultDTO{}, err
 	}
 	return out, nil
 }

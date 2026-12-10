@@ -13,7 +13,7 @@ func (c *ControllerV1) CreateWechatMicropayPayment(ctx context.Context, req *v1.
 	if err != nil {
 		return nil, err
 	}
-	value, err := c.service.CreateWechatMicropayPayment(ctx, actor, req.StoreID, req.OrderID, req.AuthCode)
+	value, err := c.service.CreateWechatMicropayPayment(ctx, actor, req.StoreID, req.OrderID, req.AuthCode, req.Amount)
 	if err != nil {
 		return nil, err
 	}

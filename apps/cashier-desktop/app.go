@@ -389,8 +389,14 @@ func (a *App) CreateQuickOrder(in CreateQuickOrderInput) (QuickOrderDTO, error) 
 }
 
 // CreateWechatMicropayPayment 扫顾客付款码发起收款（付款码不自动重试，结果未知时查单确认）。
-func (a *App) CreateWechatMicropayPayment(orderID, authCode string) (WechatMicropayResultDTO, error) {
-	return a.cloud.CreateWechatMicropayPayment(a.ctx, orderID, authCode)
+// amount 为本次收款金额（分），0 表示收全部待付，混合支付时传小于待付的金额。
+func (a *App) CreateWechatMicropayPayment(orderID, authCode string, amount int64) (WechatMicropayResultDTO, error) {
+	return a.cloud.CreateWechatMicropayPayment(a.ctx, orderID, authCode, amount)
+}
+
+// CreateCashPayment 对已有订单登记一笔现金收款（整单结清或混合支付的部分现金）。
+func (a *App) CreateCashPayment(in CreateCashPaymentInput) (PaymentResultDTO, error) {
+	return a.cloud.CreateCashPayment(a.ctx, in)
 }
 
 // QueryWechatMicropayPayment 查询订单最近一笔付款码收款状态（服务端实时查单推进）。

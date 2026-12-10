@@ -923,6 +923,49 @@ export const useCashierStore = defineStore('cashier', () => {
     return false
   }
 
+  /** 重新拉取当前订单详情（混合支付部分收款后刷新已付/待付）。 */
+  async function refreshPlacedOrder() {
+    const orderId = placedOrder.value?.id || recalled.value?.id || ''
+    if (!orderId) return false
+    const detail = await run(() => desktop.getOrder(orderId))
+    if (!detail) return false
+    applyServerOrder(detail)
+    return true
+  }
+
+  /**
+   * 对已有订单登记一笔现金收款（混合支付）：amount 为计入订单的金额，
+   * received 为实付现金（差额找零）。返回 settled（已结清）/ partial（还差一部分）/ null（失败）。
+   */
+  async function payOrderCashAmount(amount: number, received: number): Promise<'settled' | 'partial' | null> {
+    const orderId = placedOrder.value?.id || recalled.value?.id || ''
+    if (!orderId) {
+      error.value = '当前没有可结账的订单。'
+      return null
+    }
+    if (!shift.value) {
+      error.value = '请先开班。'
+      return null
+    }
+    if (!canCheckout.value) {
+      error.value = '当前账号缺少现金收款权限。'
+      return null
+    }
+    if (placedOrder.value?.status === 'draft') {
+      const confirmed = await transitionOrder('confirmed')
+      if (!confirmed) return null
+    }
+    const before = placedOrder.value
+    const settledLocal = before ? (before.payment?.paidAmount ?? 0) + amount >= before.totalAmount : false
+    const result = await run(() => desktop.createCashPayment({ orderId, shiftId: shift.value!.id, amount, receivedAmount: received }))
+    if (!result) return null
+    const refreshed = await refreshPlacedOrder()
+    if (orderingTable.value) await run(() => loadFloor())
+    const order = placedOrder.value
+    const settled = refreshed && order ? (order.payment?.paidAmount ?? 0) >= order.totalAmount : settledLocal
+    return settled ? 'settled' : 'partial'
+  }
+
   /** 微信付款码结清订单后的本地收尾：清掉当前小票状态并刷新楼面（会话由服务端自动关台）。 */
   async function finishPaidOrder() {
     recalled.value = null
@@ -1130,6 +1173,6 @@ export const useCashierStore = defineStore('cashier', () => {
     session, stores, tenants, selectedTenant, selectedStore, identity, cashierData, permissions, menus, snapshot, shift, cart, quote, quoteReady, quoting, quotedTotal, lastSale, saleSuccess, markSaleSuccess, showSaleSuccess, clearSaleSuccess, completeSaleSuccessReturn, paidTickets, showCashRefund, refundFocusOrderId, loading, error, notice, clearNotice,
     products, totalAmount, itemCount, activeDrawers, canOpenShift, canCheckout, canOpenTable, canCloseTable, canManageTables, canPlaceOrder, canModifyOrder, canReturnOrder, canConfirmOrder, canCompleteOrder, canCancelOrder, canHoldOrder, canRecallOrder, canRequestCashRefund, canApproveCashRefund, canOpenCashRefund, openOrderId, blocksNewItems, canAddItems, canVoidItems, statusActions, isPlatform, openCashRefund,
     areas, tables, orderingTable, saleChannel, recalled, heldOrders, placedOrder, sessionOrders, loadSessionOrders, selectSessionOrder, bootstrap, login, loadTenants, selectTenant, chooseStore, refreshData, openShift,
-    checkout, payCurrentOrderCash, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, loadFloor, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
+    checkout, payCurrentOrderCash, payOrderCashAmount, refreshPlacedOrder, finishPaidOrder, openTable, closeTable, transferTable, mergeTable, createArea, createTable, beginOrder, leaveOrder, setSaleChannel, holdTicket, loadHeldOrders, recallTicket, payRecalled, submitTableOrder, addItemsToOrder, returnItem, transitionOrder, loadFloor, add, addSelection, changeQuantity, resetLocalState, refreshAuthorization, invalidateSession, logout,
   }
 })

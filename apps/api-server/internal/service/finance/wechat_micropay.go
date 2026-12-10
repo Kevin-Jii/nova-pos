@@ -34,11 +34,12 @@ func (s *Service) micropayRepo() (MicropayRepository, error) {
 }
 
 // CreateWechatMicropayPayment 收银员扫顾客付款码发起收款：先落 intent/attempt
-// （应付由服务端按订单计算），再调微信 v2 付款码接口。同步成功即结算入账；
+// （amount 为 0 时收全部待付，混合支付时可传小于待付的金额），再调微信 v2
+// 付款码接口。同步成功即结算入账；
 // 顾客需在手机上确认时返回 processing，最终结果靠 QueryWechatMicropayPayment
 // 查单推进；微信明确拒绝时尝试置失败并回可读原因，收银员可直接重新扫码。
 // 付款码只在本方法内透传，不落库、不进日志、不进审计。
-func (s *Service) CreateWechatMicropayPayment(ctx context.Context, actor Actor, storeID, orderID, authCode string) (model.WechatMicropayResult, error) {
+func (s *Service) CreateWechatMicropayPayment(ctx context.Context, actor Actor, storeID, orderID, authCode string, amount int64) (model.WechatMicropayResult, error) {
 	if err := s.authorize(ctx, actor, storeID, PermissionCashPaymentCreate); err != nil {
 		return model.WechatMicropayResult{}, err
 	}
@@ -54,7 +55,7 @@ func (s *Service) CreateWechatMicropayPayment(ctx context.Context, actor Actor, 
 	prepared, err := repo.PrepareWechatMicropayPayment(ctx, model.WechatMicropayCommand{
 		TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID,
 		IntentID: s.newID(), AttemptID: s.newID(), OutTradeNo: "NP" + s.newID(),
-		RequestedAt: s.now().UTC(),
+		Amount: amount, RequestedAt: s.now().UTC(),
 	})
 	if err != nil {
 		return model.WechatMicropayResult{}, preserveCode(err, "准备付款码收款")

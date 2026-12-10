@@ -63,6 +63,7 @@ func (s *Service) NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, o
 }
 
 // NotifyOrderPaid 订单收到一笔支付后打印前台小票（门店开启自动打印前台小票时）。
+// 混合支付的部分收款不打小票，结清的那一笔才出票（见 printOrderTicket）。
 func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt)
 }
@@ -126,6 +127,9 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 	}
 	if ticket == nil {
 		return nil
+	}
+	if purpose == model.PrinterPurposeReceipt && ticket.PaidAmount < ticket.TotalAmount {
+		return nil // 混合支付尚未结清：等结清的那一笔再打前台小票
 	}
 	printers, err := s.repository.ListPrinters(ctx, tenantID, storeID)
 	if err != nil {

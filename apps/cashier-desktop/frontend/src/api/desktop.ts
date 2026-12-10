@@ -10,7 +10,7 @@ import type {
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
   StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
   TenantPayConfigDTO, SavePayConfigInput, QuickOrderDTO, CreateQuickOrderInput, WechatMicropayResultDTO,
-  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, SaleChannel,
+  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, CreateCashPaymentInput, CashPaymentResultDTO, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   OrderRefundContextDTO, RequestOrderRefundInput, WechatRefundResultDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -69,7 +69,8 @@ interface DesktopApp {
   CompleteWechatRefund(refundID: string): Promise<WechatRefundResultDTO>
   OpenSessionOrdersWindow(sessionID: string, tableLabel: string, baseURL: string, openedAt: string, tableID: string): Promise<void>
   CreateQuickOrder(input: CreateQuickOrderInput): Promise<QuickOrderDTO>
-  CreateWechatMicropayPayment(orderID: string, authCode: string): Promise<WechatMicropayResultDTO>
+  CreateWechatMicropayPayment(orderID: string, authCode: string, amount: number): Promise<WechatMicropayResultDTO>
+  CreateCashPayment(input: CreateCashPaymentInput): Promise<CashPaymentResultDTO>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   DecideOrderAcceptance(orderID: string, decision: string, reason: string): Promise<OrderAcceptanceDTO>
@@ -267,7 +268,8 @@ export const desktop = {
   completeWechatRefund: (refundID: string) => app().CompleteWechatRefund(refundID),
   openSessionOrdersWindow: (sessionID: string, tableLabel: string, baseURL: string, openedAt: string, tableID: string) => app().OpenSessionOrdersWindow(sessionID, tableLabel, baseURL, openedAt, tableID),
   createQuickOrder: (input: CreateQuickOrderInput) => app().CreateQuickOrder(input),
-  createWechatMicropayPayment: (orderID: string, authCode: string) => app().CreateWechatMicropayPayment(orderID, authCode),
+  createWechatMicropayPayment: (orderID: string, authCode: string, amount = 0) => app().CreateWechatMicropayPayment(orderID, authCode, amount),
+  createCashPayment: (input: CreateCashPaymentInput) => app().CreateCashPayment(input),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   decideOrderAcceptance: (orderID: string, decision: 'accept' | 'reject', reason?: string) => app().DecideOrderAcceptance(orderID, decision, reason ?? ''),

@@ -2,9 +2,10 @@ package model
 
 import "time"
 
-// WechatMicropayCommand 是付款码收款的落单命令。金额不在命令中：应付金额
-// 由仓储在事务内按订单总额减已付金额计算（与 JSAPI、现金同一口径）。
-// 付款码是一次性凭证，只在服务层透传给微信接口，不进入命令与仓储。
+// WechatMicropayCommand 是付款码收款的落单命令。Amount 为本次收款金额（分），
+// 0 表示收全部待付（订单总额减已付，与 JSAPI、现金同一口径）；混合支付时可传
+// 小于待付的金额，仓储在事务内校验不得超过待付。付款码是一次性凭证，只在
+// 服务层透传给微信接口，不进入命令与仓储。
 type WechatMicropayCommand struct {
 	TenantID    string
 	StoreID     string
@@ -12,6 +13,7 @@ type WechatMicropayCommand struct {
 	IntentID    string
 	AttemptID   string
 	OutTradeNo  string
+	Amount      int64
 	RequestedAt time.Time
 }
 

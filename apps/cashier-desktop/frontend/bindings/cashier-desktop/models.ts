@@ -730,6 +730,18 @@ export interface CreateCashDrawerInput {
     "deviceId"?: string;
 }
 
+/**
+ * CreateCashPaymentInput 是对已有订单登记一笔现金收款的输入：Amount 为本次
+ * 计入订单的金额（分），ReceivedAmount 为顾客实付现金（分），差额为找零。
+ * 混合支付时 Amount 小于待付、ReceivedAmount 等于 Amount（无找零）。
+ */
+export interface CreateCashPaymentInput {
+    "orderId": string;
+    "shiftId": string;
+    "amount": number;
+    "receivedAmount": number;
+}
+
 export interface CreateDiningAreaInput {
     "code": string;
     "name": string;
@@ -1270,6 +1282,11 @@ export interface PaymentDTO {
     "receivedAmount": number;
     "changeAmount": number;
     "status": string;
+}
+
+export interface PaymentResultDTO {
+    "payment": PaymentDTO;
+    "idempotent": boolean;
 }
 
 export interface PlatformMenuDTO {

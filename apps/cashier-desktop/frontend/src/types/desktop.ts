@@ -921,6 +921,24 @@ export interface PayRecalledOrderInput {
   shiftId: string
   receivedAmount: number
 }
+/** 对已有订单登记一笔现金收款：amount 为计入订单的金额（分），receivedAmount 为实付现金（分）。混合支付时 amount 小于待付。 */
+export interface CreateCashPaymentInput {
+  orderId: string
+  shiftId: string
+  amount: number
+  receivedAmount: number
+}
+export interface CashPaymentResultDTO {
+  payment: {
+    id: string
+    orderId: string
+    amount: number
+    receivedAmount: number
+    changeAmount: number
+    status: string
+  }
+  idempotent: boolean
+}
 export interface TableSaleInput {
   orderType: 'dine_in' | 'takeaway'
   sessionId: string

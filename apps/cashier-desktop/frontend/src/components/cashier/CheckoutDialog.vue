@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Banknote, LoaderCircle, XCircle } from '@lucide/vue'
-import { parseYuan } from '@/lib/money'
+import { money, parseYuan } from '@/lib/money'
 import { DsButton, DsDialog } from '@/design-system/components'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,8 +26,12 @@ const checkoutOrderId = computed(() => cashier.placedOrder?.id || cashier.recall
 
 const payMethod = ref<'wechat' | 'cash' | null>(null)
 const checkoutError = ref('')
+/** 混合支付部分收款成功后的提示（还差多少、继续选支付方式）。 */
+const partialNotice = ref('')
 const cashReceivedText = ref('')
 const cashReceivedCents = computed(() => parseYuan(cashReceivedText.value))
+const wxAmountText = ref('')
+const wxAmountCents = computed(() => parseYuan(wxAmountText.value))
 
 /** 预留的支付方式（尚未对接，按钮禁用占位）。 */
 const reservedMethods = [
@@ -37,14 +41,16 @@ const reservedMethods = [
   { key: 'dianping', brand: 'dianping', label: '大众点评团购', hint: '团购券核销 · 即将上线' },
 ] as const
 
-/** 打开时重置内部状态，现金实收默认填待付金额。 */
+/** 打开时重置内部状态，现金实收与微信金额默认填待付金额。 */
 function resetCheckout() {
   payMethod.value = null
   checkoutError.value = ''
+  partialNotice.value = ''
   wxPhase.value = 'scan'
   wxCode.value = ''
   wxFailure.value = ''
   cashReceivedText.value = checkoutDue.value > 0 ? (checkoutDue.value / 100).toFixed(2) : ''
+  wxAmountText.value = checkoutDue.value > 0 ? (checkoutDue.value / 100).toFixed(2) : ''
 }
 
 watch(() => props.modelValue, (open) => {
@@ -65,8 +71,21 @@ function chooseMethod(method: 'wechat' | 'cash') {
   if (method === 'wechat') {
     wxPhase.value = 'scan'
     wxCode.value = ''
+    wxAmountText.value = checkoutDue.value > 0 ? (checkoutDue.value / 100).toFixed(2) : ''
     focusWxCode()
+  } else {
+    cashReceivedText.value = checkoutDue.value > 0 ? (checkoutDue.value / 100).toFixed(2) : ''
   }
+}
+
+/** 部分收款成功后留在弹窗里继续收剩余部分。 */
+function afterPartialPaid(methodLabel: string, amount: number) {
+  payMethod.value = null
+  wxPhase.value = 'scan'
+  wxCode.value = ''
+  partialNotice.value = `已收${methodLabel} ${money(amount)}，还差 ${money(checkoutDue.value)}，请继续选择支付方式补齐。`
+  cashReceivedText.value = checkoutDue.value > 0 ? (checkoutDue.value / 100).toFixed(2) : ''
+  wxAmountText.value = checkoutDue.value > 0 ? (checkoutDue.value / 100).toFixed(2) : ''
 }
 
 /* 微信付款码（与快速收银同一套接口与轮询口径）。 */
@@ -91,12 +110,17 @@ function focusWxCode() {
   })
 }
 
-/** 提交付款码：草稿订单先确认；网络结果未知时转入轮询查单，不重复提交付款码。 */
+/** 提交付款码：草稿订单先确认；网络结果未知时转入轮询查单，不重复提交付款码。金额可小于待付（混合支付先收一部分）。 */
 async function submitWxCode() {
   const code = wxCode.value.trim()
   const orderId = checkoutOrderId.value
   if (!orderId || code.length < 10 || wxPhase.value === 'paying') return
+  if (wxAmountCents.value === null || wxAmountCents.value <= 0 || wxAmountCents.value > checkoutDue.value) {
+    checkoutError.value = '微信收款金额要在 0 到待付金额之间。'
+    return
+  }
   checkoutError.value = ''
+  partialNotice.value = ''
   if (cashier.placedOrder?.status === 'draft') {
     const confirmed = await cashier.transitionOrder('confirmed')
     if (!confirmed) {
@@ -106,21 +130,29 @@ async function submitWxCode() {
   }
   wxPhase.value = 'paying'
   try {
-    handleWxResult(await desktop.createWechatMicropayPayment(orderId, code))
+    await handleWxResult(await desktop.createWechatMicropayPayment(orderId, code, wxAmountCents.value))
   } catch {
     wxPhase.value = 'waiting'
     startWxPolling()
   }
 }
 
-function handleWxResult(result: WechatMicropayResultDTO) {
+async function handleWxResult(result: WechatMicropayResultDTO) {
   if (result.status === 'succeeded') {
     stopWxPolling()
-    const total = cashier.placedOrder?.totalAmount ?? placedDue.value
-    const orderId = cashier.placedOrder?.id ?? ''
-    const orderNo = cashier.placedOrder?.orderNo ?? ''
+    const order = cashier.placedOrder
+    const total = order?.totalAmount ?? placedDue.value
+    const paidBefore = order?.payment?.paidAmount ?? 0
+    if (paidBefore + result.amount < total) {
+      // 混合支付：微信只收了一部分，刷新已付后留在弹窗里继续收剩余部分。
+      await cashier.refreshPlacedOrder()
+      afterPartialPaid('微信', result.amount)
+      return
+    }
+    const orderId = order?.id ?? ''
+    const orderNo = order?.orderNo ?? ''
     emit('update:modelValue', false)
-    cashier.showSaleSuccess({ orderId, orderNo, totalAmount: total, methodLabel: '微信支付' })
+    cashier.showSaleSuccess({ orderId, orderNo, totalAmount: total, methodLabel: paidBefore > 0 ? '混合支付' : '微信支付' })
   } else if (result.status === 'failed' || result.status === 'closed') {
     stopWxPolling()
     wxFailure.value = result.failureReason || '收款失败，请重新扫码。'
@@ -144,7 +176,7 @@ function startWxPolling() {
     try {
       const result = await desktop.queryWechatMicropayPayment(orderId)
       if (result.status !== 'processing') {
-        handleWxResult(result)
+        void handleWxResult(result)
       } else if (wxPollCount >= 40) {
         stopWxPolling()
         wxFailure.value = '等待顾客付款超时。如顾客随后完成了付款，可在历史订单里查看这笔订单的支付状态。'
@@ -167,27 +199,66 @@ function rescanWx() {
   focusWxCode()
 }
 
-/** 现金收款：桌台/取回订单整单结清，柜台外带创建订单并收款。 */
+/**
+ * 现金收款：柜台外带（无订单）创建订单并整单收款；已有订单支持混合支付——
+ * 实收小于待付先收一部分留在弹窗里，实收不少于待付则结清找零。
+ * 订单已被其他方式付过一部分时，现金一律按剩余待付登记。
+ */
 async function submitCashPay() {
   const due = checkoutDue.value
-  if (cashReceivedCents.value === null) {
+  const received = cashReceivedCents.value
+  if (received === null || received <= 0) {
     checkoutError.value = '请输入有效的实收金额。'
     return
   }
-  if (cashReceivedCents.value < due) {
-    checkoutError.value = '实收金额不能少于应付金额。'
+  checkoutError.value = ''
+  partialNotice.value = ''
+  if (!cashier.openOrderId) {
+    if (received < due) {
+      checkoutError.value = '实收金额不能少于应付金额。'
+      return
+    }
+    const ok = await cashier.checkout(received, shell.orderNote)
+    if (ok) {
+      shell.orderNote = ''
+      emit('update:modelValue', false)
+    } else {
+      checkoutError.value = cashier.error || '收款失败，请重试。'
+    }
     return
   }
-  checkoutError.value = ''
-  const ok = cashier.openOrderId
-    ? await cashier.payCurrentOrderCash(cashReceivedCents.value)
-    : await cashier.checkout(cashReceivedCents.value, shell.orderNote)
-  if (ok) {
-    shell.orderNote = ''
-    emit('update:modelValue', false)
-  } else {
-    checkoutError.value = cashier.error || '收款失败，请重试。'
+  const paidBefore = cashier.placedOrder?.payment?.paidAmount ?? 0
+  if (paidBefore === 0 && received >= due) {
+    const ok = await cashier.payCurrentOrderCash(received)
+    if (ok) {
+      shell.orderNote = ''
+      emit('update:modelValue', false)
+    } else {
+      checkoutError.value = cashier.error || '收款失败，请重试。'
+    }
+    return
   }
+  const amount = Math.min(received, due)
+  const outcome = await cashier.payOrderCashAmount(amount, received)
+  if (!outcome) {
+    checkoutError.value = cashier.error || '收款失败，请重试。'
+    return
+  }
+  if (outcome === 'partial') {
+    afterPartialPaid('现金', amount)
+    return
+  }
+  const order = cashier.placedOrder
+  shell.orderNote = ''
+  emit('update:modelValue', false)
+  cashier.showSaleSuccess({
+    orderId: order?.id ?? '',
+    orderNo: order?.orderNo ?? '',
+    totalAmount: order?.totalAmount ?? due,
+    methodLabel: paidBefore > 0 ? '混合支付' : '现金支付',
+    receivedAmount: received,
+    changeAmount: received - amount,
+  })
 }
 
 onBeforeUnmount(() => {
@@ -250,6 +321,11 @@ onBeforeUnmount(() => {
 
         <div v-if="payMethod === 'wechat'" class="grid gap-3 border-t border-border pt-4">
           <template v-if="wxPhase === 'scan' || wxPhase === 'paying'">
+            <div class="grid gap-2">
+              <Label for="checkout-wx-amount">微信收款金额（元）</Label>
+              <AmountKeypadInput id="checkout-wx-amount" v-model="wxAmountText" placement="top" input-class="text-lg font-semibold" :exact-amount="checkoutDue / 100" />
+              <p class="m-0 text-xs text-fg-muted">默认收全部待付；顾客微信余额不足时可改小，先收一部分，剩余再用现金补齐。</p>
+            </div>
             <p class="m-0 text-xs text-fg-muted">请让顾客打开微信「付款码」，用扫码枪扫描（扫码后自动提交），或手动输入付款码后回车。</p>
             <Input
               ref="wxCodeInput"
@@ -260,15 +336,15 @@ onBeforeUnmount(() => {
               :disabled="wxPhase === 'paying'"
               @keyup.enter="submitWxCode"
             />
-            <DsButton class="h-11 w-full" :disabled="wxCode.trim().length < 10 || wxPhase === 'paying'" @click="submitWxCode">
+            <DsButton class="h-11 w-full" :disabled="wxCode.trim().length < 10 || wxPhase === 'paying' || wxAmountCents === null || wxAmountCents <= 0 || wxAmountCents > checkoutDue" @click="submitWxCode">
               <LoaderCircle v-if="wxPhase === 'paying'" :size="16" class="animate-spin motion-reduce:animate-none" />
-              {{ wxPhase === 'paying' ? '正在提交…' : `确认收款 ${money(checkoutDue)}` }}
+              {{ wxPhase === 'paying' ? '正在提交…' : `确认收款 ${money(wxAmountCents ?? 0)}` }}
             </DsButton>
           </template>
           <div v-else-if="wxPhase === 'waiting'" class="grid justify-items-center gap-3 py-2 text-center">
             <LoaderCircle :size="32" class="animate-spin text-primary motion-reduce:animate-none" />
             <strong class="text-fg">等待顾客在手机上确认付款…</strong>
-            <p class="m-0 text-sm text-fg-muted">金额 {{ money(checkoutDue) }} · 顾客确认后会自动进入结账成功页。</p>
+            <p class="m-0 text-sm text-fg-muted">金额 {{ money(wxAmountCents ?? checkoutDue) }} · 顾客确认后会自动继续。</p>
           </div>
           <div v-else class="grid justify-items-center gap-3 py-2 text-center">
             <XCircle :size="36" class="text-danger" />
@@ -292,8 +368,12 @@ onBeforeUnmount(() => {
               <span class="text-fg-secondary">预计找零</span>
               <strong class="tabular-nums text-success">{{ money(cashReceivedCents - checkoutDue) }}</strong>
             </div>
-            <DsButton class="h-11 w-full" :disabled="cashier.loading || cashReceivedCents === null || cashReceivedCents < checkoutDue" @click="submitCashPay">
-              <Banknote :size="17" />确认收款 {{ money(checkoutDue) }}
+            <div v-else-if="cashReceivedCents !== null && cashReceivedCents > 0 && cashReceivedCents < checkoutDue && checkoutOrderId" class="flex items-center justify-between text-sm">
+              <span class="text-fg-secondary">部分收款，还差</span>
+              <strong class="tabular-nums text-danger">{{ money(checkoutDue - cashReceivedCents) }}</strong>
+            </div>
+            <DsButton class="h-11 w-full" :disabled="cashier.loading || cashReceivedCents === null || cashReceivedCents <= 0 || (!checkoutOrderId && cashReceivedCents < checkoutDue)" @click="submitCashPay">
+              <Banknote :size="17" />{{ cashReceivedCents !== null && cashReceivedCents < checkoutDue && checkoutOrderId ? `现金收款 ${money(cashReceivedCents)}（部分）` : `确认收款 ${money(checkoutDue)}` }}
             </DsButton>
           </template>
           <div v-else class="grid justify-items-center gap-3 py-2 text-center">
@@ -302,6 +382,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <p v-if="partialNotice" class="m-0 rounded-ds-md bg-surface-secondary px-3 py-2 text-sm text-success">{{ partialNotice }}</p>
         <p v-if="checkoutError" class="m-0 rounded-ds-md bg-danger-subtle px-3 py-2 text-sm text-danger">{{ checkoutError }}</p>
       </div>
     </DsDialog>

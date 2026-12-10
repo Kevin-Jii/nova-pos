@@ -141,6 +141,13 @@ export function CreateCashDrawer($in: $models.CreateCashDrawerInput): $Cancellab
 }
 
 /**
+ * CreateCashPayment 对已有订单登记一笔现金收款（整单结清或混合支付的部分现金）。
+ */
+export function CreateCashPayment($in: $models.CreateCashPaymentInput): $CancellablePromise<$models.PaymentResultDTO> {
+    return $Call.ByID(4083331928, $in);
+}
+
+/**
  * CreateCatalogCategory 通过云端客户端创建商品分类。
  */
 export function CreateCatalogCategory($in: $models.CatalogCategoryInput): $CancellablePromise<$models.CatalogCategoryDTO> {
@@ -282,9 +289,10 @@ export function CreateShiftCashMovement(shiftID: string, $in: $models.CreateShif
 
 /**
  * CreateWechatMicropayPayment 扫顾客付款码发起收款（付款码不自动重试，结果未知时查单确认）。
+ * amount 为本次收款金额（分），0 表示收全部待付，混合支付时传小于待付的金额。
  */
-export function CreateWechatMicropayPayment(orderID: string, authCode: string): $CancellablePromise<$models.WechatMicropayResultDTO> {
-    return $Call.ByID(2702565813, orderID, authCode);
+export function CreateWechatMicropayPayment(orderID: string, authCode: string, amount: number): $CancellablePromise<$models.WechatMicropayResultDTO> {
+    return $Call.ByID(2702565813, orderID, authCode, amount);
 }
 
 /**
