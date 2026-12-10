@@ -209,6 +209,7 @@ type orderTicketItemRow struct {
 	Total            int64  `orm:"total_amount"`
 	Status           string `orm:"status"`
 	Note             string `orm:"note"`
+	BatchNo          uint   `orm:"batch_no"`
 }
 
 func (r *MySQLRepository) LoadOrderTicket(ctx context.Context, tenantID, storeID, orderID string) (*orderTicket, error) {
@@ -230,7 +231,7 @@ func (r *MySQLRepository) LoadOrderTicket(ctx context.Context, tenantID, storeID
 	}
 	var itemRows []orderTicketItemRow
 	if err := g.DB().GetScan(ctx, &itemRows, `SELECT product_name, sku_name, spec_snapshot, modifier_snapshot, combo_snapshot,
-		quantity, unit_price_amount, total_amount, status, note
+		quantity, unit_price_amount, total_amount, status, note, batch_no
 		FROM order_items WHERE tenant_id = ? AND order_id = ? ORDER BY line_no ASC`, tenantID, orderID); err != nil {
 		return nil, err
 	}
@@ -258,7 +259,7 @@ func (r *MySQLRepository) LoadOrderTicket(ctx context.Context, tenantID, storeID
 			ProductName: itemRow.ProductName, SKUName: itemRow.SKUName,
 			SpecText: ticketSpecText(itemRow.SpecSnapshot, itemRow.ModifierSnapshot, itemRow.ComboSnapshot),
 			Quantity: itemRow.Quantity, UnitPrice: itemRow.UnitPrice,
-			Total: itemRow.Total, Note: itemRow.Note,
+			Total: itemRow.Total, Note: itemRow.Note, BatchNo: itemRow.BatchNo,
 		})
 	}
 	return ticket, nil

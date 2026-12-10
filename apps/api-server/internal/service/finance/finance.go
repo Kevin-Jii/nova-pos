@@ -13,6 +13,7 @@ import (
 	"api-server/internal/consts"
 	"api-server/internal/model"
 	"api-server/internal/service/identity"
+	"api-server/internal/service/notify"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/oklog/ulid/v2"
@@ -194,6 +195,7 @@ type Service struct {
 	repository    Repository
 	authorization AuthorizationProvider
 	printNotifier PrintNotifier
+	events        *notify.Hub
 	secretBox     *SecretBox
 	apiBasePath   string
 	wechatMu      sync.Mutex
@@ -211,6 +213,16 @@ type PrintNotifier interface {
 
 // SetPrintNotifier 注入自动打印通知（cmd 装配时由打印机服务实现）。
 func (s *Service) SetPrintNotifier(notifier PrintNotifier) { s.printNotifier = notifier }
+
+// SetEventHub 注入事件中心（cmd 装配），收款入账时推送给收银台刷新楼面。
+func (s *Service) SetEventHub(hub *notify.Hub) { s.events = hub }
+
+// publishEvent 发布门店事件，未注入事件中心时静默跳过。storeID 为空时广播该租户。
+func (s *Service) publishEvent(eventType, tenantID, storeID, orderID string) {
+	if s.events != nil {
+		s.events.Publish(notify.Event{Type: eventType, TenantID: tenantID, StoreID: storeID, OrderID: orderID})
+	}
+}
 
 // SetSecretBox 注入支付配置加密器；未注入时无法保存租户的 APIv3 密钥。
 func (s *Service) SetSecretBox(box *SecretBox) { s.secretBox = box }

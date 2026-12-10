@@ -48,21 +48,6 @@ func (r *MySQLRepository) FindAppendableScanOrder(ctx context.Context, tenantID,
 	return row.ID, nil
 }
 
-// MarkScanAcceptancePending 把订单标为待接单。新单只在接单状态仍为 none 时写入，避免重放打回已接单。
-// 加菜批次在已接单且批次号更小时重新进入待接单。markSource 为真时同时把来源写成扫码点餐。
-func (r *MySQLRepository) MarkScanAcceptancePending(ctx context.Context, tenantID, storeID, orderID string, batchNo uint, markSource bool) error {
-	var err error
-	if markSource {
-		_, err = g.DB().Exec(ctx, "UPDATE orders SET source=?, acceptance_status=?, pending_batch_no=? WHERE tenant_id=? AND store_id=? AND id=? AND acceptance_status=?", model.OrderSourceQROrder, model.OrderAcceptancePending, batchNo, tenantID, storeID, orderID, model.OrderAcceptanceNone)
-	} else {
-		_, err = g.DB().Exec(ctx, "UPDATE orders SET acceptance_status=?, pending_batch_no=? WHERE tenant_id=? AND store_id=? AND id=? AND status IN (?,?) AND (acceptance_status IN (?,?) OR (acceptance_status=? AND pending_batch_no<?))", model.OrderAcceptancePending, batchNo, tenantID, storeID, orderID, model.OrderStatusDraft, model.OrderStatusConfirmed, model.OrderAcceptanceNone, model.OrderAcceptancePending, model.OrderAcceptanceAccepted, batchNo)
-	}
-	if err != nil {
-		return gerror.Wrap(err, "标记待接单")
-	}
-	return nil
-}
-
 // DecideOrderAcceptance 在事务内接单或拒单。已成功收款的订单不能拒单。
 func (r *MySQLRepository) DecideOrderAcceptance(ctx context.Context, command model.OrderAcceptanceCommand) (out model.OrderAcceptanceResult, err error) {
 	owner := ulid.Make().String()

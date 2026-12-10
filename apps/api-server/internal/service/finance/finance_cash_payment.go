@@ -12,6 +12,7 @@ import (
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
+	"api-server/internal/service/notify"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 )
@@ -52,6 +53,9 @@ func (s *Service) CreateCashPayment(ctx context.Context, actor Actor, storeID st
 	}
 	if !result.Idempotent && s.printNotifier != nil {
 		s.printNotifier.NotifyOrderPaid(ctx, actor.TenantID, storeID, in.OrderID)
+	}
+	if !result.Idempotent {
+		s.publishEvent(notify.EventFloorChanged, actor.TenantID, storeID, in.OrderID)
 	}
 	return result, nil
 }

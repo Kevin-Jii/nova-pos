@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"api-server/internal/consts"
@@ -19,6 +20,11 @@ func Deadline(limit time.Duration) ghttp.HandlerFunc {
 		limit = RequestDeadline
 	}
 	return func(r *ghttp.Request) {
+		// 事件流是长连接，不套业务截止时间；断开由客户端连接本身感知。
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			r.Middleware.Next()
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)
 		defer cancel()
 		r.SetCtx(ctx)

@@ -8,6 +8,7 @@ import (
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
+	"api-server/internal/service/notify"
 )
 
 // HandleWechatPayNotify 处理某租户的微信支付结果通知（原始 HTTP 请求）。
@@ -74,6 +75,9 @@ func (s *Service) HandleWechatPayNotify(ctx context.Context, tenantID string, re
 	}
 	if outcome == model.WechatSettleSettled && s.printNotifier != nil {
 		s.printNotifier.NotifyWechatOrderPaid(ctx, tenantID, snapshot.OutTradeNo)
+	}
+	if outcome == model.WechatSettleSettled {
+		s.publishEvent(notify.EventFloorChanged, tenantID, "", "")
 	}
 	if outcome == model.WechatSettleAttemptNotFound {
 		// 找不到支付尝试多半是配置或环境错位，让微信重试并等待人工排查。

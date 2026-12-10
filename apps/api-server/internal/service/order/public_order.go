@@ -8,6 +8,7 @@ import (
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
+	"api-server/internal/service/notify"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 )
@@ -28,8 +29,6 @@ type PublicOrderRepository interface {
 	LookupCompletedOrderID(context.Context, string, string, string) (string, error)
 	// FindAppendableScanOrder 返回同桌最近一张仍可加菜的扫码订单。没有时为空。
 	FindAppendableScanOrder(context.Context, string, string, string) (string, error)
-	// MarkScanAcceptancePending 把订单标为待接单，并记下待接单批次。新单可同时标记来源。
-	MarkScanAcceptancePending(context.Context, string, string, string, uint, bool) error
 	// DecideOrderAcceptance 在事务内接单或拒单，并占用幂等键。
 	DecideOrderAcceptance(context.Context, model.OrderAcceptanceCommand) (model.OrderAcceptanceResult, error)
 }
@@ -143,17 +142,17 @@ func (s *Service) CreatePublicOrder(ctx context.Context, tenantID, storeID, tabl
 			s.printNotifier.NotifyOrderConfirmed(ctx, tenantID, storeID, result.Order.ID)
 		}
 	}
-	// 来源和待接单标记失败不回滚订单：订单已落库且幂等，标记只是运营区分字段。
-	// 只在接单状态仍为 none 时写成待接单，避免幂等重放把已接单打回待接单。
+	// 来源标记失败不回滚订单：订单已落库且幂等，标记只是运营区分字段。
+	// 扫码订单自动开单：落单即确认并已打印后厨单，不走接单流程。
 	_ = repo.MarkOrderSource(ctx, tenantID, storeID, result.Order.ID)
-	_ = repo.MarkScanAcceptancePending(ctx, tenantID, storeID, result.Order.ID, 1, true)
+	s.publishEvent(notify.EventScanOrder, tenantID, storeID, result.Order.ID)
 	if current, readErr := s.publicOrderForTable(ctx, tenantID, storeID, tableID, result.Order.ID); readErr == nil {
 		return current, nil
 	}
 	created := publicOrderFromCreate(result.Order, tableID)
-	created.FulfillmentStatus = "pending_accept"
-	created.AcceptanceStatus = model.OrderAcceptancePending
-	created.PendingBatchNo = 1
+	created.FulfillmentStatus = "pending_payment"
+	created.AcceptanceStatus = model.OrderAcceptanceNone
+	created.PendingBatchNo = 0
 	created.LatestBatchNo = 1
 	created.PayStatus = "unpaid"
 	for i := range created.Items {
@@ -162,7 +161,7 @@ func (s *Service) CreatePublicOrder(ctx context.Context, tenantID, storeID, tabl
 	return created, nil
 }
 
-// appendPublicOrder 把同桌加菜追加到已有扫码订单的新批次，并把该批次标为待接单。
+// appendPublicOrder 把同桌加菜追加到已有扫码订单的新批次，并打印该批次后厨单。
 func (s *Service) appendPublicOrder(ctx context.Context, repo PublicOrderRepository, tenantID, storeID, tableID, orderID, requestID string, in PublicOrderInput) (*model.PublicOrder, error) {
 	orderContext, err := s.repository.LoadOrderModificationContext(ctx, tenantID, storeID, orderID)
 	if err != nil {
@@ -190,7 +189,9 @@ func (s *Service) appendPublicOrder(ctx context.Context, repo PublicOrderReposit
 	if err != nil {
 		return nil, err
 	}
-	_ = repo.MarkScanAcceptancePending(ctx, tenantID, storeID, orderID, result.BatchNo, false)
+	if !result.Idempotent {
+		s.publishEvent(notify.EventScanOrder, tenantID, storeID, orderID)
+	}
 	return s.publicOrderForTable(ctx, tenantID, storeID, tableID, orderID)
 }
 

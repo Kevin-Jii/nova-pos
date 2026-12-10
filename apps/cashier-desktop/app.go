@@ -27,6 +27,13 @@ func NewApp() *App {
 // ServiceStartup 保存应用生命周期上下文，供后续云端请求在应用退出时取消。
 func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
 	a.ctx = ctx
+	// 门店事件订阅：云端 SSE 主动推送扫码下单/收款/桌台变更，转发给前端刷新楼面。
+	a.cloud.SetStoreEventHandler(func(eventType string) {
+		if app := application.Get(); app != nil {
+			app.Event.Emit("nova:store-event", eventType)
+		}
+	})
+	a.cloud.StartEventSubscription(ctx)
 	return nil
 }
 

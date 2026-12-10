@@ -14,7 +14,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 )
 
-// DecideOrderAcceptance 收银员接单或拒单。接单不改变 confirmed，支付仍可继续。
+// DecideOrderAcceptance 收银员接单或拒单（已退役：扫码订单自动开单，不再产生待接单；接口保留兼容存量订单）。
 // 拒单必须填写原因；订单已有成功收款时拒绝拒单，避免打断已入账的支付。
 func (s *Service) DecideOrderAcceptance(ctx context.Context, actor Actor, storeID, orderID, decision, reason, requestID string) (model.OrderAcceptanceResult, error) {
 	storeID = strings.TrimSpace(storeID)
@@ -58,19 +58,6 @@ func (s *Service) DecideOrderAcceptance(ctx context.Context, actor Actor, storeI
 		return model.OrderAcceptanceResult{}, preserveCode(err, "处理扫码接单")
 	}
 	return result, nil
-}
-
-// acceptanceBlocksKitchen 判断待接单的扫码订单是否还不能进入制作、出餐或完成。
-func acceptanceBlocksKitchen(acceptance, toStatus string) bool {
-	if acceptance != model.OrderAcceptancePending {
-		return false
-	}
-	switch toStatus {
-	case model.OrderStatusPreparing, model.OrderStatusReady, model.OrderStatusCompleted:
-		return true
-	default:
-		return false
-	}
 }
 
 func acceptanceRequestHash(actor Actor, storeID, orderID, decision, reason string) (string, error) {

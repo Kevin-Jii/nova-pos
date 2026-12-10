@@ -111,6 +111,8 @@ type CloudClient struct {
 	pendingQuickOrder                           *pendingMutation
 	pendingCashPayment                          *pendingMutation
 	httpClient                                  *http.Client
+	onStoreEvent                                func(eventType string)
+	eventsOnce                                  sync.Once
 }
 
 type pendingCheckout struct {

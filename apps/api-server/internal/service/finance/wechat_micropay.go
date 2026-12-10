@@ -8,6 +8,7 @@ import (
 
 	"api-server/internal/consts"
 	"api-server/internal/model"
+	"api-server/internal/service/notify"
 
 	"github.com/gogf/gf/v2/frame/g"
 )
@@ -171,6 +172,7 @@ func (s *Service) settleMicropayResult(ctx context.Context, tenantID, outTradeNo
 		if s.printNotifier != nil {
 			s.printNotifier.NotifyWechatOrderPaid(ctx, tenantID, outTradeNo)
 		}
+		s.publishEvent(notify.EventFloorChanged, tenantID, "", "")
 		return nil
 	case model.WechatSettleAlreadySettled:
 		return nil

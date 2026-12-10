@@ -55,17 +55,23 @@ type orderTicketItem struct {
 	UnitPrice   int64
 	Total       int64
 	Note        string
+	BatchNo     uint
 }
 
 // NotifyOrderConfirmed 订单确认后打印后厨单（门店开启自动打印后厨单时）。
 func (s *Service) NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, orderID string) {
-	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen)
+	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, 0)
+}
+
+// NotifyOrderItemsAdded 加菜批次落单后打印该批次后厨单，只含新批次菜品。
+func (s *Service) NotifyOrderItemsAdded(ctx context.Context, tenantID, storeID, orderID string, batchNo uint) {
+	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, batchNo)
 }
 
 // NotifyOrderPaid 订单收到一笔支付后打印前台小票（门店开启自动打印前台小票时）。
 // 混合支付的部分收款不打小票，结清的那一笔才出票（见 printOrderTicket）。
 func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {
-	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt)
+	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
 }
 
 // NotifyWechatOrderPaid 微信支付结算入账后打印前台小票：回调上下文只有商户
@@ -83,12 +89,12 @@ func (s *Service) NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeN
 	if orderID == "" {
 		return
 	}
-	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt)
+	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
 }
 
 // dispatchTicket 异步执行一次自动打印：脱离请求上下文，避免调用方等待云打印
 // 往返；内部错误只记日志。
-func (s *Service) dispatchTicket(ctx context.Context, tenantID, storeID, orderID, purpose string) {
+func (s *Service) dispatchTicket(ctx context.Context, tenantID, storeID, orderID, purpose string, batchNo uint) {
 	if s.gateway == nil || tenantID == "" || storeID == "" || orderID == "" {
 		return
 	}
@@ -100,14 +106,14 @@ func (s *Service) dispatchTicket(ctx context.Context, tenantID, storeID, orderID
 	go func() {
 		printCtx, cancel := context.WithTimeout(detached, 30*time.Second)
 		defer cancel()
-		if err := s.printOrderTicket(printCtx, repo, tenantID, storeID, orderID, purpose); err != nil {
+		if err := s.printOrderTicket(printCtx, repo, tenantID, storeID, orderID, purpose, batchNo); err != nil {
 			g.Log().Warningf(printCtx, "自动打印失败 tenant=%s store=%s order=%s purpose=%s：%v", tenantID, storeID, orderID, purpose, err)
 		}
 	}()
 }
 
 // printOrderTicket 按打印设置开关加载订单数据并向对应用途的每台启用打印机出单。
-func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, tenantID, storeID, orderID, purpose string) error {
+func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, tenantID, storeID, orderID, purpose string, batchNo uint) error {
 	settings, err := s.repository.GetPrintSettings(ctx, tenantID, storeID)
 	if err != nil {
 		return err
@@ -135,9 +141,21 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 	if err != nil {
 		return err
 	}
+	if purpose == model.PrinterPurposeKitchen && batchNo > 0 {
+		batchItems := make([]orderTicketItem, 0, len(ticket.Items))
+		for _, item := range ticket.Items {
+			if item.BatchNo == batchNo {
+				batchItems = append(batchItems, item)
+			}
+		}
+		if len(batchItems) == 0 {
+			return nil
+		}
+		ticket.Items = batchItems
+	}
 	content := formatReceiptTicket(ticket)
 	if purpose == model.PrinterPurposeKitchen {
-		content = formatKitchenTicket(ticket)
+		content = formatKitchenTicket(ticket, batchNo)
 	}
 	for _, printer := range printers {
 		if printer.Status != 1 || printer.Purpose != purpose {
@@ -156,9 +174,13 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 
 // formatKitchenTicket 生成后厨单内容（芯烨云标记格式）：桌台/单号/时间 + 菜品
 // 数量与规格做法，不含价格。
-func formatKitchenTicket(ticket *orderTicket) string {
+func formatKitchenTicket(ticket *orderTicket, batchNo uint) string {
 	var b strings.Builder
-	b.WriteString("<C><B>后厨单</B><BR></C>")
+	if batchNo > 1 {
+		fmt.Fprintf(&b, "<C><B>后厨单（加菜·第%d批）</B><BR></C>", batchNo)
+	} else {
+		b.WriteString("<C><B>后厨单</B><BR></C>")
+	}
 	b.WriteString("<L>单号：" + ticket.OrderNo + "<BR></L>")
 	b.WriteString("<L>" + ticketPlaceLine(ticket) + "<BR></L>")
 	b.WriteString("<L>时间：" + ticket.CreatedAt.Format("01-02 15:04") + "<BR></L>")

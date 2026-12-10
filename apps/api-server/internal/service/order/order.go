@@ -15,6 +15,7 @@ import (
 	"api-server/internal/consts"
 	"api-server/internal/model"
 	"api-server/internal/service/identity"
+	"api-server/internal/service/notify"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
@@ -126,6 +127,7 @@ type Service struct {
 	authorization        AuthorizationProvider
 	printNotifier        PrintNotifier
 	returnRefundNotifier ReturnRefundNotifier
+	events               *notify.Hub
 	now                  func() time.Time
 	newID                func() string
 }
@@ -134,10 +136,21 @@ type Service struct {
 // 未注入时订单流程不打印。通知内部异步吞错，调用方无需处理打印失败。
 type PrintNotifier interface {
 	NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, orderID string)
+	NotifyOrderItemsAdded(ctx context.Context, tenantID, storeID, orderID string, batchNo uint)
 }
 
 // SetPrintNotifier 注入自动打印通知（cmd 装配时由打印机服务实现）。
 func (s *Service) SetPrintNotifier(notifier PrintNotifier) { s.printNotifier = notifier }
+
+// SetEventHub 注入事件中心（cmd 装配），业务变更时推送给收银台刷新楼面。
+func (s *Service) SetEventHub(hub *notify.Hub) { s.events = hub }
+
+// publishEvent 发布门店事件，未注入事件中心时静默跳过。
+func (s *Service) publishEvent(eventType, tenantID, storeID, orderID string) {
+	if s.events != nil {
+		s.events.Publish(notify.Event{Type: eventType, TenantID: tenantID, StoreID: storeID, OrderID: orderID})
+	}
+}
 
 // ReturnRefundNotifier 在退菜成功后联动自动退款（已付订单退菜把超额退回原渠道），
 // 由 finance 服务实现。结果只用于提示，退款失败不回滚退菜本身。
@@ -317,6 +330,13 @@ func (s *Service) appendItems(ctx context.Context, actor Actor, storeID, orderID
 	if err != nil {
 		return model.OrderAddItemsResult{}, preserveCode(err, "添加订单项")
 	}
+	// 加菜批次落单即打印该批次后厨单（收银台加菜与扫码加菜共用）；草稿单未确认不出票，幂等重放不重复出票。
+	if s.printNotifier != nil && !result.Idempotent && orderContext.Status == model.OrderStatusConfirmed {
+		s.printNotifier.NotifyOrderItemsAdded(ctx, actor.TenantID, storeID, orderID, result.BatchNo)
+	}
+	if !result.Idempotent {
+		s.publishEvent(notify.EventFloorChanged, actor.TenantID, storeID, orderID)
+	}
 	return result, nil
 }
 
@@ -347,9 +367,6 @@ func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, ord
 	if current == nil {
 		return model.OrderTransitionResult{}, fail(consts.CodeNotFound, "未找到订单")
 	}
-	if acceptanceBlocksKitchen(current.AcceptanceStatus, toStatus) {
-		return model.OrderTransitionResult{}, fail(consts.CodeConflict, "扫码订单需先接单")
-	}
 	result, err := s.repository.TransitionOrder(ctx, model.OrderTransitionCommand{TenantID: actor.TenantID, StoreID: storeID, OrderID: orderID, ToStatus: toStatus, ActorID: actor.UserID, PlatformActorID: actor.PlatformAdminID, RequestID: ulid.Make().String(), ChangedAt: s.now().UTC()})
 	if err != nil {
 		return model.OrderTransitionResult{}, preserveCode(err, "流转订单状态")
@@ -357,6 +374,7 @@ func (s *Service) TransitionOrder(ctx context.Context, actor Actor, storeID, ord
 	if toStatus == model.OrderStatusConfirmed && s.printNotifier != nil {
 		s.printNotifier.NotifyOrderConfirmed(ctx, actor.TenantID, storeID, orderID)
 	}
+	s.publishEvent(notify.EventFloorChanged, actor.TenantID, storeID, orderID)
 	return result, nil
 }
 

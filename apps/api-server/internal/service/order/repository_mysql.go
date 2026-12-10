@@ -607,9 +607,6 @@ func (r *MySQLRepository) TransitionOrder(ctx context.Context, command model.Ord
 		if !validOrderTransition(row.Status, command.ToStatus) {
 			return fail(consts.CodeConflict, "订单状态流转无效")
 		}
-		if acceptanceBlocksKitchen(row.AcceptanceStatus, command.ToStatus) {
-			return fail(consts.CodeConflict, "扫码订单需先接单")
-		}
 		if command.ToStatus == model.OrderStatusCanceled {
 			// 已收款的订单不能直接取消，否则钱留在账上无处可退；先走退款再取消。
 			var paid struct {

@@ -14,6 +14,7 @@ import (
 	"api-server/internal/consts"
 	"api-server/internal/model"
 	"api-server/internal/service/identity"
+	"api-server/internal/service/notify"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/oklog/ulid/v2"
@@ -153,12 +154,23 @@ type Service struct {
 	now           func() time.Time
 	newID         func() string
 	// miniCode 是可选的小程序码生成器（微信服务端接口客户端），未注入时桌码生成不可用。
+	events *notify.Hub
 	miniCode MiniCodeProvider
 	// resolveLimits 是公开桌码解析的进程内限流器。
 	resolveLimits *resolveLimiter
 }
 
 var _ Port = (*Service)(nil)
+
+// SetEventHub 注入事件中心（cmd 装配），桌台会话变更时推送给收银台刷新楼面。
+func (s *Service) SetEventHub(hub *notify.Hub) { s.events = hub }
+
+// publishFloorChanged 发布楼面变更事件，未注入事件中心时静默跳过。
+func (s *Service) publishFloorChanged(tenantID, storeID string) {
+	if s.events != nil {
+		s.events.Publish(notify.Event{Type: notify.EventFloorChanged, TenantID: tenantID, StoreID: storeID})
+	}
+}
 
 // NewService 构造堂食服务，注入仓储与授权，并设置默认的当前时间和 ID 生成器。
 func NewService(repository Repository, authorization AuthorizationProvider) (*Service, error) {
@@ -386,6 +398,7 @@ func (s *Service) OpenSession(ctx context.Context, actor Actor, storeID, tableID
 	if err := s.repository.OpenSession(ctx, v); err != nil {
 		return nil, preserveCode(err, "开启就餐会话")
 	}
+	s.publishFloorChanged(actor.TenantID, storeID)
 	return &v, nil
 }
 
@@ -404,6 +417,7 @@ func (s *Service) CloseSession(ctx context.Context, actor Actor, storeID, sessio
 	if v == nil {
 		return nil, fail(consts.CodeNotFound)
 	}
+	s.publishFloorChanged(actor.TenantID, storeID)
 	return v, nil
 }
 
@@ -422,6 +436,7 @@ func (s *Service) TransferSession(ctx context.Context, actor Actor, storeID, ses
 	if v == nil {
 		return nil, fail(consts.CodeNotFound)
 	}
+	s.publishFloorChanged(actor.TenantID, storeID)
 	return v, nil
 }
 
@@ -440,6 +455,7 @@ func (s *Service) MergeSession(ctx context.Context, actor Actor, storeID, sessio
 	if v == nil {
 		return nil, fail(consts.CodeNotFound)
 	}
+	s.publishFloorChanged(actor.TenantID, storeID)
 	return v, nil
 }
 
@@ -533,17 +549,14 @@ func validDiningStatus(status uint8) bool {
 	return status == model.DiningStatusActive || status == model.DiningStatusDisabled
 }
 
-// deriveFloorStatus 根据桌台和区域启用状态，以及未完成订单，推导楼面状态：空闲、已开台、待接单、用餐中、待结账、已结账或停用。
-// 有待接单的扫码订单时优先显示待接单。已结账优先于用餐进度：会话有未结束订单且已全部付清时记为已结账。
+// deriveFloorStatus 根据桌台和区域启用状态，以及未完成订单，推导楼面状态：空闲、已开台、用餐中、待结账、已结账或停用。
+// 已结账优先于用餐进度：会话有未结束订单且已全部付清时记为已结账。
 func deriveFloorStatus(table model.DiningTable) string {
 	if table.Status != model.DiningStatusActive || table.AreaStatus == model.DiningStatusDisabled {
 		return model.DiningFloorDisabled
 	}
 	if !table.Occupied || table.OpenSession == nil {
 		return model.DiningFloorIdle
-	}
-	if table.OpenSession.PendingAcceptCount > 0 {
-		return model.DiningFloorPendingAccept
 	}
 	if table.OpenSession.OrderTotal > 0 && table.OpenSession.PaidAmount >= table.OpenSession.OrderTotal {
 		return model.DiningFloorPaid

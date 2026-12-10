@@ -18,6 +18,7 @@ import (
 	dictionaryController "api-server/internal/controller/dictionary"
 	diningController "api-server/internal/controller/dining"
 	financeController "api-server/internal/controller/finance"
+	notifyController "api-server/internal/controller/notify"
 	orderController "api-server/internal/controller/order"
 	platformController "api-server/internal/controller/platform"
 	platformCatalogController "api-server/internal/controller/platformcatalog"
@@ -33,6 +34,7 @@ import (
 	financeService "api-server/internal/service/finance"
 	"api-server/internal/service/identity"
 	appMiddleware "api-server/internal/service/middleware"
+	"api-server/internal/service/notify"
 	orderService "api-server/internal/service/order"
 	printerService "api-server/internal/service/printer"
 	storageService "api-server/internal/service/storage"
@@ -171,6 +173,11 @@ var (
 			orders.SetPrintNotifier(printerConfig)
 			finance.SetPrintNotifier(printerConfig)
 			orders.SetReturnRefundNotifier(finance)
+			// 事件中心：业务变更主动推送收银台（SSE），替代前端轮询刷新楼面。
+			eventHub := notify.NewHub()
+			orders.SetEventHub(eventHub)
+			finance.SetEventHub(eventHub)
+			dining.SetEventHub(eventHub)
 
 			// 端口与接口根路径走 .env（NOVA_SERVER_PORT / NOVA_API_PREFIX / NOVA_API_VERSION）。
 			apiConfig := bootstrap.LoadAPIConfig()
@@ -194,6 +201,7 @@ var (
 					group.Bind(system.NewV1(), authController.NewPublicV1(authService), authController.NewPublicWechatV1(), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog), orderController.NewPublicV1(orders, dining))
 					group.Group("/", func(protected *ghttp.RouterGroup) {
 						protected.Middleware(appMiddleware.Authenticator(authService))
+						protected.BindHandler("GET:/stores/:storeId/events", notifyController.EventsHandler(eventHub, authorizationService))
 						protected.Bind(authController.NewProtectedV1(authService, authorizationService), adminController.NewV1(userManagement, roleManagement, departmentManagement, dictionaryManagement), dictionaryController.NewV1(dictionaryManagement), catalogController.NewV1(catalog), diningController.NewV1(dining), financeController.NewV1(finance), orderController.NewV1(orders, orderController.FinanceCashPayer(finance)), storeController.NewV1(stores), storageController.NewV1(rustfsService), printerController.NewV1WithService(xpyunClient, printerConfig))
 					})
 					group.Group("/", func(platformProtected *ghttp.RouterGroup) {

@@ -1,14 +1,16 @@
+import newOrderVoiceUrl from '@/assets/new-order-voice.mp3'
+
 export interface PendingScanOrder {
   id: string
-  pendingBatchNo?: number
+  totalAmount: number
 }
 
-/** 同一订单的不同加菜批次使用不同提醒键，接单后同批次不再重复响铃。 */
+/** 扫码订单自动开单，不再接单；提醒键用订单 ID + 总额，新单和加菜（总额变化）都会触发响铃。 */
 export function pendingAlertKey(order: PendingScanOrder): string {
-  return `${order.id}:${order.pendingBatchNo ?? 0}`
+  return `${order.id}:${order.totalAmount}`
 }
 
-/** 对比已见过的待接单键。首次装入只记录，不响铃；之后出现的新键才提醒。 */
+/** 对比已见过的扫码单键。首次装入只记录，不响铃；之后出现的新键才提醒。 */
 export function freshPendingKeys(seen: ReadonlySet<string>, orders: PendingScanOrder[], primed: boolean) {
   const keys = orders.map(pendingAlertKey)
   const fresh = keys.filter((key) => !seen.has(key))
@@ -17,7 +19,7 @@ export function freshPendingKeys(seen: ReadonlySet<string>, orders: PendingScanO
   return { fresh, nextSeen, play: primed && fresh.length > 0 }
 }
 
-/** 播放两声提示音。浏览器尚未允许发声时静默失败，横幅仍然保留。 */
+/** 播放两声提示音。浏览器尚未允许发声时静默失败。 */
 export function playScanChime() {
   const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext }
   const Context = window.AudioContext || audioWindow.webkitAudioContext
@@ -40,4 +42,16 @@ export function playScanChime() {
     tone(880, 0)
     tone(1174, 0.22)
   }).catch(() => undefined)
+}
+
+let voiceAudio: HTMLAudioElement | null = null
+
+/** 播放新订单语音播报「你有新的订单，请注意查看」。连续来单时从头重播。 */
+export function playNewOrderVoice() {
+  if (!voiceAudio) {
+    voiceAudio = new Audio(newOrderVoiceUrl)
+    voiceAudio.preload = 'auto'
+  }
+  voiceAudio.currentTime = 0
+  void voiceAudio.play().catch(() => undefined)
 }
