@@ -46,7 +46,7 @@ export function playScanChime() {
 
 let voiceAudio: HTMLAudioElement | null = null
 
-/** 播放新订单语音播报「你有新的订单，请注意查看」。连续来单时从头重播。 */
+/** 播放新订单语音播报「您有新的订单，请及时处理」。连续来单时从头重播。 */
 export function playNewOrderVoice() {
   if (!voiceAudio) {
     voiceAudio = new Audio(newOrderVoiceUrl)
