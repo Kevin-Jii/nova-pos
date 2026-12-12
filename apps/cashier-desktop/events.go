@@ -37,6 +37,7 @@ func (c *CloudClient) emitStoreEvent(eventType string) {
 
 func (c *CloudClient) eventLoop(ctx context.Context) {
 	backoff := time.Second
+	expiredNotifiedToken := ""
 	for {
 		if ctx.Err() != nil {
 			return
@@ -51,9 +52,22 @@ func (c *CloudClient) eventLoop(ctx context.Context) {
 			}
 			continue
 		}
-		connected, err := c.streamStoreEvents(ctx, baseURL, token, storeID)
+		connected, status, err := c.streamStoreEvents(ctx, baseURL, token, storeID)
 		if connected {
 			backoff = time.Second
+			expiredNotifiedToken = ""
+		}
+		if status == http.StatusUnauthorized {
+			// 订阅连接不走 request()，401 时自己刷新一次再重连；
+			// 刷新也失败说明 token 已过期，通知前端弹窗跳登录（同一 token 只通知一次）。
+			if c.refreshAccessToken(ctx, token) {
+				backoff = time.Second
+				continue
+			}
+			if expiredNotifiedToken != token {
+				expiredNotifiedToken = token
+				c.emitStoreEvent("session_expired")
+			}
 		}
 		_ = err
 		if !sleepContext(ctx, backoff) {
@@ -65,23 +79,23 @@ func (c *CloudClient) eventLoop(ctx context.Context) {
 	}
 }
 
-// streamStoreEvents 建立一次 SSE 连接并逐条转发事件，连接结束返回是否曾经连通。
-func (c *CloudClient) streamStoreEvents(ctx context.Context, baseURL, token, storeID string) (bool, error) {
+// streamStoreEvents 建立一次 SSE 连接并逐条转发事件，连接结束返回是否曾经连通与 HTTP 状态码。
+func (c *CloudClient) streamStoreEvents(ctx context.Context, baseURL, token, storeID string) (bool, int, error) {
 	url := strings.TrimSuffix(baseURL, "/") + apiBasePath + "/stores/" + storeID + "/events"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "text/event-stream")
 	client := &http.Client{} // 长连接不设总超时，靠心跳与断开感知
 	resp, err := client.Do(req)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, nil
+		return false, resp.StatusCode, nil
 	}
 	c.emitStoreEvent("connected")
 	scanner := bufio.NewScanner(resp.Body)
@@ -104,7 +118,7 @@ func (c *CloudClient) streamStoreEvents(ctx context.Context, baseURL, token, sto
 			eventType = ""
 		}
 	}
-	return true, scanner.Err()
+	return true, http.StatusOK, scanner.Err()
 }
 
 func sleepContext(ctx context.Context, d time.Duration) bool {
