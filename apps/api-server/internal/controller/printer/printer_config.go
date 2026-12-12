@@ -99,7 +99,7 @@ func (c *ControllerV1) UpdatePrintSettings(ctx context.Context, req *v1.UpdatePr
 	if err != nil {
 		return nil, err
 	}
-	settings, err := c.service.UpdatePrintSettings(ctx, actor, req.StoreID, model.StorePrintSettings{AutoPrintKitchen: req.AutoPrintKitchen, AutoPrintReceipt: req.AutoPrintReceipt})
+	settings, err := c.service.UpdatePrintSettings(ctx, actor, req.StoreID, model.StorePrintSettings{AutoPrintKitchen: req.AutoPrintKitchen, AutoPrintReceipt: req.AutoPrintReceipt, ReceiptTemplate: req.ReceiptTemplate})
 	if err != nil {
 		return nil, err
 	}

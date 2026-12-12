@@ -85,6 +85,7 @@ type UpdatePrintSettingsReq struct {
 	StoreID          string `json:"storeId" in:"path" v:"required|length:1,26"`
 	AutoPrintKitchen bool   `json:"autoPrintKitchen"`
 	AutoPrintReceipt bool   `json:"autoPrintReceipt"`
+	ReceiptTemplate  string `json:"receiptTemplate" v:"length:0,65535#小票模板过长"`
 }
 
 type UpdatePrintSettingsRes struct {

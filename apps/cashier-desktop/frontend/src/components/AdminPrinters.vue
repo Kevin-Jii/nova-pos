@@ -28,7 +28,7 @@ const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const notice = ref('')
-const settings = reactive({ autoPrintKitchen: false, autoPrintReceipt: false })
+const settings = reactive({ autoPrintKitchen: false, autoPrintReceipt: false, receiptTemplate: '' })
 const settingsSaving = ref(false)
 const dialog = ref<'create' | 'edit' | 'delete' | null>(null)
 const editing = ref<StorePrinterDTO | null>(null)
@@ -76,6 +76,7 @@ async function load() {
     printers.value = data.printers ?? []
     settings.autoPrintKitchen = Boolean(data.settings?.autoPrintKitchen)
     settings.autoPrintReceipt = Boolean(data.settings?.autoPrintReceipt)
+    settings.receiptTemplate = data.settings?.receiptTemplate ?? ''
   } catch (cause) {
     error.value = messageOf(cause)
   } finally {
@@ -183,9 +184,10 @@ async function saveSettings() {
   settingsSaving.value = true
   error.value = ''
   try {
-    const saved = await desktop.updatePrintSettings({ autoPrintKitchen: settings.autoPrintKitchen, autoPrintReceipt: settings.autoPrintReceipt })
+    const saved = await desktop.updatePrintSettings({ autoPrintKitchen: settings.autoPrintKitchen, autoPrintReceipt: settings.autoPrintReceipt, receiptTemplate: settings.receiptTemplate })
     settings.autoPrintKitchen = Boolean(saved.autoPrintKitchen)
     settings.autoPrintReceipt = Boolean(saved.autoPrintReceipt)
+    settings.receiptTemplate = saved.receiptTemplate ?? settings.receiptTemplate
     notice.value = '打印设置已保存。'
   } catch (cause) {
     error.value = messageOf(cause)
@@ -239,9 +241,9 @@ onMounted(load)
     <section class="flex min-h-[560px] flex-col rounded-ds-lg border border-border bg-surface shadow-card">
       <header class="border-b border-border px-4 py-3">
         <h2 class="m-0 text-sm font-semibold text-fg">结账小票模板</h2>
-        <p class="m-0 mt-0.5 text-xs text-fg-muted">无限画布拖拽排版，左侧点选参数插入；保存后按模板打印（服务端同步下一批接入）。</p>
+        <p class="m-0 mt-0.5 text-xs text-fg-muted">无限画布拖拽排版，左侧点选参数插入；保存后同步到服务端，多台收银机共用，按模板打印结账小票。</p>
       </header>
-      <div class="flex min-h-0 flex-1 p-4"><ReceiptTemplateEditor /></div>
+      <div class="flex min-h-0 flex-1 p-4"><ReceiptTemplateEditor :template="settings.receiptTemplate" @save="(tpl: string) => { settings.receiptTemplate = tpl; void saveSettings() }" /></div>
     </section>
 
     <section class="flex min-h-0 flex-1 flex-col rounded-ds-lg border border-border bg-surface shadow-card">

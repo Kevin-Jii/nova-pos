@@ -494,7 +494,8 @@ type StorePrinterDTO struct {
 // StorePrintSettingsDTO 是门店打印开关。
 type StorePrintSettingsDTO struct {
 	AutoPrintKitchen bool `json:"autoPrintKitchen"`
-	AutoPrintReceipt bool `json:"autoPrintReceipt"`
+	AutoPrintReceipt bool   `json:"autoPrintReceipt"`
+	ReceiptTemplate  string `json:"receiptTemplate"`
 }
 
 // PrinterListDTO 是打印机配置页的一次性数据（列表 + 设置 + 芯烨云配置状态）。

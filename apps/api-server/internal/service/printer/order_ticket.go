@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -235,7 +236,7 @@ func (s *Service) PrintReceiptPublic(ctx context.Context, tenantID, storeID, ord
 	if err != nil {
 		return err
 	}
-	content := formatReceiptTicket(ticket)
+	content := s.receiptContent(ctx, tenantID, storeID, ticket)
 	for _, printer := range printers {
 		if printer.Status != 1 || printer.Purpose != model.PrinterPurposeReceipt {
 			continue
@@ -275,7 +276,7 @@ func (s *Service) PrintReceiptOnDemand(ctx context.Context, actor Actor, storeID
 	if err != nil {
 		return err
 	}
-	content := formatReceiptTicket(ticket)
+	content := s.receiptContent(ctx, actor.TenantID, storeID, ticket)
 	for _, printer := range printers {
 		if printer.Status != 1 || printer.Purpose != model.PrinterPurposeReceipt {
 			continue
@@ -412,4 +413,114 @@ func ticketSpecText(specSnapshot, modifierSnapshot, comboSnapshot string) string
 		}
 	}
 	return strings.Join(parts, "，")
+}
+
+// receiptTemplateElement 是小票模板编辑器的一个元素（与前端 JSON 契约一致）。
+type receiptTemplateElement struct {
+	Kind  string  `json:"kind"`
+	Text  string  `json:"text"`
+	Field string  `json:"field"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Size  float64 `json:"size"`
+	Bold  bool    `json:"bold"`
+	Align string  `json:"align"`
+}
+
+// receiptContent 按门店模板渲染结账小票；未配置或模板无效时回退默认版式。
+func (s *Service) receiptContent(ctx context.Context, tenantID, storeID string, ticket *orderTicket) string {
+	settings, err := s.repository.GetPrintSettings(ctx, tenantID, storeID)
+	if err != nil || settings == nil || strings.TrimSpace(settings.ReceiptTemplate) == "" {
+		return formatReceiptTicket(ticket)
+	}
+	var elements []receiptTemplateElement
+	if err := json.Unmarshal([]byte(settings.ReceiptTemplate), &elements); err != nil || len(elements) == 0 {
+		return formatReceiptTicket(ticket)
+	}
+	sort.SliceStable(elements, func(i, j int) bool {
+		if elements[i].Y != elements[j].Y {
+			return elements[i].Y < elements[j].Y
+		}
+		return elements[i].X < elements[j].X
+	})
+	var b strings.Builder
+	for _, el := range elements {
+		lines := receiptTemplateLines(ticket, el)
+		for _, line := range lines {
+			if line == "" {
+				continue
+			}
+			tag := "L"
+			if el.Align == "center" {
+				tag = "C"
+			} else if el.Align == "right" {
+				tag = "R"
+			}
+			if el.Bold {
+				fmt.Fprintf(&b, "<%s><B>%s</B><BR></%s>", tag, line, tag)
+			} else {
+				fmt.Fprintf(&b, "<%s>%s<BR></%s>", tag, line, tag)
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return formatReceiptTicket(ticket)
+	}
+	return b.String()
+}
+
+// receiptTemplateLines 把一个模板元素展开为打印行（菜品明细整块逐行展开，
+// 金额为零的优惠/备注等字段自动省略）。
+func receiptTemplateLines(ticket *orderTicket, el receiptTemplateElement) []string {
+	switch el.Kind {
+	case "text":
+		return []string{el.Text}
+	case "divider":
+		return []string{"--------------------------------"}
+	case "items":
+		lines := make([]string, 0, len(ticket.Items))
+		for _, item := range ticket.Items {
+			lines = append(lines, fmt.Sprintf("%s x%d %s", ticketItemName(item), item.Quantity, formatYuan(item.Total)))
+			if item.SpecText != "" {
+				lines = append(lines, "  "+item.SpecText)
+			}
+		}
+		return lines
+	}
+	switch el.Field {
+	case "storeName":
+		return []string{ticket.StoreName}
+	case "orderNo":
+		return []string{"单号：" + ticket.OrderNo}
+	case "table":
+		return []string{ticketPlaceLine(ticket)}
+	case "time":
+		return []string{"时间：" + ticket.CreatedAt.Format("2006-01-02 15:04")}
+	case "total":
+		return []string{"应付：" + formatYuan(ticket.TotalAmount)}
+	case "paid":
+		return []string{"已付：" + formatYuan(ticket.PaidAmount)}
+	case "change":
+		change := ticket.PaidAmount - ticket.TotalAmount
+		if change < 0 {
+			change = 0
+		}
+		return []string{"找零：" + formatYuan(change)}
+	case "discount":
+		if ticket.DiscountAmount == 0 {
+			return nil
+		}
+		return []string{"优惠：-" + formatYuan(ticket.DiscountAmount)}
+	case "note":
+		if ticket.Note == "" {
+			return nil
+		}
+		return []string{"备注：" + ticket.Note}
+	case "guestCount":
+		if ticket.GuestCount == 0 {
+			return nil
+		}
+		return []string{fmt.Sprintf("%d人用餐", ticket.GuestCount)}
+	}
+	return nil
 }

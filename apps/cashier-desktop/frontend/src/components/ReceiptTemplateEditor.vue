@@ -34,7 +34,8 @@ const FIELDS = [
   { key: 'guestCount', label: '用餐人数', sample: '4人用餐' },
 ]
 
-const STORAGE_KEY = 'nova-receipt-template'
+const props = defineProps<{ template?: string }>()
+const emit = defineEmits<{ save: [template: string] }>()
 const elements = ref<TemplateElement[]>([])
 const selectedId = ref('')
 const pan = ref({ x: 40, y: 20 })
@@ -76,8 +77,7 @@ function defaultTemplate(): TemplateElement[] {
 
 onMounted(() => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    elements.value = raw ? JSON.parse(raw) : defaultTemplate()
+    elements.value = props.template ? JSON.parse(props.template) : defaultTemplate()
   } catch { elements.value = defaultTemplate() }
 })
 
@@ -111,8 +111,8 @@ function resetTemplate() {
   selectedId.value = ''
 }
 function saveTemplate() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(elements.value))
-  savedTip.value = '已保存（本机）'
+  emit('save', JSON.stringify(elements.value))
+  savedTip.value = '已保存到服务端'
   window.setTimeout(() => { savedTip.value = '' }, 2000)
 }
 

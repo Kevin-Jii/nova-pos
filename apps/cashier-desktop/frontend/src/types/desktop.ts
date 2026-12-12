@@ -1366,6 +1366,7 @@ export interface StorePrinterDTO {
 export interface StorePrintSettingsDTO {
   autoPrintKitchen: boolean
   autoPrintReceipt: boolean
+  receiptTemplate: string
 }
 
 export interface PrinterListDTO {
