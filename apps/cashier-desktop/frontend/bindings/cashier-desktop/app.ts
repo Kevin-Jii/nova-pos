@@ -50,6 +50,13 @@ export function BindSKUSpecValue(skuID: string, specValueID: string): $Cancellab
 }
 
 /**
+ * CheckForUpdate 检查桌面端是否有新版本。
+ */
+export function CheckForUpdate(): $CancellablePromise<$models.UpdateCheckDTO> {
+    return $Call.ByID(2347956003);
+}
+
+/**
  * CheckoutQuickSale 通过云端客户端提交外带或快速收银。堂食不走这条路径。
  */
 export function CheckoutQuickSale($in: $models.QuickSaleInput): $CancellablePromise<$models.QuickSaleResultDTO> {
@@ -373,6 +380,13 @@ export function DeletePrinter(printerID: string): $CancellablePromise<void> {
 }
 
 /**
+ * DownloadUpdate 下载桌面端更新包到下载目录。
+ */
+export function DownloadUpdate(downloadURL: string): $CancellablePromise<string> {
+    return $Call.ByID(115027584, downloadURL);
+}
+
+/**
  * GetAdminDepartment 通过云端客户端查询部门详情。
  */
 export function GetAdminDepartment(departmentID: string): $CancellablePromise<$models.AdminDepartmentDTO> {
@@ -412,6 +426,13 @@ export function GetAdminRole(roleID: string): $CancellablePromise<$models.AdminR
  */
 export function GetAdminUser(userID: string): $CancellablePromise<$models.AdminUserDTO> {
     return $Call.ByID(2505918097, userID);
+}
+
+/**
+ * GetAppVersion 返回桌面端版本号。
+ */
+export function GetAppVersion(): $CancellablePromise<string> {
+    return $Call.ByID(1780012486);
 }
 
 /**
@@ -629,6 +650,13 @@ export function ListAdminStoreOptions(): $CancellablePromise<$models.AdminStoreD
  */
 export function ListAdminUsers($in: $models.ListAdminUsersInput): $CancellablePromise<$models.AdminUserPageDTO> {
     return $Call.ByID(3154827944, $in);
+}
+
+/**
+ * ListAppReleases 查询桌面版本发布历史（平台超管）。
+ */
+export function ListAppReleases(): $CancellablePromise<$models.AppReleaseDTO[] | null> {
+    return $Call.ByID(932540978);
 }
 
 /**
@@ -1414,4 +1442,12 @@ export function UpdateRestaurantStore(tenantID: string, storeID: string, $in: $m
  */
 export function UpdateStoreSettings($in: $models.UpdateStoreSettingsInput): $CancellablePromise<$models.StoreSettingsDTO> {
     return $Call.ByID(1035930928, $in);
+}
+
+/**
+ * UploadDesktopRelease 选更新包文件、直传文件服务并发布新版本（平台超管）。
+ * 版本号由后端自动生成；releaseNotes 支持 Markdown。用户取消选文件时返回空版本。
+ */
+export function UploadDesktopRelease(releaseNotes: string): $CancellablePromise<$models.AppReleaseDTO> {
+    return $Call.ByID(2486559017, releaseNotes);
 }

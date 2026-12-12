@@ -364,10 +364,12 @@ func (c *CloudClient) request(ctx context.Context, method, path string, body any
 		if isNetworkError(err) {
 			c.setOnline(false)
 		}
-		if status != http.StatusUnauthorized || attempt > 0 || isPublicAuthPath(path) {
+		if status != http.StatusUnauthorized || isPublicAuthPath(path) {
 			return err
 		}
-		if !c.refreshAccessToken(ctx, usedToken) {
+		if attempt > 0 || !c.refreshAccessToken(ctx, usedToken) {
+			// token 过期且刷新失败：通知前端全局弹窗提示后跳登录页。
+			c.emitStoreEvent("session_expired")
 			return err
 		}
 	}

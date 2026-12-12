@@ -14,6 +14,7 @@ import type { UpdateCheckDTO } from '@/types/desktop'
 const cashier = useCashierStore()
 const appVersion = ref('')
 const restartOpen = ref(false)
+const expiredOpen = ref(false)
 const update = ref<UpdateCheckDTO | null>(null)
 const downloading = ref(false)
 const downloadError = ref('')
@@ -27,6 +28,10 @@ function handleStoreEvent(raw: unknown) {
     restartOpen.value = true
     return
   }
+  if (eventType === 'session_expired') {
+    expiredOpen.value = true
+    return
+  }
   if (eventType.startsWith('update_available:')) {
     try {
       const parsed = JSON.parse(eventType.slice('update_available:'.length)) as UpdateCheckDTO
@@ -37,6 +42,7 @@ function handleStoreEvent(raw: unknown) {
 
 async function relogin() {
   restartOpen.value = false
+  expiredOpen.value = false
   await cashier.logout()
 }
 
@@ -73,6 +79,15 @@ onUnmounted(() => off?.())
       <p class="m-0 text-sm text-fg">系统有更新，请重新登录。</p>
       <div class="flex justify-end gap-2">
         <DsButton variant="secondary" @click="restartOpen = false">稍后</DsButton>
+        <DsButton @click="relogin"><RefreshCw :size="15" />重新登录</DsButton>
+      </div>
+    </div>
+  </DsDialog>
+
+  <DsDialog v-model="expiredOpen" title="登录已过期" width="24rem" hide-footer>
+    <div class="grid gap-4">
+      <p class="m-0 text-sm text-fg">token 已过期，请重新登录。</p>
+      <div class="flex justify-end gap-2">
         <DsButton @click="relogin"><RefreshCw :size="15" />重新登录</DsButton>
       </div>
     </div>

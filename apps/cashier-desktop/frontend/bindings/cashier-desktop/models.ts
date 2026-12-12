@@ -174,6 +174,21 @@ export interface AdminUserPageDTO {
 }
 
 /**
+ * AppReleaseDTO 是一条桌面端发布记录。
+ */
+export interface AppReleaseDTO {
+    "id": string;
+    "version": string;
+    "objectName": string;
+    "downloadUrl": string;
+    "fileName": string;
+    "fileSize": number;
+    "releaseNotes": string;
+    "createdBy": string;
+    "createdAt": string;
+}
+
+/**
  * AuditEventDTO 是操作审计事件（验收点 13 操作日志）。
  */
 export interface AuditEventDTO {
@@ -1747,6 +1762,18 @@ export interface UpdateAdminUserInput {
 export interface UpdateCashDrawerInput {
     "name": string;
     "deviceId": string;
+}
+
+/**
+ * UpdateCheckDTO 是桌面端更新检查结果。
+ */
+export interface UpdateCheckDTO {
+    "currentVersion": string;
+    "latestVersion": string;
+    "hasUpdate": boolean;
+    "downloadUrl": string;
+    "releaseNotes": string;
+    "serverVersion": string;
 }
 
 export interface UpdateDiningAreaInput {
