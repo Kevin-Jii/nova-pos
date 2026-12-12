@@ -46,9 +46,23 @@ type GetPublicOrderReq struct {
 
 type GetPublicOrderRes model.PublicOrder
 
+// PrintPublicReceiptReq 是顾客按需打印结账小票：免登录，凭 X-Table-Token
+// 校验订单归属该桌台且已结清后，打到前台打印机。
+type PrintPublicReceiptReq struct {
+	g.Meta     `path:"/public/tenants/{tenantId}/stores/{storeId}/orders/{orderId}/print-receipt" tags:"公开点餐" method:"post" summary:"顾客按需打印结账小票"`
+	TenantID   string `json:"tenantId" in:"path" v:"required|length:1,26"`
+	StoreID    string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID    string `json:"orderId" in:"path" v:"required|length:1,26"`
+	TableToken string `json:"X-Table-Token" in:"header" v:"required|length:1,64"`
+}
+
+type PrintPublicReceiptRes struct{}
+
 type IOrderPublicV1 interface {
 	// CreatePublicOrder 顾客扫码下单（服务端定价、幂等落单）。
 	CreatePublicOrder(context.Context, *CreatePublicOrderReq) (*CreatePublicOrderRes, error)
 	// GetPublicOrder 顾客凭桌码查询订单详情。
 	GetPublicOrder(context.Context, *GetPublicOrderReq) (*GetPublicOrderRes, error)
+	// PrintPublicReceipt 顾客凭桌码按需打印结账小票。
+	PrintPublicReceipt(context.Context, *PrintPublicReceiptReq) (*PrintPublicReceiptRes, error)
 }

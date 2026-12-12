@@ -12,7 +12,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 )
 
-// 自动打印触发（订单确认出后厨单、支付入账出前台小票）。
+// 自动打印触发（下单即出前台上菜单+后厨单，均不显示金额；结账小票按需打印）。
 // 本文件的方法实现 order / finance 服务定义的打印通知接口：调用方在订单状态
 // 推进或支付入账成功后调用，方法内部异步执行并吞掉全部错误只记日志——打印是
 // 订单流程的旁路，失败绝不回滚订单或支付。是否真正出单由门店打印设置开关与
@@ -58,39 +58,25 @@ type orderTicketItem struct {
 	BatchNo     uint
 }
 
-// NotifyOrderConfirmed 订单确认后打印后厨单（门店开启自动打印后厨单时）。
+// NotifyOrderConfirmed 下单确认后前台与后厨各打一份菜品单（均不显示金额）：
+// 前台上菜单供服务员核对上菜，后厨单供厨房制作。
 func (s *Service) NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, orderID string) {
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, 0)
+	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
 }
 
-// NotifyOrderItemsAdded 加菜批次落单后打印该批次后厨单，只含新批次菜品。
+// NotifyOrderItemsAdded 加菜批次落单后前台与后厨各打该批次菜品单，只含新批次菜品。
 func (s *Service) NotifyOrderItemsAdded(ctx context.Context, tenantID, storeID, orderID string, batchNo uint) {
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, batchNo)
+	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, batchNo)
 }
 
-// NotifyOrderPaid 订单收到一笔支付后打印前台小票（门店开启自动打印前台小票时）。
-// 混合支付的部分收款不打小票，结清的那一笔才出票（见 printOrderTicket）。
-func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {
-	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
-}
+// NotifyOrderPaid 结账后不再自动打印结账小票：收银台/小程序弹窗询问顾客，
+// 需要时走 PrintReceiptOnDemand 按需打印。保留方法满足 finance 通知接口。
+func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {}
 
-// NotifyWechatOrderPaid 微信支付结算入账后打印前台小票：回调上下文只有商户
-// 订单号，先定位订单再走与 NotifyOrderPaid 相同的路径。
-func (s *Service) NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeNo string) {
-	repo, ok := s.repository.(TicketRepository)
-	if !ok || repo == nil || s.gateway == nil {
-		return
-	}
-	storeID, orderID, err := repo.FindOrderByOutTradeNo(ctx, tenantID, outTradeNo)
-	if err != nil {
-		g.Log().Warningf(ctx, "自动打印：按商户订单号定位订单失败 tenant=%s outTradeNo=%s：%v", tenantID, outTradeNo, err)
-		return
-	}
-	if orderID == "" {
-		return
-	}
-	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
-}
+// NotifyWechatOrderPaid 微信结算后同样不自动打结账小票（按需打印），保留接口兼容。
+func (s *Service) NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeNo string) {}
 
 // dispatchTicket 异步执行一次自动打印：脱离请求上下文，避免调用方等待云打印
 // 往返；内部错误只记日志。
@@ -134,14 +120,11 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 	if ticket == nil {
 		return nil
 	}
-	if purpose == model.PrinterPurposeReceipt && ticket.PaidAmount < ticket.TotalAmount {
-		return nil // 混合支付尚未结清：等结清的那一笔再打前台小票
-	}
 	printers, err := s.repository.ListPrinters(ctx, tenantID, storeID)
 	if err != nil {
 		return err
 	}
-	if purpose == model.PrinterPurposeKitchen && batchNo > 0 {
+	if batchNo > 0 {
 		batchItems := make([]orderTicketItem, 0, len(ticket.Items))
 		for _, item := range ticket.Items {
 			if item.BatchNo == batchNo {
@@ -153,7 +136,7 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 		}
 		ticket.Items = batchItems
 	}
-	content := formatReceiptTicket(ticket)
+	content := formatFrontTicket(ticket, batchNo)
 	if purpose == model.PrinterPurposeKitchen {
 		content = formatKitchenTicket(ticket, batchNo)
 	}
@@ -186,7 +169,8 @@ func formatKitchenTicket(ticket *orderTicket, batchNo uint) string {
 	b.WriteString("<L>时间：" + ticket.CreatedAt.Format("01-02 15:04") + "<BR></L>")
 	b.WriteString("<L>--------------------------------<BR></L>")
 	for _, item := range ticket.Items {
-		fmt.Fprintf(&b, "<L><B>%s x%d</B><BR></L>", ticketItemName(item), item.Quantity)
+		// 后厨单菜品加粗放大行距，方便厨房远看；不显示金额。
+		fmt.Fprintf(&b, "<L><B>%s x%d</B><BR><BR></L>", ticketItemName(item), item.Quantity)
 		if item.SpecText != "" {
 			b.WriteString("<L>  " + item.SpecText + "<BR></L>")
 		}
@@ -199,6 +183,112 @@ func formatKitchenTicket(ticket *orderTicket, batchNo uint) string {
 		b.WriteString("<L>整单备注：" + ticket.Note + "<BR></L>")
 	}
 	return b.String()
+}
+
+// formatFrontTicket 生成前台上菜单内容：桌台/单号/时间 + 菜品数量与规格，
+// 不显示金额，供前台人员核对哪些菜已上、哪些未上。
+func formatFrontTicket(ticket *orderTicket, batchNo uint) string {
+	var b strings.Builder
+	if batchNo > 1 {
+		fmt.Fprintf(&b, "<C><B>上菜单（加菜·第%d批）</B><BR></C>", batchNo)
+	} else {
+		b.WriteString("<C><B>上菜单</B><BR></C>")
+	}
+	b.WriteString("<L>单号：" + ticket.OrderNo + "<BR></L>")
+	b.WriteString("<L>" + ticketPlaceLine(ticket) + "<BR></L>")
+	b.WriteString("<L>时间：" + ticket.CreatedAt.Format("01-02 15:04") + "<BR></L>")
+	b.WriteString("<L>--------------------------------<BR></L>")
+	for _, item := range ticket.Items {
+		fmt.Fprintf(&b, "<L>□ %s x%d<BR></L>", ticketItemName(item), item.Quantity)
+		if item.SpecText != "" {
+			b.WriteString("<L>  " + item.SpecText + "<BR></L>")
+		}
+		if item.Note != "" {
+			b.WriteString("<L>  备注：" + item.Note + "<BR></L>")
+		}
+	}
+	if ticket.Note != "" {
+		b.WriteString("<L>--------------------------------<BR></L>")
+		b.WriteString("<L>整单备注：" + ticket.Note + "<BR></L>")
+	}
+	return b.String()
+}
+
+// PrintReceiptPublic 顾客小程序按需打印结账小票：调用方已校验桌码与订单归属，
+// 这里只校验订单已结清，未结清不打结账小票。
+func (s *Service) PrintReceiptPublic(ctx context.Context, tenantID, storeID, orderID string) error {
+	if s.gateway == nil {
+		return nil
+	}
+	repo, ok := s.repository.(TicketRepository)
+	if !ok || repo == nil {
+		return nil
+	}
+	ticket, err := repo.LoadOrderTicket(ctx, tenantID, storeID, orderID)
+	if err != nil {
+		return err
+	}
+	if ticket == nil || ticket.PaidAmount < ticket.TotalAmount {
+		return nil
+	}
+	printers, err := s.repository.ListPrinters(ctx, tenantID, storeID)
+	if err != nil {
+		return err
+	}
+	content := formatReceiptTicket(ticket)
+	for _, printer := range printers {
+		if printer.Status != 1 || printer.Purpose != model.PrinterPurposeReceipt {
+			continue
+		}
+		copies := printer.Copies
+		if copies < 1 {
+			copies = 1
+		}
+		if err := s.gateway.PrintReceipt(printer.SN, content, copies); err != nil {
+			g.Log().Warningf(ctx, "小程序按需打印结账小票：打印机 %s(%s) 出单失败：%v", printer.Name, printer.SN, err)
+		}
+	}
+	return nil
+}
+
+// PrintReceiptOnDemand 按需打印结账小票（带金额）：结账后收银台/小程序弹窗
+// 询问顾客，需要时调用；打到前台类型打印机，不受自动打印开关限制。
+func (s *Service) PrintReceiptOnDemand(ctx context.Context, actor Actor, storeID, orderID string) error {
+	if err := s.authorize(ctx, actor, storeID, PermissionRead); err != nil {
+		return err
+	}
+	if s.gateway == nil {
+		return nil
+	}
+	repo, ok := s.repository.(TicketRepository)
+	if !ok || repo == nil {
+		return nil
+	}
+	ticket, err := repo.LoadOrderTicket(ctx, actor.TenantID, storeID, orderID)
+	if err != nil {
+		return err
+	}
+	if ticket == nil {
+		return nil
+	}
+	printers, err := s.repository.ListPrinters(ctx, actor.TenantID, storeID)
+	if err != nil {
+		return err
+	}
+	content := formatReceiptTicket(ticket)
+	for _, printer := range printers {
+		if printer.Status != 1 || printer.Purpose != model.PrinterPurposeReceipt {
+			continue
+		}
+		copies := printer.Copies
+		if copies < 1 {
+			copies = 1
+		}
+		if err := s.gateway.PrintReceipt(printer.SN, content, copies); err != nil {
+			g.Log().Warningf(ctx, "按需打印结账小票：打印机 %s(%s) 出单失败：%v", printer.Name, printer.SN, err)
+		}
+	}
+	return nil
 }
 
 // formatReceiptTicket 生成前台结账小票内容（芯烨云标记格式）：门店名 + 菜品

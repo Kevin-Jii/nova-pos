@@ -899,6 +899,14 @@ export function PayRecalledOrder($in: $models.PayRecalledOrderInput): $Cancellab
 }
 
 /**
+ * PrintOrderReceipt 按需打印结账小票：结账后弹窗询问顾客，需要时调用，
+ * 打到前台类型打印机（服务端 PrintReceiptOnDemand）。
+ */
+export function PrintOrderReceipt(orderID: string): $CancellablePromise<void> {
+    return $Call.ByID(2235920476, orderID);
+}
+
+/**
  * PublishMenu 通过云端客户端发布当前草稿菜单。
  */
 export function PublishMenu(): $CancellablePromise<$models.MenuPublicationDTO> {

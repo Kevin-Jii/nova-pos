@@ -50,10 +50,11 @@ const selectedItems = computed(() =>
     .map((item) => ({ item, qty: qtyById.value[item.id] })),
 )
 const itemsAmount = computed(() => selectedItems.value.reduce((sum, entry) => sum + lineAmount(entry.item, entry.qty), 0))
-const submitAmount = computed(() => (mode.value === 'full' ? (selectedPayment.value?.refundableAmount ?? 0) : itemsAmount.value))
-const amountTooHigh = computed(() => Boolean(selectedPayment.value) && submitAmount.value > (selectedPayment.value?.refundableAmount ?? 0))
+const totalRefundable = computed(() => (context.value?.payments ?? []).reduce((sum, p) => sum + Math.max(0, p.refundableAmount), 0))
+const submitAmount = computed(() => (mode.value === 'full' ? totalRefundable.value : itemsAmount.value))
+const amountTooHigh = computed(() => mode.value === 'items' && Boolean(selectedPayment.value) && submitAmount.value > (selectedPayment.value?.refundableAmount ?? 0))
 const canSubmit = computed(() => Boolean(
-  cashier.canRequestCashRefund && selectedPayment.value && selectedPayment.value.refundableAmount > 0
+  cashier.canRequestCashRefund && selectedPayment.value && (mode.value === 'full' ? totalRefundable.value > 0 : selectedPayment.value.refundableAmount > 0)
     && submitAmount.value >= 1 && !amountTooHigh.value && reason.value.trim() && !busy.value
     && (mode.value === 'full' || selectedItems.value.length > 0),
 ))
@@ -191,7 +192,7 @@ watch(() => props.modelValue, (open) => {
     @update:model-value="(open) => emit('update:modelValue', open)"
   >
     <div class="ds-root grid gap-4 text-sm text-fg">
-      <p class="m-0 text-fg-secondary">整单退款退该笔支付的全部可退余额；部分退款按菜品勾选，金额由服务端按行金额计算，已退过的菜不能重复退。现金沿用申请、审批、完成三段流；微信在完成时调微信退款原路退回。</p>
+      <p class="m-0 text-fg-secondary">整单退款把现金与微信全部渠道一起退回（不允许只退一部分渠道）；退菜按菜品勾选单独退该菜金额，金额由服务端按行金额计算，已退过的菜不能重复退。现金沿用申请、审批、完成三段流；微信在完成时调微信退款原路退回。</p>
       <p v-if="localError" class="m-0 rounded-ds-md bg-danger-subtle px-3 py-2 text-danger">{{ localError }}</p>
       <p v-if="notice" class="m-0 rounded-ds-md bg-success-subtle px-3 py-2 text-success">{{ notice }}</p>
       <p v-if="loading" class="m-0 text-fg-muted">正在载入可退信息…</p>
@@ -220,7 +221,7 @@ watch(() => props.modelValue, (open) => {
               <DsButton :variant="mode === 'full' ? 'primary' : 'secondary'" :disabled="busy" @click="mode = 'full'">整单退款</DsButton>
               <DsButton :variant="mode === 'items' ? 'primary' : 'secondary'" :disabled="busy" @click="mode = 'items'">按菜品退款</DsButton>
             </div>
-            <p v-if="mode === 'full'" class="m-0 text-fg-secondary">将退该笔支付的全部可退余额 {{ money(selectedPayment.refundableAmount) }}，全部菜品记为已退。</p>
+            <p v-if="mode === 'full'" class="m-0 text-fg-secondary">将退全部渠道的可退余额合计 {{ money(totalRefundable) }}（现金退现金、微信原路退），全部菜品记为已退。</p>
             <div v-else class="grid gap-2">
               <p v-if="!context.items.length" class="m-0 text-fg-muted">这张订单没有可退的菜品。</p>
               <div v-for="item in context.items" :key="item.id" class="flex items-center justify-between gap-3 rounded-ds-md border border-border px-3 py-2">

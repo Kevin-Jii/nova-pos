@@ -90,3 +90,12 @@ type UpdatePrintSettingsReq struct {
 type UpdatePrintSettingsRes struct {
 	Settings model.StorePrintSettings `json:"settings"`
 }
+
+// PrintReceiptReq 按需打印结账小票（结账后询问顾客需要时调用）。
+type PrintReceiptReq struct {
+	g.Meta  `path:"/stores/{storeId}/orders/{orderId}/print-receipt" tags:"云打印机" method:"post" summary:"按需打印结账小票"`
+	StoreID string `json:"storeId" in:"path" v:"required|length:1,26"`
+	OrderID string `json:"orderId" in:"path" v:"required|length:1,26"`
+}
+
+type PrintReceiptRes struct{}

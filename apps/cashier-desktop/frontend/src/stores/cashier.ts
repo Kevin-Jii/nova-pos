@@ -241,14 +241,9 @@ export const useCashierStore = defineStore('cashier', () => {
     if (status === 'draft') {
       allow('confirmed', '确认', canConfirmOrder.value)
       allow('canceled', '取消订单', canCancelOrder.value, 'danger')
-    } else if (status === 'confirmed') {
-      allow('preparing', '制作', canConfirmOrder.value)
-      allow('canceled', '取消订单', canCancelOrder.value, 'danger')
-    } else if (status === 'preparing') {
-      allow('ready', '出餐', canConfirmOrder.value)
-      allow('canceled', '取消订单', canCancelOrder.value, 'danger')
-    } else if (status === 'ready') {
-      // 未结清不能手动完成：结清后系统会自动完成，这里只给已结清的订单留兜底入口。
+    } else if (['confirmed', 'preparing', 'ready'].includes(status)) {
+      // 流转已简化：下单自动接单，无制作/出餐操作，后厨看打印单处理；
+      // 结清后系统自动完成，这里只给已结清订单留完成兜底入口。
       const settled = (placedOrder.value?.payment?.paidAmount ?? 0) >= (placedOrder.value?.totalAmount ?? 0)
       if (settled) allow('completed', '完成', canCompleteOrder.value)
       allow('canceled', '取消订单', canCancelOrder.value, 'danger')

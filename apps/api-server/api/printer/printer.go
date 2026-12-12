@@ -21,4 +21,6 @@ type IPrinterV1 interface {
 	TestPrint(ctx context.Context, req *v1.TestPrintReq) (res *v1.TestPrintRes, err error)
 	// UpdatePrintSettings 保存门店打印设置。
 	UpdatePrintSettings(ctx context.Context, req *v1.UpdatePrintSettingsReq) (res *v1.UpdatePrintSettingsRes, err error)
+	// PrintReceipt 按需打印结账小票。
+	PrintReceipt(ctx context.Context, req *v1.PrintReceiptReq) (res *v1.PrintReceiptRes, err error)
 }

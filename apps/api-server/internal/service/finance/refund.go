@@ -104,6 +104,41 @@ func (s *Service) RequestOrderRefund(ctx context.Context, actor Actor, storeID s
 	if err != nil {
 		return model.CashRefundResult{}, err
 	}
+	if in.FullRefund {
+		// 整单退款口径：现金与微信混合支付一起退，不允许只退其中一笔渠道；
+		// 对订单全部有可退余额的支付逐笔建退款单（各自原路退），返回第一笔，
+		// 其余在退款上下文里一并可见、逐笔完成。
+		refundContext, ctxErr := repo.GetOrderRefundContext(ctx, actor.TenantID, storeID, in.OrderID)
+		if ctxErr != nil {
+			return model.CashRefundResult{}, preserveCode(ctxErr, "查询订单退款上下文")
+		}
+		var first *model.CashRefundResult
+		for _, payment := range refundContext.Payments {
+			if payment.RefundableAmount <= 0 {
+				continue
+			}
+			single := in
+			single.PaymentTransactionID = payment.PaymentTransactionID
+			single.RequestID = in.RequestID + "-" + payment.PaymentTransactionID
+			result, reqErr := s.requestSingleOrderRefund(ctx, actor, storeID, repo, single)
+			if reqErr != nil {
+				return model.CashRefundResult{}, reqErr
+			}
+			if first == nil {
+				copied := result
+				first = &copied
+			}
+		}
+		if first == nil {
+			return model.CashRefundResult{}, fail(consts.CodeConflict, "该订单已无可退金额")
+		}
+		return *first, nil
+	}
+	return s.requestSingleOrderRefund(ctx, actor, storeID, repo, in)
+}
+
+// requestSingleOrderRefund 对一笔支付创建退款申请（整单逐笔与按菜品共用）。
+func (s *Service) requestSingleOrderRefund(ctx context.Context, actor Actor, storeID string, repo OrderRefundRepository, in RequestOrderRefundInput) (model.CashRefundResult, error) {
 	digest, err := hashCanonical(struct {
 		TenantID, StoreID, OrderID, PaymentTransactionID string
 		FullRefund                                       bool

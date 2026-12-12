@@ -74,6 +74,7 @@ interface DesktopApp {
   IsOnline(): Promise<boolean>
   HasUnconfirmedPending(): Promise<boolean>
   ListAuditEvents(input: ListAuditEventsInput): Promise<AuditEventPageDTO>
+  PrintOrderReceipt(orderID: string): Promise<void>
   GetAppVersion(): Promise<string>
   CheckForUpdate(): Promise<UpdateCheckDTO>
   DownloadUpdate(downloadURL: string): Promise<string>
@@ -316,6 +317,7 @@ export const desktop = {
   isOnline: () => app().IsOnline(),
   hasUnconfirmedPending: () => app().HasUnconfirmedPending(),
   listAuditEvents: (input: ListAuditEventsInput) => app().ListAuditEvents(input),
+  printOrderReceipt: (orderID: string) => app().PrintOrderReceipt(orderID),
   getAppVersion: () => app().GetAppVersion(),
   checkForUpdate: () => app().CheckForUpdate(),
   downloadUpdate: (downloadURL: string) => app().DownloadUpdate(downloadURL),

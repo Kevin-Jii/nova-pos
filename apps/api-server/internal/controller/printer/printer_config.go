@@ -105,3 +105,15 @@ func (c *ControllerV1) UpdatePrintSettings(ctx context.Context, req *v1.UpdatePr
 	}
 	return &v1.UpdatePrintSettingsRes{Settings: *settings}, nil
 }
+
+// PrintReceipt 按需打印结账小票到前台打印机。
+func (c *ControllerV1) PrintReceipt(ctx context.Context, req *v1.PrintReceiptReq) (*v1.PrintReceiptRes, error) {
+	actor, err := printerActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.service.PrintReceiptOnDemand(ctx, actor, req.StoreID, req.OrderID); err != nil {
+		return nil, err
+	}
+	return &v1.PrintReceiptRes{}, nil
+}

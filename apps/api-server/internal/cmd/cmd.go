@@ -199,7 +199,7 @@ var (
 			s.Use(appMiddleware.Global()...)
 			s.Group(apiConfig.Prefix, func(apiGroup *ghttp.RouterGroup) {
 				apiGroup.Group("/"+apiConfig.Version, func(group *ghttp.RouterGroup) {
-					group.Bind(system.NewV1(), authController.NewPublicV1(authService), authController.NewPublicWechatV1(), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog), orderController.NewPublicV1(orders, dining))
+					group.Bind(system.NewV1(), authController.NewPublicV1(authService), authController.NewPublicWechatV1(), platformController.NewPublicV1(platformAuthService), financeController.NewPublicV1(finance), diningController.NewPublicV1(dining), catalogController.NewPublicV1(catalog), orderController.NewPublicV1(orders, dining, printerConfig))
 					group.Group("/", func(protected *ghttp.RouterGroup) {
 						protected.Middleware(appMiddleware.Authenticator(authService))
 						protected.GET("/stores/:storeId/events", notifyController.EventsHandler(eventHub, authorizationService))

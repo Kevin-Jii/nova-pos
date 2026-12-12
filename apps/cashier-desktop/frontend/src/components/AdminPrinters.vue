@@ -36,7 +36,7 @@ const form = reactive({ sn: '', name: '', purpose: 'receipt', copies: '1' })
 const columns: DsTableColumn[] = [
   { key: 'name', label: '名称' },
   { key: 'sn', label: 'SN' },
-  { key: 'purpose', label: '用途' },
+  { key: 'purpose', label: '类型' },
   { key: 'copies', label: '份数' },
   { key: 'online', label: '在线状态' },
   { key: 'status', label: '启用状态' },
@@ -44,8 +44,8 @@ const columns: DsTableColumn[] = [
 ]
 
 const purposeOptions = [
-  { value: 'receipt', label: '前台小票' },
-  { value: 'kitchen', label: '后厨出单' },
+  { value: 'receipt', label: '前台' },
+  { value: 'kitchen', label: '后厨' },
   { value: 'label', label: '标签' },
 ]
 
@@ -221,15 +221,15 @@ onMounted(load)
         <label class="flex items-start gap-3 rounded-ds-md border border-border px-3 py-3">
           <Checkbox :checked="settings.autoPrintKitchen" :disabled="!canManage" class="mt-0.5" @update:checked="(value) => { settings.autoPrintKitchen = Boolean(value) }" />
           <span>
-            <span class="block text-sm font-medium text-fg">新订单自动打印后厨单</span>
-            <span class="mt-0.5 block text-xs text-fg-muted">接单后自动把菜品单发到用途为「后厨出单」的打印机。</span>
+            <span class="block text-sm font-medium text-fg">下单自动打印后厨单</span>
+            <span class="mt-0.5 block text-xs text-fg-muted">下单后自动把菜品单（不显示金额、菜品加粗）发到类型为「后厨」的打印机。</span>
           </span>
         </label>
         <label class="flex items-start gap-3 rounded-ds-md border border-border px-3 py-3">
           <Checkbox :checked="settings.autoPrintReceipt" :disabled="!canManage" class="mt-0.5" @update:checked="(value) => { settings.autoPrintReceipt = Boolean(value) }" />
           <span>
-            <span class="block text-sm font-medium text-fg">结账自动打印前台小票</span>
-            <span class="mt-0.5 block text-xs text-fg-muted">结账成功后自动把消费小票发到用途为「前台小票」的打印机。</span>
+            <span class="block text-sm font-medium text-fg">下单自动打印前台上菜单</span>
+            <span class="mt-0.5 block text-xs text-fg-muted">下单后自动把上菜单（不显示金额）发到类型为「前台」的打印机，供核对上菜；结账小票按需打印。</span>
           </span>
         </label>
       </div>
@@ -290,7 +290,7 @@ onMounted(load)
         </div>
         <div class="grid grid-cols-2 gap-4">
           <div class="grid gap-1.5">
-            <Label>用途</Label>
+            <Label>类型</Label>
             <Select v-model="form.purpose">
               <SelectTrigger class="border-solid"><SelectValue /></SelectTrigger>
               <SelectContent>

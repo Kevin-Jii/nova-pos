@@ -14,26 +14,16 @@ import (
 )
 
 // autoCompleteOrderIfSettled 在一笔收款落账后检查订单是否可以自动完成：
-// 订单须先结清（已付 >= 应付）；已出餐（ready）的订单结清即完成；
-// 无菜品的金额单（快速收银）在 confirmed 状态结清即完成（没有出餐环节）。
-// 普通订单在 confirmed/preparing 阶段结清时不在此处完成，等出餐流转到 ready 时由订单服务自动完成。
+// 订单流转已简化（下单自动接单、无制作/出餐状态，后厨看打印单处理），
+// 任意进行中状态（confirmed/preparing/ready，含历史订单）结清即自动完成。
 // actorID 为空表示系统自动完成（事件操作者留空）。调用方须已锁定订单行。
 func autoCompleteOrderIfSettled(ctx context.Context, tx gdb.TX, tenantID, storeID, orderID, orderStatus string, totalAmount, paidAmount int64, actorID string, changedAt *gtime.Time) error {
 	if paidAmount < totalAmount {
 		return nil
 	}
-	completable := orderStatus == "ready"
-	if orderStatus == "confirmed" {
-		var itemCount struct {
-			Count int `orm:"count"`
-		}
-		e := tx.Ctx(ctx).GetScan(&itemCount, "SELECT COUNT(*) AS count FROM order_items WHERE tenant_id=? AND store_id=? AND order_id=?", tenantID, storeID, orderID)
-		if e != nil {
-			return gerror.Wrap(e, "统计订单菜品")
-		}
-		completable = itemCount.Count == 0
-	}
-	if !completable {
+	switch orderStatus {
+	case "confirmed", "preparing", "ready":
+	default:
 		return nil
 	}
 	res, e := tx.Ctx(ctx).Exec("UPDATE orders SET status='completed',completed_at=? WHERE tenant_id=? AND store_id=? AND id=? AND status=?", changedAt, tenantID, storeID, orderID, orderStatus)
