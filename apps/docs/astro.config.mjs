@@ -69,6 +69,7 @@ export default defineConfig({
 					label: '收银桌面端',
 					items: [
 						{ label: '启动与构建', slug: 'desktop/getting-started' },
+						{ label: '打包与版本发布', slug: 'desktop/release' },
 						{ label: '前端说明', slug: 'desktop/frontend' },
 						{ label: 'Loading 与 v-loading', slug: 'desktop/loading' },
 						{ label: 'DsDialog 对话框', slug: 'desktop/dialog' },

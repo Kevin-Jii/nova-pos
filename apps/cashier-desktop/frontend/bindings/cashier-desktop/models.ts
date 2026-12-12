@@ -173,6 +173,34 @@ export interface AdminUserPageDTO {
     "total": number;
 }
 
+/**
+ * AuditEventDTO 是操作审计事件（验收点 13 操作日志）。
+ */
+export interface AuditEventDTO {
+    "id": string;
+    "storeId": string;
+    "actorUserId"?: string;
+    "platformActorId"?: string;
+    "action": string;
+    "resourceType": string;
+    "resourceId": string;
+    "requestId": string;
+    "beforeData"?: any;
+    "afterData"?: any;
+    "ipAddress": string;
+    "createdAt": string;
+}
+
+/**
+ * AuditEventPageDTO 是审计事件分页结果。
+ */
+export interface AuditEventPageDTO {
+    "items": AuditEventDTO[] | null;
+    "page": number;
+    "pageSize": number;
+    "total": number;
+}
+
 export interface AuthMenuNode {
     "code": string;
     "name": string;
@@ -955,6 +983,19 @@ export interface ListAdminRolesInput {
 export interface ListAdminUsersInput {
     "keyword": string;
     "status": number;
+    "page": number;
+    "pageSize": number;
+}
+
+/**
+ * ListAuditEventsInput 是操作日志筛选条件。
+ */
+export interface ListAuditEventsInput {
+    "action": string;
+    "resourceType": string;
+    "resourceId": string;
+    "requestId": string;
+    "actorUserId": string;
     "page": number;
     "pageSize": number;
 }

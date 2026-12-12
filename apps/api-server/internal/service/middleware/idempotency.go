@@ -36,9 +36,12 @@ var idempotencyMethods = map[string]bool{
 	http.MethodPatch: true, http.MethodDelete: true,
 }
 
-// idempotencyScope 计算幂等作用域哈希：绑定调用方令牌、方法、路径与键。
-func idempotencyScope(authorization, method, path, key string) string {
-	sum := sha256.Sum256([]byte(authorization + "|" + method + "|" + path + "|" + key))
+// idempotencyScope 计算幂等作用域哈希：只绑定方法、路径与键，不绑令牌。
+// 令牌会轮换（401 刷新、提前刷新、重启重登），绑令牌会让 pending 重试
+// 被当成新请求重复执行；键是 128 位随机数且请求体哈希另行校验，
+// 他人重放需同时知道键与完全相同的请求体，门槛足够。
+func idempotencyScope(method, path, key string) string {
+	sum := sha256.Sum256([]byte(method + "|" + path + "|" + key))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -79,7 +82,7 @@ func Idempotency(r *ghttp.Request) {
 		return
 	}
 	ctx := r.Context()
-	scope := idempotencyScope(r.Header.Get("Authorization"), r.Method, r.URL.Path, key)
+	scope := idempotencyScope(r.Method, r.URL.Path, key)
 	requestHash := idempotencyRequestHash(r.GetBody())
 	now := time.Now()
 	expiresAt := now.Add(idempotencyRecordTTL)
@@ -129,8 +132,9 @@ func Idempotency(r *ghttp.Request) {
 	if status == 0 {
 		status = http.StatusOK
 	}
-	if status >= http.StatusInternalServerError {
-		// 服务端错误不落幂等记录，允许同键重试真正执行。
+	if status >= http.StatusInternalServerError || status == http.StatusUnauthorized || status == http.StatusForbidden {
+		// 服务端错误与鉴权失败不落幂等记录：前者允许同键重试真正执行，
+		// 后者避免令牌刷新后的重试被重放旧的 401/403。
 		_, _ = g.DB().Exec(ctx, "DELETE FROM api_idempotency_keys WHERE scope_hash = ?", scope)
 		return
 	}

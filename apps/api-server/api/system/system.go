@@ -13,4 +13,6 @@ import (
 type ISystemV1 interface {
 	// Health 返回 API 存活状态和固定的服务名。
 	Health(ctx context.Context, req *v1.HealthReq) (res *v1.HealthRes, err error)
+	// Version 返回服务版本与桌面端最新版本信息。
+	Version(ctx context.Context, req *v1.VersionReq) (res *v1.VersionRes, err error)
 }

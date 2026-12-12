@@ -10,7 +10,7 @@ import type {
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
   StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
   TenantPayConfigDTO, SavePayConfigInput, QuickOrderDTO, CreateQuickOrderInput, WechatMicropayResultDTO,
-  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, CreateCashPaymentInput, CashPaymentResultDTO, AuditEventPageDTO, ListAuditEventsInput, SaleChannel,
+  HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, CreateCashPaymentInput, CashPaymentResultDTO, AuditEventPageDTO, ListAuditEventsInput, UpdateCheckDTO, AppReleaseDTO, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
   OrderRefundContextDTO, RequestOrderRefundInput, WechatRefundResultDTO,
   CatalogListInput, CatalogCategoryDTO, CatalogCategoryPageDTO, CatalogCategoryInput, CatalogProductPageDTO, CatalogProductDTO, CatalogProductInput, CatalogProductDetailDTO,
@@ -74,6 +74,11 @@ interface DesktopApp {
   IsOnline(): Promise<boolean>
   HasUnconfirmedPending(): Promise<boolean>
   ListAuditEvents(input: ListAuditEventsInput): Promise<AuditEventPageDTO>
+  GetAppVersion(): Promise<string>
+  CheckForUpdate(): Promise<UpdateCheckDTO>
+  DownloadUpdate(downloadURL: string): Promise<string>
+  ListAppReleases(): Promise<AppReleaseDTO[]>
+  UploadDesktopRelease(releaseNotes: string): Promise<AppReleaseDTO>
   QueryWechatMicropayPayment(orderID: string): Promise<WechatMicropayResultDTO>
   TransitionOrder(orderID: string, status: string): Promise<OrderDetailDTO>
   DecideOrderAcceptance(orderID: string, decision: string, reason: string): Promise<OrderAcceptanceDTO>
@@ -311,6 +316,11 @@ export const desktop = {
   isOnline: () => app().IsOnline(),
   hasUnconfirmedPending: () => app().HasUnconfirmedPending(),
   listAuditEvents: (input: ListAuditEventsInput) => app().ListAuditEvents(input),
+  getAppVersion: () => app().GetAppVersion(),
+  checkForUpdate: () => app().CheckForUpdate(),
+  downloadUpdate: (downloadURL: string) => app().DownloadUpdate(downloadURL),
+  listAppReleases: () => app().ListAppReleases(),
+  uploadDesktopRelease: (releaseNotes: string) => app().UploadDesktopRelease(releaseNotes),
   queryWechatMicropayPayment: (orderID: string) => app().QueryWechatMicropayPayment(orderID),
   transitionOrder: (orderID: string, status: string) => app().TransitionOrder(orderID, status),
   decideOrderAcceptance: (orderID: string, decision: 'accept' | 'reject', reason?: string) => app().DecideOrderAcceptance(orderID, decision, reason ?? ''),

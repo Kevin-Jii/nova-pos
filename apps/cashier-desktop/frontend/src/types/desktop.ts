@@ -1480,3 +1480,26 @@ export interface ListAuditEventsInput {
   page?: number
   pageSize?: number
 }
+
+/** 桌面端更新检查结果。 */
+export interface UpdateCheckDTO {
+  currentVersion: string
+  latestVersion: string
+  hasUpdate: boolean
+  downloadUrl: string
+  releaseNotes: string
+  serverVersion: string
+}
+
+/** 桌面端发布记录。 */
+export interface AppReleaseDTO {
+  id: string
+  version: string
+  objectName: string
+  downloadUrl: string
+  fileName: string
+  fileSize: number
+  releaseNotes: string
+  createdBy: string
+  createdAt: string
+}

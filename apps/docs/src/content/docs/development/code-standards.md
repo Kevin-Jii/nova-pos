@@ -72,6 +72,6 @@ description: Nova POS 前后端统一代码规范：取值归置、设计模式�
 - 每个写请求必须唯一：网络卡顿连点、客户端重试、断线重发不得产生第二次业务执行。三层防线缺一不可：
   1. 前端 `api/desktop.ts` 调用去重：相同方法+相同参数的并发调用只执行一次、共享同一 Promise，结束后下一次点击正常执行。
   2. 桌面桥接 `request()` 为每个写请求自动生成唯一 `Idempotency-Key`（调用方已有 pending 键时沿用），401 刷新重试复用同键。
-  3. 后端幂等中间件（`internal/service/middleware/idempotency.go`，表 `api_idempotency_keys`）：带键写请求先占位再执行，同键同请求体重试重放原响应（`X-Idempotent-Replay: true`），处理中重复提交与同键异请求体返回 409，5xx 不落记录允许同键重试，记录保留 24 小时；auth 接口不参与（防令牌重放），无键请求透传兼容旧客户端。
+  3. 后端幂等中间件（`internal/service/middleware/idempotency.go`，表 `api_idempotency_keys`）：带键写请求先占位再执行，同键同请求体重试重放原响应（`X-Idempotent-Replay: true`），处理中重复提交与同键异请求体返回 409，5xx 与 401/403 不落记录允许同键重试，记录保留 24 小时；作用域只绑方法+路径+键、不绑令牌（令牌轮换后 pending 重试仍命中）；auth 接口不参与（防令牌重放），无键请求透传兼容旧客户端。
 - 领域级幂等（下单/收款/退款的 pending 键落盘、服务端去重）继续保留，与通用中间件叠加：通用层防「同一次请求被发多次」，领域层防「同一笔业务被重复创建」。
 - 新增写接口默认即受保护，无需逐个声明；不得绕过桥接 `request()` 直连 HTTP 发写请求。

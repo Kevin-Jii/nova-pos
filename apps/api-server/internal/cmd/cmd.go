@@ -13,6 +13,7 @@ import (
 	"api-server/internal/bootstrap"
 	"api-server/internal/cmd/swaggerui"
 	adminController "api-server/internal/controller/admin"
+	appReleaseController "api-server/internal/controller/apprelease"
 	authController "api-server/internal/controller/auth"
 	catalogController "api-server/internal/controller/catalog"
 	dictionaryController "api-server/internal/controller/dictionary"
@@ -206,7 +207,7 @@ var (
 					})
 					group.Group("/", func(platformProtected *ghttp.RouterGroup) {
 						platformProtected.Middleware(appMiddleware.PlatformAuthenticator(platformAuthService), appMiddleware.TargetTenant(platformManagement))
-						platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog, departmentManagement, dictionaryManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement))
+						platformProtected.Bind(platformController.NewProtectedV1(platformAuthService, platformManagement, roleManagement, menuCatalog, departmentManagement, dictionaryManagement), platformCatalogController.NewV1(catalog, platformManagement), platformDiningController.NewV1(dining, platformManagement), platformOrderController.NewV1(orders, platformManagement), appReleaseController.NewV1(rustfsService, eventHub))
 					})
 				})
 			})

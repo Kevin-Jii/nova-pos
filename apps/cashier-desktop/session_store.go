@@ -3,8 +3,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -72,7 +75,7 @@ func (c *CloudClient) clearPersistedSession() {
 	}
 }
 
-// RestoreSession 从本地文件恢复上次登录会话；文件不存在、损坏或服务器地址不一致时保持未登录。
+// RestoreSession 从本地文件恢复上次登录会话（含服务器地址与已选门店）；文件不存在或损坏时保持未登录。
 func (c *CloudClient) RestoreSession() {
 	path, err := sessionFilePath()
 	if err != nil {
@@ -89,11 +92,25 @@ func (c *CloudClient) RestoreSession() {
 	if saved.RefreshToken == "" || saved.Kind == "" {
 		return
 	}
+	// 恢复保存的服务器地址：此前只比对不恢复，用非默认地址（如服务器域名）
+	// 登录后重启会因地址不一致整段丢弃会话，表现为每次都要重新登录选门店。
+	if saved.BaseURL != "" {
+		u, err := url.Parse(strings.TrimSpace(saved.BaseURL))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return
+		}
+		host := u.Hostname()
+		ip := net.ParseIP(host)
+		isLoopback := strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+		if u.Scheme == "http" && !isLoopback {
+			return
+		}
+		c.mu.Lock()
+		c.baseURL = strings.TrimRight(u.String(), "/")
+		c.mu.Unlock()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if saved.BaseURL != "" && saved.BaseURL != c.baseURL {
-		return
-	}
 	c.accessToken = saved.AccessToken
 	c.refreshToken = saved.RefreshToken
 	c.accessExpiry = saved.AccessExpiry

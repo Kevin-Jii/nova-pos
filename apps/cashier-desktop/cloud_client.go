@@ -112,6 +112,7 @@ type CloudClient struct {
 	pendingCashPayment                          *pendingMutation
 	httpClient                                  *http.Client
 	online                                      bool
+	lastBootID                                  string
 	onStoreEvent                                func(eventType string)
 	eventsOnce                                  sync.Once
 }

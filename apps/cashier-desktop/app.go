@@ -1033,3 +1033,17 @@ func (a *App) HasUnconfirmedPending() bool { return a.cloud.HasUnconfirmedPendin
 func (a *App) ListAuditEvents(in ListAuditEventsInput) (AuditEventPageDTO, error) {
 	return a.cloud.ListAuditEvents(a.ctx, in)
 }
+
+// GetAppVersion 返回桌面端版本号。
+func (a *App) GetAppVersion() string { return a.cloud.GetAppVersion() }
+
+// CheckForUpdate 检查桌面端是否有新版本。
+func (a *App) CheckForUpdate() (UpdateCheckDTO, error) { return a.cloud.CheckForUpdate(a.ctx) }
+
+// DownloadUpdate 下载桌面端更新包到下载目录。
+func (a *App) DownloadUpdate(downloadURL string) (string, error) {
+	return a.cloud.DownloadUpdate(a.ctx, downloadURL)
+}
+
+// ListAppReleases 查询桌面版本发布历史（平台超管）。
+func (a *App) ListAppReleases() ([]AppReleaseDTO, error) { return a.cloud.ListAppReleases(a.ctx) }

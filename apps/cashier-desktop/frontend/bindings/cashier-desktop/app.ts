@@ -548,10 +548,24 @@ export function HandoverShift(shiftID: string, $in: $models.HandoverShiftInput):
 }
 
 /**
+ * HasUnconfirmedPending 报告是否存在重启前未确认的交易，前端据此提示重试同一笔。
+ */
+export function HasUnconfirmedPending(): $CancellablePromise<boolean> {
+    return $Call.ByID(1344594060);
+}
+
+/**
  * HoldTicket 把当前购物车挂成云端草稿。堂食必须绑定已开台桌台。
  */
 export function HoldTicket($in: $models.HoldTicketInput): $CancellablePromise<$models.HeldOrderDTO> {
     return $Call.ByID(2260752164, $in);
+}
+
+/**
+ * IsOnline 返回当前联网状态，前端启动时取初值，之后靠 nova:store-event 的 online/offline 事件更新。
+ */
+export function IsOnline(): $CancellablePromise<boolean> {
+    return $Call.ByID(114591842);
 }
 
 /**
@@ -615,6 +629,13 @@ export function ListAdminStoreOptions(): $CancellablePromise<$models.AdminStoreD
  */
 export function ListAdminUsers($in: $models.ListAdminUsersInput): $CancellablePromise<$models.AdminUserPageDTO> {
     return $Call.ByID(3154827944, $in);
+}
+
+/**
+ * ListAuditEvents 分页查询当前门店操作日志。
+ */
+export function ListAuditEvents($in: $models.ListAuditEventsInput): $CancellablePromise<$models.AuditEventPageDTO> {
+    return $Call.ByID(1442501605, $in);
 }
 
 /**

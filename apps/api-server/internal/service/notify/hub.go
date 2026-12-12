@@ -11,6 +11,8 @@ var (
 	EventScanOrder = "scan_order"
 	// EventFloorChanged 桌台/订单/收款状态变化，楼面需要刷新。
 	EventFloorChanged = "floor_changed"
+	// EventAppRelease 桌面端发布了新版本，桥接查最新版本后弹更新提示。
+	EventAppRelease = "app_release"
 )
 
 // Event 是一次业务变更通知。StoreID 为空时广播给该租户全部订阅者
@@ -67,6 +69,21 @@ func (h *Hub) Publish(event Event) {
 		if event.StoreID != "" && sub.storeID != event.StoreID {
 			continue
 		}
+		select {
+		case sub.ch <- event:
+		default:
+		}
+	}
+}
+
+// PublishAll 向全部订阅者广播事件（版本发布等全局通知），不阻塞发布方。
+func (h *Hub) PublishAll(event Event) {
+	if h == nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for sub := range h.subs {
 		select {
 		case sub.ch <- event:
 		default:

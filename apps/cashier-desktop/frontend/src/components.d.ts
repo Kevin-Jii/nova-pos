@@ -7,6 +7,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AdminAppReleases: typeof import('./components/AdminAppReleases.vue')['default']
     AdminAuditLogs: typeof import('./components/AdminAuditLogs.vue')['default']
     AdminCatalog: typeof import('./components/AdminCatalog.vue')['default']
     AdminDepartments: typeof import('./components/AdminDepartments.vue')['default']
@@ -106,6 +107,7 @@ declare module 'vue' {
     ShiftOpenDialog: typeof import('./components/cashier/ShiftOpenDialog.vue')['default']
     StatCard: typeof import('./components/StatCard.vue')['default']
     StoreSelectView: typeof import('./components/shell/StoreSelectView.vue')['default']
+    SystemNoticeDialog: typeof import('./components/SystemNoticeDialog.vue')['default']
     Table: typeof import('./components/ui/table/Table.vue')['default']
     TableBody: typeof import('./components/ui/table/TableBody.vue')['default']
     TableCaption: typeof import('./components/ui/table/TableCaption.vue')['default']

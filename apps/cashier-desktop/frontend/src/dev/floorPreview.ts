@@ -483,6 +483,11 @@ export function installFloorPreview() {
     IsOnline: () => Promise.resolve(true),
     HasUnconfirmedPending: () => Promise.resolve(false),
     ListAuditEvents: () => Promise.resolve({ items: [], page: 1, pageSize: 20, total: 0 }),
+    GetAppVersion: () => Promise.resolve('0.1.0'),
+    CheckForUpdate: () => Promise.resolve({ currentVersion: '0.1.0', latestVersion: '', hasUpdate: false, downloadUrl: '', releaseNotes: '', serverVersion: 'dev' }),
+    DownloadUpdate: () => Promise.resolve(''),
+    ListAppReleases: () => Promise.resolve([]),
+    UploadDesktopRelease: () => Promise.resolve({ id: '', version: '', objectName: '', downloadUrl: '', fileName: '', fileSize: 0, releaseNotes: '', createdBy: '', createdAt: '' }),
     CreateCashPayment: (input: { orderId: string; shiftId: string; amount: number; receivedAmount: number }) => {
       const paymentId = rememberPreviewPayment(input.orderId, input.amount)
       return ok({ payment: { id: paymentId, orderId: input.orderId, amount: input.amount, receivedAmount: input.receivedAmount, changeAmount: input.receivedAmount - input.amount, status: 'succeeded' }, idempotent: false })

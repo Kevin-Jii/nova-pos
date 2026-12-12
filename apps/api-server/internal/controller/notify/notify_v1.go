@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	releaseService "api-server/internal/service/apprelease"
 	"api-server/internal/consts"
 	appMiddleware "api-server/internal/service/middleware"
 	"api-server/internal/service/notify"
@@ -56,6 +57,11 @@ func EventsHandler(hub *notify.Hub, access StoreAccessChecker) ghttp.HandlerFunc
 		header.Set("X-Accel-Buffering", "no")
 		r.Response.WriteHeader(200)
 		r.Response.Write(": connected\n\n")
+		// system_hello 携带启动标识与版本信息：桌面端据 bootId 变化感知
+		// 服务重启（全局弹窗提示重新登录），据桌面最新版本提示在线更新。
+		if hello, err := json.Marshal(releaseService.SystemInfo(r.Context())); err == nil {
+			r.Response.Write(fmt.Sprintf("event: system_hello\ndata: %s\n\n", hello))
+		}
 		r.Response.Flush()
 
 		heartbeat := time.NewTicker(25 * time.Second)

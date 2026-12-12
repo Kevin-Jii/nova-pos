@@ -22,6 +22,7 @@ export const VIEW_PAGE_TITLES: Record<string, string> = {
   printers: '打印机配置',
   'pay-config': '支付配置',
   'audit-logs': '操作日志',
+  'app-releases': '版本发布',
 }
 
 /** 返回指定视图的默认页面标题，优先使用页面标题配置，其次使用菜单名。 */

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -85,10 +86,22 @@ func (c *CloudClient) streamStoreEvents(ctx context.Context, baseURL, token, sto
 	c.emitStoreEvent("connected")
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 64*1024)
+	eventType := ""
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if strings.HasPrefix(line, "event:") {
-			c.emitStoreEvent(strings.TrimSpace(strings.TrimPrefix(line, "event:")))
+			eventType = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			if eventType == "app_release" {
+				// 新版本发布广播：查最新版本并弹更新提示，不刷楼面。
+				go c.checkAndEmitUpdate(ctx)
+			} else if eventType != "system_hello" {
+				c.emitStoreEvent(eventType)
+			}
+			continue
+		}
+		if eventType == "system_hello" && strings.HasPrefix(line, "data:") {
+			c.handleSystemHello(strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+			eventType = ""
 		}
 	}
 	return true, scanner.Err()
@@ -105,3 +118,43 @@ func sleepContext(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+
+// handleSystemHello 处理服务版本握手：bootId 变化说明服务已重启，
+// 通知前端全局弹窗「系统有更新，请重新登录」；桌面有新版时通知更新。
+func (c *CloudClient) handleSystemHello(payload string) {
+	var info SystemVersionDTO
+	if err := json.Unmarshal([]byte(payload), &info); err != nil {
+		return
+	}
+	c.mu.Lock()
+	previous := c.lastBootID
+	c.lastBootID = info.BootID
+	c.mu.Unlock()
+	if previous != "" && info.BootID != "" && previous != info.BootID {
+		c.emitStoreEvent("system_restarted")
+	}
+	if compareVersions(info.DesktopLatestVersion, AppVersion) > 0 && info.DesktopDownloadURL != "" {
+		update := UpdateCheckDTO{
+			CurrentVersion: AppVersion,
+			LatestVersion:  info.DesktopLatestVersion,
+			HasUpdate:      true,
+			DownloadURL:    info.DesktopDownloadURL,
+			ReleaseNotes:   info.DesktopReleaseNotes,
+			ServerVersion:  info.ServerVersion,
+		}
+		if encoded, err := json.Marshal(update); err == nil {
+			c.emitStoreEvent("update_available:" + string(encoded))
+		}
+	}
+}
+
+// checkAndEmitUpdate 查询最新版本，有更新时通知前端弹更新弹窗。
+func (c *CloudClient) checkAndEmitUpdate(ctx context.Context) {
+	update, err := c.CheckForUpdate(ctx)
+	if err != nil || !update.HasUpdate {
+		return
+	}
+	if encoded, err := json.Marshal(update); err == nil {
+		c.emitStoreEvent("update_available:" + string(encoded))
+	}
+}
