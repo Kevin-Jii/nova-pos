@@ -1369,6 +1369,22 @@ export interface StorePrintSettingsDTO {
   receiptTemplate: string
 }
 
+export interface PrinterTemplateDTO {
+  id: string
+  printerId: string
+  name: string
+  content: string
+  isDefault: boolean
+}
+
+export interface SavePrinterTemplateInput {
+  printerId: string
+  id: string
+  name: string
+  content: string
+  isDefault: boolean
+}
+
 export interface PrinterListDTO {
   configured: boolean
   printers: StorePrinterDTO[]

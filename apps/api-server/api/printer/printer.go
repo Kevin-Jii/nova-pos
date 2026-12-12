@@ -23,4 +23,10 @@ type IPrinterV1 interface {
 	UpdatePrintSettings(ctx context.Context, req *v1.UpdatePrintSettingsReq) (res *v1.UpdatePrintSettingsRes, err error)
 	// PrintReceipt 按需打印结账小票。
 	PrintReceipt(ctx context.Context, req *v1.PrintReceiptReq) (res *v1.PrintReceiptRes, err error)
+	// ListPrinterTemplates 列出某台打印机的模板。
+	ListPrinterTemplates(ctx context.Context, req *v1.ListPrinterTemplatesReq) (res *v1.ListPrinterTemplatesRes, err error)
+	// SavePrinterTemplate 新增或更新一套模板。
+	SavePrinterTemplate(ctx context.Context, req *v1.SavePrinterTemplateReq) (res *v1.SavePrinterTemplateRes, err error)
+	// DeletePrinterTemplate 删除一套模板。
+	DeletePrinterTemplate(ctx context.Context, req *v1.DeletePrinterTemplateReq) (res *v1.DeletePrinterTemplateRes, err error)
 }

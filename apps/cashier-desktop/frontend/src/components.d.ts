@@ -85,6 +85,7 @@ declare module 'vue' {
     PaginationNext: typeof import('./components/ui/pagination/PaginationNext.vue')['default']
     PaginationPrevious: typeof import('./components/ui/pagination/PaginationPrevious.vue')['default']
     PayBrandIcon: typeof import('./components/cashier/PayBrandIcon.vue')['default']
+    PrinterTemplateDrawer: typeof import('./components/PrinterTemplateDrawer.vue')['default']
     QuickCollectPanel: typeof import('./components/cashier/QuickCollectPanel.vue')['default']
     ReceiptTemplateEditor: typeof import('./components/ReceiptTemplateEditor.vue')['default']
     RoleMenuTree: typeof import('./components/RoleMenuTree.vue')['default']

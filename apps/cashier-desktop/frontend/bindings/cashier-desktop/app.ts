@@ -380,6 +380,13 @@ export function DeletePrinter(printerID: string): $CancellablePromise<void> {
 }
 
 /**
+ * DeletePrinterTemplate 删除一套模板，返回剩余列表。
+ */
+export function DeletePrinterTemplate(printerID: string, templateID: string): $CancellablePromise<$models.PrinterTemplateDTO[] | null> {
+    return $Call.ByID(1660771896, printerID, templateID);
+}
+
+/**
  * DownloadUpdate 下载桌面端更新包到下载目录。
  */
 export function DownloadUpdate(downloadURL: string): $CancellablePromise<string> {
@@ -793,6 +800,13 @@ export function ListPlatformMenus(): $CancellablePromise<$models.PlatformMenuDTO
 }
 
 /**
+ * ListPrinterTemplates 列出某台打印机的模板。
+ */
+export function ListPrinterTemplates(printerID: string): $CancellablePromise<$models.PrinterTemplateDTO[] | null> {
+    return $Call.ByID(2978694326, printerID);
+}
+
+/**
  * ListPrinters 通过云端客户端列出门店打印机配置。
  */
 export function ListPrinters(): $CancellablePromise<$models.PrinterListDTO> {
@@ -1030,6 +1044,13 @@ export function ReturnOrderItem($in: $models.ReturnOrderItemInput): $Cancellable
  */
 export function SaveLoginPreferences($in: $models.LoginPreferencesDTO): $CancellablePromise<void> {
     return $Call.ByID(3681087605, $in);
+}
+
+/**
+ * SavePrinterTemplate 新增或更新一套模板，返回保存后的列表。
+ */
+export function SavePrinterTemplate($in: $models.SavePrinterTemplateInput): $CancellablePromise<$models.PrinterTemplateDTO[] | null> {
+    return $Call.ByID(2686396022, $in);
 }
 
 /**

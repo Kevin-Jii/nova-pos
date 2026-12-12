@@ -31,3 +31,14 @@ type StorePrintSettings struct {
 	AutoPrintReceipt bool   `json:"autoPrintReceipt"` // 下单自动打印前台上菜单
 	ReceiptTemplate  string `json:"receiptTemplate"`  // 结账小票模板 JSON（编辑器元素数组），空为默认版式
 }
+
+// PrinterTemplate 是某台打印机的一套小票模板（content 为编辑器元素数组 JSON）。
+type PrinterTemplate struct {
+	ID        string    `json:"id"`
+	PrinterID string    `json:"printerId"`
+	Name      string    `json:"name"`
+	Content   string    `json:"content"`
+	IsDefault bool      `json:"isDefault"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}

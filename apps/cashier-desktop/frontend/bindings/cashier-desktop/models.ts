@@ -1378,6 +1378,17 @@ export interface PrinterListDTO {
 }
 
 /**
+ * PrinterTemplateDTO 是某台打印机的一套小票模板。
+ */
+export interface PrinterTemplateDTO {
+    "id": string;
+    "printerId": string;
+    "name": string;
+    "content": string;
+    "isDefault": boolean;
+}
+
+/**
  * QuickOrderDTO 是快速收银金额单的桌面视图。
  */
 export interface QuickOrderDTO {
@@ -1534,6 +1545,17 @@ export interface SavePayConfigInput {
     "status": string;
 }
 
+/**
+ * SavePrinterTemplateInput 是保存模板的桥接入参（ID 空为新建）。
+ */
+export interface SavePrinterTemplateInput {
+    "printerId": string;
+    "id": string;
+    "name": string;
+    "content": string;
+    "isDefault": boolean;
+}
+
 export interface SessionDTO {
     "user": UserDTO;
     "storeId"?: string;
@@ -1613,6 +1635,7 @@ export interface StoreDTO {
 export interface StorePrintSettingsDTO {
     "autoPrintKitchen": boolean;
     "autoPrintReceipt": boolean;
+    "receiptTemplate": string;
 }
 
 /**

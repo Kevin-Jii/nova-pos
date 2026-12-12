@@ -117,3 +117,44 @@ func (c *ControllerV1) PrintReceipt(ctx context.Context, req *v1.PrintReceiptReq
 	}
 	return &v1.PrintReceiptRes{}, nil
 }
+
+// ListPrinterTemplates 列出某台打印机的模板。
+func (c *ControllerV1) ListPrinterTemplates(ctx context.Context, req *v1.ListPrinterTemplatesReq) (*v1.ListPrinterTemplatesRes, error) {
+	actor, err := printerActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.service.ListPrinterTemplates(ctx, actor, req.StoreID, req.PrinterID)
+	if err != nil {
+		return nil, err
+	}
+	return &v1.ListPrinterTemplatesRes{Templates: list}, nil
+}
+
+// SavePrinterTemplate 新增或更新一套模板。
+func (c *ControllerV1) SavePrinterTemplate(ctx context.Context, req *v1.SavePrinterTemplateReq) (*v1.SavePrinterTemplateRes, error) {
+	actor, err := printerActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.service.SavePrinterTemplate(ctx, actor, req.StoreID, req.PrinterID, printerService.SavePrinterTemplateInput{
+		ID: req.ID, Name: req.Name, Content: req.Content, IsDefault: req.IsDefault,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &v1.SavePrinterTemplateRes{Templates: list}, nil
+}
+
+// DeletePrinterTemplate 删除一套模板。
+func (c *ControllerV1) DeletePrinterTemplate(ctx context.Context, req *v1.DeletePrinterTemplateReq) (*v1.DeletePrinterTemplateRes, error) {
+	actor, err := printerActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.service.DeletePrinterTemplate(ctx, actor, req.StoreID, req.PrinterID, req.TemplateID)
+	if err != nil {
+		return nil, err
+	}
+	return &v1.DeletePrinterTemplateRes{Templates: list}, nil
+}

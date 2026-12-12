@@ -13,7 +13,7 @@ import { messageOf } from '../lib/errors'
 import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
 import type { StorePrinterDTO } from '../types/desktop'
-import ReceiptTemplateEditor from './ReceiptTemplateEditor.vue'
+import PrinterTemplateDrawer from './PrinterTemplateDrawer.vue'
 
 defineProps<{ permissions: string[]; storeName?: string }>()
 
@@ -31,6 +31,7 @@ const notice = ref('')
 const settings = reactive({ autoPrintKitchen: false, autoPrintReceipt: false, receiptTemplate: '' })
 const settingsSaving = ref(false)
 const dialog = ref<'create' | 'edit' | 'delete' | null>(null)
+const templatePrinter = ref<StorePrinterDTO | null>(null)
 const editing = ref<StorePrinterDTO | null>(null)
 const form = reactive({ sn: '', name: '', purpose: 'receipt', copies: '1' })
 
@@ -41,7 +42,7 @@ const columns: DsTableColumn[] = [
   { key: 'copies', label: '份数' },
   { key: 'online', label: '在线状态' },
   { key: 'status', label: '启用状态' },
-  { key: 'actions', label: '操作', class: 'w-[240px]' },
+  { key: 'actions', label: '操作', class: 'w-[340px]' },
 ]
 
 const purposeOptions = [
@@ -238,14 +239,6 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="flex min-h-[560px] flex-col rounded-ds-lg border border-border bg-surface shadow-card">
-      <header class="border-b border-border px-4 py-3">
-        <h2 class="m-0 text-sm font-semibold text-fg">结账小票模板</h2>
-        <p class="m-0 mt-0.5 text-xs text-fg-muted">无限画布拖拽排版，左侧点选参数插入；保存后同步到服务端，多台收银机共用，按模板打印结账小票。</p>
-      </header>
-      <div class="flex min-h-0 flex-1 p-4"><ReceiptTemplateEditor :template="settings.receiptTemplate" @save="(tpl: string) => { settings.receiptTemplate = tpl; void saveSettings() }" /></div>
-    </section>
-
     <section class="flex min-h-0 flex-1 flex-col rounded-ds-lg border border-border bg-surface shadow-card">
       <header class="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 class="m-0 flex items-center gap-2 text-sm font-semibold text-fg"><Printer :size="16" class="text-primary" />门店打印机<span class="text-xs font-normal text-fg-muted">{{ printers.length }} 台</span></h2>
@@ -272,6 +265,7 @@ onMounted(load)
             <div v-if="canManage" class="flex items-center gap-1">
               <DsButton variant="ghost" class="h-8 w-8 p-0" :disabled="saving" title="编辑" @click="openEdit(row)"><Pencil :size="14" /></DsButton>
               <DsButton variant="ghost" class="h-8 px-2 text-xs" :disabled="saving || !configured" @click="testPrint(row)"><Send :size="14" />测试打印</DsButton>
+              <DsButton variant="secondary" class="h-8 px-2 text-xs" :disabled="saving" @click="templatePrinter = row">编辑模板</DsButton>
               <DsButton variant="secondary" class="h-8 px-2 text-xs" :disabled="saving" @click="toggleStatus(row)">{{ row.status === 1 ? '停用' : '启用' }}</DsButton>
               <DsButton variant="ghost" class="h-8 w-8 p-0" :disabled="saving" title="删除" @click="openDelete(row)"><Trash2 :size="14" /></DsButton>
             </div>
@@ -280,6 +274,8 @@ onMounted(load)
         </DsDataTable>
       </div>
     </section>
+
+    <PrinterTemplateDrawer v-if="templatePrinter" :printer="templatePrinter" @close="templatePrinter = null" />
 
     <DsDialog
       :model-value="dialog === 'create' || dialog === 'edit'"

@@ -236,7 +236,6 @@ func (s *Service) PrintReceiptPublic(ctx context.Context, tenantID, storeID, ord
 	if err != nil {
 		return err
 	}
-	content := s.receiptContent(ctx, tenantID, storeID, ticket)
 	for _, printer := range printers {
 		if printer.Status != 1 || printer.Purpose != model.PrinterPurposeReceipt {
 			continue
@@ -245,6 +244,7 @@ func (s *Service) PrintReceiptPublic(ctx context.Context, tenantID, storeID, ord
 		if copies < 1 {
 			copies = 1
 		}
+		content := s.receiptContent(ctx, tenantID, storeID, printer.ID, ticket)
 		if err := s.gateway.PrintReceipt(printer.SN, content, copies); err != nil {
 			g.Log().Warningf(ctx, "小程序按需打印结账小票：打印机 %s(%s) 出单失败：%v", printer.Name, printer.SN, err)
 		}
@@ -276,7 +276,6 @@ func (s *Service) PrintReceiptOnDemand(ctx context.Context, actor Actor, storeID
 	if err != nil {
 		return err
 	}
-	content := s.receiptContent(ctx, actor.TenantID, storeID, ticket)
 	for _, printer := range printers {
 		if printer.Status != 1 || printer.Purpose != model.PrinterPurposeReceipt {
 			continue
@@ -285,6 +284,7 @@ func (s *Service) PrintReceiptOnDemand(ctx context.Context, actor Actor, storeID
 		if copies < 1 {
 			copies = 1
 		}
+		content := s.receiptContent(ctx, actor.TenantID, storeID, printer.ID, ticket)
 		if err := s.gateway.PrintReceipt(printer.SN, content, copies); err != nil {
 			g.Log().Warningf(ctx, "按需打印结账小票：打印机 %s(%s) 出单失败：%v", printer.Name, printer.SN, err)
 		}
@@ -428,13 +428,24 @@ type receiptTemplateElement struct {
 }
 
 // receiptContent 按门店模板渲染结账小票；未配置或模板无效时回退默认版式。
-func (s *Service) receiptContent(ctx context.Context, tenantID, storeID string, ticket *orderTicket) string {
-	settings, err := s.repository.GetPrintSettings(ctx, tenantID, storeID)
-	if err != nil || settings == nil || strings.TrimSpace(settings.ReceiptTemplate) == "" {
+func (s *Service) receiptContent(ctx context.Context, tenantID, storeID, printerID string, ticket *orderTicket) string {
+	// 优先该打印机的默认模板，其次门店模板，最后默认版式。
+	templateJSON := ""
+	if repo, ok := s.templates(); ok && printerID != "" {
+		if content, err := repo.DefaultPrinterTemplate(ctx, tenantID, storeID, printerID); err == nil {
+			templateJSON = content
+		}
+	}
+	if strings.TrimSpace(templateJSON) == "" {
+		if settings, err := s.repository.GetPrintSettings(ctx, tenantID, storeID); err == nil && settings != nil {
+			templateJSON = settings.ReceiptTemplate
+		}
+	}
+	if strings.TrimSpace(templateJSON) == "" {
 		return formatReceiptTicket(ticket)
 	}
 	var elements []receiptTemplateElement
-	if err := json.Unmarshal([]byte(settings.ReceiptTemplate), &elements); err != nil || len(elements) == 0 {
+	if err := json.Unmarshal([]byte(templateJSON), &elements); err != nil || len(elements) == 0 {
 		return formatReceiptTicket(ticket)
 	}
 	sort.SliceStable(elements, func(i, j int) bool {

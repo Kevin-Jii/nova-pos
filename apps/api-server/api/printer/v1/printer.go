@@ -100,3 +100,41 @@ type PrintReceiptReq struct {
 }
 
 type PrintReceiptRes struct{}
+
+// ListPrinterTemplatesReq 列出某台打印机的模板。
+type ListPrinterTemplatesReq struct {
+	g.Meta    `path:"/stores/{storeId}/printers/{printerId}/templates" tags:"云打印机" method:"get" summary:"打印机模板列表"`
+	StoreID   string `json:"storeId" in:"path" v:"required|length:1,26"`
+	PrinterID string `json:"printerId" in:"path" v:"required|length:1,26"`
+}
+
+type ListPrinterTemplatesRes struct {
+	Templates []model.PrinterTemplate `json:"templates"`
+}
+
+// SavePrinterTemplateReq 新增或更新一套模板（id 空为新建，isDefault 设为打印用模板）。
+type SavePrinterTemplateReq struct {
+	g.Meta    `path:"/stores/{storeId}/printers/{printerId}/templates" tags:"云打印机" method:"post" summary:"保存打印机模板"`
+	StoreID   string `json:"storeId" in:"path" v:"required|length:1,26"`
+	PrinterID string `json:"printerId" in:"path" v:"required|length:1,26"`
+	ID        string `json:"id" v:"length:0,26"`
+	Name      string `json:"name" v:"length:0,128#模板名称过长"`
+	Content   string `json:"content" v:"length:0,65535#模板内容过长"`
+	IsDefault bool   `json:"isDefault"`
+}
+
+type SavePrinterTemplateRes struct {
+	Templates []model.PrinterTemplate `json:"templates"`
+}
+
+// DeletePrinterTemplateReq 删除一套模板。
+type DeletePrinterTemplateReq struct {
+	g.Meta     `path:"/stores/{storeId}/printers/{printerId}/templates/{templateId}" tags:"云打印机" method:"delete" summary:"删除打印机模板"`
+	StoreID    string `json:"storeId" in:"path" v:"required|length:1,26"`
+	PrinterID  string `json:"printerId" in:"path" v:"required|length:1,26"`
+	TemplateID string `json:"templateId" in:"path" v:"required|length:1,26"`
+}
+
+type DeletePrinterTemplateRes struct {
+	Templates []model.PrinterTemplate `json:"templates"`
+}

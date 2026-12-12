@@ -9,6 +9,7 @@ import (
 	"api-server/internal/consts"
 	"api-server/internal/model"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 )
@@ -284,4 +285,99 @@ func (r *MySQLRepository) FindOrderByOutTradeNo(ctx context.Context, tenantID, o
 		return "", "", err
 	}
 	return row.StoreID, row.OrderID, nil
+}
+
+// ---- 按打印机小票模板（TemplateRepository 可选能力） ----
+
+type printerTemplateRow struct {
+	ID        string      `orm:"id"`
+	PrinterID string      `orm:"printer_id"`
+	Name      string      `orm:"name"`
+	Content   string      `orm:"content"`
+	IsDefault int         `orm:"is_default"`
+	CreatedAt *gtime.Time `orm:"created_at"`
+	UpdatedAt *gtime.Time `orm:"updated_at"`
+}
+
+func (row printerTemplateRow) toModel() model.PrinterTemplate {
+	tpl := model.PrinterTemplate{ID: row.ID, PrinterID: row.PrinterID, Name: row.Name, Content: row.Content, IsDefault: row.IsDefault == 1}
+	if row.CreatedAt != nil {
+		tpl.CreatedAt = row.CreatedAt.Time
+	}
+	if row.UpdatedAt != nil {
+		tpl.UpdatedAt = row.UpdatedAt.Time
+	}
+	return tpl
+}
+
+type printerTemplateWrite struct {
+	ID        string `json:"id"`
+	TenantID  string `json:"tenant_id"`
+	StoreID   string `json:"store_id"`
+	PrinterID string `json:"printer_id"`
+	Name      string `json:"name"`
+	Content   string `json:"content"`
+	IsDefault int    `json:"is_default"`
+}
+
+// ListPrinterTemplates 列出某台打印机的全部模板（默认模板在前）。
+func (r *MySQLRepository) ListPrinterTemplates(ctx context.Context, tenantID, storeID, printerID string) ([]model.PrinterTemplate, error) {
+	var rows []printerTemplateRow
+	err := g.DB().Model("printer_templates").Ctx(ctx).
+		Where("tenant_id", tenantID).Where("store_id", storeID).Where("printer_id", printerID).
+		OrderDesc("is_default").OrderAsc("created_at").Scan(&rows)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []model.PrinterTemplate{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.PrinterTemplate, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.toModel())
+	}
+	return out, nil
+}
+
+// SavePrinterTemplate 新增或更新一套模板；设为默认时同事务清掉该打印机其他默认。
+func (r *MySQLRepository) SavePrinterTemplate(ctx context.Context, tenantID, storeID string, tpl model.PrinterTemplate) error {
+	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		if tpl.IsDefault {
+			if _, err := tx.Model("printer_templates").Ctx(ctx).
+				Where("tenant_id", tenantID).Where("store_id", storeID).Where("printer_id", tpl.PrinterID).
+				Data(printerTemplateWrite{IsDefault: 0}).Update(); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Model("printer_templates").Ctx(ctx).Data(printerTemplateWrite{
+			ID: tpl.ID, TenantID: tenantID, StoreID: storeID, PrinterID: tpl.PrinterID,
+			Name: tpl.Name, Content: tpl.Content, IsDefault: boolToInt(tpl.IsDefault),
+		}).Save()
+		return err
+	})
+}
+
+// DeletePrinterTemplate 删除一套模板。
+func (r *MySQLRepository) DeletePrinterTemplate(ctx context.Context, tenantID, storeID, printerID, templateID string) error {
+	_, err := g.DB().Model("printer_templates").Ctx(ctx).
+		Where("tenant_id", tenantID).Where("store_id", storeID).
+		Where("printer_id", printerID).Where("id", templateID).Delete()
+	return err
+}
+
+// DefaultPrinterTemplate 取某台打印机的默认模板内容，无则返回空串。
+func (r *MySQLRepository) DefaultPrinterTemplate(ctx context.Context, tenantID, storeID, printerID string) (string, error) {
+	var row struct {
+		Content string `orm:"content"`
+	}
+	err := g.DB().Model("printer_templates").Ctx(ctx).
+		Where("tenant_id", tenantID).Where("store_id", storeID).
+		Where("printer_id", printerID).Where("is_default", 1).Scan(&row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return row.Content, nil
 }

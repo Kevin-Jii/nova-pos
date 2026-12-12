@@ -8,7 +8,7 @@ import type {
   CashDrawerDTO, CreateCashDrawerInput, UpdateCashDrawerInput, LoginPreferencesDTO,
   DiningAreaDTO, DiningTableDTO, DiningSessionDTO, OpenDiningSessionInput, CreateDiningAreaInput, CreateDiningTableInput, UpdateDiningAreaInput, ReorderDiningAreasInput, UpdateDiningTableInput, TableSaleInput, OrderDetailDTO, OrderAcceptanceDTO, ReturnOrderItemResultDTO, ListOrdersInput, OrderPageDTO,
   TableMiniCodeDTO, TableQRBatchItem, TableQRBatchResult,
-  StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO,
+  StorePrinterDTO, PrinterListDTO, CreatePrinterInput, UpdatePrinterInput, StorePrintSettingsDTO, PrinterTemplateDTO, SavePrinterTemplateInput,
   TenantPayConfigDTO, SavePayConfigInput, QuickOrderDTO, CreateQuickOrderInput, WechatMicropayResultDTO,
   HeldOrderDTO, HoldTicketInput, OrderHeldDTO, PayRecalledOrderInput, CreateCashPaymentInput, CashPaymentResultDTO, AuditEventPageDTO, ListAuditEventsInput, UpdateCheckDTO, AppReleaseDTO, SaleChannel,
   OrderCashRefundContextDTO, CashRefundPageDTO, ListCashRefundsInput, RequestCashRefundInput, CashRefundResultDTO, DecideCashRefundInput, CompleteCashRefundInput, CashRefundCompletionDTO,
@@ -75,6 +75,9 @@ interface DesktopApp {
   HasUnconfirmedPending(): Promise<boolean>
   ListAuditEvents(input: ListAuditEventsInput): Promise<AuditEventPageDTO>
   PrintOrderReceipt(orderID: string): Promise<void>
+  ListPrinterTemplates(printerID: string): Promise<PrinterTemplateDTO[]>
+  SavePrinterTemplate(input: SavePrinterTemplateInput): Promise<PrinterTemplateDTO[]>
+  DeletePrinterTemplate(printerID: string, templateID: string): Promise<PrinterTemplateDTO[]>
   GetAppVersion(): Promise<string>
   CheckForUpdate(): Promise<UpdateCheckDTO>
   DownloadUpdate(downloadURL: string): Promise<string>
@@ -318,6 +321,9 @@ export const desktop = {
   hasUnconfirmedPending: () => app().HasUnconfirmedPending(),
   listAuditEvents: (input: ListAuditEventsInput) => app().ListAuditEvents(input),
   printOrderReceipt: (orderID: string) => app().PrintOrderReceipt(orderID),
+  listPrinterTemplates: (printerID: string) => app().ListPrinterTemplates(printerID),
+  savePrinterTemplate: (input: SavePrinterTemplateInput) => app().SavePrinterTemplate(input),
+  deletePrinterTemplate: (printerID: string, templateID: string) => app().DeletePrinterTemplate(printerID, templateID),
   getAppVersion: () => app().GetAppVersion(),
   checkForUpdate: () => app().CheckForUpdate(),
   downloadUpdate: (downloadURL: string) => app().DownloadUpdate(downloadURL),
