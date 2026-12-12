@@ -139,8 +139,9 @@ func (r *MySQLRepository) DeletePrinter(ctx context.Context, tenantID, storeID, 
 
 func (r *MySQLRepository) GetPrintSettings(ctx context.Context, tenantID, storeID string) (*model.StorePrintSettings, error) {
 	var row struct {
-		AutoPrintKitchen int `orm:"auto_print_kitchen"`
-		AutoPrintReceipt int `orm:"auto_print_receipt"`
+		AutoPrintKitchen int    `orm:"auto_print_kitchen"`
+		AutoPrintReceipt int    `orm:"auto_print_receipt"`
+		ReceiptTemplate  string `orm:"receipt_template"`
 	}
 	err := g.DB().Model("store_print_settings").Ctx(ctx).
 		Where("tenant_id", tenantID).Where("store_id", storeID).Scan(&row)
@@ -150,7 +151,7 @@ func (r *MySQLRepository) GetPrintSettings(ctx context.Context, tenantID, storeI
 	if err != nil {
 		return nil, err
 	}
-	return &model.StorePrintSettings{AutoPrintKitchen: row.AutoPrintKitchen == 1, AutoPrintReceipt: row.AutoPrintReceipt == 1}, nil
+	return &model.StorePrintSettings{AutoPrintKitchen: row.AutoPrintKitchen == 1, AutoPrintReceipt: row.AutoPrintReceipt == 1, ReceiptTemplate: row.ReceiptTemplate}, nil
 }
 
 // printSettingsWrite 是 store_print_settings 的写入结构（主键 tenant_id + store_id，Save 时存在则更新）。
@@ -159,12 +160,14 @@ type printSettingsWrite struct {
 	StoreID          string `json:"store_id"`
 	AutoPrintKitchen int    `json:"auto_print_kitchen"`
 	AutoPrintReceipt int    `json:"auto_print_receipt"`
+	ReceiptTemplate  string `json:"receipt_template"`
 }
 
 func (r *MySQLRepository) SavePrintSettings(ctx context.Context, tenantID, storeID string, settings model.StorePrintSettings) error {
 	_, err := g.DB().Model("store_print_settings").Ctx(ctx).Data(printSettingsWrite{
 		TenantID: tenantID, StoreID: storeID,
 		AutoPrintKitchen: boolToInt(settings.AutoPrintKitchen), AutoPrintReceipt: boolToInt(settings.AutoPrintReceipt),
+		ReceiptTemplate: settings.ReceiptTemplate,
 	}).Save()
 	return err
 }

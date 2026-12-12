@@ -13,6 +13,7 @@ import { messageOf } from '../lib/errors'
 import { usePageTitle } from '../composables/usePageTitle'
 import { usePermission } from '../composables/usePermission'
 import type { StorePrinterDTO } from '../types/desktop'
+import ReceiptTemplateEditor from './ReceiptTemplateEditor.vue'
 
 defineProps<{ permissions: string[]; storeName?: string }>()
 
@@ -233,6 +234,14 @@ onMounted(load)
           </span>
         </label>
       </div>
+    </section>
+
+    <section class="flex min-h-[560px] flex-col rounded-ds-lg border border-border bg-surface shadow-card">
+      <header class="border-b border-border px-4 py-3">
+        <h2 class="m-0 text-sm font-semibold text-fg">结账小票模板</h2>
+        <p class="m-0 mt-0.5 text-xs text-fg-muted">无限画布拖拽排版，左侧点选参数插入；保存后按模板打印（服务端同步下一批接入）。</p>
+      </header>
+      <div class="flex min-h-0 flex-1 p-4"><ReceiptTemplateEditor /></div>
     </section>
 
     <section class="flex min-h-0 flex-1 flex-col rounded-ds-lg border border-border bg-surface shadow-card">

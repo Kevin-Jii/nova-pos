@@ -28,5 +28,6 @@ type StorePrinter struct {
 // StorePrintSettings 是门店级打印开关：订单确认与支付入账的自动打印触发按此开关出单。
 type StorePrintSettings struct {
 	AutoPrintKitchen bool `json:"autoPrintKitchen"` // 新订单接单后自动打印后厨单
-	AutoPrintReceipt bool `json:"autoPrintReceipt"` // 结账成功后自动打印前台小票
+	AutoPrintReceipt bool   `json:"autoPrintReceipt"` // 下单自动打印前台上菜单
+	ReceiptTemplate  string `json:"receiptTemplate"`  // 结账小票模板 JSON（编辑器元素数组），空为默认版式
 }
