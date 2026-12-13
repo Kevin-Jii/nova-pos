@@ -47,6 +47,9 @@ type PublicOrderInput struct {
 	GuestCount uint
 	Note       string
 	Items      []PublicOrderItemInput
+	// PayNow 提交并支付：下单时不打印菜品单，支付成功结算时才打，
+	// 顾客取消支付不会提前出票；只提交（稍后付）仍下单即打。
+	PayNow bool
 }
 
 // PublicOrderItemInput 是顾客下单行：加料只带平铺的加料项 ID，分组由服务端按快照还原。
@@ -138,7 +141,7 @@ func (s *Service) CreatePublicOrder(ctx context.Context, tenantID, storeID, tabl
 		}); err != nil {
 			return nil, preserveCode(err, "确认顾客订单")
 		}
-		if s.printNotifier != nil {
+		if s.printNotifier != nil && !in.PayNow {
 			s.printNotifier.NotifyOrderConfirmed(ctx, tenantID, storeID, result.Order.ID)
 		}
 	}

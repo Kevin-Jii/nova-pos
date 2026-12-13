@@ -381,3 +381,19 @@ func (r *MySQLRepository) DefaultPrinterTemplate(ctx context.Context, tenantID, 
 	}
 	return row.Content, nil
 }
+
+// ClaimDishTicketPrint 原子占用一张菜品单的打印标记：首次返回 true，
+// 已打过返回 false（提交并支付订单结算时补打、与下单即打互斥防重复）。
+func (r *MySQLRepository) ClaimDishTicketPrint(ctx context.Context, tenantID, storeID, orderID string, batchNo uint) (bool, error) {
+	res, err := g.DB().Ctx(ctx).Exec(
+		"INSERT IGNORE INTO order_print_marks (tenant_id, store_id, order_id, batch_no) VALUES (?,?,?,?)",
+		tenantID, storeID, orderID, batchNo)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}

@@ -59,25 +59,65 @@ type orderTicketItem struct {
 	BatchNo     uint
 }
 
+// dishPrintClaimer 是菜品单打印标记的可选仓储能力。
+type dishPrintClaimer interface {
+	ClaimDishTicketPrint(ctx context.Context, tenantID, storeID, orderID string, batchNo uint) (bool, error)
+}
+
+// claimDishPrint 占用打印标记；仓储未实现或标记失败时放行打印（宁可重复不可漏打后厨单）。
+func (s *Service) claimDishPrint(ctx context.Context, tenantID, storeID, orderID string, batchNo uint) bool {
+	repo, ok := s.repository.(dishPrintClaimer)
+	if !ok || repo == nil {
+		return true
+	}
+	claimed, err := repo.ClaimDishTicketPrint(ctx, tenantID, storeID, orderID, batchNo)
+	if err != nil {
+		g.Log().Warningf(ctx, "菜品单打印标记失败 tenant=%s store=%s order=%s：%v", tenantID, storeID, orderID, err)
+		return true
+	}
+	return claimed
+}
+
 // NotifyOrderConfirmed 下单确认后前台与后厨各打一份菜品单（均不显示金额）：
 // 前台上菜单供服务员核对上菜，后厨单供厨房制作。
 func (s *Service) NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, orderID string) {
+	if !s.claimDishPrint(ctx, tenantID, storeID, orderID, 0) {
+		return
+	}
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, 0)
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
 }
 
 // NotifyOrderItemsAdded 加菜批次落单后前台与后厨各打该批次菜品单，只含新批次菜品。
 func (s *Service) NotifyOrderItemsAdded(ctx context.Context, tenantID, storeID, orderID string, batchNo uint) {
+	if !s.claimDishPrint(ctx, tenantID, storeID, orderID, batchNo) {
+		return
+	}
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, batchNo)
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, batchNo)
 }
 
-// NotifyOrderPaid 结账后不再自动打印结账小票：收银台/小程序弹窗询问顾客，
-// 需要时走 PrintReceiptOnDemand 按需打印。保留方法满足 finance 通知接口。
-func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {}
+// NotifyOrderPaid 结账后不自动打结账小票（弹窗询问按需打印）；但提交并支付
+// 后取消、改到收银台现金结账的订单下单时未打菜品单，收款成功在此补打
+// （标记防重复，已打过的自动跳过）。
+func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {
+	s.NotifyOrderConfirmed(ctx, tenantID, storeID, orderID)
+}
 
-// NotifyWechatOrderPaid 微信结算后同样不自动打结账小票（按需打印），保留接口兼容。
-func (s *Service) NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeNo string) {}
+// NotifyWechatOrderPaid 微信结算后不自动打结账小票（按需打印）；但提交并支付
+// 的订单下单时未打菜品单，结算成功在此补打前台上菜单+后厨单（标记防重复，
+// 只提交稍后付的订单下单已打、此处占用失败自动跳过）。
+func (s *Service) NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeNo string) {
+	repo, ok := s.repository.(TicketRepository)
+	if !ok || repo == nil || s.gateway == nil {
+		return
+	}
+	storeID, orderID, err := repo.FindOrderByOutTradeNo(ctx, tenantID, outTradeNo)
+	if err != nil || orderID == "" {
+		return
+	}
+	s.NotifyOrderConfirmed(ctx, tenantID, storeID, orderID)
+}
 
 // dispatchTicket 异步执行一次自动打印：脱离请求上下文，避免调用方等待云打印
 // 往返；内部错误只记日志。

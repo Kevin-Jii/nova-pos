@@ -20,6 +20,7 @@ type CreatePublicOrderReq struct {
 	QRToken        string                  `json:"qrToken" v:"required|length:1,64"`
 	GuestCount     uint                    `json:"guestCount" v:"required|min:1|max:65535"`
 	Remark         string                  `json:"remark" v:"length:0,1000"`
+	PayNow         bool                    `json:"payNow" dc:"提交并支付：支付成功后才打印菜品单，取消支付不打"`
 	Items          []CreatePublicOrderItem `json:"items" v:"required|min-length:1"`
 }
 
