@@ -161,9 +161,9 @@ func (s *Service) printOrderTicket(ctx context.Context, repo TicketRepository, t
 func formatKitchenTicket(ticket *orderTicket, batchNo uint) string {
 	var b strings.Builder
 	if batchNo > 1 {
-		fmt.Fprintf(&b, "<C><B>后厨单（加菜·第%d批）</B><BR></C>", batchNo)
+		fmt.Fprintf(&b, "<CB>后厨单（加菜·第%d批）</CB><BR>", batchNo)
 	} else {
-		b.WriteString("<C><B>后厨单</B><BR></C>")
+		b.WriteString("<CB>后厨单</CB><BR>")
 	}
 	b.WriteString("<L>单号：" + ticket.OrderNo + "<BR></L>")
 	b.WriteString("<L>" + ticketPlaceLine(ticket) + "<BR></L>")
@@ -171,7 +171,7 @@ func formatKitchenTicket(ticket *orderTicket, batchNo uint) string {
 	b.WriteString("<L>--------------------------------<BR></L>")
 	for _, item := range ticket.Items {
 		// 后厨单菜品加粗放大行距，方便厨房远看；不显示金额。
-		fmt.Fprintf(&b, "<L><B>%s x%d</B><BR><BR></L>", ticketItemName(item), item.Quantity)
+		fmt.Fprintf(&b, "<L><HB><BOLD>%s x%d</BOLD></HB><BR><BR></L>", ticketItemName(item), item.Quantity)
 		if item.SpecText != "" {
 			b.WriteString("<L>  " + item.SpecText + "<BR></L>")
 		}
@@ -191,9 +191,9 @@ func formatKitchenTicket(ticket *orderTicket, batchNo uint) string {
 func formatFrontTicket(ticket *orderTicket, batchNo uint) string {
 	var b strings.Builder
 	if batchNo > 1 {
-		fmt.Fprintf(&b, "<C><B>上菜单（加菜·第%d批）</B><BR></C>", batchNo)
+		fmt.Fprintf(&b, "<C><BOLD>上菜单（加菜·第%d批）</BOLD><BR></C>", batchNo)
 	} else {
-		b.WriteString("<C><B>上菜单</B><BR></C>")
+		b.WriteString("<C><BOLD>上菜单</BOLD><BR></C>")
 	}
 	b.WriteString("<L>单号：" + ticket.OrderNo + "<BR></L>")
 	b.WriteString("<L>" + ticketPlaceLine(ticket) + "<BR></L>")
@@ -297,7 +297,7 @@ func (s *Service) PrintReceiptOnDemand(ctx context.Context, actor Actor, storeID
 func formatReceiptTicket(ticket *orderTicket) string {
 	var b strings.Builder
 	if ticket.StoreName != "" {
-		b.WriteString("<C><B>" + ticket.StoreName + "</B><BR></C>")
+		b.WriteString("<CB>" + ticket.StoreName + "</CB><BR>")
 	}
 	b.WriteString("<C>结账小票<BR></C>")
 	b.WriteString("<L>单号：" + ticket.OrderNo + "<BR></L>")
@@ -323,7 +323,7 @@ func formatReceiptTicket(ticket *orderTicket) string {
 	if ticket.RoundingAmount != 0 {
 		b.WriteString("<L>抹零：" + formatYuan(ticket.RoundingAmount) + "<BR></L>")
 	}
-	b.WriteString("<L><B>应付：" + formatYuan(ticket.TotalAmount) + "</B><BR></L>")
+	b.WriteString("<L><BOLD>应付：" + formatYuan(ticket.TotalAmount) + "</BOLD><BR></L>")
 	b.WriteString("<L>已付：" + formatYuan(ticket.PaidAmount) + "<BR></L>")
 	if ticket.Note != "" {
 		b.WriteString("<L>备注：" + ticket.Note + "<BR></L>")
@@ -467,10 +467,21 @@ func (s *Service) receiptContent(ctx context.Context, tenantID, storeID, printer
 			} else if el.Align == "right" {
 				tag = "R"
 			}
+			// 芯烨云标签：<B> 是放大一倍、加粗是 <BOLD>；字号滑杆按档映射
+			// （≤14 正常、15-17 <HB> 变高、≥18 <B> 放大，居中用 <CB>）。
+			content := line
 			if el.Bold {
-				fmt.Fprintf(&b, "<%s><B>%s</B><BR></%s>", tag, line, tag)
-			} else {
-				fmt.Fprintf(&b, "<%s>%s<BR></%s>", tag, line, tag)
+				content = "<BOLD>" + content + "</BOLD>"
+			}
+			switch {
+			case el.Size >= 18 && el.Align == "center":
+				fmt.Fprintf(&b, "<CB>%s</CB><BR>", content)
+			case el.Size >= 18:
+				fmt.Fprintf(&b, "<%s><B>%s</B><BR></%s>", tag, content, tag)
+			case el.Size >= 15:
+				fmt.Fprintf(&b, "<%s><HB>%s</HB><BR></%s>", tag, content, tag)
+			default:
+				fmt.Fprintf(&b, "<%s>%s<BR></%s>", tag, content, tag)
 			}
 		}
 	}
