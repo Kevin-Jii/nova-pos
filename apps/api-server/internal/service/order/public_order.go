@@ -188,7 +188,7 @@ func (s *Service) appendPublicOrder(ctx context.Context, repo PublicOrderReposit
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.appendItems(ctx, Actor{TenantID: tenantID, StoreID: storeID}, storeID, orderID, requestID, items)
+	result, err := s.appendItemsDeferred(ctx, Actor{TenantID: tenantID, StoreID: storeID}, storeID, orderID, requestID, items, in.PayNow)
 	if err != nil {
 		return nil, err
 	}

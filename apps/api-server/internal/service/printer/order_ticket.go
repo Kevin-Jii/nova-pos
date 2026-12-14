@@ -81,11 +81,41 @@ func (s *Service) claimDishPrint(ctx context.Context, tenantID, storeID, orderID
 // NotifyOrderConfirmed 下单确认后前台与后厨各打一份菜品单（均不显示金额）：
 // 前台上菜单供服务员核对上菜，后厨单供厨房制作。
 func (s *Service) NotifyOrderConfirmed(ctx context.Context, tenantID, storeID, orderID string) {
-	if !s.claimDishPrint(ctx, tenantID, storeID, orderID, 0) {
+	// 首批标记用批次 1，与加菜批次同一套标记，结算补打才能逐批判重。
+	if !s.claimDishPrint(ctx, tenantID, storeID, orderID, 1) {
 		return
 	}
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, 0)
 	s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, 0)
+}
+
+// printUnprintedBatches 支付成功后逐批补打未打过的菜品单：提交并支付的首单与
+// 加菜批次下单时延迟打印，在此按批次占用标记后各打一份，已打批次跳过不重复。
+func (s *Service) printUnprintedBatches(ctx context.Context, tenantID, storeID, orderID string) {
+	repo, ok := s.repository.(TicketRepository)
+	if !ok || repo == nil || s.gateway == nil {
+		return
+	}
+	ticket, err := repo.LoadOrderTicket(ctx, tenantID, storeID, orderID)
+	if err != nil || ticket == nil {
+		return
+	}
+	seen := map[uint]bool{}
+	batches := make([]uint, 0, 4)
+	for _, item := range ticket.Items {
+		if item.BatchNo >= 1 && !seen[item.BatchNo] {
+			seen[item.BatchNo] = true
+			batches = append(batches, item.BatchNo)
+		}
+	}
+	sort.Slice(batches, func(i, j int) bool { return batches[i] < batches[j] })
+	for _, batchNo := range batches {
+		if !s.claimDishPrint(ctx, tenantID, storeID, orderID, batchNo) {
+			continue
+		}
+		s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeKitchen, batchNo)
+		s.dispatchTicket(ctx, tenantID, storeID, orderID, model.PrinterPurposeReceipt, batchNo)
+	}
 }
 
 // NotifyOrderItemsAdded 加菜批次落单后前台与后厨各打该批次菜品单，只含新批次菜品。
@@ -101,7 +131,7 @@ func (s *Service) NotifyOrderItemsAdded(ctx context.Context, tenantID, storeID, 
 // 后取消、改到收银台现金结账的订单下单时未打菜品单，收款成功在此补打
 // （标记防重复，已打过的自动跳过）。
 func (s *Service) NotifyOrderPaid(ctx context.Context, tenantID, storeID, orderID string) {
-	s.NotifyOrderConfirmed(ctx, tenantID, storeID, orderID)
+	s.printUnprintedBatches(ctx, tenantID, storeID, orderID)
 }
 
 // NotifyWechatOrderPaid 微信结算后不自动打结账小票（按需打印）；但提交并支付
@@ -116,7 +146,7 @@ func (s *Service) NotifyWechatOrderPaid(ctx context.Context, tenantID, outTradeN
 	if err != nil || orderID == "" {
 		return
 	}
-	s.NotifyOrderConfirmed(ctx, tenantID, storeID, orderID)
+	s.printUnprintedBatches(ctx, tenantID, storeID, orderID)
 }
 
 // dispatchTicket 异步执行一次自动打印：脱离请求上下文，避免调用方等待云打印

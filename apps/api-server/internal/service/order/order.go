@@ -249,6 +249,12 @@ func (s *Service) AddOrderItems(ctx context.Context, actor Actor, storeID, order
 
 // appendItems 按订单原发布菜单计价并追加一个批次。员工加菜和顾客同桌加菜共用这条链路。
 func (s *Service) appendItems(ctx context.Context, actor Actor, storeID, orderID, requestID string, items []CreateOrderItemInput) (model.OrderAddItemsResult, error) {
+	return s.appendItemsDeferred(ctx, actor, storeID, orderID, requestID, items, false)
+}
+
+// appendItemsDeferred 同 appendItems；deferPrint 为真时（顾客加菜提交并支付）
+// 该批次不落单打印，支付成功结算时由打印机服务逐批补打，取消支付不出票。
+func (s *Service) appendItemsDeferred(ctx context.Context, actor Actor, storeID, orderID, requestID string, items []CreateOrderItemInput, deferPrint bool) (model.OrderAddItemsResult, error) {
 	orderID, requestID = strings.TrimSpace(orderID), strings.TrimSpace(requestID)
 	input := CreateOrderInput{OrderType: model.OrderTypeTakeaway, PublicationID: "placeholder", GuestCount: 1, Items: items}
 	normalizeInput(&input)
@@ -331,7 +337,7 @@ func (s *Service) appendItems(ctx context.Context, actor Actor, storeID, orderID
 		return model.OrderAddItemsResult{}, preserveCode(err, "添加订单项")
 	}
 	// 加菜批次落单即打印该批次后厨单（收银台加菜与扫码加菜共用）；草稿单未确认不出票，幂等重放不重复出票。
-	if s.printNotifier != nil && !result.Idempotent && orderContext.Status == model.OrderStatusConfirmed {
+	if s.printNotifier != nil && !result.Idempotent && !deferPrint && orderContext.Status == model.OrderStatusConfirmed {
 		s.printNotifier.NotifyOrderItemsAdded(ctx, actor.TenantID, storeID, orderID, result.BatchNo)
 	}
 	if !result.Idempotent {
